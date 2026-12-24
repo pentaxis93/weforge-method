@@ -57,14 +57,7 @@ pub struct Failure {
 pub struct CreditBurn {
     pub remaining_micros: u64,
     pub burn_24h_micros: u64,
-    pub burn_7d_micros: u64,
-    pub daily_rate_micros: Option<u64>,
-    pub days_remaining_est: Option<u32>,
-    pub anchored_at: Option<Utc>,
     pub basis: String,
-    pub assumed_grants: u32,
-    pub burn_anomaly: bool,
-    pub model_drift: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -413,14 +406,7 @@ fn credit_row(
             at,
             remaining_micros,
             burn_24h_micros,
-            burn_7d_micros,
-            daily_rate_micros,
-            days_remaining_est,
-            anchored_at,
             basis,
-            assumed_grants,
-            burn_anomaly,
-            model_drift,
             gauge_at,
             ..
         },
@@ -447,14 +433,7 @@ fn credit_row(
     row.credit = Some(CreditBurn {
         remaining_micros: *remaining_micros,
         burn_24h_micros: *burn_24h_micros,
-        burn_7d_micros: *burn_7d_micros,
-        daily_rate_micros: *daily_rate_micros,
-        days_remaining_est: *days_remaining_est,
-        anchored_at: *anchored_at,
         basis: basis.clone(),
-        assumed_grants: *assumed_grants,
-        burn_anomaly: *burn_anomaly,
-        model_drift: model_drift.clone(),
     });
     row
 }

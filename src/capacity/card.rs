@@ -607,20 +607,13 @@ fn credit_json(credit: &burn::CreditBurn) -> Value {
     json!({
         "remaining_usd": dollars(credit.remaining_micros),
         "burn_24h_usd": dollars(credit.burn_24h_micros),
-        "burn_7d_usd": dollars(credit.burn_7d_micros),
-        "daily_rate_usd": credit.daily_rate_micros.map(dollars),
-        "days_remaining_est": credit.days_remaining_est,
-        "anchored_at": credit.anchored_at.map(|at| at.to_string()),
         "basis": credit.basis,
-        "assumed_grants": credit.assumed_grants,
-        "burn_anomaly": credit.burn_anomaly,
-        "model_drift": credit.model_drift,
     })
 }
 
 /// Money on the card: dollars and cents, the cents rounded down for a
 /// balance and up for a spend.
-pub(crate) fn dollars(micros: u64, round_up: bool) -> String {
+fn dollars(micros: u64, round_up: bool) -> String {
     let cents = if round_up {
         micros.div_ceil(10_000)
     } else {
@@ -629,50 +622,19 @@ pub(crate) fn dollars(micros: u64, round_up: bool) -> String {
     format!("{}.{:02}", cents / 100, cents % 100)
 }
 
-/// A date as `Mon D`: `Dec 18`.
-fn month_day(at: Utc) -> String {
-    let iso = at.to_string();
-    let month = iso[5..7].parse::<usize>().unwrap_or(1).clamp(1, 12);
-    let day = iso[8..10].parse::<u32>().unwrap_or(1);
-    let names = [
-        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-    ];
-    format!("{} {day}", names[month - 1])
-}
-
-/// A credit pool's line: what the ledger estimates is left and the daily rate
-/// it is spent at, or the word for a pool before its key or after its 402. The
+/// A credit pool's line: what is left of a month's credit and the last day's
+/// spend, or the word for a pool before its key or after its 402. The
 /// word for a missing key follows the reading's basis, not its age, so an old
 /// no-key reading still says so, and not a balance of zero.
 fn credit_text(row: &Row, credit: &burn::CreditBurn, now: Utc) -> String {
-    let mut result = if credit.basis == "unconfigured" {
-        "unconfigured (no key)".to_owned()
-    } else {
-        let mut result = if credit.basis == "exhausted-402" {
-            "exhausted (http 402)".to_owned()
-        } else {
-            let mut left = format!("~${} left", dollars(credit.remaining_micros, false));
-            if credit.assumed_grants > 0 {
-                left.push_str(&format!(" (+{} assumed)", credit.assumed_grants));
-            }
-            // Under twelve hours since the anchor, with spend, there is no
-            // rate yet, and so no runway.
-            if let Some(rate) = credit.daily_rate_micros {
-                left.push_str(&format!(" · ${}/d", dollars(rate, true)));
-                if let Some(days) = credit.days_remaining_est {
-                    left.push_str(&format!(" (~{days}d est)"));
-                }
-            }
-            left
-        };
-        result.push_str(" · est from ledger");
-        if let Some(at) = credit.anchored_at {
-            result.push_str(&format!(", anchored {}", month_day(at)));
-        }
-        if credit.burn_anomaly {
-            result.push_str(" · spike");
-        }
-        result
+    let mut result = match credit.basis.as_str() {
+        "unconfigured" => "unconfigured (no key)".to_owned(),
+        "exhausted-402" => "exhausted (http 402)".to_owned(),
+        _ => format!(
+            "~${} of a month's credit left · ${} in 24h",
+            dollars(credit.remaining_micros, false),
+            dollars(credit.burn_24h_micros, true)
+        ),
     };
     if row.state == burn::State::Old {
         match row.as_of {

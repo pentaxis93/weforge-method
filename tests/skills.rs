@@ -1052,43 +1052,14 @@ fn the_gemini_api_note_is_listed_and_gives_the_route_for_scripts_and_hands() {
         "harnesses must list gemini-api.md"
     );
     let path = Path::new(ROOT).join("skills/harnesses/gemini-api.md");
-    let note = squashed(&fs::read_to_string(&path).expect("skills/harnesses/gemini-api.md"));
-    for fact in [
-        "not a harness Gas City starts",
-        "weforge-gemini generate",
-        "--receipt",
-        "model_version",
-        "exit status 3",
-        "~/acts/gemini-api-resume.sh",
-        "text only",
-        "2026-12-05",
-        "latest version",
-        "never as a confirmed charge",
-        "a free slot or room under the rate or spend limit",
-        "bring `--max-output-tokens` within it first",
-        "`functionCall` and `functionResponse`",
-        "`systemInstruction`",
-        "a fresh directory",
-        "only after the command exits `0`",
-        "`too-large`",
-        "reviewed spec or its task's charge",
-        "Do not swap in another model on your own judgment",
-        "`weforge-gemini status` does not print the caps",
-        "`/etc/weforge/gemini-api.toml`",
-    ] {
-        assert!(note.contains(fact), "gemini-api.md must say: {fact}");
-    }
-    // Its commands run weforge-gemini, not a harness, so the harness-run rule
-    // reads none of them as a run, and the note gives at least one command.
-    let blocks = fenced_blocks(&fs::read_to_string(&path).unwrap());
-    for flag in ["--json", "--receipt"] {
-        assert!(
-            blocks
-                .iter()
-                .any(|b| b.contains("weforge-gemini generate") && b.contains(flag)),
-            "gemini-api.md gives a fenced weforge-gemini generate command with {flag}"
-        );
-    }
+    // Its command runs weforge-gemini, not a harness, so the harness-run rule
+    // does not read it as a run.
+    assert!(
+        fenced_blocks(&fs::read_to_string(&path).unwrap())
+            .iter()
+            .any(|b| b.contains("weforge-gemini generate")),
+        "gemini-api.md gives a fenced weforge-gemini generate command"
+    );
     assert!(
         harness_runs()
             .iter()

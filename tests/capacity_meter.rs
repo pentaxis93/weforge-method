@@ -206,33 +206,6 @@ reader = "{gemini}"
             .unwrap()
     }
 
-    /// As [`run`](Self::run), but a meter that has not ended within `limit`
-    /// is killed and reaped and the test fails, so a meter that never
-    /// returns fails an ordinary run and does not hang it.
-    fn run_within(&self, limit: Duration) -> Output {
-        let fixture = self.h.root.path().join("answers.json");
-        fs::write(&fixture, Value::Object(self.answers.clone()).to_string()).unwrap();
-        let mut child = Command::new(env!("CARGO_BIN_EXE_weforge-capacity"))
-            .arg("meter")
-            .env_clear()
-            .envs(&self.env)
-            .env("STUB_FIXTURE", fixture)
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped())
-            .spawn()
-            .unwrap();
-        let expires = Instant::now() + limit;
-        while child.try_wait().unwrap().is_none() {
-            if Instant::now() >= expires {
-                child.kill().unwrap();
-                child.wait().unwrap();
-                panic!("the meter had not returned within {limit:?}");
-            }
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        child.wait_with_output().unwrap()
-    }
-
     fn readings(&self) -> Vec<Value> {
         fs::read_to_string(self.city.join("state/readings.jsonl"))
             .unwrap()
@@ -329,49 +302,15 @@ fn gate(socket: &Path, reply: Option<String>) -> Gate {
     Gate { request, _hold }
 }
 
-/// The gate's `status` answer for `basis`, with fields the reader does not
+/// The gate's `status` answer for `basis`, with a field the reader does not
 /// take, which it ignores.
 fn credit_status(basis: &str) -> Value {
-    let data = match basis {
-        "ledger-est" => json!({
-            "remaining_micros": 41_250_000u64,
-            "burn_24h_micros": 1_500_000u64,
-            "burn_7d_micros": 9_000_000u64,
-            "daily_rate_micros": 2_500_000u64,
-            "days_remaining_est": 30,
-            "anchored_at": "2026-11-01T00:00:00Z",
-            "basis": "ledger-est",
-            "assumed_grants": 1,
-            "burn_anomaly": false,
-            "model_drift": ["gemini-4-carbon"],
-            "catalog_version": "2026-12-18",
-            "spend_10m_micros": 0,
-            "latched_402": false,
-        }),
-        "unconfigured" => json!({
-            "remaining_micros": 0,
-            "burn_24h_micros": 0,
-            "burn_7d_micros": 0,
-            "daily_rate_micros": 0,
-            "basis": "unconfigured",
-            "assumed_grants": 0,
-            "burn_anomaly": false,
-            "model_drift": [],
-        }),
-        _ => json!({
-            "remaining_micros": 0,
-            "burn_24h_micros": 3_000_000u64,
-            "burn_7d_micros": 20_000_000u64,
-            "daily_rate_micros": 3_000_000u64,
-            "anchored_at": "2026-11-01T00:00:00Z",
-            "basis": "exhausted-402",
-            "assumed_grants": 1,
-            "burn_anomaly": false,
-            "model_drift": [],
-            "latched_402": true,
-        }),
-    };
-    json!({"ok": true, "data": data})
+    json!({"ok": true, "data": {
+        "remaining_micros": 38_500_000u64,
+        "burn_24h_micros": 1_500_000u64,
+        "basis": basis,
+        "more": 0,
+    }})
 }
 
 /// The meter run against a gate that answers `reply`.
@@ -878,65 +817,25 @@ fn a_failed_reader_does_not_stop_the_other() {
 }
 
 #[test]
-fn a_credit_gate_s_estimate_is_recorded_as_a_credit_reading() {
-    let (t, output, _gate) = credit_run(credit_status("ledger-est"));
-    assert_eq!(output.status.code(), Some(0));
-    assert!(output.stderr.is_empty());
-    assert_eq!(output.stdout, b"recorded: gemini-api\n");
-    assert_eq!(
-        t.readings(),
-        vec![json!({
-            "at": NOW,
-            "provider": "gemini-api",
-            "meter": "gemini-api",
-            "remaining_micros": 41_250_000u64,
-            "burn_24h_micros": 1_500_000u64,
-            "burn_7d_micros": 9_000_000u64,
-            "daily_rate_micros": 2_500_000u64,
-            "days_remaining_est": 30,
-            "anchored_at": "2026-11-01T00:00:00Z",
-            "basis": "ledger-est",
-            "assumed_grants": 1,
-            "burn_anomaly": false,
-            "model_drift": ["gemini-4-carbon"],
-            "gauge_at": NOW,
-        })]
-    );
-}
-
-#[test]
-fn an_unconfigured_credit_gate_is_recorded_with_no_anchor() {
-    let (t, output, _gate) = credit_run(credit_status("unconfigured"));
-    assert_eq!(output.stdout, b"recorded: gemini-api\n");
-    assert_eq!(
-        t.readings(),
-        vec![json!({
-            "at": NOW,
-            "provider": "gemini-api",
-            "meter": "gemini-api",
-            "remaining_micros": 0,
-            "burn_24h_micros": 0,
-            "burn_7d_micros": 0,
-            "daily_rate_micros": 0,
-            "basis": "unconfigured",
-            "assumed_grants": 0,
-            "burn_anomaly": false,
-            "model_drift": [],
-            "gauge_at": NOW,
-        })]
-    );
-}
-
-#[test]
-fn an_exhausted_credit_gate_is_recorded_as_exhausted_402() {
-    let (t, output, _gate) = credit_run(credit_status("exhausted-402"));
-    assert_eq!(output.stdout, b"recorded: gemini-api\n");
-    let readings = t.readings();
-    assert_eq!(readings.len(), 1);
-    assert_eq!(readings[0]["basis"], "exhausted-402");
-    assert_eq!(readings[0]["remaining_micros"], 0);
-    assert_eq!(readings[0]["burn_24h_micros"], 3_000_000u64);
-    assert_eq!(readings[0]["gauge_at"], NOW);
+fn a_credit_gate_s_figures_are_recorded_under_each_basis() {
+    for basis in ["ledger-est", "unconfigured", "exhausted-402"] {
+        let (t, output, _gate) = credit_run(credit_status(basis));
+        assert_eq!(output.status.code(), Some(0));
+        assert!(output.stderr.is_empty());
+        assert_eq!(output.stdout, b"recorded: gemini-api\n");
+        assert_eq!(
+            t.readings(),
+            vec![json!({
+                "at": NOW,
+                "provider": "gemini-api",
+                "meter": "gemini-api",
+                "remaining_micros": 38_500_000u64,
+                "burn_24h_micros": 1_500_000u64,
+                "basis": basis,
+                "gauge_at": NOW,
+            })]
+        );
+    }
 }
 
 #[test]
@@ -977,74 +876,15 @@ fn a_credit_gate_that_never_answers_is_a_timeout_within_the_bound() {
     assert!(took < Duration::from_secs(6), "{took:?}");
 }
 
-/// A gate whose queue of waiting connections is full and which never takes
-/// one: the connections held in the queue come back with the listener. The
-/// listener's backlog is lowered to zero so that one connection fills it.
-fn full_gate(socket: &Path) -> (UnixListener, Vec<std::os::fd::OwnedFd>) {
-    use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
-    let listener = UnixListener::bind(socket).unwrap();
-    // SAFETY: the descriptor is the listener's own, which stays open.
-    assert_eq!(unsafe { libc::listen(listener.as_raw_fd(), 0) }, 0);
-    let mut address: libc::sockaddr_un = unsafe { std::mem::zeroed() };
-    address.sun_family = libc::AF_UNIX as libc::sa_family_t;
-    for (slot, byte) in address
-        .sun_path
-        .iter_mut()
-        .zip(socket.as_os_str().as_encoded_bytes())
-    {
-        *slot = *byte as libc::c_char;
-    }
-    let mut fillers = Vec::new();
-    loop {
-        // SAFETY: plain socket calls; the descriptor is owned at once.
-        let fd = unsafe { libc::socket(libc::AF_UNIX, libc::SOCK_STREAM | libc::SOCK_NONBLOCK, 0) };
-        assert!(fd >= 0);
-        let fd = unsafe { OwnedFd::from_raw_fd(fd) };
-        let connected = unsafe {
-            libc::connect(
-                fd.as_raw_fd(),
-                (&raw const address).cast(),
-                std::mem::size_of::<libc::sockaddr_un>() as libc::socklen_t,
-            )
-        };
-        if connected != 0 {
-            // The queue is full: this connection would have to wait.
-            return (listener, fillers);
-        }
-        fillers.push(fd);
-        assert!(fillers.len() < 1024, "the queue never filled");
-    }
-}
-
-#[test]
-fn a_credit_gate_that_cannot_take_a_connection_is_a_timeout_within_the_bound() {
-    let mut t = MeterTest::new("none", "none");
-    let socket = t.credit();
-    let _full = full_gate(&socket);
-    let started = Instant::now();
-    let output = t.run_within(Duration::from_secs(10));
-    let took = started.elapsed();
-    assert_eq!(output.status.code(), Some(0));
-    assert_eq!(output.stdout, b"failed: gemini-api timeout\n");
-    assert_eq!(
-        t.readings(),
-        vec![json!({"at": NOW, "provider": "gemini-api", "failure": "timeout"})]
-    );
-    assert!(took >= Duration::from_secs(2), "{took:?}");
-    assert!(took < Duration::from_secs(6), "{took:?}");
-}
-
 #[test]
 fn a_credit_answer_that_is_not_a_status_is_shape() {
     let status = credit_status("ledger-est");
     let mut wrong_type = status.clone();
     wrong_type["data"]["remaining_micros"] = json!("41.25");
-    let mut no_basis = status.clone();
-    no_basis["data"].as_object_mut().unwrap().remove("basis");
     let mut no_ok = status.clone();
     no_ok.as_object_mut().unwrap().remove("ok");
-    // The fields that drive the wake's transitions are the gate's to give: a
-    // reply without one is not a status, and no default stands in for it.
+    // A reply without one of the fields is not a status, and no default stands
+    // in for it.
     let without = |field: &str| {
         let mut reply = status.clone();
         reply["data"].as_object_mut().unwrap().remove(field);
@@ -1060,10 +900,9 @@ fn a_credit_answer_that_is_not_a_status_is_shape() {
         json!({"ok": false, "error": {"code": "no-key"}}),
         no_ok,
         wrong_type,
-        no_basis,
-        without("assumed_grants"),
-        without("burn_anomaly"),
-        without("model_drift"),
+        without("remaining_micros"),
+        without("burn_24h_micros"),
+        without("basis"),
         // A basis the gate's contract does not name is not a status: the card
         // and the wake would take it for an ordinary balance.
         with_basis("exhausted-420"),

@@ -754,19 +754,12 @@ fn credit(at: Utc) -> Reading {
         meter: "gemini-api".into(),
         remaining_micros: 40_200_000,
         burn_24h_micros: 1_200_000,
-        burn_7d_micros: 8_400_000,
-        daily_rate_micros: Some(1_200_000),
-        days_remaining_est: None,
-        anchored_at: Some(Utc(at.0 - 86_400)),
         basis: "ledger-est".into(),
-        assumed_grants: 0,
-        burn_anomaly: false,
-        model_drift: Vec::new(),
         gauge_at: Some(at),
     }
 }
 
-const GEMINI_API: &str = "[providers.gemini-api]\nreader = \"credit-ledger\"\nsocket = \"/run/weforge-gemini/gate.sock\"\nlabel = \"Gemini API\"\n";
+const GEMINI_API: &str = "[providers.gemini-api]\nreader = \"credit-ledger\"\nsocket = \"/run/weforge-gemini/api.sock\"\nlabel = \"Gemini API\"\n";
 
 /// `table` with the credit provider listed after its last provider.
 fn with_credit_provider(table: &str) -> String {
@@ -830,7 +823,7 @@ fn a_credit_provider_loads_in_a_groups_table_and_in_a_policy_table() {
         assert_eq!(provider.reader, "credit-ledger");
         assert_eq!(
             provider.socket.as_deref(),
-            Some(Path::new("/run/weforge-gemini/gate.sock"))
+            Some(Path::new("/run/weforge-gemini/api.sock"))
         );
         assert_eq!(provider.label.as_deref(), Some("Gemini API"));
         assert!(table.providers["claude"].socket.is_none());
@@ -848,7 +841,7 @@ fn the_label_of_a_credit_provider_is_optional() {
 #[test]
 fn a_credit_ledger_without_a_socket_is_refused() {
     let text =
-        with_credit_provider(TABLE).replace("socket = \"/run/weforge-gemini/gate.sock\"\n", "");
+        with_credit_provider(TABLE).replace("socket = \"/run/weforge-gemini/api.sock\"\n", "");
     let error = load_text(&text).expect_err("a credit-ledger needs a socket");
     assert!(
         error.contains("provider gemini-api: the credit-ledger reader needs a socket"),

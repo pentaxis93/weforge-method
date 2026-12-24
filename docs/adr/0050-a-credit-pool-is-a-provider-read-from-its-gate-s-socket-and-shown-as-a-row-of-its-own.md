@@ -8,7 +8,7 @@ Proposed
 
 It extends [ADR 0026](0026-a-city-s-capacity-is-its-subscriptions-burn-read-by-a-meter-shown-by-a-card-and-steered-by-the-mayor.md):
 the table gains a reader, the readings a record, the card a row and the wake
-three conditions, and every existing shape keeps its meaning.
+one condition, and every existing shape keeps its meaning.
 
 ## Context
 
@@ -43,31 +43,20 @@ Its entry also names a `socket`, the Unix socket of its gate, and may name a
 `label` for the card. A table that names the reader with no socket does not
 load. The other readers and their shapes are as they were.
 
-The meter sends the gate one line, `{"op":"status"}`, and reads one line back.
-The whole exchange, the connection included, runs within one bound of two
-seconds, or what the meter or the card has left of its own, and a connection
-that is not made in time is a `timeout`. An absent or refused socket is
-`unreachable`, and an answer that is not a status is `shape`. The reply is
-`{"ok":true,"data":{...}}`, and `data` must carry `remaining_micros`,
-`burn_24h_micros`, `burn_7d_micros`, `basis`, `assumed_grants`, `burn_anomaly`
-and `model_drift`. It may carry `daily_rate_micros`, `days_remaining_est` and
-`anchored_at`, which a gate with no history has none of. Any other field is
-ignored. The three conditions the wake tells (`burn_anomaly`, `model_drift` and
-an exhausted `basis`) are the gate's to give: an answer without one is a
-`shape` failure, never a reading with that condition taken to be clear. The
-`basis` is `ledger-est`, `unconfigured` or `exhausted-402`; an answer with any
-other value is a `shape` failure too, since the card and the wake would take
-it for an ordinary balance.
+The meter asks the gate for its `status` as weforge-commons ADR 0043 gives the
+exchange. An absent or refused socket is `unreachable`, no answer within two
+seconds, or what the meter or the card has left of its own, is a `timeout`, and
+an answer that is not a status is `shape`, never a reading with a field taken to
+be zero or clear.
 
 A successful read is one more kind of line in `readings.jsonl`, a credit
 reading, which carries the answer's figures in millionths of a dollar and the
 time the gate answered as its gauge time. Lines of the other kinds, and the
 failure line, are unchanged, and a reader of the record that knows only them
-still reads each as it did. A credit reading's `basis` is `ledger-est`,
-`unconfigured` or `exhausted-402`.
+still reads each as it did.
 
-The card shows a credit pool as one row of its own: the estimate left, the
-rate, the anchor and what the ledger flags, with no percent or projection.
+The card shows a credit pool as one row of its own: what is left of a month's
+credit and the last day's spend, with no percent or projection.
 Its JSON row has `kind` `credit`, where a window's has `window`, and a
 `credit` object of the figures in dollars. The row's `kind` follows the
 provider's reader, not whether a reading has come: a pool the gate has never
@@ -76,17 +65,16 @@ and the card never makes a balance up for it. Rows of windows keep every field
 they had.
 
 The wake tells the Mayor, once for each turning on, of a pool whose gate has
-latched on Google's 402, of a spike in its spend and of drift in its models. It
-keeps a condition as it was while a reading is old or failed, since a stopped
-meter is the wake's to tell as it already is, and counts a condition as clear
-only on a valid reading that lacks it. A pool with no key yet is waiting on
-the operator and is told by neither.
+latched on Google's 402. It keeps the latch as it was told while a reading is old
+or failed, since a stopped meter is the wake's to tell as it already is, and
+counts it as clear only on a valid reading that lacks it. A pool with no key yet
+is waiting on the operator and is told by neither.
 
 ## Consequences
 
-The Mayor sees the paid API's estimated balance and its pace beside the
-subscriptions, and hears of its three conditions without the city spending
-anything to find out. A city that names no credit pool sees no change.
+The Mayor sees the paid API's pace beside the subscriptions, and hears of its
+latch without the city spending anything to find out. A city that names no
+credit pool sees no change.
 
 The gate's `status` answer is now a dependency of the pack. A gate that drops
 or renames a required field turns its pool's reading into `shape` failures, which
@@ -101,6 +89,5 @@ bind more than one WeForge repository: ADR 0043, "A credit gate's status answer
 carries its estimate under one of three bases, as the capacity meter reads it"
 (`rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`,
 `docs/adr/0043-a-credit-gate-s-status-answer-carries-its-estimate-under-one-of-three-bases-as-the-capacity-meter-reads-it.md`,
-accepted in commit `7f668a3ec15d040f41ab52b67a5bc1bc356b199b`). This record
-decides the meter's side, and a change to the answer's fields is made there
-first.
+as amended on 2026-12-23). This record decides the meter's side, and a change to
+the answer's fields is made there first.

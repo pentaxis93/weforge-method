@@ -1479,28 +1479,13 @@ fn gate(socket: &Path, data: &Value) {
     });
 }
 
-/// The gate's `status` data for a pool in the ledger's estimate, with the
-/// `fields` laid over what a quiet pool says.
-fn ledger(fields: Value) -> Value {
-    let mut data = json!({
-        "remaining_micros": 40_200_000u64,
-        "burn_24h_micros": 1_200_000u64,
-        "burn_7d_micros": 8_400_000u64,
-        "daily_rate_micros": 1_200_000u64,
-        "anchored_at": "2026-11-10T00:00:00Z",
-        "basis": "ledger-est",
-        "assumed_grants": 0,
-        "burn_anomaly": false,
-        "model_drift": [],
-        // The gate says more than the card takes.
-        "catalog_version": "2026-12-18",
-        "spend_10m_micros": 0,
-        "latched_402": false,
-    });
-    for (name, value) in fields.as_object().unwrap() {
-        data[name] = value.clone();
-    }
-    data
+/// The gate's `status` data for a pool under `basis`.
+fn status(basis: &str) -> Value {
+    json!({
+        "remaining_micros": 38_209_999u64,
+        "burn_24h_micros": 1_200_001u64,
+        "basis": basis,
+    })
 }
 
 /// The card, as the city has it, with a gate answering `data`; the pool's line
@@ -1525,114 +1510,27 @@ fn pool_line(text: &str, label: &str) -> String {
 }
 
 #[test]
-fn a_credit_pool_under_a_months_grant_a_day_shows_its_run_rate_without_a_runway() {
+fn a_credit_pool_shows_what_is_left_rounded_down_and_the_day_s_spend_rounded_up() {
     assert_eq!(
-        credit_line(&ledger(json!({}))),
-        "  Gemini API  ~$40.20 left · $1.20/d · est from ledger, anchored Nov 10"
-    );
-}
-
-#[test]
-fn a_credit_pool_spending_above_a_months_grant_shows_its_net_runway() {
-    assert_eq!(
-        credit_line(&ledger(json!({
-            "remaining_micros": 35_000_000u64,
-            "daily_rate_micros": 2_500_000u64,
-            "days_remaining_est": 30,
-        }))),
-        "  Gemini API  ~$35.00 left · $2.50/d (~30d est) · est from ledger, anchored Nov 10"
-    );
-}
-
-#[test]
-fn a_credit_pool_with_assumed_grants_says_how_many() {
-    assert_eq!(
-        credit_line(&ledger(json!({
-            "remaining_micros": 52_400_000u64,
-            "daily_rate_micros": 2_000_000u64,
-            "days_remaining_est": 78,
-            "assumed_grants": 2,
-        }))),
-        "  Gemini API  ~$52.40 left (+2 assumed) · $2.00/d (~78d est) · est from ledger, anchored Nov 10"
-    );
-}
-
-#[test]
-fn a_credit_pool_with_no_spend_yet_shows_a_zero_rate() {
-    assert_eq!(
-        credit_line(&ledger(json!({
-            "remaining_micros": 45_000_000u64,
-            "burn_24h_micros": 0,
-            "burn_7d_micros": 0,
-            "daily_rate_micros": 0,
-        }))),
-        "  Gemini API  ~$45.00 left · $0.00/d · est from ledger, anchored Nov 10"
-    );
-}
-
-#[test]
-fn a_spike_in_a_credit_pools_spend_is_marked() {
-    assert_eq!(
-        credit_line(&ledger(json!({"burn_anomaly": true}))),
-        "  Gemini API  ~$40.20 left · $1.20/d · est from ledger, anchored Nov 10 · spike"
-    );
-}
-
-#[test]
-fn a_credit_pool_with_spend_but_no_rate_yet_omits_the_rate_and_the_runway() {
-    // Under twelve hours since the anchor, the gate gives no daily rate.
-    let mut data = ledger(json!({"remaining_micros": 44_980_000u64}));
-    data.as_object_mut().unwrap().remove("daily_rate_micros");
-    assert_eq!(
-        credit_line(&data),
-        "  Gemini API  ~$44.98 left · est from ledger, anchored Nov 10"
-    );
-}
-
-#[test]
-fn the_card_rounds_the_credit_left_down_and_the_spend_up_to_the_cent() {
-    assert_eq!(
-        credit_line(&ledger(json!({
-            "remaining_micros": 40_209_999u64,
-            "daily_rate_micros": 1_200_001u64,
-        }))),
-        "  Gemini API  ~$40.20 left · $1.21/d · est from ledger, anchored Nov 10"
-    );
-}
-
-#[test]
-fn the_anchors_day_has_no_leading_zero() {
-    assert_eq!(
-        credit_line(&ledger(json!({"anchored_at": "2026-11-02T08:30:00Z"}))),
-        "  Gemini API  ~$40.20 left · $1.20/d · est from ledger, anchored Nov 2"
+        credit_line(&status("ledger-est")),
+        "  Gemini API  ~$38.20 of a month's credit left · $1.21 in 24h"
     );
 }
 
 #[test]
 fn a_pool_latched_on_a_402_shows_it_exhausted() {
     assert_eq!(
-        credit_line(&ledger(json!({
-            "remaining_micros": 0,
-            "basis": "exhausted-402",
-            "latched_402": true,
-        }))),
-        "  Gemini API  exhausted (http 402) · est from ledger, anchored Nov 10"
+        credit_line(&status("exhausted-402")),
+        "  Gemini API  exhausted (http 402)"
     );
 }
 
 #[test]
 fn a_pool_before_the_operators_act_shows_it_unconfigured() {
-    let data = json!({
-        "remaining_micros": 0,
-        "burn_24h_micros": 0,
-        "burn_7d_micros": 0,
-        "daily_rate_micros": 0,
-        "basis": "unconfigured",
-        "assumed_grants": 0,
-        "burn_anomaly": false,
-        "model_drift": [],
-    });
-    assert_eq!(credit_line(&data), "  Gemini API  unconfigured (no key)");
+    assert_eq!(
+        credit_line(&status("unconfigured")),
+        "  Gemini API  unconfigured (no key)"
+    );
 }
 
 #[test]
@@ -1662,11 +1560,11 @@ fn a_credit_pool_the_gate_has_never_answered_is_a_credit_row_in_the_json() {
 fn the_tables_label_names_the_credit_row_and_pads_the_others_to_it() {
     let city = CardCity::new();
     let socket = credit(&city, Some("Gemini credit"));
-    gate(&socket, &ledger(json!({})));
+    gate(&socket, &status("ledger-est"));
     let text = successful(city.card(&[]));
     assert_eq!(
         pool_line(&text, "Gemini credit"),
-        "  Gemini credit  ~$40.20 left · $1.20/d · est from ledger, anchored Nov 10"
+        "  Gemini credit  ~$38.20 of a month's credit left · $1.21 in 24h"
     );
     assert!(!text.contains("Gemini API"), "{text}");
     assert!(
@@ -1684,9 +1582,7 @@ fn recorded_credit(city: &CardCity) {
         &json!({
             "at": "2026-11-12T11:00:00Z", "provider": "gemini-api", "meter": "gemini-api",
             "remaining_micros": 40_200_000u64, "burn_24h_micros": 1_200_000u64,
-            "burn_7d_micros": 8_400_000u64, "daily_rate_micros": 1_200_000u64,
-            "anchored_at": "2026-11-10T00:00:00Z", "basis": "ledger-est",
-            "assumed_grants": 0, "burn_anomaly": false, "model_drift": [],
+            "basis": "ledger-est",
             "gauge_at": "2026-11-12T11:00:00Z",
         })
         .to_string(),
@@ -1735,7 +1631,7 @@ fn an_hour_old_credit_reading_is_old_on_the_card_when_the_gate_does_not_answer()
     let text = successful(city_with_a_recorded_credit().card(&[]));
     let line = pool_line(&text, "Gemini API");
     assert!(
-        line.starts_with("  Gemini API  ~$40.20 left · $1.20/d"),
+        line.starts_with("  Gemini API  ~$40.20 of a month's credit left · $1.20 in 24h"),
         "{line}"
     );
     assert!(line.contains("as of Thu 11:00Z"), "{line}");
@@ -1753,9 +1649,7 @@ fn an_old_no_key_reading_is_still_a_missing_key_and_not_a_balance_of_zero() {
     readings.push_str(
         &json!({
             "at": "2026-11-12T11:00:00Z", "provider": "gemini-api", "meter": "gemini-api",
-            "remaining_micros": 0, "burn_24h_micros": 0, "burn_7d_micros": 0,
-            "daily_rate_micros": 0, "basis": "unconfigured",
-            "assumed_grants": 0, "burn_anomaly": false, "model_drift": [],
+            "remaining_micros": 0, "burn_24h_micros": 0, "basis": "unconfigured",
             "gauge_at": "2026-11-12T11:00:00Z",
         })
         .to_string(),
@@ -1798,14 +1692,7 @@ socket = "/run/weforge-gemini/api.sock"
         meter: "gemini-api".into(),
         remaining_micros: 40_200_000,
         burn_24h_micros: 0,
-        burn_7d_micros: 0,
-        daily_rate_micros: None,
-        days_remaining_est: None,
-        anchored_at: None,
         basis: "ledger-est".into(),
-        assumed_grants: 0,
-        burn_anomaly: false,
-        model_drift: vec![],
         gauge_at: Some(at),
     };
     let failure = |at: weforge_method::clock::Utc| Reading::Failure {
@@ -1827,15 +1714,7 @@ socket = "/run/weforge-gemini/api.sock"
 fn the_json_marks_each_row_window_or_credit_and_gives_the_credit_in_dollars() {
     let city = CardCity::new();
     let socket = credit(&city, None);
-    gate(
-        &socket,
-        &ledger(json!({
-            "assumed_grants": 2,
-            "days_remaining_est": 78,
-            "burn_anomaly": true,
-            "model_drift": ["gemini-4-carbon"],
-        })),
-    );
+    gate(&socket, &status("ledger-est"));
     let data = card_json(&city);
     for row in data["burn"].as_array().unwrap() {
         let expected = if row["meter"] == "gemini-api" {
@@ -1851,16 +1730,9 @@ fn the_json_marks_each_row_window_or_credit_and_gives_the_credit_in_dollars() {
     assert_eq!(
         row["credit"],
         json!({
-            "remaining_usd": 40.2,
-            "burn_24h_usd": 1.2,
-            "burn_7d_usd": 8.4,
-            "daily_rate_usd": 1.2,
-            "days_remaining_est": 78,
-            "anchored_at": "2026-11-10T00:00:00Z",
+            "remaining_usd": 38.209999,
+            "burn_24h_usd": 1.200001,
             "basis": "ledger-est",
-            "assumed_grants": 2,
-            "burn_anomaly": true,
-            "model_drift": ["gemini-4-carbon"],
         })
     );
     // A window row has no credit object.
@@ -1871,18 +1743,10 @@ fn the_json_marks_each_row_window_or_credit_and_gives_the_credit_in_dollars() {
 fn an_unconfigured_pool_is_its_own_state_in_the_json() {
     let city = CardCity::new();
     let socket = credit(&city, None);
-    gate(
-        &socket,
-        &json!({
-            "remaining_micros": 0, "burn_24h_micros": 0, "burn_7d_micros": 0,
-            "daily_rate_micros": 0, "basis": "unconfigured", "assumed_grants": 0,
-            "burn_anomaly": false, "model_drift": [],
-        }),
-    );
+    gate(&socket, &status("unconfigured"));
     let row = json_burn_row(&card_json(&city), "gemini-api");
     assert_eq!(row["state"], "unconfigured");
     assert_eq!(row["kind"], "credit");
-    assert_eq!(row["credit"]["anchored_at"], Value::Null);
 }
 
 #[test]
@@ -1931,7 +1795,7 @@ fn city_with_a_pool(kinds: bool) -> CardCity {
         city.city_rows(json!([]));
     }
     let socket = credit(&city, None);
-    gate(&socket, &ledger(json!({})));
+    gate(&socket, &status("ledger-est"));
     city
 }
 
@@ -1943,7 +1807,10 @@ fn the_credit_pool_is_no_route_and_the_card_of_kinds_and_routes_do_not_name_it()
         let text = successful(output);
         assert!(!stderr.contains("gemini-api"), "{stderr}");
         // The pool has a burn row, and no other line names it.
-        assert!(text.contains("  Gemini API  ~$40.20 left"), "{text}");
+        assert!(
+            text.contains("  Gemini API  ~$38.20 of a month's credit left"),
+            "{text}"
+        );
         for line in text
             .lines()
             .filter(|line| !line.starts_with("  Gemini API"))

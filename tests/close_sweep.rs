@@ -2054,6 +2054,13 @@ fn a_closed_change_s_scratch_is_removed_and_no_other() {
         scratch.join("old-feature.log"),
     ];
     fs::write(&removed[2], "a log\n").unwrap();
+    // The publish evidence of a closed feature, and of an open one.
+    let evidence = f.city.join(".gc/runtime/packs/weforge-method/evidence");
+    let publish = ["held-change", "live-change"].map(|slug| evidence.join(slug));
+    for dir in &publish {
+        fs::create_dir_all(dir.join("deep")).unwrap();
+        fs::write(dir.join("deep/file"), "what was proved\n").unwrap();
+    }
     let kept = [
         make("old-features"),
         make("old-feature-two"),
@@ -2113,7 +2120,12 @@ fn a_closed_change_s_scratch_is_removed_and_no_other() {
         &lines,
         &format!("left: scratch {}: an open task names it", tasked.display()),
     );
-    for path in kept.iter().chain([&held, &named, &tasked]) {
+    line_at(
+        &lines,
+        &format!("removed: scratch {}", publish[0].display()),
+    );
+    assert!(!publish[0].exists());
+    for path in kept.iter().chain([&held, &named, &tasked, &publish[1]]) {
         assert!(
             path.join("deep/file").exists(),
             "{} was removed",
@@ -2125,7 +2137,7 @@ fn a_closed_change_s_scratch_is_removed_and_no_other() {
         .iter()
         .filter(|line| line.contains("scratch "))
         .collect();
-    assert_eq!(said.len(), 6, "{said:#?}");
+    assert_eq!(said.len(), 7, "{said:#?}");
 }
 
 #[test]

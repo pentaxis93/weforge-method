@@ -295,8 +295,9 @@ what an earlier step handled:
 11. Each rig's checkout, brought level with the forge's head as `close build`
     does, and the litter's exclusion appended once to each rig's repository and
     the city's `info/exclude`.
-12. What a closed feature keeps under the environment's scratch directory: each
-    file or directory directly under it whose name is a feature's slug, or the
+12. What a closed feature keeps under the environment's scratch directory, and
+    in the publish evidence at `<city>/.gc/runtime/packs/weforge-method/evidence/`:
+    each file or directory directly under either whose name is a feature's slug, or the
     slug followed by `-` or `.` and anything else, where every epic carrying
     that slug with no parent, in the city's scope and in each rig's, is closed.
     A slug is a label of two words or more in kebab case, lowercase letters

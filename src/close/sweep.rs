@@ -21,7 +21,8 @@
 //! 9. the store processes of a scope that is no longer the city's or a rig's;
 //! 10. the pack cache's unreferenced clones;
 //! 11. each rig's checkout, brought level, and the litter's exclusion;
-//! 12. what a closed change keeps under the environment's scratch directory.
+//! 12. what a closed change keeps under the environment's scratch directory and
+//!     in the city's publish evidence.
 //!
 //! It never removes a worktree or a change's scratch that an open session or
 //! an open bead names or that a process works in, or anything holding a commit
@@ -63,6 +64,7 @@ use crate::capacity::table::{self, Shape};
 use crate::hand::Stop;
 use crate::litter::{LITTER, only_litter};
 use crate::policy::hands;
+use crate::state;
 use crate::wait;
 use crate::workspace;
 
@@ -1501,7 +1503,8 @@ impl Sweep<'_> {
 
     // 12. A closed change's scratch.
 
-    /// Remove each entry directly under the scratch directory that a closed
+    /// Remove each entry directly under the scratch directory, and under the
+    /// publish evidence, whose text `push` has committed, that a closed
     /// change owns: its name is the change's slug, or the slug and a suffix
     /// set apart by `-` or `.`, the longest slug that matches owning it, and
     /// every epic carrying that slug is closed. An entry an open session or
@@ -1511,7 +1514,8 @@ impl Sweep<'_> {
             return;
         };
         let mut used: Option<Vec<PathBuf>> = None;
-        for entry in children(dir) {
+        let evidence = children(&state::evidence_root(&self.city));
+        for entry in children(dir).into_iter().chain(evidence) {
             let Some(name) = entry.file_name().and_then(OsStr::to_str) else {
                 continue;
             };

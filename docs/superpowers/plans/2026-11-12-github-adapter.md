@@ -66,9 +66,8 @@ Every dispatched task's brief sends its worker here.
   answers mode: canned answers keyed by the program's name and its exact
   arguments, popped per call, and the call log), linked as `rad`, `gh` and `git`
   as `tests/forge.rs` links them; no test reaches GitHub or Radicle. GitHub's
-  answers are the first trial's, reduced and kept in
-  `docs/superpowers/builds/github-adapter/captures/`, and owner-merge's in
-  `docs/superpowers/builds/owner-merge-plan/captures/github/`. A task copies
+  answers are the first trial's and owner-merge's trial's, reduced and kept in
+  `docs/superpowers/builds/github-adapter/captures/`. A task copies
   what it needs to `tests/fixtures/github/`. In them the author is a person's
   account; where a test needs the App's, it is the settings fixture's bot, of
   `type` `Bot`, in the shape of owner-merge's `issue-comments.json`.

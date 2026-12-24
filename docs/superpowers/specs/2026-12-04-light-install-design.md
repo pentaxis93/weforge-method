@@ -1640,7 +1640,8 @@ The feature is complete when:
   the installed factory, the wrappers, the unit, the account contract, the
   upgrade, the README's steps by hand, and Left to the Mayor.
 - weforge-method, `docs/superpowers/specs/2026-11-17-owner-merge-design.md`
-  and `docs/superpowers/builds/owner-merge-plan/trial.md`: who can merge, the
+  and `docs/superpowers/builds/owner-merge-plan/trial.md`, which commit
+  9f68e8a7 still holds: who can merge, the
   owner's identities, and the trial's facts on delegates.
 - The present `weforge` command, in the Hub's repository: its install
   script, `release/install.sh`, and its verbs.

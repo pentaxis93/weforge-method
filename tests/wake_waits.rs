@@ -427,6 +427,32 @@ fn a_repository_whose_owner_cannot_merge_mails_once() {
 }
 
 #[test]
+fn where_the_factory_merges_an_unnamed_owner_is_not_mailed() {
+    // A hand's open patch, in a city that merges and names no owner.
+    let p = Patrol::new();
+    p.file(
+        "owner",
+        json!({"owner": {"merge": "owner-not-delegate", "word": "owner-unnamed"}}).to_string(),
+    );
+    p.state("open");
+    p.waits(&[]);
+    // Where the owner merges, both are told.
+    assert_eq!(mails(&p.run(0)).len(), 2);
+    fs::write(
+        p.city.join("weforge.toml"),
+        "[autonomy]\nmerge = \"factory\"\n",
+    )
+    .unwrap();
+    assert!(mails(&p.run(0)).is_empty());
+    // What was told before the line is forgotten without a word.
+    let held = format!("{} {}", reported("cannot-merge"), reported("owner-unnamed"));
+    p.waits(&[("weforge.wait.reported", &held)]);
+    let calls = p.run(0);
+    assert!(mails(&calls).is_empty(), "{calls:?}");
+    at(&calls, "--unset-metadata weforge.wait.reported");
+}
+
+#[test]
 fn the_least_recently_read_goes_first_and_the_limit_stops_the_run() {
     let p = Patrol::new();
     let waits = [part("wm-part", "open", &[]), part("wm-second", "open", &[])];

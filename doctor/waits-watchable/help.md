@@ -6,7 +6,10 @@ silence, so this check names each one.
 It reads `weforge-forge default-branch --owner` once for every repository
 where a proposal waits and, in a city whose `weforge.toml` sets no `merge =
 "factory"`, for every rig's repository on Radicle, since any of them may hold
-a proposal for its owner. Each line names the repository and what is wrong:
+a proposal for its owner. Where the city merges and `owner_dids` is empty, no
+owner has to be named: neither `owner-not-delegate` nor `owner-unnamed` is a
+line here, and the patrol mails neither. Each line names the repository and what
+is wrong:
 
 | Case | What is wrong, and what mends it |
 | --- | --- |

@@ -132,10 +132,18 @@ fn forge(wake: &Wake, repository: &Path, rest: &[&str]) -> Result<Value, String>
 pub(crate) fn owner(wake: &Wake, repository: &Path) -> Result<Owner, String> {
     let answer = forge(wake, repository, &["default-branch", "--owner"])?;
     let case = |name: &str| answer["owner"][name].as_str().map(String::from);
-    Ok(Owner {
+    let mut owner = Owner {
         merge: case("merge"),
         word: case("word"),
-    })
+    };
+    // Where the factory merges, no owner has to be named.
+    if owner.word.as_deref() == Some("owner-unnamed")
+        && crate::settings::load(wake.city).is_ok_and(|settings| settings.autonomy.merge)
+    {
+        owner.merge = Some("ok".into());
+        owner.word = Some("ok".into());
+    }
+    Ok(owner)
 }
 
 /// What the forge's verdict leaves of a wait.

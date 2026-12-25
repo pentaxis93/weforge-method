@@ -12,15 +12,16 @@ The sweep lists the steps of every graph.v2 root, two bd reads each, one of
 which fetches every ephemeral row: on a city with several hundred roots it
 ran for over an hour after a start and was the largest user of the stores.
 
-The delta pass runs on the tick and asks the city store for the roots the
-journal named by ListQuery.IDs. bd list has no ID filter, so BdStore lists
+The delta pass runs on the tick and asks the city's graph store for the roots
+the journal named by ListQuery.IDs. bd list has no ID filter, so BdStore lists
 the whole store and filters in Go: 14 to 24 s of a tick on a city of seven
 stores, to find nothing for a root that lives in a rig's store.
 
-Both now run only where supervisor.toml names an export. Elsewhere a dropped
-fact stays missing; a city that configures an export later repairs it with the
-sweep at its start. A forwarder that takes these facts off the supervisor's
-stream with no [events.export] gets no repairs.
+Both now run only where supervisor.toml names an export, or cannot be read.
+Elsewhere a dropped fact stays missing; a city that configures an export later
+repairs, with the sweep at its start, those of the workflows still in its
+stores. A forwarder that takes these facts off the supervisor's stream with no
+[events.export] gets no repairs.
 ---
  cmd/gc/api_state.go         |  6 ++++--
  cmd/gc/event_export.go      |  8 ++++++++
@@ -29,7 +30,7 @@ stream with no [events.export] gets no repairs.
  4 files changed, 53 insertions(+), 3 deletions(-)
 
 diff --git a/cmd/gc/api_state.go b/cmd/gc/api_state.go
-index 0f2842ec89f48a68520874d46817753d8e66b113..6d5776af5dc7a2c6ad7d9b7937326fee332d2523 100644
+index 0f2842ec89f48a68520874d46817753d8e66b113..38a26c760e4097117ae8346ee18f5efb41ce0e81 100644
 --- a/cmd/gc/api_state.go
 +++ b/cmd/gc/api_state.go
 @@ -579,7 +579,9 @@ func (cs *controllerState) reconcileExecutionCompletions() {
@@ -39,7 +40,7 @@ index 0f2842ec89f48a68520874d46817753d8e66b113..6d5776af5dc7a2c6ad7d9b7937326fee
 -// all — neither the graph stores nor the journal — which is the steady tick.
 +// all — neither the graph stores nor the journal — which is the steady tick. It
 +// reads nothing either where no event export is configured, since nothing else
-+// reads the facts it repairs.
++// in gc reads the facts it repairs.
  //
  // The idempotency record is kept WARM across ticks. Rebuilding it per pass was
  // a full O(retained-history) journal read on every tick that named a root, which
@@ -53,7 +54,7 @@ index 0f2842ec89f48a68520874d46817753d8e66b113..6d5776af5dc7a2c6ad7d9b7937326fee
  	}
  	ep, graphStores := cs.completionReconcileInputs(runtimePlane)
 diff --git a/cmd/gc/event_export.go b/cmd/gc/event_export.go
-index 82a69620bafd57d8227ea03ada5a7b94cabc13a0..41923b9590e7c6db585a053f5b1c7dec76fc76d5 100644
+index 82a69620bafd57d8227ea03ada5a7b94cabc13a0..4a3637bc2903cfac514c01798fa1588771324d71 100644
 --- a/cmd/gc/event_export.go
 +++ b/cmd/gc/event_export.go
 @@ -51,6 +51,14 @@ func armSupervisorTranscriptMetaFromEnv(stderr io.Writer) {
@@ -61,8 +62,8 @@ index 82a69620bafd57d8227ea03ada5a7b94cabc13a0..41923b9590e7c6db585a053f5b1c7dec
  }
  
 +// eventExportConfigured reports whether the supervisor ships events, the only
-+// use of the completion facts that the completions sweep and the tick's delta
-+// pass repair. A configuration that cannot be read counts as one that does.
++// use gc has for the completion facts that the completions sweep and the tick's
++// delta pass repair. A configuration that cannot be read counts as one that does.
 +func eventExportConfigured() bool {
 +	cfg, err := supervisorLoadConfig(supervisor.ConfigPath())
 +	return err != nil || cfg.Events.Export.Enabled()

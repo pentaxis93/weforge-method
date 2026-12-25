@@ -13,9 +13,9 @@ tick for 10 to 14 s.
 Each read now records bd's status as SourceStatus, and a live list skips a
 cached row whose recorded status is not the one asked for. Such a row was
 never part of the list's result. The re-read did refresh the cache, which the
-close-time check reads: a change another process makes to a parked row, an
-assignment among them, now reaches the cache by its event or the next
-reconcile (30 to 120 s) and no longer by the next index build.
+close-time check reads: where another process assigns or closes a row that
+stays out of both live lists, the cache now learns it from the change's event
+or the next reconcile (30 to 120 s) and no longer from the next index build.
 
 Backport of part of gastownhall/gascity b44d3097e (#7809): BdStore only.
 NativeDoltStore records no source status, because this release lacks that

@@ -266,10 +266,7 @@ Your levers are:
 - **Lift:** start the first piece under `Next`, or another there.
 - **Assign:** at each sling, choose the providers a build's implementing and
   reviewing run on with `gc weforge-method route assign`, as "From the approved
-  plan to a build" says. It stands in place of moving a group of roles between
-  providers, which the city's table no longer allows (`route set` is refused),
-  because the table names kinds of work and a meter chooses a provider, never a
-  tier.
+  plan to a build" says. A meter chooses a provider, never a tier.
 
 Steer burn by which ready work goes first and which provider it runs on, never
 by holding or stopping work. Start the next piece, lowest priority number

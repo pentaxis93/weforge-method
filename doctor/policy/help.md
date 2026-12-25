@@ -1,5 +1,5 @@
-The city's capacity table sets the model policy in its second shape, marked by
-`[policy]`. This check reads the table, the live listing of agents
+The city's capacity table sets the model policy under `[policy]` and
+`[kinds.*]`. This check reads the table, the live listing of agents
 (`gc agent list --json`), the resolved configuration (`gc config show --json`)
 and the routes fragment `policy apply` writes, and reports where they disagree.
 It changes no table, fragment or configuration.
@@ -11,7 +11,6 @@ warning, and 2 a failure.
 
 Warnings:
 
-- `no-policy`: the table is in today's shape. This is the only finding then.
 - `unlisted`: an agent no kind lists, which starts on its launch route, or at
   the research tier where the table has no `[launch]`. The hand's agent is
   exempt, since a hand's kind is its charge's.

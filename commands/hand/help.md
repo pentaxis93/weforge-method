@@ -49,9 +49,9 @@ purpose.
 
 ## The hand's kind
 
-In a city whose `capacity.toml` has the new shape (a `[policy]` table), a hand
-starts on the model and effort of its kind of work, and the command accepts no
-model by name. Before it makes anything it finds the kind:
+In a city with a `capacity.toml`, a hand starts on the model and effort of its
+kind of work, and the command accepts no model by name. Before it makes
+anything it finds the kind:
 
 1. An open session for the alias refuses `--kind` and `--move`, and otherwise
    is attached to as before. If its recorded kind is not the one its bead's
@@ -82,8 +82,8 @@ work would be paid from credits, and says until when.
 The command writes the move's reason and `weforge.policy.moved` mark on the
 bead in its own store. It records the kind, provider, charge's working
 arrangement and move in `hands.json` before it creates the session. `close
-hand` removes the record. A city with a legacy capacity table starts its
-default hand and refuses `--kind` and `--move`.
+hand` removes the record. A city with no `capacity.toml` starts its default
+hand and refuses `--kind` and `--move`.
 
 ## What the launcher does
 
@@ -113,8 +113,8 @@ session: <alias> started|attached|existing [<id>]
 mail: <alias>
 ```
 
-The `kind:` line is printed only in a city of the new shape, for a session it
-starts. `existing` is for `--no-attach` with an open session, and then carries its id.
+The `kind:` line is printed when the city has a `capacity.toml`, for a session
+it starts. `existing` is for `--no-attach` with an open session, and then carries its id.
 The mail address is the alias. The worktree's path is the real one, with no
 link in it, even when the worktrees directory is a link.
 

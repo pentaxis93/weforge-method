@@ -8,6 +8,8 @@ Proposed
 
 It amends [ADR 0007](0007-capability-tiers-separate-work-from-models.md), [ADR 0026](0026-a-city-s-capacity-is-its-subscriptions-burn-read-by-a-meter-shown-by-a-card-and-steered-by-the-mayor.md) and [ADR 0027](0027-a-route-s-proof-belongs-to-a-pair-and-is-kept-standing.md).
 
+Note (2026-12-25): the older `[groups]` table shape, its retired `gated` key, and `route set` are removed; `[policy]` and `[kinds.*]` are the table's sole shape.
+
 ## Context
 
 Which model does a piece of work is a question of money: how fast a

@@ -14,6 +14,8 @@ Amended 2026-12-24: an allowance is a stock to spend until its reset, so the car
 
 Amended 2026-12-25: the city still aims to have each subscription at about 100 percent used at its reset, as a target the Mayor steers toward and not a rule, with no steady speed asked.
 
+Amended 2026-12-25: the older `[groups]` table shape, its retired `gated` key, the card's `routes` array, and `route set` are removed; every table holds `[policy]` and `[kinds.*]`.
+
 ## Context
 
 A count of slots does not say how much work a city can carry. Its providers

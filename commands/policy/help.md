@@ -1,9 +1,7 @@
 # The city's model policy
 
 Use the city's capacity table to see which provider, model and effort each
-kind of work runs on, and why, and to write them into the routes fragment. A
-city's policy takes effect when its `capacity.toml` holds `[policy]`; until then
-the program says so and changes nothing.
+kind of work runs on, and why, and to write them into the routes fragment.
 The Mayor or a person at a terminal can also move the next agent of a kind one
 tier for a particular piece of work, with a recorded reason.
 
@@ -83,15 +81,14 @@ the same command, `weforge-policy admit`, for `SessionStart`, `PreToolUse`
 on `Agent`, `Bash` and `Workflow`, `PostToolUse` on `Agent`, and
 `PreModelSwitch`, with a ten-second hook timeout.
 
-For a city whose table holds `[policy]`, `apply` adds Codex's types and hooks
-to the routes fragment's provider arguments. The hooks cover `SessionStart`,
+`apply` adds Codex's types and hooks to the routes fragment's provider
+arguments. The hooks cover `SessionStart`,
 `PreToolUse` on `.*spawn_agent` and `Bash`, and `SubagentStart`, with the same
 command and timeout. The arguments also include
 `--dangerously-bypass-hook-trust`: the pack's hooks cannot otherwise run
 without a project's trust hash. The flag lets other project hooks in the
 session's directory run without that hash too. The city's sessions already
-bypass approvals and the sandbox. No Codex overlay file is staged; a city
-with a table of today's shape receives none of these Codex additions.
+bypass approvals and the sandbox. No Codex overlay file is staged.
 
 `admit` reads one harness hook event as JSON from standard input. For Claude
 Code's `Agent` and Codex's `spawn_agent`, it sets the model and effort of the
@@ -131,9 +128,9 @@ read, goes through as the session made it. An answer that cannot be written is
 told on standard error and recorded as a failure, as below. If it cannot answer
 it prints no decision, exits `0`, explains the failure on standard error and
 records it where the log can be written within its last 100 ms. This lets the
-session continue when the hook itself fails. A missing `capacity.toml` or a
-table of today's shape is completely silent and writes nothing. `admit` always
-exits `0`; its deny decision is what refuses a call.
+session continue when the hook itself fails. A missing `capacity.toml` is
+completely silent and writes nothing. `admit` always exits `0`; its deny
+decision is what refuses a call.
 
 The Bash hook refuses commands that directly start `claude` or `codex`, and
 points to `policy run`. It reads each command's program, including after shell
@@ -206,9 +203,8 @@ allowance is used up and a run would be paid from the account's credits, so
 `run` refuses and says until when. Where no answer comes within ten seconds, the
 run goes on.
 
-A legacy table starts no harness and exits `2`, reporting that the city has
-no policy. A refused launch exits `1`; after a successful replacement, the
-harness supplies the exit status.
+A refused launch exits `1`; after a successful replacement, the harness
+supplies the exit status.
 
 ## Apply
 
@@ -224,9 +220,9 @@ says `rig = "*"`: Gas City applies a city patch of a bare name to the pack's
 agent alone. A patch of that agent in `city.toml` needs the same line. The
 owner of the city runs `apply`
 after editing the table, after a pack update adds or removes an agent, and when
-`check` says the fragment is out of date. In a city of the new shape,
-`weforge-upgrade`, and in a city still pinned through `packs.lock` the program
-of its own pin order, runs it after each move of the pack.
+`check` says the fragment is out of date. `weforge-upgrade`, and in a city
+still pinned through `packs.lock` the program of its own pin order, runs it
+after each move of the pack.
 It lists the city's agents, writes one entry for each, naming its provider,
 model and effort, and reloads softly: a kind's role at its kind's model and
 effort, and any other agent at its launch route (see Launch routes). The
@@ -333,10 +329,9 @@ an included file's provider into one that `city.toml` declares field by field
 and drops its `option_defaults`, so a launch default written over a declaration in
 `city.toml` never reaches the provider, and an agent the fragment does not name
 starts on the harness's own defaults (Claude at effort `max` with no model,
-Codex on `gpt-5.5`). A city in the new shape therefore declares neither
-provider in `city.toml`, and gives its own settings for them as
-`[[patches.providers]]` entries, which Gas City applies after the files are
-merged:
+Codex on `gpt-5.5`). A city therefore declares neither provider in `city.toml`,
+and gives its own settings for them as `[[patches.providers]]` entries, which
+Gas City applies after the files are merged:
 
 ```toml
 [[patches.providers]]
@@ -408,8 +403,7 @@ disagree, and changes nothing. It is also the pack's `policy` check of
 its kind, failures first, and `level` follows the first line where there are
 none.
 
-Warnings: `no-policy` (the table is in today's shape, which is then the only
-finding), `unlisted` (an agent no kind lists), `role` (a kind lists a role that
+Warnings: `unlisted` (an agent no kind lists), `role` (a kind lists a role that
 matches no listed agent), `ambiguous` (a role matches two agents of one scope),
 `fragment` (the fragment is absent, or is not what `apply` would write now),
 `fragment-old` (the fragment is older than `capacity.toml`) and `unchecked`
@@ -496,8 +490,7 @@ An agent is held to the `agent` line its call joins, by `tool_use_id` for Claude
 and by `task_name` and `agent_path` for Codex, under the thread that started it,
 and a workflow's agent to the research floor on record.
 
-`look` exits `0` whatever it finds; in a table of today's shape it says the city
-has no policy yet.
+`look` exits `0` whatever it finds.
 
 ## Moves
 
@@ -533,16 +526,13 @@ read.
 
 ## Exit status
 
-`0` done, and also for a city whose table is in today's shape, where the
-program says the city has no policy yet; `1` a resolution or move refused, a role
+`0` done; `1` a resolution or move refused, a role
 that matches two agents of one scope, or an `apply` that could not list,
 write or reload; `2` a table that cannot be read whole,
 whose message names `capacity.toml` and the line, or invalid arguments.
 
 `admit` has its own exit status, given above. `check` has its own exit status,
-except that a table that cannot
-be read whole is `2` as for the others, and a table of today's shape is the
-warning `no-policy`, `1`.
+except that a table that cannot be read whole is `2` as for the others.
 
 `show`, `resolve`, `room`, `check`, `look` and `moves` only read; `apply` writes the fragment and asks gc to reload. `move` writes
 the move history, and `moves` records there the lapse of expired moves.

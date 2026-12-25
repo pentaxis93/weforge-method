@@ -103,27 +103,21 @@ The rest reports facts from these sources:
   in place of `it`. The purpose appears when the table supplies one. A contained
   meter whose window is shorter than a day, as Gemini's five hours, is shown
   only from 80% used; `--json` always gives it.
-- `Routes`: each group's city model by its capacity class name, plus the standing
-  alternate's display name on another provider and its current proof status.
-  `set apart` counts role, rig and proof entries
-  that select a different model; `gc weforge-method route show` names them.
-  Proofs and audits come from the city's store; routes come from `routes.json`,
-  using table defaults when absent. Closed proof entries still in that state warn
-  by rig and group. A city with one provider has no Routes line.
-  In a city whose table names kinds, the line shows each convoy kind's tier
-  with each provider's model at it and that model's proof, as `implement:
-  middleweight (Sonnet proven, Terra smoke test due)`, and a second `Routes`
-  line gives each rig's standing assignment, as `assigned workshop: implement on
-  codex (Terra, middleweight, high), review on claude (Sonnet, middleweight,
-  high, proof)`: the provider, then the model, the tier it runs at, its effort,
-  `moved up` or `moved down` where the Mayor moved the kind a tier, and `proof`
-  where an open proof, not the ordinary assignment, gives it. A rig running its
-  first proof shows it alone. It names no part or proof task: those are store
-  ids. The routes state is read in both shapes, and an unreadable one is named
-  as `unreadable: routes`. The proof shown is the one `route` derives: the card
-  reads each provider's current harness, so a proof recorded under another
-  command or version shows `smoke test due`, and a harness it cannot read is
-  a `Routes    warning:` line, its proofs read by effort alone.
+- `Routes`: each convoy kind's tier with each provider's model at it and that
+  model's proof, as `implement: middleweight (Sonnet proven, Terra smoke test
+  due)`, and a second `Routes` line giving each rig's or `city`'s standing
+  assignment, as `assigned workshop: implement on codex (Terra, middleweight,
+  high), review on claude (Sonnet, middleweight, high, proof)`: the provider,
+  then the model, the tier it runs at, its effort, `moved up` or `moved down`
+  where the Mayor moved the kind a tier, and `proof` where an open proof, not
+  the ordinary assignment, gives it. A rig running its first proof shows it
+  alone. It names no part or proof task: those are store ids. Proofs come from
+  the city's store; assignments and open proofs come from `routes.json`, and an
+  unreadable state is named as `unreadable: routes`. Closed proof entries still
+  in that state warn by rig and kind. The proof shown is the one `route`
+  derives: the card reads each provider's current harness, so a proof recorded
+  under another command or version shows `smoke test due`, and a harness it
+  cannot read is a `Routes    warning:` line, its proofs read by effort alone.
 - `Running`: the running convoy builds and their rigs, charged hands working
   parts or their tasks, and brainstorms in progress. No count holds them: the
   Mayor judges the machine from the next line.
@@ -143,12 +137,6 @@ The Mayor opens a brainstorm when the brainstorm's provider has a brainstorm's
 cost left, the table's `brainstorm_cost`; when that account would be used up
 before its reset, or the meter within it for design is near its cap, the Mayor
 looks more closely before opening one.
-
-A table that still names a meter with the retired `gated` key is read as that
-meter within its provider's, with no use, and every command warns on standard
-error that the key is to be replaced by the meter's declaration. A `gated`
-that names no scoped meter of a provider in the table is not read, and the
-warning says to remove it.
 
 ## JSON output
 
@@ -171,17 +159,13 @@ warning says to remove it.
   its read is the first to fail. A meter within another names that meter in
   `within` and its purpose in `use`. Other meters have null `within` and `use`. A failure has `kind`
   and `since`. Times use the UTC ISO format.
-- `routes`: `group`, `model` (the city model's capacity class name), `alternate`
-  (its display name), `proven` for the alternate, and `set_apart`. A single
-  provider, and a table of kinds, give an empty array.
-- `kinds`: in a table of kinds, one object per convoy kind with `kind`, `tier`
-  and `providers`, each with `provider`, `model`, `effort` and `proof` (`proven`,
-  `smoke test due` or `unproven`); an empty array otherwise.
-- `assignments`: in a table of kinds, an object by rig, or `city`, holding for
-  each kind it stands assigned (`implement`, `review`, `upkeep`) the `provider`,
-  the `tier` it runs at after any move, its `model` and `effort`, `move` (`up`,
-  `down` or null) and `proof` (true where an open proof gives it); an empty
-  object otherwise.
+- `kinds`: one object per convoy kind with `kind`, `tier` and `providers`, each
+  with `provider`, `model`, `effort` and `proof` (`proven`, `smoke test due` or
+  `unproven`).
+- `assignments`: an object by rig, or `city`, holding for each kind it stands
+  assigned (`implement`, `review`, `upkeep`) the `provider`, the `tier` it runs
+  at after any move, its `model` and `effort`, `move` (`up`, `down` or null)
+  and `proof` (true where an open proof gives it).
 - `warnings`: route warnings and `unreadable: <scope>` messages. JSON remains
   one object even when a scope cannot be read.
 - `running`: `builds`, `rigs`, `hands`, `brainstorms`.

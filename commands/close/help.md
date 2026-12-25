@@ -97,10 +97,9 @@ printed while the later steps still run:
    release's own write leaves no moment at which the bead could be routed.
    A bead that stays assigned would have the wake's sweep report a hand
    closed on purpose as gone.
-   In a city whose `capacity.toml` has the new shape it then removes the
-   alias's entry from `hands.json`, the record of the hand's kind that
-   `gc weforge-method hand` wrote, and prints `released: kind record` where
-   it removed one.
+   In a city with a `capacity.toml`, it then removes the alias's entry from
+   `hands.json`, the record of the hand's kind that `gc weforge-method hand`
+   wrote, and prints `released: kind record` where it removed one.
 4. Remove the worktree. Then, when the close closed a session, released a
    bead or removed the worktree, look again every 5 seconds for
    `WEFORGE_CLOSE_LOOK_AGAIN` seconds (default 150), because Gas City

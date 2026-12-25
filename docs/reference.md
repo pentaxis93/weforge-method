@@ -505,30 +505,26 @@ shows any meter it cannot read now as of its last reading's time, or as
 missing where it has none. The
 `capacity-meter` order runs `weforge-capacity meter` hourly, recording provider
 gauges outside git and the store as the record of the city's burn. The city's
-`capacity.toml` names its providers, capacity classes and role groups with their
-ranges. `gc weforge-method route` moves a group or role to a proven model and
-runs proofs. A proven model stays proven across pin moves until its harness,
-the harness's version or its effort changes. The command writes `routes.toml`,
-the complete routes fragment the city includes, and reloads softly. The table
-has a second shape, marked by `[policy]`, in which the classes carry each
-provider's effort and the kinds of work, from a fixed vocabulary, carry their
+`capacity.toml` names its providers, capacity classes with each provider's
+effort, `[policy]`, and kinds of work from a fixed vocabulary with each kind's
 tier, reason, tie, roles and formula. The `weforge-policy` program runs as
-`gc weforge-method policy`: `policy show` prints
-what each kind runs on, `policy resolve <kind>` turns one into a provider,
-model and effort, and `policy room <kind> --author <family>` names the provider
-of another family with the most left to take it. A city's policy takes effect when its table holds `[policy]`;
-in a table of today's shape `policy` says the city has no policy yet. In the
-new shape `route show` lists each convoy kind's tier, each provider's model at
-it with its proof, and each rig's assignment; `route set` is refused, because
-moving a group between providers retires as the Mayor's lever; and `route
-assign <part|city>` chooses the providers a part's build runs on, by the
-meters' room, and records the choice on the part. The card's Routes line shows
-the same tiers, proofs and assignments, each assignment at the model and tier it
-runs at, after any move and under any open proof. In the new shape `policy apply`
-writes `routes.toml` with an entry for every agent the city lists at its kind's tier, and what every
-session of a provider is given at its start, reloads softly, and records what each agent runs at. The owner runs
-it after editing the table. The pin and the upgrade run it after each move of the
-pack, and lead the new pack's routes in ahead of the move
+`gc weforge-method policy`: `policy show` prints what each kind runs on,
+`policy resolve <kind>` turns one into a provider, model and effort, and
+`policy room <kind> --author <family>` names the provider of another family
+with the most left to take it. `gc weforge-method route` shows each convoy
+kind's tier, each provider's model at it with its proof, and each rig's
+assignment; `route assign <part|city>` chooses the providers a part's build (or
+the city's upkeep) runs on, by the meters' room, and records the choice on the
+part; and `route prove`, `route proved` and `route failed` run and end proofs.
+A proven model stays proven across pin moves until its harness, the harness's
+version or its effort changes. The card's Routes lines show the same tiers,
+proofs and assignments, each assignment at the model and tier it runs at, after
+any move and under any open proof. `policy apply` writes `routes.toml`, the
+complete routes fragment the city includes, with an entry for every agent the
+city lists at its kind's tier and what every session of a provider is given at
+its start, reloads softly, and records what each agent runs at. The owner runs
+it after editing the table. The pin and the upgrade run it after each move of
+the pack, and lead the new pack's routes in ahead of the move
 ([ADR 0067](adr/0067-a-move-of-the-pack-leads-the-new-routes-in-ahead-of-it.md)).
 `gc weforge-method hand` takes the kind from the bead's phase or `--kind`.
 A hand working alone starts on the kind's provider. A hand working with
@@ -536,29 +532,26 @@ a person uses the kind's tier on Claude for Remote Control. The hand keeps
 its provider across restarts. The launcher applies the kind's model and effort
 with any recorded tier move and writes the result to the policy log.
 `close hand` removes the hand's kind record. The pack's
-`policy` check warns of a city with no policy, an agent no kind lists and a
-fragment out of date, and fails a second model above its tier, the subagent
-model's force variable, a provider the configuration gives no launch default
-and an agent whose provider cannot run its model.
+`policy` check warns of an agent no kind lists and a fragment out of date, and
+fails a second model above its tier, the subagent model's force variable, a
+provider the configuration gives no launch default and an agent whose provider
+cannot run its model.
 
 Every Claude session the city starts receives the pack's overlay: hooks for
 session starts, agent calls, shell commands, workflows and model switches,
 and an agent type `weforge-method-<kind>` for each of the nine kinds. Each type
-leaves its model and effort to the city's policy. In the new shape, the routes
-fragment declares the Claude and Codex providers itself and gives each its
-launch default from the table's `[launch]`, else the research tier; the
-research tier as the floor for the agents a session starts; the policy's speed
-settings; and Claude's short names and second-model switch. Gas City 1.5.1
-drops a fragment's launch default for a provider that `city.toml` also
-declares, so a city in
-the new shape gives its own settings for those two providers as
-`[[patches.providers]]` entries.
+leaves its model and effort to the city's policy. The routes fragment declares
+the Claude and Codex providers itself and gives each its launch default from
+the table's `[launch]`, else the research tier; the research tier as the floor
+for the agents a session starts; the policy's speed settings; and Claude's
+short names and second-model switch. Gas City 1.5.1 drops a fragment's launch
+default for a provider that `city.toml` also declares, so a city gives its own
+settings for those two providers as `[[patches.providers]]` entries.
 It also gives Codex its agent types and session, agent and shell hooks through
 its arguments. Codex takes `--dangerously-bypass-hook-trust` because its pack
 hooks otherwise cannot run without a project's trust hash. The flag also lets
 other project hooks in the session's directory run without that hash; the
-city's sessions already bypass approvals and the sandbox. Codex receives
-these hooks, types and trust flag together only in the new shape.
+city's sessions already bypass approvals and the sandbox.
 
 An agent call names its kind and keeps the session's provider. The hook sets
 its model and effort, keeps a lower choice and refuses a higher or unknown
@@ -570,7 +563,7 @@ which starts no Codex run that would be paid from credits.
 An ordinary session's workflow cannot name a model or effort above research.
 Session starts, the model that ran and model switches are recorded. A hook
 that cannot answer lets the call through and reports the failure; in a city
-with no policy the hooks are silent. The [policy help](../commands/policy/help.md)
+with no `capacity.toml` the hooks are silent. The [policy help](../commands/policy/help.md)
 describes these doors and the Mayor's recorded one-tier move.
 
 `gc weforge-method policy look <session>` says what one named session and the

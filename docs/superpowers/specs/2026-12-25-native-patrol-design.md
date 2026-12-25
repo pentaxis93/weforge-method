@@ -10,7 +10,9 @@ Status: derived alone, on the in-city route, on 2026-12-25, by a hand of the
 weforge-method rig on Claude Opus 5.6 (`claude-opus-5-6`), from the change's
 brief on its epic and the Mayor's charge of the same day. The operator was not
 in the session. Reviewed on 2026-12-25 by Gemini Neon (`gemini-4-neon-high`),
-approvable after revision; revised to the triage the same day.
+approvable after revision; revised to the triage the same day. Returned by the
+liaison the same day with three corrections on the clearing of the tracking
+rows, and revised to them.
 
 Sources read: weforge-method at c39e5462 (including
 `skills/derivation/SKILL.md`, the method followed here); weforge-commons at
@@ -18,9 +20,10 @@ b412dae; the city's repository at e29083c; Gas City at tag v1.5.1 (4f698fe2),
 its `bd` and core packs whole where they bear on an order, the same files at
 tags v1.5.2 and v1.5.3 where named, and on `main` as GitHub served it on
 2026-12-25; the operator's standing decisions, the city's event log from
-2026-12-23 21:06Z to 2026-12-25 15:24Z, and the archive its JSONL export
-writes. Nothing was run against the planning stores to measure them. Claims
-these sources do not establish are marked [unverified] and gathered under
+2026-12-23 21:06Z to 2026-12-25 15:24Z and its archive from 2026-12-14 to
+2026-12-23, the controller's journal from 2026-12-14, and the archive the JSONL
+export writes. The hand ran nothing against the planning stores to measure them.
+Claims these sources do not establish are marked [unverified] and gathered under
 Unverified repository claims (for the plan).
 
 ## Intent
@@ -185,24 +188,49 @@ already have.
 Two programs delete those rows. The controller's own prune takes at most 100
 every 15 minutes. `order-tracking-sweep` also deletes every row past the age
 each time it runs, one at a time and with no limit, since upstream's order
-passes `--confirm`. About 300 rows an hour have gathered since the change, so
-the return makes up to 20,000 old enough at once. The order would then delete
-for its whole 5 minutes, be cut off, and start again, with the store under that
-load for as long as it lasts. In November's trial on a copy of the city, 13 of
-its runs in a row ended at that timeout, and a backlog is the likely cause.
-In ordinary running the order has been seen to delete next to nothing, for a
-reason not found, which is no ground to count on it here.
+passes `--confirm`. While 6 hours was in force the order did most of the work.
+From 17 to 22 December the city fired 5,600 to 6,700 orders a day, and the
+controller's prune took 1,316 to 1,474 rows of each day's, about 15 a run. No
+backlog was left from that time, so the order took the rest, about four fifths.
+Its runs show it: a median of 44 to 70 seconds then and 22 now, when no row is
+old enough to delete, which comes to about 2 seconds a row.
 
-So `order-tracking-sweep` joins `[orders] skip` in the same change that sets
-`6h`, and the controller's prune clears the rows alone. Nothing else is lost
-meanwhile: the order's other work, closing the row of a run that died, the
-controller also does by itself, for rows 2 minutes old where the order waits
-10. At its limit the prune takes 9,600 rows a day against the 7,121 the city
-wrote on 2026-12-24, so 20,000 rows take eight days or more. They are cleared
-when the controller's journal shows prunes of fewer than 100 rows, with no error
-and no prune passed over. The skip then comes out again. If two weeks do not bring that, the prune is
-not keeping up with the city's own rate, and the worker takes it to the Mayor.
-A new city starts at 6 hours and needs none of this.
+At 15:48Z on 2026-12-25 the store held 13,656 closed rows, by the liaison's
+count. They grow by about 7,000 a day until the first reach 72 hours, on 26
+December, so the return makes up to 20,000 old enough at once. There are two ways to clear them:
+
+- **Leave the order on.** At 2 seconds a row it would delete for its whole 5
+  minutes, be cut off, and start again, for half a day or more. In November's
+  trial on a copy of the city, 13 of its runs in a row ended so, probably over a
+  backlog. From 14 to 23 December, in the 39 windows where a sweep ran for 4
+  minutes or more, the rest of the city was slower: `beads-health` took a median
+  of 10 seconds against 3 beside a sweep of under a minute, and `wake-sweep` 45
+  against 8. Whether the long sweep caused that or suffered from it, the log
+  does not say.
+- **Skip the order and let the controller's prune clear them alone.** Its limit
+  keeps the load small, but it has never been seen to work at that limit. It
+  must carry the city's whole daily rate, about five times what it did in
+  December, before it gains on the backlog. At 100 rows every 15 minutes it
+  takes 9,600 a day against the 7,121 the city wrote on 2026-12-24, which leaves
+  about 2,500 a day for the backlog, so eight days is the best case and not the
+  expected one. At 2 seconds a row a run of 100 fits its 15 minutes easily. At
+  the 7 to 12 seconds a row that the city's settings record for a loaded machine
+  it may not.
+
+The second is taken. The controller is near its limit, so a slow way that can
+be stopped is better than half a day of a load whose effect is not known, and
+one day shows whether it works. `order-tracking-sweep` joins `[orders] skip` in
+the same change that sets `6h`. Nothing else is lost meanwhile: the order's
+other work, closing the row of a run that died, the controller also does by
+itself, for rows 2 minutes old where the order waits 10.
+
+After the first full day the worker adds up the rows the controller's journal
+says were pruned and sets them against the orders fired that day. The prune
+works if it took at least 1,500 more, which clears 20,000 rows within two weeks.
+If it took fewer, the worker tells the Mayor that day, with the first way and
+its cost as the other choice. The rows are cleared when the journal shows prunes
+of fewer than 100 rows, with no error and no prune passed over. The skip then
+comes out again. A new city starts at 6 hours and needs none of this.
 
 **The dog's escalations.** `mol-dog-stale-db` still does its work in this city,
 and it runs in an agent, `bd.dog`, whose environment an order's override does
@@ -221,10 +249,10 @@ stores' cost, part of which has gone. What remains is measurable. Under a
 60-second patrol, upstream's intervals would run each of the four once a
 minute, about 3,300 more runs a day on the 7,121 fired on 2026-12-24. Each run
 writes a tracking row that the store creates, closes, and deletes, and
-`order-tracking-sweep` alone takes a median of 23 seconds. The controller's
-tick is at its bound. What the city gives up is up to a minute and a half in
-noticing a store that fails. It gives up nothing in closing a dead run's row,
-which the controller does by itself.
+`order-tracking-sweep` alone took a median of 44 to 70 seconds a run while rows
+were kept 6 hours. The controller's tick is at its bound. What the city gives up
+is up to a minute and a half in noticing a store that fails. It gives up nothing
+in closing a dead run's row, which the controller does by itself.
 
 **Six hours for order-tracking rows**, where upstream keeps them 7 days. At the
 rate above, 7 days would hold about 50,000 rows that nothing reads: upstream
@@ -321,10 +349,11 @@ The return, when it comes, amends ADR 0020.
    bridge's push closes with this design's answer. Whoever next takes a Gas
    City release checks whether it carries #7866.
 4. **The city's repository, again:** `order-tracking-sweep` out of the skip. It
-   waits on the rows being cleared, eight days or more after part 2.
+   waits on the rows being cleared, eight days after part 2 at best.
 
 Parts 1 and 2 are small enough for one worker and need no further split. Part 4
-is one line, and has a bead of its own with a date to look.
+is one line, and has a bead of its own, due first a day after part 2 for the
+reading of the prune's pace.
 
 ## Completion
 
@@ -336,8 +365,10 @@ is one line, and has a bead of its own with a date to look.
 - Over that day the orders keep their pace: `beads-health` fires at least 400
   times, where it fired 492 times on 2026-12-24. The benchmark reports no breach
   of the tick that began with the reload.
-- The rows are cleared, `order-tracking-sweep` is out of the skip, and its next
-  day of runs has none cut off at its timeout.
+- The rows are cleared, `order-tracking-sweep` is out of the skip, and over its
+  next full day it fails no more than four times and never three times in a row.
+  At 6 hours it failed one to four times on every full day from 15 to 22
+  December, mostly at its timeout, and never more than twice in a row.
 - The bead for the bridge's return exists, and the ledger names what retires
   each departure.
 
@@ -375,6 +406,13 @@ run in the city.
 In checking the first, the hand found that the controller closes a dead run's
 row by itself, and corrected what the longer interval was said to give up.
 
+The liaison read the revision at 26f389b5 and returned it with three
+corrections, all taken: that the sweep deletes most rows in ordinary running,
+where the spec had said next to none; that eight days is the best case, with the
+way of clearing and the time to judge it to be weighed again; and that the
+completion's bar on the sweep's failures would fail on an ordinary day. The
+way of clearing stayed, and is now judged after a day and not after two weeks.
+
 ## Answered from silence
 
 1. **The bridge's push waits for a release.** It is not taken from upstream's
@@ -388,8 +426,9 @@ row by itself, and corrected what the longer interval was said to give up.
    from the brief's bound on the tick and the runs counted.
 5. **Six hours stays the age for tracking rows, and the city returns to it with
    `order-tracking-sweep` skipped until the rows are cleared.** The hand's, on
-   the review's finding: the store is spared hours of deleting, for one line
-   added and later removed.
+   the review's finding, weighed again on the liaison's: the store is spared
+   half a day or more of unbroken deleting, for one line added and later
+   removed.
 6. **The four orders that do nothing here stay on.** The hand's: a skip would be
    a departure that hides upstream's own repair.
 7. **An escalation's recipient is a setting and not a departure.** The hand's.
@@ -400,8 +439,10 @@ row by itself, and corrected what the longer interval was said to give up.
    as the city's other orders already have it.
 10. **The ledger lists the pack's and the city's own orders that upstream lacks,
     and not a private pack's.** The hand's, on the review's finding.
-11. **Two weeks is the longest the rows may take to clear before the Mayor is
-    told.** The hand's: about twice the eight days counted.
+11. **The prune's pace is judged after its first full day, and the bar is 1,500
+    rows more than the city wrote that day.** The hand's: a day is enough to
+    read the pace, and that margin clears the rows within two weeks. Below it
+    the Mayor chooses.
 
 None of these was judged the operator's. The first bears on a decision of
 theirs and is under For the operator.

@@ -177,6 +177,7 @@ fn the_gitignore_names_the_link_the_lock_and_the_projections_and_not_the_setting
         "/packs.lock",
         "/.mcp.json",
         "/.codex/",
+        "/.gemini/",
     ] {
         assert!(lines.contains(&line), "{line}");
     }

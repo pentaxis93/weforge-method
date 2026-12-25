@@ -1754,7 +1754,8 @@ impl Sweep<'_> {
         }
     }
 
-    /// Append the litter's exclusion to the repository's own ignore file, once.
+    /// Record the litter's exclusion in the repository's own ignore file,
+    /// adding the marker and any name that is missing.
     fn write_exclusion(&self, repo: &Path) -> Result<(), Stop> {
         let common = git(self.env, repo, &["rev-parse", "--git-common-dir"], &[])?;
         let common = PathBuf::from(common.stdout.trim());
@@ -1765,17 +1766,26 @@ impl Sweep<'_> {
         };
         let file = common.join("info/exclude");
         let current = fs::read_to_string(&file).unwrap_or_default();
-        if current.lines().any(|line| line == MARKER) {
+        let has_marker = current.lines().any(|line| line == MARKER);
+        let missing: Vec<String> = LITTER
+            .iter()
+            .map(|name| format!("/{name}/"))
+            .filter(|entry| !current.lines().any(|line| line == entry))
+            .collect();
+        if has_marker && missing.is_empty() {
             return Ok(());
         }
         let mut block = String::new();
         if !current.is_empty() && !current.ends_with('\n') {
             block.push('\n');
         }
-        block.push_str(MARKER);
-        block.push('\n');
-        for name in LITTER {
-            block.push_str(&format!("/{name}/\n"));
+        if !has_marker {
+            block.push_str(MARKER);
+            block.push('\n');
+        }
+        for entry in missing {
+            block.push_str(&entry);
+            block.push('\n');
         }
         let failed = |error: std::io::Error| Stop::Failed(format!("{}: {error}", file.display()));
         fs::create_dir_all(file.parent().unwrap_or(&common)).map_err(failed)?;

@@ -7,7 +7,7 @@
 use std::path::Path;
 
 /// The names at a worktree's top level that a session leaves behind.
-pub const LITTER: [&str; 4] = [".gc", ".claude", ".agents", ".codex"];
+pub const LITTER: [&str; 5] = [".gc", ".claude", ".agents", ".codex", ".gemini"];
 
 /// Whether every entry at the top of `dir` is a name in `LITTER`; an empty
 /// directory is.
@@ -35,7 +35,7 @@ mod tests {
         fs::create_dir(&empty).unwrap();
         assert!(only_litter(&empty).unwrap());
 
-        // Each of the four names, with anything below it, is litter.
+        // Each of the five names, with anything below it, is litter.
         let litter = root.path().join("litter");
         for name in LITTER {
             fs::create_dir_all(litter.join(name).join("tmp")).unwrap();

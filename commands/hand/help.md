@@ -33,8 +33,8 @@ gc weforge-method hand city <slug> --repo <path> [--no-attach] [--kind <kind>] [
 The worktree is `weforge-method.<slug>` in the worktrees directory. If git
 already lists it, the command reuses it. If the path exists and git does not
 list it, the command refuses and names the path, unless the directory holds
-nothing but a session's files, which are `.gc`, `.claude`, `.agents` and
-`.codex` (an empty directory included): then it takes the path as absent,
+nothing but a session's files, which are `.gc`, `.claude`, `.agents`,
+`.codex` and `.gemini` (an empty directory included): then it takes the path as absent,
 removes the directory and makes the worktree. Otherwise it makes the
 worktree on the branch `<slug>`: the existing branch if the repository has one,
 else a new one from the head `weforge-forge default-branch` reports.

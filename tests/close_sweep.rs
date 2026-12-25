@@ -1589,7 +1589,54 @@ fn the_exclusion_is_written_once() {
             text.matches("# weforge-close: a session's files").count(),
             1
         );
-        for name in ["/.gc/", "/.claude/", "/.agents/", "/.codex/"] {
+        for name in ["/.gc/", "/.claude/", "/.agents/", "/.codex/", "/.gemini/"] {
+            assert_eq!(
+                text.lines().filter(|line| *line == name).count(),
+                1,
+                "{text}"
+            );
+        }
+        line_at(
+            &stdout(&first),
+            &format!("recorded: exclude {}", file.display()),
+        );
+    }
+    assert!(
+        !stdout(&second)
+            .iter()
+            .any(|line| line.starts_with("recorded:")),
+        "{:#?}",
+        stdout(&second)
+    );
+    assert_eq!(git(&f.repo, &["status", "--porcelain"]), "?? worktrees");
+}
+
+#[test]
+fn an_existing_exclusion_missing_a_litter_name_is_brought_level_once() {
+    let mut f = Fixture::base();
+    let old = "# weforge-close: a session's files\n/.gc/\n/.claude/\n/.agents/\n/.codex/\n";
+    for repo in [&f.repo, &f.city] {
+        fs::write(repo.join(".git/info/exclude"), old).unwrap();
+    }
+    fs::create_dir_all(f.repo.join(".gemini/skills")).unwrap();
+    fs::write(f.repo.join(".gemini/skills/one.md"), "x").unwrap();
+    f.reads();
+    f.closing_calls();
+
+    let first = f.run(&["sweep"]);
+    let second = f.run(&["sweep"]);
+
+    assert_eq!(first.status.code(), Some(0), "{}", stderr(&first));
+    assert_eq!(second.status.code(), Some(0), "{}", stderr(&second));
+    for repo in [&f.repo, &f.city] {
+        let file = repo.join(".git/info/exclude");
+        let text = fs::read_to_string(&file).unwrap();
+        assert_eq!(
+            text.matches("# weforge-close: a session's files").count(),
+            1,
+            "{text}"
+        );
+        for name in ["/.gc/", "/.claude/", "/.agents/", "/.codex/", "/.gemini/"] {
             assert_eq!(
                 text.lines().filter(|line| *line == name).count(),
                 1,

@@ -15,5 +15,6 @@
 /packs.lock
 /.mcp.json
 /.codex/
+/.gemini/
 # The link to the installed factory, which is this machine's.
 /factory

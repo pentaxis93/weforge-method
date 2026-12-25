@@ -34,8 +34,8 @@ branch there is nothing to prove.
 
 It refuses, with exit 2 naming what it found and changing nothing, when the tip
 is not merged, when the worktree has a change to any tracked file, when it
-holds an untracked file that is not under `.gc`, `.claude`, `.agents` or
-`.codex`, the session's litter, or when the worktree's own HEAD is neither the
+holds an untracked file that is not under `.gc`, `.claude`, `.agents`,
+`.codex` or `.gemini`, the session's litter, or when the worktree's own HEAD is neither the
 branch's tip nor held by the default branch's head, a commit that removing the
 worktree would lose. A change to a tracked file under one of those names is a
 change like any other. The checks of the worktree hold under `--discard` too.
@@ -266,8 +266,8 @@ what an earlier step handled:
    is `/proc`, or the directory `WEFORGE_CLOSE_PROC` names.
 9. The pack cache, with `gc import prune --apply` under its own seven-day guard.
 10. Each rig's checkout, brought level with the forge's head as `close build`
-    does, and the litter's exclusion appended once to each rig's repository and
-    the city's `info/exclude`.
+    does, and the litter's exclusion written to each rig's repository and
+    the city's `info/exclude`, adding any missing name.
 11. What a closed feature keeps under the environment's scratch directory, and
     in the publish evidence at `<city>/.gc/runtime/packs/weforge-method/evidence/`:
     each file or directory directly under either whose name is a feature's slug, or the

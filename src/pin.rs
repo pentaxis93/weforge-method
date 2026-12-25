@@ -812,8 +812,8 @@ impl Unmerged {
 }
 
 /// Merge the recorded proposal, at the commit this program proposed and no
-/// other, and read the merged commit. The forge merges only reviewed work, so
-/// it is first told what is true of this change: a program made it and no
+/// other, and read the merged commit. Where the forge merges only reviewed
+/// work, it is told what is true of this change: a program made it and no
 /// session read it.
 fn merge(ctx: &Ctx, repo: &Path, progress: &Progress) -> Result<String, Unmerged> {
     let ask = |verb: &str, option: &str, value: &OsStr| {
@@ -839,9 +839,15 @@ fn merge(ctx: &Ctx, repo: &Path, progress: &Progress) -> Result<String, Unmerged
         }
         Ok(answer)
     };
-    ask("unread", "--to", OsStr::new(&progress.head))?;
     // A run by hand may have no `GC_CITY`, so the merge is told its city.
-    let answer = ask("merge", "--city", ctx.city.as_os_str())?;
+    let merge = || ask("merge", "--city", ctx.city.as_os_str());
+    let answer = match merge() {
+        Err(unmerged) if unmerged.refused.as_deref() == Some("unreviewed") => {
+            ask("unread", "--to", OsStr::new(&progress.head))?;
+            merge()?
+        }
+        answer => answer?,
+    };
     text(&answer, "merged_commit")
         .map(str::to_string)
         .ok_or_else(|| Unmerged::failed(Stop::Failed("the forge named no merged commit".into())))

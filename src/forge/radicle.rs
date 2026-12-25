@@ -100,6 +100,18 @@ fn in_order(patch: &Value) -> Result<Vec<(&str, &Value)>> {
 }
 
 /// Refuse a patch that is not open, with its status.
+/// A patch's status as the forge program gives it: a draft is open.
+fn status_of(patch: &Value) -> Result<&str> {
+    match field(field(patch, "state")?, "status")?
+        .as_str()
+        .unwrap_or_default()
+    {
+        "open" | "draft" => Ok("open"),
+        status @ ("merged" | "archived") => Ok(status),
+        status => failed(format!("unknown patch status: {status}")),
+    }
+}
+
 fn require_open(state: &Value) -> Result<()> {
     match state["status"].as_str() {
         Some("open") => Ok(()),
@@ -209,12 +221,8 @@ impl Radicle {
     /// settings cannot be read, it is the patch author's newest.
     fn state_of(&self, patch: &Value) -> Result<Value> {
         let revisions = in_order(patch)?;
+        let status = status_of(patch)?;
         let state = field(patch, "state")?;
-        let status = match field(state, "status")?.as_str().unwrap_or_default() {
-            "open" | "draft" => "open",
-            status @ ("merged" | "archived") => status,
-            status => return failed(format!("unknown patch status: {status}")),
-        };
         // The description as last edited, of the revision that opened the
         // patch: a later revision's says what that round changed.
         let description = revisions.first().map_or_else(String::new, |(_, first)| {
@@ -228,25 +236,7 @@ impl Radicle {
                 .map_or(&Value::Null, |merged| &patch["revisions"][merged]["base"]);
             (commit, commit, base)
         } else {
-            let author = did_of(field(patch, "author")?);
-            let ours = self.owned_dids()?;
-            // Newest first. A revision that names no author is an error, never
-            // passed over for an older one.
-            let written = revisions
-                .iter()
-                .rev()
-                .map(|(_, r)| Ok((did_of(field(r, "author")?), *r)))
-                .collect::<Result<Vec<_>>>()?;
-            let newest = |wanted: &dyn Fn(&str) -> bool| {
-                written
-                    .iter()
-                    .find(|(did, _)| did.as_deref().is_some_and(wanted))
-            };
-            let Some((_, latest)) = newest(&|did| ours.iter().any(|d| d == did))
-                .or_else(|| newest(&|did| author.as_deref() == Some(did)))
-            else {
-                return failed("patch has no revision by its author");
-            };
+            let (_, latest) = self.head_revision(patch)?;
             (field(latest, "oid")?, &Value::Null, &latest["base"])
         };
         Ok(json!({
@@ -258,6 +248,30 @@ impl Radicle {
             "title": patch["title"],
             "description": description,
         }))
+    }
+
+    /// The revision that is an open patch's head, with its ID.
+    fn head_revision<'a>(&self, patch: &'a Value) -> Result<(&'a str, &'a Value)> {
+        let author = did_of(field(patch, "author")?);
+        let ours = self.owned_dids()?;
+        // Newest first. A revision that names no author is an error, never
+        // passed over for an older one.
+        let written = in_order(patch)?
+            .into_iter()
+            .rev()
+            .map(|(id, r)| Ok((did_of(field(r, "author")?), (id, r))))
+            .collect::<Result<Vec<_>>>()?;
+        let newest = |wanted: &dyn Fn(&str) -> bool| {
+            written
+                .iter()
+                .find(|(did, _)| did.as_deref().is_some_and(wanted))
+        };
+        let Some((_, latest)) = newest(&|did| ours.iter().any(|d| d == did))
+            .or_else(|| newest(&|did| author.as_deref() == Some(did)))
+        else {
+            return failed("patch has no revision by its author");
+        };
+        Ok(*latest)
     }
 
     /// The identities whose revisions come before the author's as a patch's
@@ -315,8 +329,10 @@ impl Radicle {
     /// Whether a review that counts accepts the work a merge of `head` would
     /// bring to `target`, and none rejects it. A review counts when the factory
     /// or a delegate wrote it. It covers every revision that makes the same
-    /// change, so a clean rebase needs no new one. The work is read from
-    /// `target`, not from the base a revision names, which its publisher chose.
+    /// change, so a clean rebase needs no new one. A revision's change is read
+    /// from `target`. Its base is its publisher's choice and is what a reviewer
+    /// may have been shown, so an accept counts only where the change from the
+    /// base is that change too.
     fn reviewed(&self, patch: &Value, target: &str, head: &str) -> Result<bool> {
         let mut counting = self.delegates()?;
         counting.push(self.factory_did()?);
@@ -358,13 +374,22 @@ impl Radicle {
             }
             let base = field(revision, "base")?.as_str().unwrap_or_default();
             let oid = field(revision, "oid")?.as_str().unwrap_or_default();
-            if change(&[base, oid])? != work {
+            let rejected = verdicts.contains(&"reject");
+            let brought = match change(&[&format!("refs/heads/{target}...{oid}")]) {
+                Ok(brought) => brought,
+                // Storage may lack an old revision. Its accept then covers
+                // nothing, but its rejection cannot be passed over.
+                Err(_) if !rejected => continue,
+                Err(error) => return Err(error),
+            };
+            if brought != work {
                 continue;
             }
-            if verdicts.contains(&"reject") {
+            if rejected {
                 return Ok(false);
             }
-            accepted |= verdicts.contains(&"accept");
+            accepted |=
+                verdicts.contains(&"accept") && change(&[&format!("{base}...{oid}")])? == work;
         }
         Ok(accepted)
     }
@@ -376,15 +401,12 @@ impl Radicle {
     /// replaced.
     fn write_review(&self, id: &str, head: &str, flag: &str, message: &str) -> Result<Value> {
         let patch = self.patch(id)?;
-        let state = self.state_of(&patch)?;
-        require_open(&state)?;
-        if state["head"] != head {
+        require_open(&json!({"status": status_of(&patch)?}))?;
+        // The head's own revision: anyone may publish another at its commit.
+        let (revision, latest) = self.head_revision(&patch)?;
+        if latest["oid"] != head {
             return Err(ForgeError::Refused("head-moved".into()));
         }
-        let revisions = in_order(&patch)?;
-        let Some((revision, _)) = revisions.iter().rev().find(|(_, r)| r["oid"] == head) else {
-            return failed(format!("patch has no revision at {head}"));
-        };
         let write = [
             "patch",
             "review",
@@ -588,7 +610,7 @@ impl Adapter for Radicle {
             return Err(ForgeError::RefusedWith {
                 reason: "unreviewed".into(),
                 message: format!(
-                    "no accepting review by the factory or a delegate covers the work this merge would bring, or one of them rejects it. Once it has been reviewed, record that: weforge-forge --repo <worktree> review {id} --head {head} --verdict accept --fingerprint <64 hex> --body-file <file naming each model that read it and what it concluded>"
+                    "no accepting review by the factory or a delegate covers the work this merge would bring, or one of theirs rejects it, which only changed work answers. Once the work has been reviewed and accepted, record that: weforge-forge --repo <worktree> review {id} --head {head} --verdict accept --fingerprint <64 hex> --body-file <file naming each model that read it and what it concluded>"
                 ),
             });
         }

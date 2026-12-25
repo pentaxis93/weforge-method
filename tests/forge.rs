@@ -252,8 +252,16 @@ impl Forge {
     fn accepted_answers_at(&mut self, rad_home: &str) {
         self.object_answer(Some(accepted_object()));
         self.check_answers_at(rad_home);
-        let args = diff_args_in(&storage_at(rad_home), &[BASE, HEAD]);
-        self.answer("git", &args, &diff_of("111..222", 1, "new"));
+        // The accepted revision is the head's: from the target, then from its
+        // own base.
+        let storage = storage_at(rad_home);
+        for range in [
+            format!("refs/heads/main...{HEAD}"),
+            format!("{BASE}...{HEAD}"),
+        ] {
+            let args = diff_args_in(&storage, &[&range]);
+            self.answer("git", &args, &diff_of("111..222", 1, "new"));
+        }
     }
 
     /// The patch's object, read by a node whose identity is `factory`.
@@ -2777,28 +2785,32 @@ fn mergeable(f: &mut Forge) {
     f.announce_answer(0);
 }
 
-/// The patch with `reviews` on its earlier revision, at `OLD`, and the diff
-/// that revision makes. Its head's revision has none, as after a rebase.
-fn reviewed_earlier(f: &mut Forge, reviews: Value, diff: &str) {
+/// The patch with `reviews` on its earlier revision, at `OLD`, whose change is
+/// `brought` from the target and `shown` from its own base, or unreadable where
+/// `brought` is `None`. Its head's revision has no review, as after a rebase.
+fn reviewed_earlier(f: &mut Forge, reviews: Value, brought: Option<&str>, shown: &str) {
     let mut obj = patch_object();
     obj["revisions"][PATCH]["reviews"] = reviews;
     f.object_answer(Some(obj));
     f.identity_answer();
     f.check_answers();
-    f.answer("git", &diff_args(&[BASE, OLD]), diff);
+    let args = diff_args(&[&format!("refs/heads/main...{OLD}")]);
+    match brought {
+        Some(diff) => f.answer("git", &args, diff),
+        None => f.answer_full("git", &args, "", "fatal: bad object", 128),
+    }
+    f.answer("git", &diff_args(&[&format!("{BASE}...{OLD}")]), shown);
 }
 
 #[test]
 fn a_review_of_the_same_work_stands_through_a_rebase() {
     // The reviewed revision has another head, other blobs and other line
     // numbers, and the same lines: it is the same work.
+    let rebased = diff_of("333..444", 9, "new");
     for reviewer in [AUTHOR, OWNER] {
         let mut f = Forge::new();
-        reviewed_earlier(
-            &mut f,
-            json!({"r": review_by(reviewer, "accept")}),
-            &diff_of("333..444", 9, "new"),
-        );
+        let reviews = json!({"r": review_by(reviewer, "accept")});
+        reviewed_earlier(&mut f, reviews, Some(&rebased), &rebased);
         f.answer("git", &main_push(), "");
         f.object_answer(Some(merged_object()));
         f.announce_answer(0);
@@ -2812,26 +2824,41 @@ fn a_review_of_the_same_work_stands_through_a_rebase() {
 fn merge_refuses_work_no_review_accepts() {
     let same = diff_of("111..222", 1, "new");
     let other = diff_of("111..555", 1, "something else");
-    for (why, reviews, diff) in [
-        ("no review", json!({}), &same),
+    let accept = || json!({"r": review_by(AUTHOR, "accept")});
+    for (why, reviews, brought, shown) in [
+        ("no review", json!({}), Some(&same), &same),
         (
             "a stranger's accept",
             json!({"r": review_by(STRANGER, "accept")}),
+            Some(&same),
             &same,
         ),
+        ("an accept of other work", accept(), Some(&other), &other),
+        // The publisher chose a base past some of the work, so whoever read
+        // from it did not read all that the merge would bring.
         (
-            "an accept of other work",
-            json!({"r": review_by(AUTHOR, "accept")}),
+            "an accept behind a chosen base",
+            accept(),
+            Some(&same),
             &other,
         ),
+        // Nor is a chosen base's change the revision's own.
+        (
+            "an accept shown this work only",
+            accept(),
+            Some(&other),
+            &same,
+        ),
+        ("an accept of a lost revision", accept(), None, &same),
         (
             "a counting rejection beside an accept",
             json!({"a": review_by(AUTHOR, "accept"), "r": review_by(OWNER, "reject")}),
+            Some(&same),
             &same,
         ),
     ] {
         let mut f = Forge::new();
-        reviewed_earlier(&mut f, reviews, diff);
+        reviewed_earlier(&mut f, reviews, brought.map(String::as_str), shown);
         let (result, payload) = run_args(&mut f, &["merge", PATCH]);
         assert_eq!(result.status, 3, "{why}: {payload} {}", result.stderr);
         assert_eq!(payload["refused"], "unreviewed", "{why}");
@@ -2840,6 +2867,44 @@ fn merge_refuses_work_no_review_accepts() {
         assert!(message.contains(&command), "{why}: {message}");
         assert!(f.pushes().is_empty(), "{why}");
     }
+}
+
+#[test]
+fn a_rejection_of_a_lost_revision_stops_the_merge() {
+    let mut f = Forge::new();
+    let reviews = json!({"r": review_by(OWNER, "reject")});
+    reviewed_earlier(&mut f, reviews, None, "");
+    let (result, payload) = run_args(&mut f, &["merge", PATCH]);
+    assert_eq!(result.status, 1, "{payload}");
+    assert!(f.pushes().is_empty());
+}
+
+#[test]
+fn a_review_goes_on_the_head_s_revision_and_not_a_stranger_s_copy() {
+    let mut f = Forge::new();
+    let mut obj = patch_object();
+    let copy = "d".repeat(40);
+    obj["revisions"][copy.as_str()] = revision_by(&copy, STRANGER, HEAD);
+    obj["timeline"] = json!([PATCH, REVISION, copy]);
+    f.object_answer(Some(obj));
+    let record = format!(
+        "No review. A program made this change, which moves a pin to {BASE}, and no session read it."
+    );
+    let write = v![
+        "patch",
+        "review",
+        PATCH,
+        "--revision",
+        REVISION,
+        "--accept",
+        "-m",
+        record
+    ];
+    f.answer("rad", &write, "");
+    f.announce_answer(0);
+    let (result, payload) = run_owned(&mut f, unread_args(HEAD));
+    assert_eq!(result.status, 0, "{payload} {}", result.stderr);
+    assert_eq!(writes(&f)[0], json!(write));
 }
 
 /// `unread <PATCH> --head <head> --to <BASE>`.

@@ -253,10 +253,26 @@ impl Fixture {
         self.forge_at(repo, &args, stdout, code);
     }
 
-    /// That record, then `weforge-forge merge <proposal>` in `repo`, each
-    /// naming the commit proposed, and the merge naming the city.
+    /// `weforge-forge merge <proposal>` in `repo`, naming the commit proposed
+    /// and the city. A merge that goes through is first refused `unreviewed`
+    /// and then told the change was not read, as a forge that holds reviews has
+    /// it.
     fn forge_merge(&mut self, repo: &Path, proposal: &str, head: &str, answer: &Value, code: i64) {
-        self.forge_unread(repo, proposal, head, r#"{"announced": true}"#, 0);
+        if code == 0 {
+            self.merge_answers(repo, proposal, head, &json!({"refused": "unreviewed"}), 3);
+            self.forge_unread(repo, proposal, head, r#"{"announced": true}"#, 0);
+        }
+        self.merge_answers(repo, proposal, head, answer, code);
+    }
+
+    fn merge_answers(
+        &mut self,
+        repo: &Path,
+        proposal: &str,
+        head: &str,
+        answer: &Value,
+        code: i64,
+    ) {
         let city = self.city.display().to_string();
         let args = ["merge", proposal, "--head", head, "--city", &city];
         self.forge_at(repo, &args, &answer.to_string(), code);
@@ -971,6 +987,7 @@ fn a_pin_behind_with_level_programs_moves_through_the_copy() {
             "gc copy lint",
             "gc copy doctor",
             "forge copy propose",
+            "forge copy merge",
             "forge copy unread",
             "forge copy merge",
             "gc city import install",
@@ -1448,6 +1465,7 @@ fn an_unfinished_move_is_resumed_and_never_proposed_twice() {
     assert_eq!(
         f.names(),
         [
+            "forge city merge",
             "forge city unread",
             "forge city merge",
             "gc city import install",
@@ -1817,8 +1835,10 @@ fn a_move_names_its_city_to_the_merge() {
     let output = f.run(&[]);
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     let merges = merges(&f);
-    assert_eq!(merges.len(), 1, "{merges:?}");
-    names_the_city(&f, &merges[0]);
+    assert_eq!(merges.len(), 2, "{merges:?}");
+    for merge in &merges {
+        names_the_city(&f, merge);
+    }
 }
 
 #[test]
@@ -1834,8 +1854,10 @@ fn a_resumed_move_names_its_city_to_the_merge() {
     let output = f.run(&[]);
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     let merges = merges(&f);
-    assert_eq!(merges.len(), 1, "{merges:?}");
-    names_the_city(&f, &merges[0]);
+    assert_eq!(merges.len(), 2, "{merges:?}");
+    for merge in &merges {
+        names_the_city(&f, merge);
+    }
 }
 
 #[test]
@@ -1844,6 +1866,8 @@ fn a_change_that_cannot_be_recorded_as_unread_is_not_merged() {
     let commit = merged_move(&f);
     write_progress(&f, "proposed", "", &commit);
     let city = f.city.clone();
+    let unreviewed = json!({"refused": "unreviewed"});
+    f.merge_answers(&city, "p1", &commit, &unreviewed, 3);
     f.forge_unread(&city, "p1", &commit, r#"{"error": "no node"}"#, 1);
     proposal_state(&mut f, "open", &commit, None);
     let base = f.city_head.clone();
@@ -1852,7 +1876,7 @@ fn a_change_that_cannot_be_recorded_as_unread_is_not_merged() {
     let output = f.run(&[]);
 
     assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
-    assert!(merges(&f).is_empty());
+    assert_eq!(merges(&f).len(), 1);
     assert!(f.progress_file().exists());
 }
 
@@ -2159,9 +2183,8 @@ fn a_proposal_merged_by_the_operator_is_finished() {
     // The operator's commit may be on the forge alone: the read fetches it
     // before the checkout is brought to it.
     assert_eq!(
-        f.names()[..5],
+        f.names()[..4],
         [
-            "forge city unread",
             "forge city merge",
             "forge city state",
             "forge city default-branch",

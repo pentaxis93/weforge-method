@@ -35,7 +35,7 @@ from the forge, and fingerprint the change as opened: its exact added and
 removed lines, without line numbers, context or blob IDs.
 
 ```sh
-git diff -U0 --no-color --no-ext-diff "$BASE" "$HEAD" | grep -v -e '^@@' -e '^index ' | sha256sum
+git diff -U0 --no-color --no-ext-diff --no-textconv --binary "$BASE" "$HEAD" | grep -v -e '^@@' -e '^index ' | sha256sum
 ```
 
 Invoke [weforge-method.reshape](../reshape/SKILL.md) on the patch's range, on

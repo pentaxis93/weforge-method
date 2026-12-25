@@ -210,7 +210,7 @@ new or with `--id`:
 2. Read `weforge-forge state <id>` and require its `head` to be the tested
    commit. Fingerprint the change over the `base..head` it reports, as `ship`
    does, so that a later reader computes the same value:
-   `git diff -U0 --no-color --no-ext-diff <base> <head> | grep -v -e '^@@' -e '^index ' | sha256sum | cut -c1-64`,
+   `git diff -U0 --no-color --no-ext-diff --no-textconv --binary <base> <head> | grep -v -e '^@@' -e '^index ' | sha256sum | cut -c1-64`,
    run in the delivery worktree.
 3. Run `weforge-forge review <id> --head <tested commit> --verdict accept
    --fingerprint <fingerprint> --body-file <summary-file>` with the delivery

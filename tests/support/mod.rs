@@ -50,11 +50,14 @@ impl Harness {
         .expect("link the test double");
     }
 
-    /// The JSON lines the double has logged, in order.
+    /// The complete JSON lines the double has logged, in order. A trailing
+    /// fragment with no newline is a line a concurrent writer has not finished
+    /// and is left out.
     pub fn calls(&self) -> Vec<serde_json::Value> {
         match fs::read_to_string(&self.log) {
             Ok(text) => text
-                .lines()
+                .split_inclusive('\n')
+                .filter_map(|line| line.strip_suffix('\n'))
                 .map(|line| serde_json::from_str(line).expect("a JSON log line"))
                 .collect(),
             Err(_) => Vec::new(),

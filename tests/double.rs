@@ -136,6 +136,22 @@ fn concurrent_calls_keep_each_log_record_whole() {
 }
 
 #[test]
+fn calls_leaves_out_an_unfinished_trailing_log_line() {
+    let h = Harness::new();
+    let complete = json!({"tool": "gc", "argv": ["rig", "list", "--json"]});
+    fs::write(&h.log, format!("{complete}\n{{\"tool\":\"gc\",\"ar")).unwrap();
+    assert_eq!(h.calls(), vec![complete]);
+}
+
+#[test]
+#[should_panic(expected = "a JSON log line")]
+fn calls_panics_on_a_corrupt_complete_log_line() {
+    let h = Harness::new();
+    fs::write(&h.log, "{\"tool\":\"gc\",\"ar\n").unwrap();
+    let _ = h.calls();
+}
+
+#[test]
 fn answers_mode_prints_stderr_and_returns_the_recorded_code() {
     let h = Harness::new();
     h.link("git");

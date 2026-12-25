@@ -88,6 +88,33 @@ pub fn is_full_sha(text: &str) -> bool {
     text.len() == 40 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
+/// How many times a ref-updating fetch tries again when a concurrent fetch
+/// moved or locked the local tracking ref between read and write.
+const FETCH_LOCK_ATTEMPTS: usize = 4;
+
+/// Run a ref-updating `git fetch` and retry only when git fails to lock the
+/// local ref `r`. Any other fetch error fails closed at once, and a lock that
+/// does not clear fails closed once the attempts are spent.
+pub(crate) fn fetch_retrying_ref_lock<T>(
+    r: &str,
+    mut fetch: impl FnMut() -> Result<T>,
+) -> Result<T> {
+    let lock_error = format!("cannot lock ref '{r}'");
+    let mut attempt = 0;
+    loop {
+        match fetch() {
+            Ok(value) => return Ok(value),
+            Err(ForgeError::Failed(message))
+                if attempt + 1 < FETCH_LOCK_ATTEMPTS && message.contains(&lock_error) =>
+            {
+                attempt += 1;
+                thread::sleep(Duration::from_millis(50 * attempt as u64));
+            }
+            Err(error) => return Err(error),
+        }
+    }
+}
+
 /// Classify a push git rejected, alike on both forges: a target that moved, or
 /// another rejection. Anything else is an error.
 pub(crate) fn classify_push(error: CommandError) -> ForgeError {

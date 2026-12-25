@@ -890,12 +890,15 @@ impl GitHub {
         };
         check_ref(&format!("refs/heads/{branch}"))?;
         let r = format!("refs/weforge/default-branch/{branch}");
-        self.reach(&[
-            "fetch".into(),
-            "--no-tags".into(),
-            self.address.clone(),
-            format!("refs/heads/{branch}:{r}"),
-        ])?;
+        let refspec = format!("refs/heads/{branch}:{r}");
+        super::fetch_retrying_ref_lock(&r, || {
+            self.reach(&[
+                "fetch".into(),
+                "--no-tags".into(),
+                self.address.clone(),
+                refspec.clone(),
+            ])
+        })?;
         Ok((branch.to_string(), self.commit(&r)?))
     }
 

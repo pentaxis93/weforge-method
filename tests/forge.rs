@@ -482,6 +482,115 @@ fn default_branch_fetches_the_commit_without_moving_the_callers_branch() {
 }
 
 #[test]
+fn default_branch_answers_when_another_call_moves_the_ref_mid_fetch() {
+    // Real local Git repositories: a second fetch moves
+    // refs/weforge/default-branch/main between the first call's read and write,
+    // reproducing git's `cannot lock ref ... is at <new> but expected <old>`.
+    let mut f = Forge::new();
+    let root = f.root();
+    let upstream = root.join("upstream");
+    fs::create_dir(&upstream).unwrap();
+    let local_git = |repo: &Path, args: &[&str]| -> String {
+        let out = Command::new("git")
+            .arg("-C")
+            .arg(repo)
+            .args(["-c", "user.name=Test", "-c", "user.email=test@example.com"])
+            .args(args)
+            .env("HOME", &root)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .output()
+            .expect("git runs");
+        assert!(out.status.success(), "git {args:?}: {out:?}");
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    };
+    local_git(&upstream, &["init", "-b", "main"]);
+    local_git(&upstream, &["commit", "--allow-empty", "-m", "old"]);
+    let old = local_git(&upstream, &["rev-parse", "HEAD"]);
+    local_git(&f.repo, &["init", "-b", "main"]);
+    local_git(
+        &f.repo,
+        &["remote", "add", "rad", upstream.to_str().unwrap()],
+    );
+    local_git(
+        &f.repo,
+        &[
+            "fetch",
+            "--no-tags",
+            "rad",
+            "refs/heads/main:refs/weforge/default-branch/main",
+        ],
+    );
+    assert_eq!(
+        local_git(&f.repo, &["rev-parse", "refs/weforge/default-branch/main"]),
+        old
+    );
+    // Advance upstream to a new commit while the local tracking ref still holds `old`.
+    local_git(&upstream, &["commit", "--allow-empty", "-m", "new"]);
+    let moved = local_git(&upstream, &["rev-parse", "HEAD"]);
+    assert_ne!(old, moved);
+
+    // On the first fetch's upload-pack, a competing fetch updates the local
+    // tracking ref to `moved` before the outer fetch writes its ref lock.
+    let marker = root.join("raced");
+    let racer = root.join("race-upload-pack.sh");
+    support::stand_in(
+        &racer,
+        &format!(
+            "#!/bin/sh\n\
+             git-upload-pack \"$@\"\n\
+             status=$?\n\
+             if [ ! -e '{marker}' ]; then\n\
+               : > '{marker}'\n\
+               git -C '{repo}' fetch --no-tags '{upstream}' refs/heads/main:refs/weforge/default-branch/main >/dev/null 2>&1\n\
+             fi\n\
+             exit $status\n",
+            marker = marker.display(),
+            repo = f.repo.display(),
+            upstream = upstream.display(),
+        ),
+    );
+    local_git(
+        &f.repo,
+        &["config", "remote.rad.uploadpack", racer.to_str().unwrap()],
+    );
+
+    let rad_bin = root.join("only-rad");
+    fs::create_dir(&rad_bin).unwrap();
+    symlink(f.h.bin.join("rad"), rad_bin.join("rad")).unwrap();
+    f.answer("rad", &v!["inspect", "--identity"], &identity().to_string());
+    let path = format!("{}:{}", rad_bin.display(), std::env::var("PATH").unwrap());
+    let home = root.display().to_string();
+    let (result, payload) = f.run_forge(
+        &["default-branch"],
+        &[("HOME", &home), ("PATH", &path)],
+        Repo::Default,
+    );
+    assert_eq!(result.status, 0, "{payload}");
+    assert_eq!(payload, json!({"branch": "main", "head": moved}));
+    assert!(marker.exists(), "the competing fetch actually ran");
+
+    // A lock that never clears still fails closed rather than reading a stale ref.
+    let lock = f.repo.join(".git/refs/weforge/default-branch/main.lock");
+    fs::write(&lock, "").unwrap();
+    local_git(&upstream, &["commit", "--allow-empty", "-m", "newer"]);
+    f.answer("rad", &v!["inspect", "--identity"], &identity().to_string());
+    let (result, payload) = f.run_forge(
+        &["default-branch"],
+        &[("HOME", &home), ("PATH", &path)],
+        Repo::Default,
+    );
+    assert_eq!(result.status, 1, "{payload}");
+    assert!(payload.get("head").is_none(), "{payload}");
+    assert!(
+        payload["error"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("cannot lock ref"),
+        "{payload}"
+    );
+}
+
+#[test]
 fn the_factory_profile_is_searched_first() {
     let mut f = Forge::new();
     f.identity_answer();

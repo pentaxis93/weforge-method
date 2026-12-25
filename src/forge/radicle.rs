@@ -17,7 +17,8 @@ use serde_json::{Value, json};
 
 use super::{
     Adapter, ForgeError, Proposal, Result, Review, check_ref, children_env, classify_push, failed,
-    field, is_full_sha, may_merge, passwd, read_review_record, review_record,
+    fetch_retrying_ref_lock, field, is_full_sha, may_merge, passwd, read_review_record,
+    review_record,
 };
 use crate::process::{self, CommandError, Output};
 use crate::radicle_settings;
@@ -293,10 +294,10 @@ impl Radicle {
         }
         let (storage, _) = self.storage()?;
         let ours = format!("refs/weforge/proposals/{id}/head");
-        self.read(
-            "git",
-            &["fetch", "--no-tags", &storage, &format!("+{head}:{ours}")],
-        )?;
+        let refspec = format!("+{head}:{ours}");
+        fetch_retrying_ref_lock(&ours, || {
+            self.read("git", &["fetch", "--no-tags", &storage, &refspec])
+        })?;
         Ok(ours)
     }
 
@@ -352,7 +353,9 @@ impl Adapter for Radicle {
         // Keep the canonical tip separate from branches used by callers.
         let r = format!("refs/weforge/default-branch/{branch}");
         let refspec = format!("refs/heads/{branch}:{r}");
-        self.read("git", &["fetch", "--no-tags", "rad", &refspec])?;
+        fetch_retrying_ref_lock(&r, || {
+            self.read("git", &["fetch", "--no-tags", "rad", &refspec])
+        })?;
         let head = self.read(
             "git",
             &["rev-parse", "--verify", &format!("{r}^{{commit}}")],

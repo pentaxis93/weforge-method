@@ -40,8 +40,9 @@ a rig.
 
 In this order, stopping at the first command that fails:
 
-1. Reads the plan's part and the spec's Intent and Non-goals, and finds the
-   rig by its name in `gc rig list --json`.
+1. Reads the plan's part and the spec's Intent and Non-goals, finds the rig
+   by its name in `gc rig list --json`, and checks that the rig's checkout
+   holds an `AGENTS.md` with a `Checks:` line.
 2. Finds exactly one city-scope feature epic labelled with the slug. Its
    priority is used for the part and its tasks.
 3. Finds the rig's part epic by its slug and `member:<repository>` labels
@@ -115,6 +116,6 @@ store change has been made.
 
 `0` done; `1` a child command or file write failed, with its message on
 standard error; `2` invalid arguments or a refusal, such as an unreadable
-section, a repository that is not a rig, an absent or ambiguous feature epic
-or part, a missing worktrees directory, or an upstream script that cannot
-be found.
+section, a repository that is not a rig, a rig without an `AGENTS.md`
+`Checks:` line, an absent or ambiguous feature epic or part, a missing
+worktrees directory, or an upstream script that cannot be found.

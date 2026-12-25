@@ -727,6 +727,49 @@ fn waited(gc: &DeriveGc, rigs: &[Value], wait: &PartWait) -> Result<Entry, Error
     }
 }
 
+fn has_checks_line(text: &str) -> bool {
+    lines(text)
+        .into_iter()
+        .filter(|line| !line.code)
+        .any(|line| {
+            let trimmed = line.text.trim_start();
+            let trimmed = trimmed
+                .strip_prefix("- ")
+                .or_else(|| trimmed.strip_prefix("* "))
+                .unwrap_or(trimmed)
+                .trim_start();
+            let rest = trimmed
+                .strip_prefix("Checks:")
+                .or_else(|| trimmed.strip_prefix("**Checks:**"))
+                .or_else(|| trimmed.strip_prefix("**Checks**:"));
+            rest.is_some_and(|value| !value.trim().is_empty())
+        })
+}
+
+fn check_rig_checks(rig_root: &Path, rig: &str) -> Result<(), Error> {
+    let path = rig_root.join("AGENTS.md");
+    let text = match fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Err(Error::Refused(format!(
+                "{rig} has no AGENTS.md with a Checks: line"
+            )));
+        }
+        Err(error) => {
+            return Err(Error::Refused(format!(
+                "cannot read {}: {error}",
+                path.display()
+            )));
+        }
+    };
+    if !has_checks_line(&text) {
+        return Err(Error::Refused(format!(
+            "{rig}'s AGENTS.md has no Checks: line"
+        )));
+    }
+    Ok(())
+}
+
 fn read_input(path: &Path) -> Result<String, Error> {
     fs::read_to_string(path)
         .map_err(|error| Error::Refused(format!("cannot read {}: {error}", path.display())))
@@ -899,6 +942,12 @@ fn derive(args: &Args, env: &Env) -> Result<String, Error> {
             )));
         }
     };
+    let rig_root = absolute_input(Path::new(field(rig, "path")))?;
+    check_rig_checks(&rig_root, &part.repository)?;
+    let worktrees = absolute_input(&rig_root.join("worktrees"))?;
+    if !worktrees.is_dir() {
+        return Err(Error::Refused("the rig has no worktrees directory".into()));
+    }
     let epics = gc.json(&[
         "bd",
         "list",
@@ -993,11 +1042,6 @@ fn derive(args: &Args, env: &Env) -> Result<String, Error> {
     };
     if let (Some(order), Some(id)) = (order, &part_id) {
         Scopes::new(env, &repository, city.clone(), json!({"rigs": rigs})).order(id, &order)?;
-    }
-    let rig_root = absolute_input(Path::new(field(rig, "path")))?;
-    let worktrees = absolute_input(&rig_root.join("worktrees"))?;
-    if !worktrees.is_dir() {
-        return Err(Error::Refused("the rig has no worktrees directory".into()));
     }
     let work = worktrees.join(format!("weforge-build.{}.{}", part.slug, part.number));
     if !args.dry_run {

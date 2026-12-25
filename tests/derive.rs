@@ -44,6 +44,7 @@ impl CommandFixture {
         let city = h.root.path().join("city");
         fs::create_dir_all(repo.join("tests/fixtures/derive")).unwrap();
         fs::create_dir_all(rig.join("worktrees")).unwrap();
+        fs::write(rig.join("AGENTS.md"), "Checks: `cargo test`.\n").unwrap();
         fs::create_dir(&city).unwrap();
         assert!(
             Command::new("git")
@@ -1031,6 +1032,55 @@ fn the_city_comes_from_gc_city_or_is_required() {
         "{}",
         String::from_utf8_lossy(&supplied.stderr)
     );
+}
+
+#[test]
+fn a_rig_without_an_agents_checks_line_is_refused_before_any_write() {
+    for extra in [&["--dry-run"][..], &[]] {
+        let mut f = CommandFixture::new();
+        f.creation_answers(FIXTURE_PLAN, "part-epic");
+        fs::remove_file(f.rig.join("AGENTS.md")).unwrap();
+        let output = f.run(extra);
+        assert_eq!(output.status.code(), Some(2), "{output:?}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            stderr.contains("AGENTS.md") && stderr.contains("Checks:"),
+            "{stderr}"
+        );
+        assert!(f.updates().is_empty());
+        assert!(!f.work.exists());
+    }
+
+    for invalid in [
+        "# Project instructions\n\nNo check command here.\n",
+        "Checks:\n",
+        "Checks:   \n",
+        "```markdown\nChecks: `cargo test`\n```\n",
+        "The project's `Checks:` line is read at publish.\n",
+    ] {
+        let mut f = CommandFixture::new();
+        f.creation_answers(FIXTURE_PLAN, "part-epic");
+        fs::write(f.rig.join("AGENTS.md"), invalid).unwrap();
+        let output = f.run(&[]);
+        assert_eq!(output.status.code(), Some(2), "{invalid:?}: {output:?}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("Checks:"), "{invalid:?}: {stderr}");
+        assert!(f.updates().is_empty());
+        assert!(!f.work.exists());
+    }
+
+    for valid in [
+        "Checks: `cargo test`.\n",
+        "- Checks: `cargo test`.\n",
+        "* Checks: `cargo test`.\n",
+        "**Checks:** `cargo test`.\n",
+        "- **Checks:** `cargo test`.\n",
+    ] {
+        let mut f = CommandFixture::new();
+        f.creation_answers(FIXTURE_PLAN, "part-epic");
+        fs::write(f.rig.join("AGENTS.md"), valid).unwrap();
+        f.success(&["--dry-run"]);
+    }
 }
 
 #[test]

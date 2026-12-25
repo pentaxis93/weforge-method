@@ -1038,17 +1038,17 @@ fn delivery_step_2() -> String {
 }
 
 /// The command step 2 gives for a restart run from Babbie itself, from its
-/// `setsid` to the end of its redirection.
+/// `systemd-run` to the end of its `sh -c` script.
 fn restart_command_from_babbie() -> String {
     let step = delivery_step_2();
     let start = step
-        .find("setsid -f nohup flock")
-        .expect("step 2 gives no detached command for Babbie");
+        .find("systemd-run --user")
+        .expect("step 2 gives no user-unit command for Babbie");
     let command = &step[start..];
     let end = command
-        .find(".log 2>&1")
-        .expect("Babbie's command does not end in its log");
-    command[..end + ".log 2>&1".len()].to_owned()
+        .find("\n         '")
+        .expect("Babbie's command does not end in its script");
+    command[..end + "\n         '".len()].to_owned()
 }
 
 /// Step 2 of `docs/delivery.md` gives a deploy that restarts Babbie in
@@ -1089,7 +1089,7 @@ fn the_restart_deploy_gives_its_commands_in_decision_25_s_order() {
 }
 
 /// Babbie's restart command, run as written, with stand-ins for every program
-/// it names that acts: `setsid`, `flock`, `bin/deploy`, `gc`,
+/// it names that acts: `systemd-run`, `flock`, `bin/deploy`, `gc`,
 /// `weforge-benchmark`, `logger`, `git`, `date` and `sleep`. `bin/deploy
 /// --restart --prepare` exits `prepared`; the broadcast and the mark take the
 /// time given, by a clock the stand-ins keep; the notice's archive `works` or
@@ -1112,8 +1112,31 @@ fn run_restart_from_babbie(
     let log = |line: &str| format!("echo \"{line}\" >>\"$LOG\"");
     for (name, script) in [
         (
-            "setsid",
-            "[ \"$1\" != -f ] || shift\nexec \"$@\"".to_owned(),
+            "systemd-run",
+            "user=0; path_set=0; city_set=0; tmux_set=0; workdir=\"\"; out=\"\"; err=\"\"\n\
+             while [ $# -gt 0 ]; do\n\
+               case \"$1\" in\n\
+                 --user) user=1; shift ;;\n\
+                 --collect) exit 91 ;;\n\
+                 --unit=*) shift ;;\n\
+                 --working-directory=*) workdir=${1#--working-directory=}; shift ;;\n\
+                 --setenv=PATH=*) export PATH=\"${1#--setenv=PATH=}\"; path_set=1; shift ;;\n\
+                 --setenv=GC_CITY=*) export GC_CITY=\"${1#--setenv=GC_CITY=}\"; city_set=1; shift ;;\n\
+                 --setenv=TMUX_TMPDIR) tmux_set=1; shift ;;\n\
+                 --setenv=*=*) export \"${1#--setenv=}\"; shift ;;\n\
+                 --setenv=*) shift ;;\n\
+                 --property=StandardOutput=append:*) out=${1#--property=StandardOutput=append:}; shift ;;\n\
+                 --property=StandardError=inherit) err=inherit; shift ;;\n\
+                 --property=*) shift ;;\n\
+                 --*) exit 92 ;;\n\
+                 *) break ;;\n\
+               esac\n\
+             done\n\
+             [ \"$user\" = 1 ] && [ \"$path_set\" = 1 ] && [ \"$city_set\" = 1 ] && [ \"$tmux_set\" = 1 ] || exit 93\n\
+             [ -n \"$workdir\" ] && [ -n \"$out\" ] && [ \"$err\" = inherit ] || exit 94\n\
+             cd \"$workdir\"\n\
+             exec \"$@\" >>\"$out\" 2>&1"
+                .to_owned(),
         ),
         ("flock", format!("{}\nshift\nexec \"$@\"", log("lock $1"))),
         ("logger", log("note $3")),
@@ -1136,7 +1159,8 @@ fn run_restart_from_babbie(
             "gc",
             format!(
                 "case \"$*\" in\n\
-                 *'mail send'*) {}\n {}\n [ \"$ARCHIVE\" != moved ] || echo other >\"$HEAD_FILE\" ;;\n\
+                 *'mail send --all'*) {}\n {}\n [ \"$ARCHIVE\" != moved ] || echo other >\"$HEAD_FILE\" ;;\n\
+                 *'mail send mayor'*'--notify'*'--from controller'*) {} ;;\n\
                  *'mail archive'*)\n all=$*\n \
                  while [ $# -gt 0 ] && [ \"$1\" != --subject-prefix ]; do shift; done\n \
                  case \"$2\" in 'restart at '??:??:??' UTC:') ;; *) exit 2 ;; esac\n \
@@ -1144,6 +1168,7 @@ fn run_restart_from_babbie(
                  *) exit 2 ;;\nesac",
                 log("broadcast $(cat \"$CLOCK\") $*"),
                 advance("BROADCAST_TAKES"),
+                log("failed-mail $(cat \"$CLOCK\") $*"),
                 log("archive $(cat \"$CLOCK\") $all"),
             ),
         ),
@@ -1169,7 +1194,8 @@ fn run_restart_from_babbie(
     let command = restart_command_from_babbie()
         .replace("<city>", "/city")
         .replace("<minutes>", "30")
-        .replace("/var/mnt/scratch/restart-deploy/<UTC>.log", "out.log");
+        .replace("/var/mnt/scratch/restart-deploy/<UTC>.log", "out.log")
+        .replace("<UTC>", "2026-11-30T12:00:30Z");
     let real = std::env::var("PATH").unwrap_or_default();
     let status = std::process::Command::new("sh")
         .arg("-c")
@@ -1273,7 +1299,11 @@ fn the_restart_from_babbie_gives_no_notice_when_the_preparation_is_refused() {
     for refused in [3, 1] {
         let (status, log) = run_restart_from_babbie(refused, 0, 0, "works");
         assert_eq!(status, Some(refused), "{log:?}");
-        assert_eq!(kinds(&log), ["lock", "prepare", "note refused"], "{log:?}");
+        assert_eq!(
+            kinds(&log),
+            ["lock", "prepare", "note refused", "failed-mail"],
+            "{log:?}"
+        );
     }
 }
 
@@ -1286,7 +1316,11 @@ fn the_restart_from_babbie_deploys_nothing_after_a_late_notice_or_mark() {
         assert_eq!(status, Some(1), "{log:?}");
         let kinds = kinds(&log);
         assert_eq!(kinds.contains(&"mark".to_owned()), marked, "{log:?}");
-        assert_eq!(kinds.last().unwrap(), "note late", "{log:?}");
+        assert_eq!(
+            &kinds[kinds.len() - 2..],
+            ["note late", "failed-mail"],
+            "{log:?}"
+        );
         assert_eq!(deploys(&log), ["prepare"], "{log:?}");
     }
 }
@@ -1305,7 +1339,12 @@ fn deploys(log: &[String]) -> Vec<String> {
 fn the_restart_from_babbie_deploys_nothing_from_a_checkout_that_moved() {
     let (status, log) = run_restart_from_babbie(0, 0, 0, "moved");
     assert_eq!(status, Some(1), "{log:?}");
-    assert_eq!(kinds(&log).last().unwrap(), "note moved", "{log:?}");
+    let kinds = kinds(&log);
+    assert_eq!(
+        &kinds[kinds.len() - 2..],
+        ["note moved", "failed-mail"],
+        "{log:?}"
+    );
     assert_eq!(deploys(&log), ["prepare"], "{log:?}");
 }
 

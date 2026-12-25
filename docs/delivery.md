@@ -72,38 +72,60 @@ checkout it names.
    ready change back for a batch. It suspends the `benchmark` order and
    confirms the reading's lock free, as the section below says, then mails the
    liaison with `--notify` and waits for it to set down its item. Then, from
-   weforge-infra's checkout at the merged commit, it starts this command,
-   detached from its session so that the restart does not end it:
+   weforge-infra's checkout at the merged commit, it starts this command as a
+   systemd user unit so that ending the session's control group does not end
+   the command:
 
        mkdir -p /var/mnt/scratch/restart-deploy
-       setsid -f nohup flock /var/mnt/scratch/heavy-run.lock sh -c '
-         set -e
-         export GC_CITY=<city>
-         note() { logger -t weforge-restart-deploy "$1 $(date -u +%Y-%m-%dT%H:%M:%SZ)"; }
-         late() { [ "$(date -u +%s)" -le "$d" ] || { note "late: $1, no deploy"; exit 1; }; }
-         s=0; c=$(git rev-parse HEAD); bin/deploy --restart --prepare --skip-checks .#metal-1 || s=$?
-         if [ $s -eq 4 ]; then note "plain: the guest keeps running"; exec bin/deploy --skip-checks .#metal-1; fi
-         [ $s -eq 0 ] || { note "refused: $s"; exit $s; }
-         d=$(($(date -u +%s) + 300)); t=$(date -u -d @$d +%H:%M:%S)
-         note "prepared: the notice names $t UTC"
-         gc --city "$GC_CITY" mail send --all --notify --from mayor \
-             -s "restart at $t UTC: Babbie" \
-             -m "Babbie restarts at $t UTC: finish your step and write your note"
-         late broadcast; note "broadcast: $t"
-         weforge-benchmark watch --city "$GC_CITY" --planned-restart <minutes>
-         late mark; note mark
-         w=$((d - $(date -u +%s))); [ $w -eq 0 ] || sleep $w
-         timeout --kill-after=10 60 gc --city "$GC_CITY" mail archive --all-recipients \
-             --from mayor --subject-prefix "restart at $t UTC:" --limit 1000 ||
-             note "the notice was not archived"
-         [ "$(git rev-parse HEAD)" = "$c" ] || { note "moved: the checkout left $c, no deploy"; exit 1; }
-         note activation
-         bin/deploy --restart --skip-checks .#metal-1 || { s=$?; note "failed: $s"; exit $s; }
-       ' </dev/null >/var/mnt/scratch/restart-deploy/<UTC>.log 2>&1
+       systemd-run --user --unit=weforge-restart-deploy-<UTC> \
+         --working-directory="$PWD" \
+         --setenv=PATH="$PATH" --setenv=GC_CITY=<city> \
+         --setenv=TMUX_TMPDIR --setenv=GC_HOME --setenv=XDG_STATE_HOME \
+         --setenv=SSH_AUTH_SOCK \
+         --property=StandardOutput=append:/var/mnt/scratch/restart-deploy/<UTC>.log \
+         --property=StandardError=inherit \
+         flock /var/mnt/scratch/heavy-run.lock sh -c '
+           set -e
+           note() { logger -t weforge-restart-deploy "$1 $(date -u +%Y-%m-%dT%H:%M:%SZ)"; }
+           late() { [ "$(date -u +%s)" -le "$d" ] || { note "late: $1, no deploy"; exit 1; }; }
+           on_exit() {
+             s=$?
+             [ $s -eq 0 ] || {
+               gc --city "$GC_CITY" mail send mayor --notify --from controller \
+                 -s "restart deploy failed ($s)" \
+                 -m "Read /var/mnt/scratch/restart-deploy/<UTC>.log and journalctl -t weforge-restart-deploy." || true
+               exit $s
+             }
+           }
+           trap on_exit EXIT
+           s=0; c=$(git rev-parse HEAD); bin/deploy --restart --prepare --skip-checks .#metal-1 || s=$?
+           if [ $s -eq 4 ]; then note "plain: the guest keeps running"; bin/deploy --skip-checks .#metal-1; exit; fi
+           [ $s -eq 0 ] || { note "refused: $s"; exit $s; }
+           d=$(($(date -u +%s) + 300)); t=$(date -u -d @$d +%H:%M:%S)
+           note "prepared: the notice names $t UTC"
+           gc --city "$GC_CITY" mail send --all --notify --from mayor \
+               -s "restart at $t UTC: Babbie" \
+               -m "Babbie restarts at $t UTC: finish your step and write your note"
+           late broadcast; note "broadcast: $t"
+           weforge-benchmark watch --city "$GC_CITY" --planned-restart <minutes>
+           late mark; note mark
+           w=$((d - $(date -u +%s))); [ $w -eq 0 ] || sleep $w
+           timeout --kill-after=10 60 gc --city "$GC_CITY" mail archive --all-recipients \
+               --from mayor --subject-prefix "restart at $t UTC:" --limit 1000 ||
+               note "the notice was not archived"
+           [ "$(git rev-parse HEAD)" = "$c" ] || { note "moved: the checkout left $c, no deploy"; exit 1; }
+           note activation
+           bin/deploy --restart --skip-checks .#metal-1 || { s=$?; note "failed: $s"; exit $s; }
+         '
 
    `<city>` is the city's path, `<UTC>` the time of the start, and `<minutes>`
    covers the notice's five, the deploy, the restart, the confirmation window
-   and the settle period. The command holds the heavy-run lock throughout, and
+   and the settle period. Transient units do not inherit every variable from the
+   launching shell, so the command passes `PATH`, `GC_CITY`, and any set
+   `GC_HOME`, `XDG_STATE_HOME` or `SSH_AUTH_SOCK`. It passes `TMUX_TMPDIR` too,
+   without which `gc` finds no session and the notice wakes no one. It leaves
+   `--collect` off so a failed unit stays failed beside the mail its exit trap
+   sends the Mayor. The command holds the heavy-run lock throughout, and
    prepares the candidate before anyone is told: the check of protected paths,
    the guard and the build. Where Babbie keeps running, it runs the plain
    deploy and nothing else. Where the preparation is refused or fails, it gives
@@ -122,7 +144,8 @@ checkout it names.
 
    Where Babbie does not restart, after the plain deploy, a refusal, a late
    broadcast or mark, a step that failed or a command that did not start, the
-   Mayor reads the log and `journalctl -t weforge-restart-deploy`, resumes the
+   Mayor reads the log, `journalctl -t weforge-restart-deploy` and
+   `journalctl --user -u weforge-restart-deploy-<UTC>`, resumes the
    `benchmark` order at once and tells the liaison why. After the plain deploy
    it runs [Babbie's verification](#babbies-readings-and-programs). Otherwise
    it calls off a notice that went out, by a broadcast as its prompt says

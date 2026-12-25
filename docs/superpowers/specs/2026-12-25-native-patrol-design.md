@@ -11,8 +11,9 @@ weforge-method rig on Claude Opus 5.6 (`claude-opus-5-6`), from the change's
 brief on its epic and the Mayor's charge of the same day. The operator was not
 in the session. Reviewed on 2026-12-25 by Gemini Neon (`gemini-4-neon-high`),
 approvable after revision; revised to the triage the same day. Returned by the
-liaison the same day with three corrections on the clearing of the tracking
-rows, and revised to them.
+liaison the same day with four corrections, three on the clearing of the
+tracking rows and one on whose decision the orders' pace is, and revised to
+them.
 
 Sources read: weforge-method at c39e5462 (including
 `skills/derivation/SKILL.md`, the method followed here); weforge-commons at
@@ -66,6 +67,20 @@ escalation is not one: upstream leaves that to each city, and its default,
   push returns to upstream's `dolt-remotes-patrol`, unchanged and under its own
   name, and its Radicle mirror stays as WeForge's own, renamed for what it
   does.
+- **The push and the mirror never write a hub at once** (2026-11-17), and what
+  an old exception protected is looked for inside upstream's design first.
+- **`dolt-health`, `beads-health` and `gate-sweep` stay at 2 minutes**
+  (2026-11-17). Reason: the cost they save, with no missed problem found.
+- **`order-tracking-sweep` runs every 5 minutes and the controller patrols every
+  60 seconds, in the release too** (2026-11-18). Reason: the release must work
+  for someone who installs it, on a modest machine, and a factory that keeps two
+  of eight cores busy at idle does not.
+- **The patrol and the dispatch cap return to upstream's 30 seconds and 4**
+  (2026-11-20). The reference machine runs them now, as a first user's install
+  would, and this city's return to both retires a workaround. Reason: the 60
+  seconds are a workaround for the cost that the change city-performance
+  removes. Whether the return is a target of that change or a step after it was
+  left open.
 - **The city follows Gas City's releases, not upstream's main line**
   (2026-12-10). It runs a release with a small patch series and sends its fixes
   upstream so that the series shrinks. Reason: following releases is the
@@ -90,8 +105,9 @@ None. The operator was not in the session.
 3. The city keeps closed order-tracking rows for 6 hours again, the factory's
    default, in place of the temporary 72. `order-tracking-sweep` is skipped
    while the rows gathered since are cleared, and then runs again.
-4. The longer intervals, the 6 hours, and the reaper's age stay, each with a
-   row in the ledger.
+4. The 6 hours and the reaper's age stay. They, and the pace the operator has
+   decided, each have a row in the ledger. The factory's defaults keep the
+   60-second patrol and the 8 dispatches until a tick fits upstream's.
 5. The Dolt pack's agent `dog` sends its escalations to the Mayor, as every
    other upkeep order of the city does.
 
@@ -197,7 +213,8 @@ old enough to delete, which comes to about 2 seconds a row.
 
 At 15:48Z on 2026-12-25 the store held 13,656 closed rows, by the liaison's
 count. They grow by about 7,000 a day until the first reach 72 hours, on 26
-December, so the return makes up to 20,000 old enough at once. There are two ways to clear them:
+December, so the return makes up to 20,000 old enough at once. There are two
+ways to clear them:
 
 - **Leave the order on.** At 2 seconds a row it would delete for its whole 5
   minutes, be cut off, and start again, for half a day or more. In November's
@@ -208,14 +225,15 @@ December, so the return makes up to 20,000 old enough at once. There are two way
   against 8. Whether the long sweep caused that or suffered from it, the log
   does not say.
 - **Skip the order and let the controller's prune clear them alone.** Its limit
-  keeps the load small, but it has never been seen to work at that limit. It
+  keeps the load small, but this city has never seen it work at that limit. It
   must carry the city's whole daily rate, about five times what it did in
   December, before it gains on the backlog. At 100 rows every 15 minutes it
   takes 9,600 a day against the 7,121 the city wrote on 2026-12-24, which leaves
   about 2,500 a day for the backlog, so eight days is the best case and not the
   expected one. At 2 seconds a row a run of 100 fits its 15 minutes easily. At
   the 7 to 12 seconds a row that the city's settings record for a loaded machine
-  it may not.
+  it may not. Each row costs about 9 calls of the store. On a scratch copy of the
+  city in November, a run of 100 ended inside a tick of 401 seconds.
 
 The second is taken. The controller is near its limit, so a slow way that can
 be stopped is better than half a day of a load whose effect is not known, and
@@ -241,18 +259,35 @@ the dog's row of `factory/defaults/claude.toml` and `codex.toml`.
 
 ### What stays, with its reason
 
-**The orders' pace.** `dolt-health`, `beads-health` and `gate-sweep` run every
-2 minutes where upstream says 30 seconds, `order-tracking-sweep` every 5 where
-upstream says 1, and the controller patrols every 60 seconds, starting up to 8
-orders, where upstream has 30 and 4. The reason given in November was the
-stores' cost, part of which has gone. What remains is measurable. Under a
-60-second patrol, upstream's intervals would run each of the four once a
-minute, about 3,300 more runs a day on the 7,121 fired on 2026-12-24. Each run
-writes a tracking row that the store creates, closes, and deletes, and
-`order-tracking-sweep` alone took a median of 44 to 70 seconds a run while rows
-were kept 6 hours. The controller's tick is at its bound. What the city gives up
-is up to a minute and a half in noticing a store that fails. It gives up nothing
-in closing a dead run's row, which the controller does by itself.
+**The orders' pace, which the operator has decided.** `dolt-health`,
+`beads-health` and `gate-sweep` run every 2 minutes where upstream says 30
+seconds, `order-tracking-sweep` every 5 where upstream says 1, and the
+controller patrols every 60 seconds, starting up to 8 orders, where upstream has
+30 and 4. The 8 is the other half of the 60 seconds: it keeps the capacity that
+4 orders every 30 seconds have.
+
+The reasons still hold when measured. Under a 60-second patrol, upstream's
+intervals would run each of the four once a minute, about 3,300 more runs a day
+on the 7,121 fired on 2026-12-24. Each run writes a tracking row that the store
+creates, closes, and deletes, and `order-tracking-sweep` alone took a median of
+44 to 70 seconds a run while rows were kept 6 hours. The controller's tick is at
+its bound. What the city gives up is up to a minute and a half in noticing a
+store that fails. It gives up nothing in closing a dead run's row, which the
+controller does by itself.
+
+**The patrol and the cap in the factory's defaults.** The defaults have held 60
+seconds and 8 since they were written on 2026-12-22, so a city made from them
+today does not run upstream's, as the decision of 2026-11-20 supposed of a first
+user's install. The two decisions do not conflict once each has its time. That
+of 2026-11-18 puts the 60 seconds in the release, for the sake of a modest
+machine. That of 2026-11-20 says what ends them: the tick's cost being gone. It
+is not gone. On the reference machine, at upstream's 30 seconds and 4, the
+tick's p95 on 2026-11-28 was 38.5 seconds against a bound of 22.5. So the
+defaults keep 60 and 8 now, and they are what gives way, both together, when a
+reading of the reference machine at upstream's values meets the bound. The
+reference machine goes on running upstream's values. A city made there from the
+defaults sets the two for itself. When this city returns stays as open as the
+operator left it, and is city-performance's.
 
 **Six hours for order-tracking rows**, where upstream keeps them 7 days. At the
 rate above, 7 days would hold about 50,000 rows that nothing reads: upstream
@@ -282,12 +317,13 @@ servers on such a city.
 
 ### The ledger's text
 
-Four rows join the table of `docs/upstream/departures.md`:
+Five rows join the table of `docs/upstream/departures.md`:
 
 | What departs | Where it lives | Reason | What retires it |
 | --- | --- | --- | --- |
 | The bridge pushes each scope's store to its hub, and upstream's `dolt-remotes-patrol` is skipped. | the pack and WeForge's city | On Gas City's default proxied transport upstream's order runs `gc dolt sync`, which at 1.5.1 pushes nothing and exits 0. | The first release the city takes that carries #7866 (on `main` since 2026-11-17, not in 1.5.3). The push then returns to upstream's order, and the bridge keeps the forge's mirror under a name that says so. |
-| `dolt-health`, `beads-health` and `gate-sweep` run every 2 minutes and `order-tracking-sweep` every 5, where upstream has 30 seconds and 1 minute; the controller patrols every 60 seconds and starts up to 8 orders a tick, where upstream has 30 and 4. | the pack's factory defaults and WeForge's city | Upstream's intervals would add about 3,300 runs to the 7,121 the city fired on 2026-12-24, each with a tracking row the store creates, closes, and deletes, while the controller's tick is at its bound. | A controller's tick with room for them, read by the benchmark, or upstream recording an order's run without a row in the store. |
+| The controller patrols every 60 seconds and starts up to 8 orders a tick, where upstream has 30 and 4. | the pack's factory defaults and WeForge's city | A workaround for what a tick costs: each reads the stores again, and an installed city must work on a modest machine. The 8 keeps the capacity 4 orders every 30 seconds have. | The cost's removal. The defaults return to 30 and 4 when the reference machine, which runs them, keeps the tick's p95 within 75 percent of 30 seconds; this city returns with city-performance or after it. |
+| `dolt-health`, `beads-health` and `gate-sweep` run every 2 minutes and `order-tracking-sweep` every 5, where upstream has 30 seconds and 1 minute. | the pack's factory defaults and WeForge's city | The cost they save, with no missed problem found. Upstream's intervals would add about 3,300 runs to the 7,121 the city fired on 2026-12-24, each with a tracking row the store creates, closes, and deletes. | A tick with room for them, read by the benchmark, or upstream recording an order's run without a row in the store. |
 | Closed order-tracking rows are kept 6 hours, where upstream keeps them 7 days. | the pack's factory defaults and WeForge's city | A busy city writes about 7,000 a day, nothing reads an order's history past its last run, and upstream keeps each order's last ten runs whatever their age. | The same as the row above. |
 | The reaper closes no issue for its age: `GC_REAPER_STALE_ISSUE_AGE` is a century, where upstream closes an issue of the city's scope after 30 days without an update. | the pack's factory defaults and WeForge's city | On 2026-12-16 the step closed eighteen findings and standing records. In a city whose records are beads, age does not say that work is finished. | An upstream setting that leaves the step out. |
 
@@ -406,12 +442,20 @@ run in the city.
 In checking the first, the hand found that the controller closes a dead run's
 row by itself, and corrected what the longer interval was said to give up.
 
-The liaison read the revision at 26f389b5 and returned it with three
-corrections, all taken: that the sweep deletes most rows in ordinary running,
-where the spec had said next to none; that eight days is the best case, with the
-way of clearing and the time to judge it to be weighed again; and that the
-completion's bar on the sweep's failures would fail on an ordinary day. The
-way of clearing stayed, and is now judged after a day and not after two weeks.
+The liaison read the revision at 26f389b5 and returned it with four corrections,
+all taken:
+
+1. The sweep deletes most rows in ordinary running, where the spec had said next
+   to none.
+2. Eight days is the best case, and the way of clearing and the time to judge it
+   were to be weighed again. The way stayed, and is judged after a day and not
+   after two weeks.
+3. The completion's bar on the sweep's failures would have failed on an ordinary
+   day.
+4. The orders' pace is the operator's decision, on three dates, the first of
+   them supplied by the Mayor, where the spec had given it as the hand's. The
+   liaison also asked which gives way, the factory's defaults or the decision of
+   2026-11-20. The spec answers it under What stays, with its reason.
 
 ## Answered from silence
 
@@ -422,8 +466,10 @@ way of clearing stayed, and is now judged after a day and not after two weeks.
    does both jobs.
 3. **The export's threshold returns to 20.** The hand's: it was raised for a
    nuisance, and the raise removed the check on loss.
-4. **The four intervals, the patrol, and the 8 orders a tick stay.** The hand's,
-   from the brief's bound on the tick and the runs counted.
+4. **The factory's defaults keep the 60-second patrol and the 8 dispatches until
+   the reference machine's tick fits upstream's values.** The hand's, from the
+   decisions of 2026-11-18 and 2026-11-20 and the reading of 2026-11-28. What
+   retires the four intervals is the hand's too, since no decision says.
 5. **Six hours stays the age for tracking rows, and the city returns to it with
    `order-tracking-sweep` skipped until the rows are cleared.** The hand's, on
    the review's finding, weighed again on the liaison's: the store is spared
@@ -444,8 +490,8 @@ way of clearing stayed, and is now judged after a day and not after two weeks.
     read the pace, and that margin clears the rows within two weeks. Below it
     the Mayor chooses.
 
-None of these was judged the operator's. The first bears on a decision of
-theirs and is under For the operator.
+None of these was judged the operator's. The first and the fourth bear on
+decisions of theirs and are under For the operator.
 
 ## Non-goals
 
@@ -474,12 +520,13 @@ theirs and is under For the operator.
 
 The need: when to adopt a supplier's mechanism in place of one's own, and how to
 change over without losing what the old one did. The record is
-`pentaxis93-library: citations/weforge-method/2026-12-25-native-patrol-design.md`.
-Conforming to a supplier's model is sound where the model is good enough for the
-need (library record, 1). Here that sets the bridge's moment: upstream's order
-meets the need from the release that carries its fix and not before. The
-change-over's comparison before the push changes hands rests on (library record,
-2). The record lists no corrections to the catalog.
+`pentaxis93-library:
+citations/weforge-method/2026-12-25-native-patrol-design.md`. Conforming to a
+supplier's model is sound where the model is good enough for the need (library
+record, 1). Here that sets the bridge's moment: upstream's order meets the need
+from the release that carries its fix and not before. The change-over's
+comparison before the push changes hands rests on (library record, 2). The
+record lists no corrections to the catalog.
 
 ## For the operator
 
@@ -488,7 +535,15 @@ effect yet. In a city like this one, upstream's order reports success and pushes
 nothing. Upstream merged a fix on 2026-11-17, the day of your decision, and has
 not released it: 1.5.3, the newest release, does not have it. The bridge keeps
 pushing until the city takes a release that does, and the return is on record as
-work that waits for it. Nothing is asked of you.
+work that waits for it.
+
+Your decision of 2026-11-20 took a first user's install to run upstream's
+30-second patrol and 4 dispatches. Since 2026-12-22 a city made from the
+factory's defaults runs 60 seconds and 8, as your decision of 2026-11-18 put the
+60 in the release. This design keeps them there until the reference machine
+shows that a tick fits upstream's values, and then both return in the defaults.
+
+Nothing is asked of you.
 
 ## Unverified repository claims (for the plan)
 
@@ -499,6 +554,9 @@ None is relied on by the parts above.
 None
 
 ## Left to the plan
+
+There is no plan session: the Mayor charges the parts from this spec. Left to
+whoever builds them:
 
 - The exact wording of the comments and of the inventory's sentences.
 - Whether the city's change goes before or after the patch in weforge-method.

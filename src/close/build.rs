@@ -93,7 +93,7 @@ struct Plan<'a> {
     /// Where the branch a merge leaves on the forge is read from.
     forge_branch: ForgeBranch,
     /// The convoy's status and members, when `close build` has read them.
-    convoy_read: Option<Result<(bool, Vec<Member>), String>>,
+    convoy_read: Option<Result<Convoy, String>>,
     env: &'a Env,
 }
 
@@ -248,7 +248,9 @@ fn close(args: &Args, city: Option<PathBuf>, env: &Env) -> Result<bool, Stop> {
         part_bead = Some(gc.show(part_id)?);
         convoy_read = convoy.as_deref().map(|convoy| read_members(&gc, convoy));
         let members = match &convoy_read {
-            Some(Ok((_, members))) => members.iter().map(|member| member.id.clone()).collect(),
+            Some(Ok(Convoy::Found { members, .. })) => {
+                members.iter().map(|member| member.id.clone()).collect()
+            }
             _ => Vec::new(),
         };
         let helper_id = meta(&root, "weforge.publish.helper_root").unwrap_or_default();
@@ -300,13 +302,29 @@ struct Member {
     work_dir: Option<String>,
 }
 
+/// What `bd show` read of the bead a build recorded as its convoy.
+#[derive(Clone)]
+enum Convoy {
+    Found {
+        open: bool,
+        members: Vec<Member>,
+    },
+    /// An older build recorded a non-convoy bead, such as a task.
+    NotAConvoy(Option<String>),
+}
+
 /// Whether the convoy is open, and its members, or why they could not be read.
 /// `bd show` of a convoy gives each bead it tracks whole, records and all, so
 /// one read of the store serves the convoy and every member.
-fn read_members(gc: &Gc, convoy: &str) -> Result<(bool, Vec<Member>), String> {
+fn read_members(gc: &Gc, convoy: &str) -> Result<Convoy, String> {
     let bead = gc.show(convoy).map_err(|error| error.to_string())?;
-    if bead["id"].as_str() != Some(convoy) || bead["issue_type"].as_str() != Some("convoy") {
-        return Err(format!("bead {convoy} is not a convoy"));
+    if bead["id"].as_str() != Some(convoy) {
+        return Err(format!("bd show {convoy} returned another bead"));
+    }
+    if bead["issue_type"].as_str() != Some("convoy") {
+        return Ok(Convoy::NotAConvoy(
+            text(&bead, "issue_type").map(String::from),
+        ));
     }
     let open = bead["status"].as_str() != Some("closed");
     let members = bead["dependencies"]
@@ -321,7 +339,7 @@ fn read_members(gc: &Gc, convoy: &str) -> Result<(bool, Vec<Member>), String> {
             })
         })
         .collect();
-    Ok((open, members))
+    Ok(Convoy::Found { open, members })
 }
 
 /// The build's own beads, which guard nothing.
@@ -526,12 +544,12 @@ impl Plan<'_> {
         }
 
         // 3. The convoy's members: their worktrees and parked refs. A convoy
-        // that cannot be read and whose bead the store does not hold is gone.
+        // whose bead is gone or is no convoy (an older shape) is passed over.
         let mut convoy_open = None;
         let mut first_member = None;
         if let Some(convoy) = &self.convoy {
             match self.members(convoy) {
-                Ok((open, members)) => {
+                Ok(Convoy::Found { open, members }) => {
                     convoy_open = Some(open);
                     first_member = members.first().map(|member| member.id.clone());
                     for member in &members {
@@ -539,6 +557,13 @@ impl Plan<'_> {
                             fail(&format!("member {}", member.id), error);
                         }
                     }
+                }
+                Ok(Convoy::NotAConvoy(kind)) => {
+                    let note = match kind.as_deref() {
+                        Some(kind) => format!("not a convoy, {kind}"),
+                        None => "not a convoy".to_string(),
+                    };
+                    say(&format!("gone: convoy {convoy} ({note})"));
                 }
                 Err(error) => match self.holds_bead(convoy) {
                     Ok(false) => say(&format!("gone: convoy {convoy}")),
@@ -694,7 +719,7 @@ impl Plan<'_> {
     }
 
     /// Whether the convoy is open, and its members.
-    fn members(&self, convoy: &str) -> Result<(bool, Vec<Member>), Stop> {
+    fn members(&self, convoy: &str) -> Result<Convoy, Stop> {
         if let Some(read) = &self.convoy_read {
             return read.clone().map_err(Stop::Failed);
         }
@@ -856,7 +881,16 @@ impl Plan<'_> {
         let gc = self.gc();
         let bead = match &self.part_bead {
             Some(bead) => bead.clone(),
-            None => gc.show(part)?,
+            None => match gc.show(part) {
+                Ok(bead) => bead,
+                Err(error) => match self.holds_bead(part) {
+                    Ok(false) => {
+                        say(&format!("gone: part {part}"));
+                        return Ok(());
+                    }
+                    Ok(true) | Err(_) => return Err(error),
+                },
+            },
         };
         if bead["status"].as_str() == Some("closed") {
             say(&format!("gone: part {part}"));

@@ -1029,17 +1029,43 @@ fn a_convoy_whose_bead_is_gone_is_reported_gone() {
 }
 
 #[test]
+fn a_convoy_record_that_is_no_convoy_is_passed_over_with_a_note() {
+    let mut f = Fixture::merged();
+    f.whole_close();
+    let first = f.run(&["build", ROOT, "--rig", RIG]);
+    assert_eq!(first.status.code(), Some(0), "{}", stderr(&first));
+
+    // An older part recorded a task bead where a convoy ID goes: pass over it
+    // with a note instead of failing the close or the left-behind check.
+    f.answers.clear();
+    let task = json!([{"id": CONVOY, "issue_type": "task", "status": "closed"}]);
+    let shown = json!({"stdout": task.to_string(), "stderr": "", "code": 0});
+    convoy_unread(&mut f, shown, task);
+
+    let output = f.run(&["build", ROOT, "--rig", RIG]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(stderr(&output), "");
+    let lines = stdout(&output);
+    line_at(
+        &lines,
+        &format!("gone: convoy {CONVOY} (not a convoy, task)"),
+    );
+    line_at(&lines, &format!("gone: part {PART}"));
+}
+
+#[test]
 fn a_convoy_that_cannot_be_read_is_named_with_its_part() {
     let mut f = Fixture::merged();
     f.whole_close();
     let first = f.run(&["build", ROOT, "--rig", RIG]);
     assert_eq!(first.status.code(), Some(0), "{}", stderr(&first));
 
-    // The record names a bead that is there and is no convoy.
+    // The bead is still in the store, and reading it fails.
     f.answers.clear();
-    let task = json!([{"id": CONVOY, "issue_type": "task", "status": "closed"}]);
-    let shown = json!({"stdout": task.to_string(), "stderr": "", "code": 0});
-    convoy_unread(&mut f, shown, task);
+    let listed = json!([{"id": CONVOY, "issue_type": "convoy", "status": "open"}]);
+    let failed = json!({"stdout": "", "stderr": "store locked\n", "code": 1});
+    convoy_unread(&mut f, failed, listed);
 
     let output = f.run(&["build", ROOT, "--rig", RIG]);
 
@@ -1049,7 +1075,7 @@ fn a_convoy_that_cannot_be_read_is_named_with_its_part() {
         said.contains(&format!("close build: convoy {CONVOY} of part {PART}: ")),
         "{said}"
     );
-    assert!(said.contains("is not a convoy"), "{said}");
+    assert!(said.contains("store locked"), "{said}");
     line_at(&stdout(&output), &format!("gone: part {PART}"));
 }
 

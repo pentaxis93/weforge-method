@@ -40,6 +40,8 @@ pub struct Pinned {
     pub path: PathBuf,
     pub commit: String,
     pub files: Vec<Entry>,
+    /// What `drop_under` was given.
+    pub withheld: Vec<PathBuf>,
 }
 
 impl Pinned {
@@ -72,17 +74,19 @@ impl Pinned {
             path: path.to_path_buf(),
             commit,
             files,
+            withheld: Vec::new(),
         })
     }
 
     /// Drop the files under any of `places`, given relative to the repository:
     /// the notebook, the store and the never-included paths that lie inside it.
-    pub fn drop_under(&mut self, places: &[PathBuf]) {
+    pub fn drop_under(&mut self, places: Vec<PathBuf>) {
         self.files.retain(|entry| {
             !places
                 .iter()
                 .any(|place| Path::new(&entry.path).starts_with(place))
         });
+        self.withheld = places;
     }
 
     pub fn has(&self, path: &str) -> bool {

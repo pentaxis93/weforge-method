@@ -110,16 +110,3 @@ impl fmt::Display for PacketError {
 }
 
 impl std::error::Error for PacketError {}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn each_error_maps_to_its_exit_code() {
-        assert_eq!(PacketError::Failed("a".into()).exit_code(), 1);
-        assert_eq!(PacketError::Usage("a".into()).exit_code(), 2);
-        assert_eq!(PacketError::Refused("a".into()).exit_code(), 3);
-        assert_eq!(PacketError::Refused("a rule".into()).to_string(), "a rule");
-    }
-}

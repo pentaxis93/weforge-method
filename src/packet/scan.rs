@@ -8,7 +8,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
 use std::fs;
-use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use regex::Regex;
@@ -37,27 +36,20 @@ pub struct Args {
     pub active_working: Option<String>,
     /// The names whose readers `scan` looks for: every `--rename` and `--symbol`.
     pub patterns: Vec<String>,
-    /// The question brief's file, or `-` for standard input.
+    /// The question brief's file.
     pub question: PathBuf,
     pub out: Option<PathBuf>,
 }
 
 pub(super) fn read_question(question: &Path) -> Result<String, PacketError> {
-    let cannot = |error: std::io::Error| {
-        PacketError::Usage(format!(
-            "the question brief cannot be read ({})",
-            error.kind().to_string().to_lowercase()
-        ))
-    };
-    if question == Path::new("-") {
-        let mut text = String::new();
-        std::io::stdin().read_to_string(&mut text).map_err(cannot)?;
-        Ok(text)
-    } else {
-        fs::read(question)
-            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
-            .map_err(cannot)
-    }
+    fs::read(question)
+        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+        .map_err(|error| {
+            PacketError::Usage(format!(
+                "the question brief cannot be read ({})",
+                error.kind().to_string().to_lowercase()
+            ))
+        })
 }
 
 /// The repository-relative paths and globs a question brief names: every

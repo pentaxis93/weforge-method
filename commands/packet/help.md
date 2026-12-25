@@ -13,13 +13,13 @@ stops every act with exit status `2`.
 
 ## Acts
 
-- `packet scan --question <file|-> --kind <kind> --dest <repo> [--slug <slug>] [--repo <name-or-path>]... [--rename <token>]... [--symbol <token>]... [--allow-private <repo>]... [--active-working <name>] [--out <scan.json>]`
+- `packet scan --question <file> --kind <kind> --dest <repo> [--slug <slug>] [--repo <name-or-path>]... [--rename <token>]... [--symbol <token>]... [--allow-private <repo>]... [--active-working <name>] [--out <scan.json>]`
   scans the repositories and writes `scan.json`.
 - `packet deps --repo <name-or-path>... [--dest <repo>] [--allow-private <repo>]... <pattern>...`
   searches for the readers of each pattern in other repositories.
-- `packet build --question <file|-> --kind <kind> --dest <repo> [--slug <slug>] [--repo <name-or-path>]... [--rename <token>]... [--symbol <token>]... [--allow-private <repo>]... [--active-working <name>] [--decisions <file>] [--provider <name>] [--no-model] [--strict-model] [--out <dir>]`
+- `packet build --question <file> --kind <kind> --dest <repo> [--slug <slug>] [--repo <name-or-path>]... [--rename <token>]... [--symbol <token>]... [--allow-private <repo>]... [--active-working <name>] [--decisions <file>] [--provider <name>] [--no-model] [--out <dir>]`
   scans, selects and assembles a packet in one act.
-- `packet assemble --plan <selection.json> --scan <scan.json> --question <file|-> --dest <repo> [--decisions <file>] [--allow-private <repo>]... [--active-working <name>] [--out <dir>]`
+- `packet assemble --plan <selection.json> --scan <scan.json> --question <file> --dest <repo> [--decisions <file>] [--allow-private <repo>]... [--active-working <name>] [--out <dir>]`
   assembles a packet from a selection someone else made.
 Use one of `design-change`, `schema-and-rules`, `rename-or-cutover` or
 `formulation` for `<kind>`. `--dest` names the repository where the design's
@@ -36,7 +36,8 @@ No cut reads a file under a `never_include` path of `packets.toml`, the
 liaison's notebook or the liaison's store, whichever checkout of the repository
 it reads from. Write each as it is: an absolute path with no `..` and no
 symbolic link in it, a link in a working tree among them. A repository's `path`
-is the root of one of its checkouts. Otherwise the cut is refused with exit
+is the root of one of its checkouts, written the same way, and git records each
+of its worktrees by such a path too. Otherwise the cut is refused with exit
 status `3`, and the message names the line to change.
 
 ## The size of a packet

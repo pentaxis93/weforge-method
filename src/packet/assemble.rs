@@ -91,24 +91,6 @@ impl Workdir {
     pub fn path(&self) -> &Path {
         &self.0
     }
-
-    /// The file the cut's later stages read the question brief from. A brief
-    /// given as `-` is standard input, which can be read once: it is read here
-    /// into the directory and the file's path is given in its place.
-    pub fn question(&self, question: &Path) -> Result<PathBuf, PacketError> {
-        if question != Path::new("-") {
-            return Ok(question.to_path_buf());
-        }
-        let text = read_question(question)?;
-        let staged = self.0.join("question.md");
-        fs::write(&staged, text).map_err(|error| {
-            PacketError::Failed(format!(
-                "the question brief cannot be staged ({})",
-                error.kind().to_string().to_lowercase()
-            ))
-        })?;
-        Ok(staged)
-    }
 }
 
 impl Drop for Workdir {

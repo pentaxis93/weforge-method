@@ -86,8 +86,6 @@ enum Act {
         provider: Option<String>,
         #[arg(long)]
         no_model: bool,
-        #[arg(long)]
-        strict_model: bool,
         #[arg(long, value_name = "DIR")]
         out: Option<PathBuf>,
     },
@@ -178,15 +176,12 @@ fn run(cli: Cli, env: &Env) -> Result<(), PacketError> {
             decisions,
             provider,
             no_model,
-            strict_model,
             out,
         } => {
             // The scan's files live in a directory of the cut's own, which is
             // removed when the cut ends, failed or not.
             let work = assemble::Workdir::new(&city, "build")?;
             let scan_path = work.path().join("scan.json");
-            // Standard input is read once, for every stage of the cut.
-            let question = work.question(&question)?;
             let args = scan::Args {
                 kind,
                 dest: dest.clone(),
@@ -219,13 +214,6 @@ fn run(cli: Cli, env: &Env) -> Result<(), PacketError> {
                         provider: provider.as_deref(),
                     },
                 )?;
-                if strict_model && !chosen.readback.verified {
-                    let unverified = PacketError::Failed(format!(
-                        "the selector's model was not verified: {}; --strict-model is set",
-                        chosen.readback.line()
-                    ));
-                    return Err(selector::keep_reply(&config, &chosen.reply, unverified));
-                }
                 let plan = work.path().join("selection.json");
                 let text =
                     serde_json::to_vec_pretty(&chosen.selection).expect("a selection serializes");

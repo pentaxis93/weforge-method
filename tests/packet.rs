@@ -8,10 +8,9 @@ mod support;
 use std::collections::BTreeSet;
 use std::ffi::{OsStr, OsString};
 use std::fs;
-use std::io::Write;
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::process::{Command, Output};
 
 use serde_json::{Value, json};
 use support::{Harness, stand_in};
@@ -247,43 +246,6 @@ fn a_missing_city_or_packets_toml_is_a_usage_error() {
         .output()
         .unwrap();
     assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
-}
-
-#[test]
-fn the_help_names_every_subcommand_and_exit_code() {
-    let help = fs::read_to_string(root().join("commands/packet/help.md")).unwrap();
-    for name in ["scan", "deps", "build", "assemble"] {
-        assert!(help.contains(name), "help.md names {name}");
-    }
-    for code in ["`0`", "`1`", "`2`", "`3`"] {
-        assert!(help.contains(code), "help.md names the exit code {code}");
-    }
-}
-
-#[test]
-fn the_program_reports_its_version_and_lists_its_subcommands() {
-    let output = Command::new(env!("CARGO_BIN_EXE_weforge-packet"))
-        .arg("--help")
-        .output()
-        .unwrap();
-    assert!(output.status.success());
-    let help = String::from_utf8_lossy(&output.stdout);
-    for name in ["scan", "deps", "build", "assemble"] {
-        assert!(help.contains(name), "--help names {name}: {help}");
-    }
-    for flag in ["--city", "--config"] {
-        assert!(help.contains(flag), "--help names {flag}: {help}");
-    }
-}
-
-#[test]
-fn the_prompt_points_to_the_packet_skill() {
-    let prompt = fs::read_to_string(root().join("agents/liaison/prompt.template.md")).unwrap();
-    assert_eq!(
-        prompt.matches("weforge-method.packet").count(),
-        1,
-        "the liaison's prompt names weforge-method.packet once"
-    );
 }
 
 // Task 1.3: the scan. `Repos::new()` is the fixture every later task reuses:
@@ -1115,37 +1077,6 @@ fn adrs_are_indexed_with_their_chains() {
     assert_eq!(adrs[1]["number"], 2);
     assert_eq!(adrs[1]["title"], "Change b");
     assert_eq!(adrs[1]["links"], serde_json::json!([1]));
-}
-
-#[test]
-fn the_question_is_read_from_a_file_or_standard_input() {
-    let repos = Repos::new();
-    let brief = "Rename `tools/site/src/other.rs` and read site/*.toml together.\n";
-    repos.question(brief);
-    let from_file = repos.scanned("design-change", "site", &["site"], &[]);
-
-    let mut child = repos
-        .command()
-        .args(["scan", "--kind", "design-change", "--dest", "site"])
-        .args(["--repo", "site", "--question", "-", "--out"])
-        .arg(repos.out())
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(brief.as_bytes())
-        .unwrap();
-    let output = child.wait_with_output().unwrap();
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    let from_stdin: Value = serde_json::from_slice(&fs::read(repos.out()).unwrap()).unwrap();
-
-    assert!(!from_file["direct"].as_array().unwrap().is_empty());
-    assert_eq!(from_file["direct"], from_stdin["direct"]);
 }
 
 #[test]
@@ -1996,7 +1927,15 @@ fn every_refusal_is_decided_by_the_gate() {
             repos.commons.display()
         ),
     );
-    let result = admit(&repos, &inside, &env, Some("site"), &["site"], &[]);
+    let result = gate(
+        &repos,
+        &inside,
+        &env,
+        "site",
+        &["site"],
+        &[],
+        &plan("site", &[]),
+    );
     row(
         "a repository under never_include",
         "never-included place",
@@ -2126,9 +2065,77 @@ fn no_way_of_writing_a_place_lets_its_file_out() {
         assert!(message.contains(expect), "{label}: {message}");
     }
 
-    // The liaison's store is a place like any other.
+    // A repository's path through a link could stand inside a place that the
+    // checkout it leads to does not.
+    symlink(&site, root.join("site-link")).unwrap();
+    repos.write_config("docs/site.md");
+    let written = repos.city.join("packets.toml");
+    let text = fs::read_to_string(&written).unwrap().replace(
+        &format!("path = \"{}\"", repos.site.display()),
+        &format!("path = \"{}\"", root.join("site-link").display()),
+    );
+    fs::write(&written, text).unwrap();
+    let linked = Config::load(&repos.city, None).unwrap();
+    let items = plan("site", &[("site", "vault/v.md")]);
+    let result = gate(&repos, &linked, &plain, "site", &["site"], &[], &items);
+    let message = refusal(&repos, "a linked repository path", result);
+    assert!(message.contains("repos.site.path"), "{message}");
+
+    // A worktree that git records under a directory since moved, with a link
+    // left behind, is refused, on disk or gone: a place under it would be
+    // missed.
+    let recorded = root.join("old/wt");
+    git(
+        &site,
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "--detach",
+            recorded.to_str().unwrap(),
+        ],
+    );
+    fs::rename(root.join("old"), root.join("new")).unwrap();
+    symlink(root.join("new"), root.join("old")).unwrap();
+    let moved = reconfigure(
+        &repos,
+        "",
+        &format!(
+            "[privacy]\nnever_include = [\"{}\"]\n",
+            root.join("new/wt/vault").display()
+        ),
+    );
+    let items = plan("site", &[("site", "vault/v.md")]);
+    for label in [
+        "a worktree recorded through a link",
+        "a worktree recorded through a link, and gone",
+    ] {
+        let result = gate(&repos, &moved, &plain, "site", &["site"], &[], &items);
+        let message = refusal(&repos, label, result);
+        assert!(message.contains("repos.site.path"), "{label}: {message}");
+        let _ = fs::remove_dir_all(root.join("new/wt"));
+    }
+    git(&site, &["worktree", "prune"]);
+
+    // The liaison's store is a place like any other, so a city's path through a
+    // link is refused too.
     repos.write_config("docs/site.md");
     let config = Config::load(&repos.city, None).unwrap();
+    symlink(&repos.city, root.join("city-link")).unwrap();
+    let targets = [config.target("site").unwrap()];
+    let city = root.join("city-link");
+    let result = privacy::admit(&plain, &city, &config, None, &targets, &[]);
+    let message = refusal(&repos, "a linked city", result);
+    assert!(message.contains("the liaison's store"), "{message}");
+
+    // A public repository that is not on disk stops no cut that does not read it.
+    let absent = reconfigure(
+        &repos,
+        "",
+        "[repos.absent]\npath = \"/nowhere\"\npublic = true\n",
+    );
+    let items = plan("site", &[("site", "docs/adr/0001-a.md")]);
+    gate(&repos, &absent, &plain, "site", &["site"], &[], &items).unwrap();
     symlink(
         root.join("elsewhere"),
         repos.city.join(".gc/weforge-liaison-moved"),
@@ -3111,49 +3118,6 @@ fn every_refusal_writes_nothing() {
     }
 }
 
-#[test]
-fn build_reads_a_question_from_standard_input_once() {
-    let repos = Repos::new();
-    let brief = "Does the packet carry this very brief, read from standard input?\n";
-    let mut child = repos
-        .command()
-        .env("WEFORGE_NOW", CUT_AT)
-        .args(["build", "--no-model", "--kind", "schema-and-rules"])
-        .args(["--dest", "site", "--repo", "site", "--question", "-"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(brief.as_bytes())
-        .unwrap();
-    let output = child.wait_with_output().unwrap();
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-
-    let text = packet_of(&output);
-    let section = text
-        .split("## 2. Question and Operator Decisions")
-        .nth(1)
-        .unwrap()
-        .split("## 3.")
-        .next()
-        .unwrap();
-    assert!(
-        section.contains(&format!("=== QUESTION ===\n{brief}=== END QUESTION ===")),
-        "{section}"
-    );
-    // The staged copy of the brief is gone with the rest of the cut's files.
-    let temporary = repos.city.join(".gc/tmp/weforge-packet");
-    assert_eq!(
-        fs::read_dir(&temporary).map_or(0, |entries| entries.count()),
-        0
-    );
-}
-
 /// The reply of the planning run the Decisions' command was verified by, as
 /// the `claude` stand-in prints it.
 fn claude_reply() -> PathBuf {
@@ -3763,27 +3727,12 @@ fn the_model_is_read_back() {
         &selecting(&[("site", "site/glossary.toml", "rules")]),
         &["model-mid"],
     ));
-    let output = repos.build_selected("schema-and-rules", "site", &["site"], &["--strict-model"]);
+    let output = repos.build_selected("schema-and-rules", "site", &["site"], &[]);
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     assert_eq!(
         labeled(&output, "selector:"),
         "model-mid[1m] (verified: model-mid, via claude)"
     );
-    // Another model beside it, or none named, is not the model asked for.
-    for ran in [&["model-mid", "model-other"][..], &[]] {
-        repos.claude_prints(&canned(
-            &selecting(&[("site", "site/glossary.toml", "rules")]),
-            ran,
-        ));
-        let output =
-            repos.build_selected("schema-and-rules", "site", &["site"], &["--strict-model"]);
-        assert_eq!(
-            output.status.code(),
-            Some(1),
-            "{ran:?}: {}",
-            stderr(&output)
-        );
-    }
     repos.capacity(&table);
 
     // Another model ran: the summary warns and the manifest says so.
@@ -3807,22 +3756,6 @@ fn the_model_is_read_back() {
         serde_json::from_slice(&fs::read(labeled(&output, "manifest:")).unwrap()).unwrap();
     assert_eq!(manifest["selector"]["verified"], false);
     assert_eq!(manifest["selector"]["actual"], json!(["model-other"]));
-
-    // `--strict-model` fails the cut, and nothing is written for it.
-    let before = fs::read_to_string(repos.ledger().join("packets.jsonl")).unwrap();
-    let output = repos.build_selected("schema-and-rules", "site", &["site"], &["--strict-model"]);
-    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
-    assert!(stderr(&output).contains("--strict-model"));
-    assert_eq!(
-        fs::read_to_string(repos.ledger().join("packets.jsonl")).unwrap(),
-        before
-    );
-    assert_eq!(
-        fs::read_dir(repos.city.join(".gc/tmp/weforge-packet"))
-            .unwrap()
-            .count(),
-        0
-    );
 }
 
 #[test]

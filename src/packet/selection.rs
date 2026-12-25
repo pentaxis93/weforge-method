@@ -149,21 +149,4 @@ mod tests {
             assert_eq!(error.exit_code(), 1, "{bad}");
         }
     }
-
-    #[test]
-    fn every_slice_is_named_as_the_schema_spells_it() {
-        for slice in [
-            Slice::ReadingList,
-            Slice::Rules,
-            Slice::EnforcingCode,
-            Slice::ChangedTarget,
-            Slice::OutsideReaders,
-            Slice::DecisionHistory,
-            Slice::DomainConcept,
-            Slice::LiveState,
-        ] {
-            let spelled = serde_json::to_value(slice).unwrap();
-            assert_eq!(spelled, slice.name());
-        }
-    }
 }

@@ -12,7 +12,6 @@
 //! message names the repository and the rule, never a private path.
 
 use std::ffi::{OsStr, OsString};
-use std::fs;
 use std::io::ErrorKind;
 use std::os::unix::ffi::OsStringExt;
 use std::path::{Component, Path, PathBuf};
@@ -223,7 +222,6 @@ fn places(env: &Env, city: &Path, config: &Config) -> Result<Vec<PathBuf>, Packe
             .filter(|value| !value.is_empty())
             .map(PathBuf::from)
     };
-    let city = fs::canonicalize(city).unwrap_or_else(|_| city.to_path_buf());
     let notebook = match set("WEFORGE_LIAISON_NOTEBOOK") {
         Some(notebook) => notebook,
         None => set("XDG_STATE_HOME")
@@ -250,7 +248,7 @@ fn places(env: &Env, city: &Path, config: &Config) -> Result<Vec<PathBuf>, Packe
         notebook,
     ));
     written.push((
-        "the liaison's store, .gc/weforge-liaison in the city,".into(),
+        "the liaison's store, .gc/weforge-liaison under the city's path,".into(),
         city.join(".gc/weforge-liaison"),
     ));
     written
@@ -269,10 +267,12 @@ fn places(env: &Env, city: &Path, config: &Config) -> Result<Vec<PathBuf>, Packe
         .collect()
 }
 
-/// Every directory `member`'s repository is checked out in: a place under any
-/// of them names committed files of all. The configured path must be one, so
-/// that the commit's paths are relative to it.
-fn checkouts(env: &Env, member: &Member) -> Result<Vec<PathBuf>, PacketError> {
+/// The places that lie inside `member`'s repository, relative to it as its
+/// commit spells its paths. A place under any checkout names committed files of
+/// them all, so each is matched. Refused: a repository inside a place, and a
+/// configured path that is no checkout's root, under which the commit's paths
+/// would not lie.
+fn withheld(env: &Env, member: &Member, places: &[PathBuf]) -> Result<Vec<PathBuf>, PacketError> {
     let list = git(
         env,
         &member.path,
@@ -284,21 +284,44 @@ fn checkouts(env: &Env, member: &Member) -> Result<Vec<PathBuf>, PacketError> {
         .stdout
         .split(|&byte| byte == 0)
         .filter_map(|line| line.strip_prefix(b"worktree "))
-        .map(|path| OsString::from_vec(path.to_vec()).into())
+        .map(|path| PathBuf::from(OsString::from_vec(path.to_vec())))
         .collect();
-    if fs::canonicalize(&member.path).is_ok_and(|path| checkouts.contains(&path)) {
-        Ok(checkouts)
+    let table = if member.private {
+        "privacy.app_reachable"
     } else {
-        let table = if member.private {
-            "privacy.app_reachable"
-        } else {
-            "repos"
-        };
-        Err(refuse(format!(
-            "{table}.{}.path of packets.toml is not the root of a checkout",
-            member.name
-        )))
+        "repos"
+    };
+    let line = format!("{table}.{}.path of packets.toml", member.name);
+    // Git records a linked worktree's path as it was written, so it is held to
+    // what a place is, on disk or not.
+    if !checkouts.iter().all(|path| is_plain(path)) {
+        return Err(refuse(format!(
+            "{line}: git records a worktree of it through a link; \
+             run `git worktree repair <its real path>` or `git worktree prune`"
+        )));
     }
+    // As written, without a trailing slash: a path through a link is no
+    // checkout's.
+    if !checkouts.contains(&member.path.components().collect()) {
+        return Err(refuse(format!(
+            "{line} is not the root of a checkout, written with no `..` or link"
+        )));
+    }
+    let mut withheld = Vec::new();
+    for checkout in &checkouts {
+        for place in places {
+            if checkout.starts_with(place) {
+                return Err(refuse(format!(
+                    "configured repository {} is inside a never-included place",
+                    member.name
+                )));
+            }
+            if let Ok(rest) = place.strip_prefix(checkout) {
+                withheld.push(rest.to_path_buf());
+            }
+        }
+    }
+    Ok(withheld)
 }
 
 /// A repository the cut may read.
@@ -313,8 +336,6 @@ pub struct Member {
     /// In the cut's target set: named, or `always`. Every other admitted
     /// repository may be searched for dependency hits but is not scanned.
     pub in_cut: bool,
-    /// The places that lie inside the repository, as its commit spells them.
-    pub withheld: Vec<PathBuf>,
 }
 
 /// What a cut may read, as `admit` decided it.
@@ -325,6 +346,7 @@ pub struct Admitted {
     pub dest: Option<Dest>,
     /// Every admitted repository, in name order.
     pub members: Vec<Member>,
+    places: Vec<PathBuf>,
 }
 
 impl Admitted {
@@ -366,22 +388,23 @@ impl Admitted {
         } else {
             Reach::Public
         };
+        // Before anything of the repository is read.
+        let withheld = withheld(env, member, &self.places)?;
         let mut repo = Pinned::read(env, &member.name, &member.path, &reach)?;
-        repo.drop_under(&member.withheld);
+        repo.drop_under(withheld);
         Ok(repo)
     }
+}
 
-    /// The rule that refuses `path` of `member`, if one does.
-    fn forbidden(&self, member: &Member, path: &str) -> Option<&'static str> {
-        if unconditional(path) {
-            return Some("a built-in secret pattern");
-        }
-        member
-            .withheld
-            .iter()
-            .any(|place| Path::new(path).starts_with(place))
-            .then_some("a never-included place, the notebook or the liaison's store")
+/// The rule that refuses `path` of `repo`, if one does.
+fn forbidden(repo: &Pinned, path: &str) -> Option<&'static str> {
+    if unconditional(path) {
+        return Some("a built-in secret pattern");
     }
+    repo.withheld
+        .iter()
+        .any(|place| Path::new(path).starts_with(place))
+        .then_some("a never-included place, the notebook or the liaison's store")
 }
 
 /// Decide what a cut may read, before anything is read. `targets` are the
@@ -390,8 +413,7 @@ impl Admitted {
 ///
 /// Refused (exit `3`): `--allow-private` unless the destination is private,
 /// `--allow-private` of a repository that is not app-reachable, a target that is
-/// neither public nor authorized, and an admitted repository inside a place the
-/// cut must never read.
+/// neither public nor authorized, and a place that is not plain.
 pub fn admit(
     env: &Env,
     city: &Path,
@@ -433,7 +455,6 @@ pub fn admit(
                 private,
                 target: true,
                 in_cut: true,
-                withheld: Vec::new(),
             },
         );
     }
@@ -451,7 +472,6 @@ pub fn admit(
                 private: true,
                 target: true,
                 in_cut: true,
-                withheld: Vec::new(),
             },
         );
     }
@@ -467,30 +487,15 @@ pub fn admit(
                     private: false,
                     target: false,
                     in_cut: entry.always,
-                    withheld: Vec::new(),
                 },
             );
         }
     }
 
-    for member in members.values_mut() {
-        for checkout in checkouts(env, member)? {
-            for place in &places {
-                if checkout.starts_with(place) {
-                    return Err(refuse(format!(
-                        "configured repository {} is inside a never-included place",
-                        member.name
-                    )));
-                }
-                if let Ok(rest) = place.strip_prefix(&checkout) {
-                    member.withheld.push(rest.to_path_buf());
-                }
-            }
-        }
-    }
     Ok(Admitted {
         dest: dest.cloned(),
         members: members.into_values().collect(),
+        places,
     })
 }
 
@@ -568,7 +573,7 @@ pub fn resolve(
             .find(|repo| repo.name == member.name)
             .ok_or_else(|| refuse(format!("{} was not read on this cut", member.name)))?;
         let glob = is_glob(&item.path);
-        if !glob && let Some(rule) = admitted.forbidden(member, &item.path) {
+        if !glob && let Some(rule) = forbidden(repo, &item.path) {
             return Err(refuse(format!(
                 "an item of {} is refused by {rule}",
                 member.name
@@ -595,7 +600,7 @@ pub fn resolve(
         if paths.is_empty() && (open || holds_a_class(&item.path)) {
             // The secret patterns and the never-read places hold for what
             // the pattern spells, as for a path.
-            if let Some(rule) = admitted.forbidden(member, &item.path) {
+            if let Some(rule) = forbidden(repo, &item.path) {
                 return Err(refuse(format!(
                     "an item of {} is refused by {rule}",
                     member.name
@@ -614,7 +619,7 @@ pub fn resolve(
             )));
         }
         for path in paths {
-            if let Some(rule) = admitted.forbidden(member, path) {
+            if let Some(rule) = forbidden(repo, path) {
                 return Err(refuse(format!(
                     "an item of {} is refused by {rule}",
                     member.name

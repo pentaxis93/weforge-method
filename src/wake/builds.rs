@@ -1,6 +1,6 @@
 //! The reader of builds that ended. It reads the event log from a cursor of its
 //! own, for each `bead.closed` that may end a build, and mails the Mayor once
-//! for a merge and for one failure of a build.
+//! for a merge, a non-merged close, or one failure of a build.
 
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
@@ -113,10 +113,7 @@ impl Wake<'_> {
                     Some(listing) => listing,
                     None => rigs.insert(self.rigs()?),
                 };
-                incident |= match end {
-                    End::Merged => self.ended(bead, seq, true, listing, state)?,
-                    End::Failed => self.ended(bead, seq, false, listing, state)?,
-                };
+                incident |= self.ended(bead, seq, end, listing, state)?;
             }
             state.handled(seq, event);
         }
@@ -255,35 +252,62 @@ impl Wake<'_> {
         Ok(read)
     }
 
-    /// Tell the Mayor that a build merged or failed. One failure of a build is
-    /// one mail, whatever closes beneath its root: a later close folds into it
-    /// where the root's own close is the one told of, or the mail is unread.
+    /// Whether a passing close has a recorded merge commit, on the bead itself
+    /// or on the publish helper it names.
+    fn has_merge_evidence(&self, bead: &Value, rigs: &Value) -> Result<bool, String> {
+        if has_merged_commit(bead) {
+            return Ok(true);
+        }
+        if let Some(helper) = text(&bead["metadata"], "weforge.publish.helper_root") {
+            return Ok(has_merged_commit(&self.show(helper, rigs)?));
+        }
+        Ok(false)
+    }
+
+    /// Tell the Mayor that a build merged, closed or failed. One non-merge end
+    /// of a build is one mail, whatever closes beneath its root: a later close
+    /// folds into it where the root's own close is the one told of, or the mail
+    /// is unread.
     fn ended(
         &self,
         bead: &Value,
         seq: u64,
-        merged: bool,
+        end: End,
         rigs: &Value,
         state: &mut State,
     ) -> Result<bool, String> {
-        let root = match text(&bead["metadata"], "weforge.publish.caller_root") {
-            Some(caller) if merged => {
-                // The helper's merge is the build's when the build's root has
+        let from_helper = text(&bead["metadata"], "weforge.publish.caller_root");
+        let (root, merged) = match (end, from_helper) {
+            (End::Closed, Some(caller)) => {
+                // The helper's close is the build's when the build's root has
                 // closed failed; while it is open, its own close reports it.
                 let build = self.show(caller, rigs)?;
                 if build["status"] != "closed" || build["metadata"]["gc.outcome"] != "fail" {
                     return Ok(false);
                 }
-                build
+                let merged = bead["metadata"]["gc.outcome"] == "pass"
+                    && (has_merged_commit(bead) || has_merged_commit(&build));
+                (build, merged)
             }
-            _ if merged => bead.clone(),
-            _ => workflow::build_root(self, bead, rigs)?,
+            (End::Closed, None) => {
+                let merged = bead["metadata"]["gc.outcome"] == "pass"
+                    && self.has_merge_evidence(bead, rigs)?;
+                (bead.clone(), merged)
+            }
+            (End::Failed, _) => (workflow::build_root(self, bead, rigs)?, false),
         };
         let id = text(&root, "id").ok_or("build root has no ID")?;
         let (store, rig) = rig_of(id, rigs)?;
-        let case = if merged { "merged" } else { "failed" };
+        let case = match (end, merged) {
+            (_, true) => "merged",
+            (End::Closed, false) => "closed",
+            (End::Failed, false) => "failed",
+        };
         let label = format!("build-{case} {rig}");
-        let failure = (!merged).then(|| match root["status"] == "closed" {
+        // A resumed publish helper's own pass is a new ending after the build's
+        // earlier failed close, so it does not fold into that failure.
+        let fold = !merged && !(end == End::Closed && from_helper.is_some());
+        let failure = fold.then(|| match root["status"] == "closed" {
             true => text(&root, "closed_at").unwrap_or("closed").to_owned(),
             false => OPEN.to_owned(),
         });
@@ -363,20 +387,32 @@ impl Read {
     }
 }
 
+/// Whether `bead`'s metadata records a merged commit.
+fn has_merged_commit(bead: &Value) -> bool {
+    let metadata = &bead["metadata"];
+    [
+        "weforge.forge.merge.merged_commit",
+        crate::wait::MERGED_COMMIT,
+    ]
+    .iter()
+    .any(|key| text(metadata, key).is_some_and(crate::wait::is_commit))
+}
+
 /// How a closed bead may end a build.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum End {
-    Merged,
+    Closed,
     Failed,
 }
 
 /// A `bead.closed` event's bead, and how it may end a build: none for any other
 /// event, and for a bead that ends none.
 ///
-/// A build merges when its root closes in success. A publish helper's root is a
-/// build end too, when it merges after its build's root closed failed on a park:
-/// that build's root never closes again, so the helper's close is the only word
-/// of it.
+/// A build ends in success when its root closes with `pass`, and is called
+/// merged only where the store records a merge commit. A publish helper's root
+/// is a build end too, when it closes passing after its build's root closed
+/// failed on a park: that build's root never closes again, so the helper's
+/// close is the only word of it.
 fn closed_of(event: &Value) -> Option<(&Value, End)> {
     if event["type"] != "bead.closed" {
         return None;
@@ -384,7 +420,7 @@ fn closed_of(event: &Value) -> Option<(&Value, End)> {
     let payload = event.get("payload")?;
     let bead = payload.get("bead").unwrap_or(payload);
     let metadata = &bead["metadata"];
-    let merged = metadata["gc.outcome"] == "pass"
+    let closed = metadata["gc.outcome"] == "pass"
         && metadata["gc.kind"] == "workflow"
         && ["gc.root_bead_id", "gc.drain_control_id"]
             .iter()
@@ -392,8 +428,8 @@ fn closed_of(event: &Value) -> Option<(&Value, End)> {
     let failed = metadata["gc.outcome"] == "fail"
         && metadata.get("gc.attempt").is_none()
         && (metadata["gc.kind"] == "workflow" || metadata.get("gc.root_bead_id").is_some());
-    let end = match (merged, failed) {
-        (true, _) => End::Merged,
+    let end = match (closed, failed) {
+        (true, _) => End::Closed,
         (_, true) => End::Failed,
         _ => return None,
     };

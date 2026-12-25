@@ -555,6 +555,7 @@ fn an_attempt_skip_or_cancel_is_not_an_incident() {
 }
 
 fn helper_merge(t: &mut WakeTest, after: u64, seq: u64, build: Value) {
+    let commit = "a".repeat(40);
     closed_watch(
         t,
         after,
@@ -564,7 +565,8 @@ fn helper_merge(t: &mut WakeTest, after: u64, seq: u64, build: Value) {
                 "wm-t6",
                 json!({"gc.kind":"workflow","gc.outcome":"pass",
                     "weforge.publish.caller_root":"wm-t1",
-                    "weforge.publish.resumed_at":"2026-11-14T03:16:00Z"}),
+                    "weforge.publish.resumed_at":"2026-11-14T03:16:00Z",
+                    "weforge.forge.merge.merged_commit": commit}),
             ),
             true,
         )],
@@ -1284,14 +1286,15 @@ fn an_item_root_and_the_helper_fold_into_their_build() {
 
 #[test]
 fn the_slug_comes_from_the_root_or_the_convoys_first_task() {
+    let commit = "a".repeat(40);
     for root_slug in [true, false] {
         let mut t = WakeTest::new();
         closed_cursor(&t, 10);
         rigs(&mut t);
         let metadata = if root_slug {
-            json!({"gc.kind":"workflow","gc.outcome":"pass","weforge.publish.slug":"loop-in-city","gc.input_convoy_id":"wf-t2"})
+            json!({"gc.kind":"workflow","gc.outcome":"pass","weforge.publish.slug":"loop-in-city","gc.input_convoy_id":"wf-t2","weforge.forge.merge.merged_commit":commit})
         } else {
-            json!({"gc.kind":"workflow","gc.outcome":"pass","gc.input_convoy_id":"wf-t2"})
+            json!({"gc.kind":"workflow","gc.outcome":"pass","gc.input_convoy_id":"wf-t2","weforge.forge.merge.merged_commit":commit})
         };
         closed_watch(
             &mut t,
@@ -1326,6 +1329,7 @@ fn the_slug_comes_from_the_root_or_the_convoys_first_task() {
 
 #[test]
 fn a_merge_always_mails_and_city_scope_has_a_readable_name() {
+    let commit = "a".repeat(40);
     let mut t = WakeTest::new();
     closed_cursor(&t, 10);
     rigs(&mut t);
@@ -1334,7 +1338,10 @@ fn a_merge_always_mails_and_city_scope_has_a_readable_name() {
         10,
         &[closed_event(
             11,
-            bead("wf-t1", json!({"gc.kind":"workflow","gc.outcome":"pass"})),
+            bead(
+                "wf-t1",
+                json!({"gc.kind":"workflow","gc.outcome":"pass","weforge.forge.merge.merged_commit":commit}),
+            ),
             false,
         )],
     );
@@ -1342,6 +1349,179 @@ fn a_merge_always_mails_and_city_scope_has_a_readable_name() {
     success(&t.command().arg("closed").output().unwrap());
     assert_eq!(sent(&t).len(), 1);
     assert!(!t.calls().iter().any(|a| a.iter().any(|v| v == "inbox")));
+}
+
+#[test]
+fn a_passing_workflow_without_merge_evidence_mails_closed_not_merged() {
+    for extra in [
+        json!({}),
+        json!({"weforge.forge.merge.merged_commit": ""}),
+        json!({"weforge.forge.merge.merged_commit": "not-a-commit"}),
+        json!({"weforge.close.merged_commit": "123456"}),
+    ] {
+        let mut t = WakeTest::new();
+        closed_cursor(&t, 10);
+        rigs(&mut t);
+        let mut metadata = json!({
+            "gc.kind": "workflow",
+            "gc.outcome": "pass",
+            "gc.input_convoy_id": "wf-t2",
+        });
+        for (key, value) in extra.as_object().unwrap() {
+            metadata[key] = value.clone();
+        }
+        closed_watch(
+            &mut t,
+            10,
+            &[closed_event(11, bead("wm-t1", metadata), true)],
+        );
+        answer_json(
+            &mut t,
+            &["bd", "dep", "list", "wf-t2", "--type", "tracks", "--json"],
+            json!([{"id": "wm-t3", "dependency_type": "tracks"}]),
+        );
+        let mut task = bead("wm-t3", json!({}));
+        task["labels"] = json!(["member:weforge-method", "smoke-check"]);
+        show(&mut t, "wm-t3", task);
+        closed_mail(
+            &mut t,
+            "wm-t1",
+            "closed",
+            11,
+            Some("smoke-check"),
+            mail_ok(),
+        );
+        let output = run_closed(&t);
+        success(&output);
+        assert_eq!(stdout(&output), "mailed: build-closed weforge-method\n");
+        assert_eq!(sent(&t).len(), 1);
+    }
+}
+
+#[test]
+fn a_passing_workflow_with_merge_evidence_mails_merged() {
+    let commit = "a".repeat(40);
+    // Evidence on the root itself, under either recorded merge key.
+    for key in [
+        "weforge.forge.merge.merged_commit",
+        "weforge.close.merged_commit",
+    ] {
+        let mut t = WakeTest::new();
+        closed_cursor(&t, 10);
+        rigs(&mut t);
+        closed_watch(
+            &mut t,
+            10,
+            &[closed_event(
+                11,
+                bead(
+                    "wm-t1",
+                    json!({
+                        "gc.kind": "workflow",
+                        "gc.outcome": "pass",
+                        "weforge.publish.slug": "loop-in-city",
+                        key: commit,
+                    }),
+                ),
+                true,
+            )],
+        );
+        closed_mail(
+            &mut t,
+            "wm-t1",
+            "merged",
+            11,
+            Some("loop-in-city"),
+            mail_ok(),
+        );
+        let output = run_closed(&t);
+        success(&output);
+        assert_eq!(stdout(&output), "mailed: build-merged weforge-method\n");
+        assert_eq!(sent(&t).len(), 1);
+    }
+
+    // Evidence recorded on the publish helper named by the build root.
+    let mut t = WakeTest::new();
+    closed_cursor(&t, 10);
+    rigs(&mut t);
+    closed_watch(
+        &mut t,
+        10,
+        &[closed_event(
+            11,
+            bead(
+                "wm-t1",
+                json!({
+                    "gc.kind": "workflow",
+                    "gc.outcome": "pass",
+                    "weforge.publish.slug": "loop-in-city",
+                    "weforge.publish.helper_root": "wm-t6",
+                }),
+            ),
+            true,
+        )],
+    );
+    show(
+        &mut t,
+        "wm-t6",
+        bead(
+            "wm-t6",
+            json!({
+                "gc.kind": "workflow",
+                "gc.outcome": "pass",
+                "weforge.forge.merge.merged_commit": commit,
+            }),
+        ),
+    );
+    closed_mail(
+        &mut t,
+        "wm-t1",
+        "merged",
+        11,
+        Some("loop-in-city"),
+        mail_ok(),
+    );
+    let output = run_closed(&t);
+    success(&output);
+    assert_eq!(stdout(&output), "mailed: build-merged weforge-method\n");
+    assert_eq!(sent(&t).len(), 1);
+
+    // A resumed publish helper that closes passing without merge evidence is
+    // reported closed, never merged.
+    let mut t = WakeTest::new();
+    closed_cursor(&t, 10);
+    let mut build = root_at("closed", Some("2026-11-14T03:15:36Z"));
+    build["metadata"]["gc.outcome"] = json!("fail");
+    closed_watch(
+        &mut t,
+        10,
+        &[closed_event(
+            11,
+            bead(
+                "wm-t6",
+                json!({
+                    "gc.kind": "workflow",
+                    "gc.outcome": "pass",
+                    "weforge.publish.caller_root": "wm-t1",
+                }),
+            ),
+            true,
+        )],
+    );
+    rigs(&mut t);
+    show(&mut t, "wm-t1", build);
+    closed_mail(
+        &mut t,
+        "wm-t1",
+        "closed",
+        11,
+        Some("loop-in-city"),
+        mail_ok(),
+    );
+    let output = run_closed(&t);
+    success(&output);
+    assert_eq!(stdout(&output), "mailed: build-closed weforge-method\n");
+    assert_eq!(sent(&t).len(), 1);
 }
 
 #[test]

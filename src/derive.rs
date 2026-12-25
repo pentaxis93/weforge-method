@@ -1103,18 +1103,29 @@ fn derive(args: &Args, env: &Env) -> Result<String, Error> {
         }
         if !before.ids.contains_key(&task.number) {
             output.push_str(&format!("made: {} {id}\n", task.number));
-        } else if field(&bead, "description") != task.brief {
-            if field(&bead, "status") == "open" && field(&bead, "assignee").is_empty() {
-                if !args.dry_run {
-                    gc.bd(&["update", id, "--description", &task.brief])?;
+        } else {
+            let title_changed = field(&bead, "title") != task.title;
+            let brief_changed = field(&bead, "description") != task.brief;
+            if title_changed || brief_changed {
+                if field(&bead, "status") == "open" && field(&bead, "assignee").is_empty() {
+                    if !args.dry_run {
+                        let mut update = vec!["update", id];
+                        if title_changed {
+                            update.extend(["--title", &task.title]);
+                        }
+                        if brief_changed {
+                            update.extend(["--description", &task.brief]);
+                        }
+                        gc.bd(&update)?;
+                    }
+                    output.push_str(&format!(
+                        "rewrote: {} {id}{}\n",
+                        task.number,
+                        if args.dry_run { " would rewrite" } else { "" }
+                    ));
+                } else {
+                    output.push_str(&format!("left: {} {id} claimed\n", task.number));
                 }
-                output.push_str(&format!(
-                    "rewrote: {} {id}{}\n",
-                    task.number,
-                    if args.dry_run { " would rewrite" } else { "" }
-                ));
-            } else {
-                output.push_str(&format!("left: {} {id} claimed\n", task.number));
             }
         }
     }

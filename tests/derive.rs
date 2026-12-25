@@ -279,7 +279,10 @@ impl CommandFixture {
         self.python_answer(false, true, json!({"created_beads": "## Created Beads\n\n| Key | Kind | Bead ID | Title |\n|---|---|---|---|\n| part-8 | convoy | part-convoy | loop-in-city |\n| 8.1 | bead | task-one | loop-in-city |\n| 8.2 | bead | task-two | loop-in-city |\n"}));
         let part = read_part(FIXTURE_PLAN, 8).unwrap();
         for (task, id) in part.tasks.iter().zip(["task-one", "task-two"]) {
-            self.replace_gc(&["bd", "--rig", "weforge-commons", "show", id, "--json"], json!([{"id": id, "status": "open", "assignee": "", "parent": "part-epic", "description": task.brief}]));
+            self.replace_gc(
+                &["bd", "--rig", "weforge-commons", "show", id, "--json"],
+                json!([{"id": id, "status": "open", "assignee": "", "parent": "part-epic", "title": task.title, "description": task.brief}]),
+            );
         }
     }
 
@@ -559,8 +562,11 @@ fn a_dry_run_leaves_existing_artifacts_byte_for_byte_unchanged() {
 fn a_changed_brief_is_rewritten_while_unclaimed() {
     let mut f = CommandFixture::new();
     f.existing(&[("8.1", "task-one"), ("8.2", "task-two")]);
-    f.replace_gc(&["bd", "--rig", "weforge-commons", "show", "task-one", "--json"], json!([{"id": "task-one", "status": "open", "assignee": "", "parent": "part-epic", "description": "loop-in-city: old brief"}]));
-    let brief = read_part(FIXTURE_PLAN, 8).unwrap().tasks[0].brief.clone();
+    let task = read_part(FIXTURE_PLAN, 8).unwrap().tasks.remove(0);
+    f.replace_gc(
+        &["bd", "--rig", "weforge-commons", "show", "task-one", "--json"],
+        json!([{"id": "task-one", "status": "open", "assignee": "", "parent": "part-epic", "title": task.title, "description": "loop-in-city: old brief"}]),
+    );
     f.gc(
         &[
             "bd",
@@ -569,12 +575,92 @@ fn a_changed_brief_is_rewritten_while_unclaimed() {
             "update",
             "task-one",
             "--description",
-            &brief,
+            &task.brief,
         ],
         json!({}),
     );
     assert!(f.success(&[]).contains("rewrote: 8.1 task-one\n"));
     assert_eq!(f.updates().len(), 1);
+}
+
+#[test]
+fn a_changed_title_is_rewritten_while_unclaimed_and_left_when_claimed() {
+    let task = read_part(FIXTURE_PLAN, 8).unwrap().tasks.remove(0);
+
+    // Title and brief both changed: one update writes both.
+    let mut both = CommandFixture::new();
+    both.existing(&[("8.1", "task-one"), ("8.2", "task-two")]);
+    both.replace_gc(
+        &["bd", "--rig", "weforge-commons", "show", "task-one", "--json"],
+        json!([{"id": "task-one", "status": "open", "assignee": "", "parent": "part-epic", "title": "old title", "description": "loop-in-city: old brief"}]),
+    );
+    both.gc(
+        &[
+            "bd",
+            "--rig",
+            "weforge-commons",
+            "update",
+            "task-one",
+            "--title",
+            &task.title,
+            "--description",
+            &task.brief,
+        ],
+        json!({}),
+    );
+    assert!(both.success(&[]).contains("rewrote: 8.1 task-one\n"));
+    assert_eq!(both.updates().len(), 1);
+
+    // Title alone changed: updates only the title, and dry-run previews without writing.
+    let mut title_only = CommandFixture::new();
+    title_only.existing(&[("8.1", "task-one"), ("8.2", "task-two")]);
+    title_only.replace_gc(
+        &["bd", "--rig", "weforge-commons", "show", "task-one", "--json"],
+        json!([{"id": "task-one", "status": "open", "assignee": "", "parent": "part-epic", "title": "old title", "description": task.brief}]),
+    );
+    assert!(
+        title_only
+            .success(&["--dry-run"])
+            .contains("rewrote: 8.1 task-one would rewrite\n")
+    );
+    assert!(title_only.updates().is_empty());
+
+    let mut title_write = CommandFixture::new();
+    title_write.existing(&[("8.1", "task-one"), ("8.2", "task-two")]);
+    title_write.replace_gc(
+        &["bd", "--rig", "weforge-commons", "show", "task-one", "--json"],
+        json!([{"id": "task-one", "status": "open", "assignee": "", "parent": "part-epic", "title": "old title", "description": task.brief}]),
+    );
+    title_write.gc(
+        &[
+            "bd",
+            "--rig",
+            "weforge-commons",
+            "update",
+            "task-one",
+            "--title",
+            &task.title,
+        ],
+        json!({}),
+    );
+    assert!(title_write.success(&[]).contains("rewrote: 8.1 task-one\n"));
+    assert_eq!(title_write.updates().len(), 1);
+
+    // Claimed, in-progress, or closed tasks keep their old title.
+    for (status, assignee) in [("open", "hand"), ("in_progress", ""), ("closed", "")] {
+        let mut claimed = CommandFixture::new();
+        claimed.existing(&[("8.1", "task-one"), ("8.2", "task-two")]);
+        claimed.replace_gc(
+            &["bd", "--rig", "weforge-commons", "show", "task-one", "--json"],
+            json!([{"id": "task-one", "status": status, "assignee": assignee, "parent": "part-epic", "title": "old title", "description": task.brief}]),
+        );
+        assert!(
+            claimed
+                .success(&[])
+                .contains("left: 8.1 task-one claimed\n")
+        );
+        assert!(claimed.updates().is_empty());
+    }
 }
 
 #[test]

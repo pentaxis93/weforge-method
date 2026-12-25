@@ -67,8 +67,8 @@ In this order, stopping at the first command that fails:
    status is `created`; upstream's script reuses the recorded task keys and
    makes only new ones.
 7. Puts tasks without a parent beneath the part. On a rerun, rewrites a
-   changed brief only while its task is open and unassigned. Names removed
-   tasks and leaves them for the Mayor.
+   changed title or brief only while its task is open and unassigned. Names
+   removed tasks and leaves them for the Mayor.
 8. Prints the part, convoy, task results and sling variables. The Mayor
    slings the convoy through the city's continuation with the upstream
    Mayor skill's sling and these variables, including the forge's flags.
@@ -105,9 +105,9 @@ var: open_pr=true
 Each task result appears only when that action applies. A dry run prints
 `part: would be made` or `convoy: would be made` when no existing ID is
 available, and `made: <task number> would be made` for new tasks. A proposed
-parent update is `would parent: <task number> <id>`; a proposed brief rewrite
-adds `would rewrite` to its `rewrote:` line. These are previews; no store
-change has been made.
+parent update is `would parent: <task number> <id>`; a proposed title or brief
+rewrite adds `would rewrite` to its `rewrote:` line. These are previews; no
+store change has been made.
 
 ## Exit status
 

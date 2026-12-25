@@ -328,10 +328,10 @@ Five rows join the table of `docs/upstream/departures.md`:
 | What departs | Where it lives | Reason | What retires it |
 | --- | --- | --- | --- |
 | The bridge pushes each scope's store to its hub, and upstream's `dolt-remotes-patrol` is skipped. | the pack and WeForge's city | On Gas City's default proxied transport upstream's order runs `gc dolt sync`, which at 1.5.1 pushes nothing and exits 0. | The first release the city takes that carries #7866 (on `main` since 2026-11-17, not in 1.5.3). The push then returns to upstream's order, and the bridge keeps the forge's mirror under a name that says so. |
-| The controller patrols every 60 seconds and starts up to 8 orders a tick, where upstream has 30 and 4. | the pack's factory defaults and WeForge's city | A workaround for what a tick costs: each reads the stores again, and an installed city must work on a modest machine. The 8 keeps the capacity 4 orders every 30 seconds have. | The cost's removal. The defaults return to 30 and 4 when the reference machine, which runs them, keeps the tick's p95 within 75 percent of 30 seconds; this city returns with city-performance or after it. |
-| `dolt-health`, `beads-health` and `gate-sweep` run every 2 minutes and `order-tracking-sweep` every 5, where upstream has 30 seconds and 1 minute. | the pack's factory defaults and WeForge's city | The cost they save, with no missed problem found. Upstream's intervals would add about 3,300 runs to the 7,121 the city fired on 2026-12-24, each with a tracking row the store creates, closes, and deletes. | A tick with room for them, read by the benchmark, or upstream recording an order's run without a row in the store. |
-| Closed order-tracking rows are kept 6 hours, where upstream keeps them 7 days. | the pack's factory defaults and WeForge's city | A busy city writes about 7,000 a day, nothing reads an order's history past its last run, and upstream keeps each order's last ten runs whatever their age. | The same as the row above. |
-| The reaper closes no issue for its age: `GC_REAPER_STALE_ISSUE_AGE` is a century, where upstream closes an issue of the city's scope after 30 days without an update. | the pack's factory defaults and WeForge's city | On 2026-12-16 the step closed eighteen findings and standing records. In a city whose records are beads, age does not say that work is finished. | An upstream setting that leaves the step out. |
+| The controller patrols every 60 seconds and starts up to 8 orders a tick, where upstream has 30 and 4. | the pack and WeForge's city | A workaround for what a tick costs: each reads the stores again, and an installed city must work on a modest machine. The 8 keeps the capacity 4 orders every 30 seconds have. | The cost's removal. The defaults return to 30 and 4 when the reference machine, which runs them, keeps the tick's p95 within 75 percent of 30 seconds; this city returns with city-performance or after it. |
+| `dolt-health`, `beads-health` and `gate-sweep` run every 2 minutes and `order-tracking-sweep` every 5, where upstream has 30 seconds and 1 minute. | the pack and WeForge's city | The cost they save, with no missed problem found. Upstream's intervals would add about 3,300 runs to the 7,121 the city fired on 2026-12-24, each with a tracking row the store creates, closes, and deletes. | A tick with room for them, read by the benchmark, or upstream recording an order's run without a row in the store. |
+| Closed order-tracking rows are kept 6 hours, where upstream keeps them 7 days. | the pack and WeForge's city | A busy city writes about 7,000 a day, nothing reads an order's history past its last run, and upstream keeps each order's last ten runs whatever their age. | The same as the row above. |
+| The reaper closes no issue for its age: `GC_REAPER_STALE_ISSUE_AGE` is a century, where upstream closes an issue of the city's scope after 30 days without an update. | the pack and WeForge's city | On 2026-12-16 the step closed eighteen findings and standing records. In a city whose records are beads, age does not say that work is finished. | An upstream setting that leaves the step out. |
 
 Six rows join `What the city adds where upstream has nothing`, so that every
 order of the pack's and of the city's own settings is found there:
@@ -365,7 +365,9 @@ orders of a private pack, which a public ledger does not list.
 
 ## Tests
 
-No program changes, so no test is added. `nix flake check` holds the factory's
+No program changes, so no test is added. The ledger's form test, which gave a row
+one place, also allows the pack and WeForge's city together. `nix flake check`
+holds the factory's
 defaults to what a city made from them loads (`nix/template-check.py`). No test
 freezes the ledger's wording or a reason's.
 

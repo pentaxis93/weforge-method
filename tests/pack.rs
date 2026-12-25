@@ -547,7 +547,13 @@ fn the_continuity_record_and_its_ledger_stand() {
             "a ledger row leaves no cell empty: {entry:?}"
         );
         assert!(
-            ["the pack", "WeForge's city", "the host's configuration"].contains(&entry[1]),
+            [
+                "the pack",
+                "WeForge's city",
+                "the pack and WeForge's city",
+                "the host's configuration"
+            ]
+            .contains(&entry[1]),
             "a ledger row says where it lives: {entry:?}"
         );
     }

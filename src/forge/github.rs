@@ -1574,6 +1574,10 @@ impl Adapter for GitHub {
     fn reviews(&self, _id: &str) -> Result<Value> {
         unbuilt("reviews")
     }
+
+    fn unread(&self, _id: &str, _head: &str, _to: &str) -> Result<Value> {
+        unbuilt("unread")
+    }
 }
 
 #[cfg(test)]

@@ -35,7 +35,7 @@ from the forge, and fingerprint the change as opened: its exact added and
 removed lines, without line numbers, context or blob IDs.
 
 ```sh
-git diff -U0 --no-color --no-ext-diff "$BASE" "$HEAD" | grep -v -e '^@@' -e '^index ' | sha256sum
+git diff -U0 --no-color --no-ext-diff --no-textconv --binary "$BASE" "$HEAD" | grep -v -e '^@@' -e '^index ' | sha256sum
 ```
 
 Invoke [weforge-method.reshape](../reshape/SKILL.md) on the patch's range, on
@@ -66,8 +66,8 @@ unless this change has had it. Work sent back to its design stops here: report
 it. Otherwise publish what is left as a further revision, and review that with
 its list. Handle findings with the receiving practice and publish fixes as a
 further revision. Then record an accepting review of the revision now
-published, its message giving the gate's verdict and summarizing the review and
-the fixes.
+published, its message naming each model that read it, giving the gate's verdict
+and summarizing the review and the fixes.
 
 ## 3. Merge
 

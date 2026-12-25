@@ -87,8 +87,22 @@ enum Verb {
     Reviews {
         id: String,
     },
+    /// Record that a program made the proposal's change, which moves a pin, and
+    /// that no session read it, so that it merges. Not for work a session wrote.
+    Unread {
+        id: String,
+        /// The head the program proposed; refused `head-moved` where the
+        /// proposal has another.
+        #[arg(long, required = true)]
+        head: String,
+        /// The commit the pin moves to.
+        #[arg(long, required = true)]
+        to: String,
+    },
     /// Merge the proposal, where the city's weforge.toml sets
-    /// `[autonomy] merge = "factory"`; refused `operator-merge` without it.
+    /// `[autonomy] merge = "factory"`; refused `operator-merge` without it. On
+    /// Radicle, refused `unreviewed` where no review that counts accepts its
+    /// work.
     Merge {
         id: String,
         /// The head that was tested; refused `head-moved` where the proposal
@@ -174,6 +188,7 @@ fn execute(cli: &Cli) -> Result<Value, ForgeError> {
             },
         ),
         Verb::Reviews { id } => adapter.reviews(id),
+        Verb::Unread { id, head, to } => adapter.unread(id, head, to),
         Verb::Merge { id, head, .. } => adapter.merge(id, head.as_deref()),
         Verb::Delete { id } => adapter.delete(id),
     }

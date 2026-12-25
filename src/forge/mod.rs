@@ -229,6 +229,9 @@ pub trait Adapter {
     fn branches(&self) -> Result<Value>;
     fn review(&self, id: &str, review: &Review) -> Result<Value>;
     fn reviews(&self, id: &str) -> Result<Value>;
+    /// Record that a program made the proposal's change at `head`, moving a pin
+    /// to `to`, and that no session read it.
+    fn unread(&self, id: &str, head: &str, to: &str) -> Result<Value>;
 }
 
 /// The longest a waiting `state` sleeps between two readings.

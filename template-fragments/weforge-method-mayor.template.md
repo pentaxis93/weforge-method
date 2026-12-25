@@ -166,10 +166,16 @@ the hand's worktree as `--repo`: `weforge-forge --repo <worktree>
 default-branch` for the base;
 `weforge-forge --repo <worktree> propose --head <head> --base <base> --title
 "<slug>: <summary>" --body-file <file> --branch <slug>`; `weforge-forge --repo
-<worktree> state <id> --wait`, given at least 360 seconds as a command;
-`weforge-forge --repo <worktree> merge <id> --head <head> --city <city>`; then
-`gc weforge-method close hand <rig|city> <slug> [--repo <path>] --proposal
-<id>`.
+<worktree> state <id> --wait`, given at least 360 seconds as a command; on
+Radicle, `weforge-forge --repo <worktree> review <id> --head <head> --verdict
+accept --fingerprint <fingerprint> --body-file <record>`; `weforge-forge --repo
+<worktree> merge <id> --head <head> --city <city>`; then `gc weforge-method close
+hand <rig|city> <slug> [--repo <path>] --proposal <id>`. `merge` refuses
+`unreviewed` without that record. `<record>` says which model read the work and
+what it concluded, for the elegance gate and the review, since the key that
+signs cannot show it. `<fingerprint>` is what `git -C <worktree> diff -U0
+--no-color --no-ext-diff --no-textconv --binary <base> <head> | grep -v -e '^@@'
+-e '^index ' | sha256sum | cut -c1-64` prints.
 
 `{"refused": "outbound-check"}` means the project's check refused what was to
 be sent. Stop that delivery, send nothing reworded to find what passes, and

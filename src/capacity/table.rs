@@ -50,8 +50,7 @@ pub struct ModelName {
     pub id: String,
     pub name: String,
     /// The class's effort for this provider.
-    #[serde(default)]
-    pub effort: Option<String>,
+    pub effort: String,
 }
 
 /// A model resolved to its provider and class in the table.
@@ -61,6 +60,7 @@ pub struct Model {
     pub name: String,
     pub provider: String,
     pub class: Class,
+    pub effort: String,
 }
 
 /// The city-wide settings of the table.
@@ -159,7 +159,7 @@ struct Spans {
     #[serde(default)]
     classes: BTreeMap<Class, BTreeMap<String, Spanned<EffortSpan>>>,
     /// Retired `[groups]`, read only to refuse it at its own line.
-    groups: Option<BTreeMap<Spanned<String>, toml::Value>>,
+    groups: Option<serde::de::IgnoredAny>,
     #[serde(default)]
     policy: Option<PolicySpan>,
     #[serde(default)]
@@ -258,17 +258,15 @@ fn at_line(text: &str, path: &Path, offset: usize, what: String) -> Result<(), S
     Err(format!("{}:{line}: {what}", path.display()))
 }
 
-/// Refuse a table that carries the retired `[groups]` section or lacks `[policy]`,
-/// naming the line at fault before deserializing the full table.
+/// Refuse a table that carries the retired `[groups]` section, lacks `[policy]`,
+/// or has a class entry with no effort, a bad effort, or one its model id
+/// contradicts, naming the line at fault before deserializing the full table.
 fn check_presence(spans: &Spans, text: &str, path: &Path) -> Result<(), String> {
-    if let Some(groups) = &spans.groups {
-        // An empty `groups = {}` has no key to name: name the line that
-        // writes it, which a comment that mentions groups may precede.
-        let keys = groups.keys().map(|key| key.span().start);
+    if spans.groups.is_some() {
         return at_line(
             text,
             path,
-            keys.min().unwrap_or_else(|| groups_line(text)),
+            header_line(text, "groups"),
             "[groups] is retired; the table needs [policy] and [kinds.*]".into(),
         );
     }
@@ -286,25 +284,21 @@ fn check_presence(spans: &Spans, text: &str, path: &Path) -> Result<(), String> 
         }
         return at_line(text, path, 0, "the table needs [policy]".into());
     }
-    Ok(())
-}
-
-/// Refuse a table that cannot be read whole, with the line at fault:
-/// `capacity.toml:<line>: <what>`.
-fn check_table(table: &Table, spans: &Spans, text: &str, path: &Path) -> Result<(), String> {
-    let at = |offset: usize, what: String| at_line(text, path, offset, what);
-
     for (class, providers) in &spans.classes {
         for (provider, entry) in providers {
             match &entry.get_ref().effort {
                 None => {
-                    return at(
+                    return at_line(
+                        text,
+                        path,
                         entry.span().start,
                         format!("class {class:?} for {provider} names no effort"),
                     );
                 }
                 Some(effort) if !policy::EFFORTS.contains(&effort.get_ref().as_str()) => {
-                    return at(
+                    return at_line(
+                        text,
+                        path,
                         effort.span().start,
                         format!(
                             "effort {:?} is not one of {}",
@@ -320,7 +314,9 @@ fn check_table(table: &Table, spans: &Spans, text: &str, path: &Path) -> Result<
                     if policy::carries_effort(id)
                         && !id.ends_with(&format!("-{}", effort.get_ref()))
                     {
-                        return at(
+                        return at_line(
+                            text,
+                            path,
                             effort.span().start,
                             format!(
                                 "class {class:?} for {provider} names effort {:?}, and its model {id} names another",
@@ -332,6 +328,13 @@ fn check_table(table: &Table, spans: &Spans, text: &str, path: &Path) -> Result<
             }
         }
     }
+    Ok(())
+}
+
+/// Refuse a table that cannot be read whole, with the line at fault:
+/// `capacity.toml:<line>: <what>`.
+fn check_table(table: &Table, spans: &Spans, text: &str, path: &Path) -> Result<(), String> {
+    let at = |offset: usize, what: String| at_line(text, path, offset, what);
 
     if let Some(settings) = &spans.policy {
         if let Some(speed) = &settings.speed
@@ -598,11 +601,6 @@ fn check_launch(
     Ok(())
 }
 
-/// The offset of the first line that writes `groups` or a `[groups.*]` table.
-fn groups_line(text: &str) -> usize {
-    header_line(text, "groups")
-}
-
 /// The offset of the first line that writes `key` or a `[key.*]` table.
 fn header_line(text: &str, key: &str) -> usize {
     let mut offset = 0;
@@ -650,6 +648,7 @@ impl Table {
                     name: model.name.clone(),
                     provider: provider.clone(),
                     class,
+                    effort: model.effort.clone(),
                 })
             })
         })

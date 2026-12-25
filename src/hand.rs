@@ -100,19 +100,19 @@ fn start(args: &Args, env: &Env) -> Result<(), Stop> {
     let policy = read_policy(&city)?;
     // Keep the alias lookup, kind record and session creation together.
     let start_lock = match &policy {
-        Policy::Table(table) => {
+        Some(table) => {
             Some(hands::session_lock(&table.dir(&city), &target.alias).map_err(Stop::Failed)?)
         }
-        Policy::None { .. } => None,
+        None => None,
     };
-    // In a city of the new shape the kind is settled before anything is made.
+    // Where the city has a policy table, settle the kind before anything is made.
     let started = match &policy {
-        Policy::Table(table) => Some(plan_start(table, args, &city, &target, &here, env)?),
-        Policy::None { reason } => {
+        Some(table) => Some(plan_start(table, args, &city, &target, &here, env)?),
+        None => {
             if args.kind.is_some() || args.moved.is_some() || args.reason.is_some() {
-                return Err(Stop::Refused(format!(
-                    "--kind and --move need a policy: {reason}"
-                )));
+                return Err(Stop::Refused(
+                    "--kind and --move need a policy: the city has no capacity.toml".into(),
+                ));
             }
             None
         }
@@ -142,7 +142,7 @@ fn start(args: &Args, env: &Env) -> Result<(), Stop> {
         Some(started) => started.existing.clone(),
         None => find_session(&city, &target.alias, &here, env)?,
     };
-    if let (Policy::Table(table), Some(started)) = (&policy, &started) {
+    if let (Some(table), Some(started)) = (&policy, &started) {
         record_kind(table, started, args, &city, &target, &here, env)?;
     }
     if started
@@ -165,14 +165,6 @@ fn start(args: &Args, env: &Env) -> Result<(), Stop> {
     Ok(())
 }
 
-/// What the city's `capacity.toml` gives the command.
-enum Policy {
-    /// A loaded table.
-    Table(Box<Table>),
-    /// No policy: the city has no `capacity.toml`.
-    None { reason: String },
-}
-
 /// Whether the command takes `--kind` in `city`, which it does only where a
 /// `capacity.toml` gives it a policy. A program that starts hands in any city
 /// passes a kind only where this holds.
@@ -184,18 +176,16 @@ pub fn takes_kind(city: &Path) -> Result<bool, String> {
 }
 
 /// Read the table. A city with no `capacity.toml` has no policy.
-fn read_policy(city: &Path) -> Result<Policy, Stop> {
+fn read_policy(city: &Path) -> Result<Option<Box<Table>>, Stop> {
     if !city.join("capacity.toml").exists() {
-        return Ok(Policy::None {
-            reason: "the city has no capacity.toml".into(),
-        });
+        return Ok(None);
     }
     table::load(city)
-        .map(|table| Policy::Table(Box::new(table)))
+        .map(|table| Some(Box::new(table)))
         .map_err(Stop::Failed)
 }
 
-/// What the new shape settled before the worktree is made.
+/// What the policy check settled before the worktree is made.
 struct Started {
     /// The open session for the alias, if there is one.
     existing: Option<String>,

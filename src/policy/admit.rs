@@ -431,10 +431,7 @@ fn admit(
     };
     let model =
         resolve::model_at(table, class, provider).ok_or("the requested class has no model")?;
-    let class_effort = model
-        .effort
-        .as_deref()
-        .ok_or("the requested class has no effort")?;
+    let class_effort = model.effort.as_str();
     let efforts: &[&str] = if provider == "codex" {
         &CODEX_EFFORTS
     } else {

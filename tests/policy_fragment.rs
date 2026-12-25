@@ -18,7 +18,7 @@ use weforge_method::capacity::table::{self, Table};
 use weforge_method::policy::fragment::{self, Providers};
 use weforge_method::policy::resolve::Move;
 
-/// Task 1.1's table of the new shape, as `tests/policy.rs` holds it.
+/// The policy table, as `tests/policy.rs` holds it.
 const POLICY_TABLE: &str = r#"dir = "state"
 stale_hours = 2
 mayor_provider = "claude"
@@ -1467,7 +1467,6 @@ fn an_assignment_and_a_proof_write_their_entries_after_the_kinds() {
                 pairs: BTreeMap::from([("review".into(), "gpt-6.1-terra".into())]),
             },
         )]),
-        ..State::default()
     };
     let agents: Vec<String> = [
         "bd.dog",
@@ -1612,7 +1611,6 @@ fn an_assignment_and_a_proof_name_only_the_agents_of_their_own_rig() {
                 pairs: BTreeMap::from([("review".into(), "gpt-6.1-terra".into())]),
             },
         )]),
-        ..State::default()
     };
     // Each rig lists an agent the other lacks.
     let agents: Vec<String> = [
@@ -1681,7 +1679,6 @@ fn the_snapshot_records_each_agents_model_after_the_assignment_and_the_proof() {
                 pairs: BTreeMap::from([("implement".into(), "gpt-6.1-terra".into())]),
             },
         )]),
-        ..State::default()
     };
     let agents: Vec<String> = [
         "mayor",
@@ -1756,7 +1753,6 @@ fn a_proof_stands_over_an_assignment_in_the_snapshot_as_in_the_fragment() {
                 pairs: BTreeMap::from([("implement".into(), "gpt-6.1-terra".into())]),
             },
         )]),
-        ..State::default()
     };
     let agents = vec!["alpha/gc.implementation-worker".to_owned()];
     let providers = Providers::new("claude", BOTH);

@@ -14,7 +14,7 @@ use weforge_method::capacity::routes::State;
 use weforge_method::capacity::table::{self, Table};
 use weforge_method::policy::fragment::{self, Providers};
 
-/// A table of the new shape with three providers, its kinds tied as a city's
+/// A policy table with three providers, its kinds tied as a city's
 /// are, and no `[launch]`: the caller appends one.
 const TABLE: &str = r#"dir = "state"
 stale_hours = 2

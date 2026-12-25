@@ -41,7 +41,7 @@ pub enum Proof {
 pub struct KindProvider {
     pub provider: String,
     pub model: String,
-    pub effort: Option<String>,
+    pub effort: String,
     pub proof: Proof,
 }
 
@@ -59,7 +59,7 @@ pub struct Assigned {
     pub provider: String,
     pub tier: String,
     pub model: String,
-    pub effort: Option<String>,
+    pub effort: String,
     /// The one-tier move the assignment made from the kind's own tier.
     pub moved: Option<crate::policy::resolve::Move>,
     /// Whether an open proof gives the assignment, over any ordinary one.
@@ -199,8 +199,6 @@ fn assigned(table: &Table, state: &State) -> BTreeMap<String, Vec<Assigned>> {
             let Some(model) = table.model(id) else {
                 continue;
             };
-            let effort = crate::policy::resolve::model_at(table, model.class, &model.provider)
-                .and_then(|named| named.effort.clone());
             by_scope.entry(proof.rig.clone()).or_default().insert(
                 kind,
                 Assigned {
@@ -208,7 +206,7 @@ fn assigned(table: &Table, state: &State) -> BTreeMap<String, Vec<Assigned>> {
                     provider: model.provider,
                     tier: crate::policy::tier_name(model.class).to_owned(),
                     model: model.name,
-                    effort,
+                    effort: model.effort,
                     moved: None,
                     proof: true,
                 },
@@ -247,8 +245,11 @@ fn proof_word(proof: Proof) -> &'static str {
 /// `implement on codex (Terra, heavyweight, high, moved up)`: the provider, then
 /// the model, the tier it runs at, its effort, and how the assignment got there.
 fn assigned_text(assigned: &Assigned) -> String {
-    let mut details = vec![assigned.model.clone(), assigned.tier.clone()];
-    details.extend(assigned.effort.clone());
+    let mut details = vec![
+        assigned.model.clone(),
+        assigned.tier.clone(),
+        assigned.effort.clone(),
+    ];
     if let Some(direction) = assigned.moved {
         details.push(format!("moved {}", move_word(direction)));
     }

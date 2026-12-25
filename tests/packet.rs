@@ -4265,7 +4265,7 @@ fn the_workspace_holds_authorized_tracked_files_alone() {
     );
 }
 
-/// A table in the new shape. `research` is tied to `tie` when it is given.
+/// A policy table. `research` is tied to `tie` when it is given.
 fn policy_table(tie: Option<&str>) -> String {
     let tie = tie.map_or(String::new(), |provider| {
         format!("provider = \"{provider}\"\n")

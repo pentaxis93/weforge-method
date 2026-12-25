@@ -240,12 +240,6 @@ pub fn resolve_with(
             tier_name(class)
         )
     })?;
-    let effort = model.effort.clone().ok_or_else(|| {
-        format!(
-            "the {} class for {provider} names no effort",
-            tier_name(class)
-        )
-    })?;
     Ok(Resolved {
         kind: kind.to_owned(),
         tier: class,
@@ -255,7 +249,7 @@ pub fn resolve_with(
         provider,
         model: model.id.clone(),
         name: model.name.clone(),
-        effort,
+        effort: model.effort.clone(),
         short: short_name(class),
     })
 }
@@ -291,15 +285,7 @@ fn start_at(
             model.id
         ));
     }
-    let effort = effort
-        .map(str::to_owned)
-        .or_else(|| model.effort.clone())
-        .ok_or_else(|| {
-            format!(
-                "the {} class for {provider} names no effort",
-                tier_name(class)
-            )
-        })?;
+    let effort = effort.map_or_else(|| model.effort.clone(), str::to_owned);
     Ok(Start {
         provider: provider.to_owned(),
         tier: class,

@@ -277,7 +277,7 @@ fn kind_proof(pairs: &str) -> Value {
 }
 
 fn active(rig: &str, kind: &str, model: &str) -> Value {
-    json!({"city":{},"roles":{},"rigs":{},"proofs":{"proof-example":{"rig":rig,"pairs":{kind:model}}}})
+    json!({"proofs":{"proof-example":{"rig":rig,"pairs":{kind:model}}}})
 }
 
 fn proof_create(r: &mut Routes, rig: &str, kind: &str, model: &str) {
@@ -876,7 +876,7 @@ fn two_writes_at_once_are_serialized() {
         json!({"sleep_secs":1}),
     );
     let mut a = r.command(&["prove", "--rig", "workshop", "implement=claude-sonnet-5-5"]);
-    proof_create(&mut r, "city", "upkeep", "claude-sonnet-5-5");
+    proof_create(&mut r, "city", "upkeep", "gpt-6.1-terra");
     // Give the city proof its own task id so both proofs land in state.
     let mut city_fixture = Map::new();
     for (key, value) in &r.fixture {
@@ -887,7 +887,7 @@ fn two_writes_at_once_are_serialized() {
         }
     }
     r.fixture = city_fixture;
-    let mut b = r.command(&["prove", "--rig", "city", "upkeep=claude-sonnet-5-5"]);
+    let mut b = r.command(&["prove", "--rig", "city", "upkeep=gpt-6.1-terra"]);
     a.stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped());
     b.stdout(std::process::Stdio::piped())
@@ -909,7 +909,31 @@ fn two_writes_at_once_are_serialized() {
     );
     assert_eq!(
         state["proofs"]["proof-city"]["pairs"]["upkeep"],
-        "claude-sonnet-5-5"
+        "gpt-6.1-terra"
+    );
+    let fragment = r.fragment();
+    assert!(
+        fragment.contains("# proof \"proof-example\" implement")
+            && fragment.contains("# proof \"proof-city\" upkeep"),
+        "{fragment}"
+    );
+    let rendered: toml::Value = toml::from_str(&fragment).unwrap();
+    let entries = rendered["patches"]["agent"].as_array().unwrap();
+    assert!(
+        entries.iter().any(|entry| {
+            entry.get("rig").and_then(toml::Value::as_str) == Some("workshop")
+                && entry["name"].as_str() == Some("superpowers.implementer")
+                && entry["option_defaults"]["model"].as_str() == Some("claude-sonnet-5-5")
+        }),
+        "missing workshop implementer proof entry: {fragment}"
+    );
+    assert!(
+        entries.iter().any(|entry| {
+            entry.get("rig").is_none()
+                && entry["name"].as_str() == Some("dog")
+                && entry["option_defaults"]["model"].as_str() == Some("gpt-6.1-terra")
+        }),
+        "missing city upkeep proof entry: {fragment}"
     );
     let calls = r.gc_calls();
     let reloads: Vec<_> = calls
@@ -1397,24 +1421,18 @@ fn show_lists_each_convoy_kind_and_an_assignment() {
 }
 
 #[test]
-fn a_routes_state_of_groups_loads_and_is_dropped_at_the_first_write() {
+fn a_routes_state_with_retired_keys_loads_and_loses_them_on_write() {
     let mut r = Routes::new();
-    // A routes state with groups at the city and in one rig.
+    // A routes state with the retired empty keys a live city holds before its
+    // first write under this version.
     r.state(json!({
-        "city": {"implement": "gpt-6.1-sol", "review": "claude-opus-5-5"},
+        "city": {},
         "roles": {},
-        "rigs": {"alpha": {"groups": {"implement": "claude-sonnet-5-5"}, "roles": {}}},
+        "rigs": {},
         "proofs": {}
     }));
     r.reads(json!([]));
     let text = r.run(&["show"], 0);
-    assert_eq!(
-        text.lines()
-            .filter(|line| line.contains("route: dropped"))
-            .count(),
-        1,
-        "{text}"
-    );
     assert!(!text.contains("(set)"), "{text}");
     proof_create_recorded(
         &mut r,
@@ -1428,13 +1446,15 @@ fn a_routes_state_of_groups_loads_and_is_dropped_at_the_first_write() {
         0,
     );
     let saved = r.saved();
-    assert!(
-        saved["city"].as_object().is_none_or(|m| m.is_empty()),
-        "{saved}"
-    );
-    assert!(
-        saved["rigs"].as_object().is_none_or(|m| m.is_empty()),
-        "{saved}"
+    for retired in ["city", "roles", "rigs"] {
+        assert!(
+            saved.get(retired).is_none(),
+            "retired key {retired} remained: {saved}"
+        );
+    }
+    assert_eq!(
+        saved["proofs"]["proof-example"]["pairs"]["implement"],
+        "claude-sonnet-5-5"
     );
 }
 

@@ -1,4 +1,4 @@
-//! The routes fragment of a table in the new shape: what every session of a
+//! The routes fragment for a city's table: what every session of a
 //! provider is given at its start, and one entry for each agent the live
 //! listing shows, each at its kind's tier.
 
@@ -759,15 +759,6 @@ fn proved(
             if !providers.names.contains(&model.provider) {
                 continue;
             }
-            let effort = super::resolve::model_at(table, model.class, &model.provider)
-                .and_then(|named| named.effort.as_deref())
-                .ok_or_else(|| {
-                    format!(
-                        "the {} class for {} names no effort",
-                        tier_name(model.class),
-                        model.provider
-                    )
-                })?;
             let rig = (proof.rig != "city").then_some(proof.rig.as_str());
             for agent in agents_of(table, providers, agents, kind, rig) {
                 entry(
@@ -779,7 +770,7 @@ fn proved(
                         name: agent.to_owned(),
                         provider: model.provider.clone(),
                         model: model.id.clone(),
-                        effort: effort.to_owned(),
+                        effort: model.effort.clone(),
                     },
                 );
             }

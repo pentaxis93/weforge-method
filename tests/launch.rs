@@ -418,7 +418,7 @@ fn no_program_is_usage() {
     );
 }
 
-/// Task 2.3: a city of the new shape and a hand's record of its kind. The
+/// A city with a policy table and a hand's record of its kind. The
 /// table is cut to what the launcher reads: the classes with their efforts,
 /// the policy, and two kinds' tiers.
 const POLICY_TABLE: &str = r#"dir = "state"

@@ -1159,8 +1159,8 @@ impl Account {
     }
 
     /// Tell every city of the profile's new generation: softly, so that no
-    /// session restarts for the new configuration. A city of the policy's
-    /// shape is told by `policy apply`, which writes its fragment from the
+    /// session restarts for the new configuration. A city with a policy table
+    /// is told by `policy apply`, which writes its fragment from the
     /// city as it now is and reloads it softly.
     fn reload(&self, cities: &[City], failures: &mut Vec<String>) -> bool {
         let env = copy_env(&self.env);

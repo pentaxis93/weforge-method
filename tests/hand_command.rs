@@ -679,7 +679,7 @@ fn a_forge_failure_exits_one_and_makes_no_worktree() {
     }
 }
 
-/// Task 2.2: a city of the new shape. The same table as `tests/policy.rs`
+/// A city with a policy table. The same table as `tests/policy.rs`
 /// holds, cut to what a hand reads: the four classes with their efforts, the
 /// policy and the tiers the kinds take.
 const POLICY_TABLE: &str = r#"dir = "state"

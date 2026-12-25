@@ -265,11 +265,7 @@ fn show(table: &Table, city: &Path, env: &Env) -> i32 {
         println!("  why: {why}");
         for provider in table.providers.keys() {
             match resolve::model_at(table, tier, provider) {
-                Some(model) => println!(
-                    "  {provider} {} {}",
-                    model.id,
-                    model.effort.as_deref().unwrap_or("none")
-                ),
+                Some(model) => println!("  {provider} {} {}", model.id, model.effort),
                 None => println!("  {provider} none"),
             }
         }

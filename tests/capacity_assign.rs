@@ -9,7 +9,7 @@ use std::process::Command;
 use serde_json::{Map, Value, json};
 use support::Harness;
 
-/// A table of the new shape: kinds with tiers, two providers.
+/// A policy table: kinds with tiers, two providers.
 const TABLE: &str = r#"dir = "state"
 stale_hours = 2
 mayor_provider = "claude"
@@ -77,7 +77,7 @@ formula = "the dog's orders"
 const NOW: &str = "2026-11-12T12:00:00Z";
 const MERGE: &str = "cccccccccccccccccccccccccccccccccccccccc";
 
-/// A city in the new shape, with the double answering the meter's readings,
+/// A city with the double answering the meter's readings,
 /// the rig list, the convoy listing and the bead writes.
 struct Assign {
     h: Harness,

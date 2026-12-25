@@ -91,7 +91,7 @@ fn the_weforge_table_loads_with_its_policy_kinds_and_classes() {
     assert_eq!(table.policy.second, "none");
 
     let opus = &table.classes[&Class::Heavyweight]["claude"];
-    assert_eq!(opus.effort.as_deref(), Some("high"));
+    assert_eq!(opus.effort, "high");
 
     let design = &table.kinds["design"];
     assert_eq!(design.provider.as_deref(), Some("claude"));
@@ -465,7 +465,16 @@ fn a_class_entry_with_no_effort_is_refused() {
         "name = \"Terra\", effort = \"high\" }",
         "name = \"Terra\" }",
     );
-    refused_at(&text, line_of(&text, "name = \"Terra\""));
+    let error = load_text(&text).expect_err("a class entry with no effort must be refused");
+    assert_eq!(error.lines().count(), 1, "{error}");
+    assert!(
+        error.contains(&format!(
+            "capacity.toml:{}:",
+            line_of(&text, "name = \"Terra\"")
+        )) && error.contains("Middleweight")
+            && error.contains("codex"),
+        "{error}"
+    );
 }
 
 #[test]

@@ -62,17 +62,10 @@ pub enum Command {
 }
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct State {
     #[serde(default)]
-    pub city: BTreeMap<String, String>,
-    #[serde(default)]
-    pub roles: BTreeMap<String, String>,
-    #[serde(default)]
-    pub rigs: BTreeMap<String, Rig>,
-    #[serde(default)]
     pub proofs: BTreeMap<String, Proof>,
-    /// In the new shape: the providers each rig, or `city`, was assigned.
+    /// The providers each rig, or `city`, was assigned.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub assignments: BTreeMap<String, Assignment>,
 }
@@ -114,8 +107,8 @@ impl Assignment {
 /// The convoy's kinds, which a proof and an assignment name.
 pub const CONVOY_KINDS: [&str; 3] = ["implement", "review", "upkeep"];
 
-/// The kind a proof's pair name stands for in the new shape: the name of a
-/// kind, or `janitor`, which a proof of today's shape names for upkeep.
+/// The kind a proof's pair name stands for: a kind's name, or `janitor`,
+/// which older proofs name for upkeep.
 pub fn kind_of_name(name: &str) -> Option<&'static str> {
     if name == "janitor" {
         return Some("upkeep");
@@ -124,15 +117,6 @@ pub fn kind_of_name(name: &str) -> Option<&'static str> {
         .iter()
         .copied()
         .find(|kind| *kind == name)
-}
-
-#[derive(Debug, Default, Clone, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Rig {
-    #[serde(default)]
-    pub groups: BTreeMap<String, String>,
-    #[serde(default)]
-    pub roles: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -209,12 +193,6 @@ pub fn standing(
             let Some(kind) = kind_of_name(name) else {
                 continue;
             };
-            let Some(current_effort) =
-                crate::policy::resolve::model_at(table, model.class, &model.provider)
-                    .and_then(|named| named.effort.as_deref())
-            else {
-                continue;
-            };
             let merge = metadata(proof, "weforge.capacity.proof.merge").filter(|m| merge_id(m));
             let run = kind == "upkeep"
                 && metadata(proof, "weforge.capacity.proof.rig") == Some("city")
@@ -227,8 +205,8 @@ pub fn standing(
             let key = (kind.to_owned(), model.id.clone());
             if newest.get(&key).is_none_or(|old| at > *old) {
                 let mut due = Vec::new();
-                if effort != current_effort {
-                    due.push(format!("effort {effort} to {current_effort}"));
+                if effort != model.effort {
+                    due.push(format!("effort {effort} to {}", model.effort));
                 }
                 let recorded = record.get(&model.provider);
                 if let (Some(old), Some(current)) = (recorded, harness.get(&model.provider)) {
@@ -339,11 +317,11 @@ pub fn show(
             let Some(named) = crate::policy::resolve::model_at(table, tier, provider) else {
                 continue;
             };
-            let effort = named.effort.as_deref().unwrap_or("none");
             let key = (kind.to_owned(), named.id.clone());
             text.push_str(&format!(
-                "  {}@{effort}  {}\n",
+                "  {}@{}  {}\n",
                 named.id,
+                named.effort,
                 describe(
                     &usable(table, &standing, kind, &named.id),
                     standing.get(&key)
@@ -368,8 +346,7 @@ pub fn show(
             };
             text.push_str(&format!(
                 "  in {scope}: {}@{} (assigned)\n",
-                named.id,
-                named.effort.as_deref().unwrap_or("none")
+                named.id, named.effort
             ));
         }
         for proof in state.proofs.values() {
@@ -739,13 +716,6 @@ pub fn run(table: &Table, city: &Path, env: &Env, command: Command) -> i32 {
     }
 }
 
-/// The effort a proof's pair runs at: the effort of the model's class.
-fn proof_effort(table: &Table, model: &Model) -> String {
-    crate::policy::resolve::model_at(table, model.class, &model.provider)
-        .and_then(|named| named.effort.clone())
-        .expect("validated effort")
-}
-
 /// The formula a proof's pair is slung with.
 fn proof_formula(table: &Table, name: &str) -> Result<String, String> {
     table
@@ -798,7 +768,7 @@ fn open_proof(
         .iter()
         .map(|(g, m)| {
             let model = table.model(m).expect("validated model");
-            format!("{g}={m}@{}", proof_effort(table, &model))
+            format!("{g}={m}@{}", model.effort)
         })
         .collect::<Vec<_>>()
         .join(" ");
@@ -887,19 +857,8 @@ fn finish_arguments(command: &Command) -> Result<(), String> {
     Ok(())
 }
 
-/// Read a state of today's shape in the new: the entries that name groups are
-/// dropped, and a proof's janitor is upkeep's. Returns how many were dropped.
-pub(super) fn read_in_kinds(state: &mut State) -> Result<usize, String> {
-    let dropped = state.city.len()
-        + state.roles.len()
-        + state
-            .rigs
-            .values()
-            .map(|rig| rig.groups.len() + rig.roles.len())
-            .sum::<usize>();
-    state.city.clear();
-    state.roles.clear();
-    state.rigs.clear();
+/// Rewrite any open proof recorded under `janitor` as `upkeep`.
+pub(super) fn normalize_proofs(state: &mut State) -> Result<(), String> {
     for proof in state.proofs.values_mut() {
         let mut pairs = BTreeMap::new();
         for (name, id) in std::mem::take(&mut proof.pairs) {
@@ -908,7 +867,7 @@ pub(super) fn read_in_kinds(state: &mut State) -> Result<usize, String> {
         }
         proof.pairs = pairs;
     }
-    Ok(dropped)
+    Ok(())
 }
 
 /// A proof's pairs: convoy kinds, each given a model that the table names, at
@@ -934,15 +893,6 @@ fn proof_pairs(
         let model = table
             .model(id)
             .ok_or_else(|| format!("unknown model {id}"))?;
-        if crate::policy::resolve::model_at(table, model.class, &model.provider)
-            .and_then(|named| named.effort.as_ref())
-            .is_none()
-        {
-            return Err(format!(
-                "{id}'s class names no effort for {}",
-                model.provider
-            ));
-        }
         override_check(city, &model)?;
         if resolved.insert(kind.to_owned(), id.to_owned()).is_some() {
             return Err(format!("duplicate proof kind {kind}"));
@@ -1099,12 +1049,7 @@ fn execute(table: &Table, city: &Path, env: &Env, command: Command) -> Result<bo
     let dir = table.dir(city);
     let _lock = writer_lock(&command, &dir)?;
     let mut state = load(&dir)?;
-    let dropped = read_in_kinds(&mut state)?;
-    if dropped > 0 {
-        eprintln!(
-            "route: dropped {dropped} routes entries that name groups; the first write leaves them out"
-        );
-    }
+    normalize_proofs(&mut state)?;
     if let Command::Proved { task, run, merge } = &command {
         let proof = state
             .proofs

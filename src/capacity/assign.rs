@@ -124,16 +124,10 @@ fn placed(
     let Some(named) = resolve::model_at(table, class, provider) else {
         return Ok(None);
     };
-    let effort = named.effort.clone().ok_or_else(|| {
-        format!(
-            "the {} class for {provider} names no effort",
-            tier_name(class)
-        )
-    })?;
     Ok(Some(Placed {
         provider: provider.to_owned(),
         model: named.id.clone(),
-        effort,
+        effort: named.effort.clone(),
     }))
 }
 
@@ -309,7 +303,7 @@ pub fn run(table: &Table, city: &Path, env: &Env, request: Request) -> Result<bo
     let dir = table.dir(city);
     let _lock = routes::lock(&dir)?;
     let mut state = routes::load(&dir)?;
-    routes::read_in_kinds(&mut state)?;
+    routes::normalize_proofs(&mut state)?;
     let mut gc = Gc {
         city,
         env,

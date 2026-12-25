@@ -16,7 +16,7 @@ use weforge_method::capacity::table::{self, Class};
 use weforge_method::policy::fragment::{self, Providers};
 use weforge_method::policy::resolve::{Move, resolve};
 
-/// Task 1.1's table of the new shape (`tests/capacity_table.rs`).
+/// The policy table (`tests/capacity_table.rs`).
 const POLICY_TABLE: &str = r#"dir = "state"
 stale_hours = 2
 mayor_provider = "claude"

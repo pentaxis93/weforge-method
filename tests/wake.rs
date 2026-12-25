@@ -14,6 +14,23 @@ use serde_json::{Value, json};
 /// 2026-11-11T00:00:00Z, the day every run is in.
 const MIDNIGHT: u64 = 1_794_355_200;
 const RIG: &str = "weforge-method";
+/// The arguments of the model list's read, at the tests' address.
+const MODEL_LIST: [&str; 14] = [
+    "--silent",
+    "--show-error",
+    "--fail-with-body",
+    "--max-time",
+    "30",
+    "--config",
+    "-",
+    "-H",
+    "anthropic-beta: oauth-2025-04-20",
+    "-w",
+    "\\n%{http_code}",
+    "-H",
+    "anthropic-version: 2023-06-01",
+    "http://capacity.test/v1/models?limit=100",
+];
 
 /// `minute` minutes after midnight.
 fn at(minute: u64) -> String {
@@ -83,6 +100,8 @@ struct City {
     /// Answers that stand for the run's own, by the call of `gc`'s.
     instead: Vec<(Vec<String>, Value)>,
     env: Vec<(&'static str, String)>,
+    /// What the model list answers, where a run reads one.
+    listed: Option<Value>,
 }
 
 impl City {
@@ -100,6 +119,7 @@ impl City {
             nudge: json!({}),
             instead: vec![],
             env: vec![],
+            listed: None,
         }
     }
 
@@ -161,6 +181,11 @@ impl City {
 
     fn answers(&mut self) {
         self.t.answers.clear();
+        if let Some(list) = &self.listed {
+            let call = json!(["curl", MODEL_LIST]).to_string();
+            let answer = json!([{"stdout": format!("{list}\n200")}]);
+            self.t.answers.insert(call, answer);
+        }
         let unix = MIDNIGHT + self.minute * 60;
         let t = &mut self.t;
         rigs(t);
@@ -1516,5 +1541,146 @@ fn a_reader_of_builds_that_stands_is_told_by_the_doctor() {
         run.letter().body.contains("holds 2 events"),
         "{}",
         run.letter().body
+    );
+}
+
+/// A table one release behind its model list: `claude-sonnet-5-5`, while the
+/// list also holds a later `claude-sonnet-5-6`. The other list is level.
+fn a_release_behind(city: &mut City) {
+    let root = city.t.h.root.path().to_owned();
+    let (home, codex) = (root.join("home"), root.join("codex"));
+    fs::create_dir_all(home.join(".claude")).unwrap();
+    fs::create_dir(&codex).unwrap();
+    fs::write(
+        home.join(".claude/.credentials.json"),
+        json!({"claudeAiOauth": {"accessToken": "made-up-for-tests"}}).to_string(),
+    )
+    .unwrap();
+    fs::write(
+        codex.join("models_cache.json"),
+        json!({"fetched_at": at(0), "models": [{"slug": "gpt-6.1-sol", "visibility": "list"}]})
+            .to_string(),
+    )
+    .unwrap();
+    fs::write(
+        city.t.city.join("capacity.toml"),
+        r#"dir = "state"
+stale_hours = 2
+mayor_provider = "claude"
+meters = { "claude:Fable" = { within = "claude", use = "design" } }
+brainstorm_cost = 2
+[policy]
+speed = "standard"
+second = "none"
+[providers.claude]
+reader = "claude-oauth-usage"
+[providers.codex]
+reader = "codex-session-files"
+[classes.middleweight]
+claude = { id = "claude-sonnet-5-5", name = "Sonnet", effort = "high" }
+[classes.heavyweight]
+codex = { id = "gpt-6.1-sol", name = "Sol", effort = "high" }
+"#,
+    )
+    .unwrap();
+    city.t.h.link("curl");
+    city.env = vec![
+        ("HOME", home.display().to_string()),
+        ("CODEX_HOME", codex.display().to_string()),
+        ("WEFORGE_CAPACITY_CLAUDE_URL", "http://capacity.test".into()),
+    ];
+    city.listed = Some(json!({"data": [
+        {"id": "claude-sonnet-5-5", "created_at": "2026-10-01T00:00:00Z"},
+        {"id": "claude-sonnet-5-6", "created_at": "2026-11-10T00:00:00Z"}
+    ]}));
+}
+
+#[test]
+fn a_newer_release_of_a_line_is_told_by_the_doctor_once() {
+    let mut city = City::new();
+    a_release_behind(&mut city);
+    let apply = format!(
+        "gc --city {} weforge-method policy apply",
+        city.t.city.display()
+    );
+    let run = doctor(&mut city, &[], &[]);
+    success(&run.output);
+    let body = &run.letter().body;
+    for words in [
+        "claude-sonnet-5-6",
+        "claude-sonnet-5-5",
+        "capacity.toml",
+        &apply,
+    ] {
+        assert!(body.contains(words), "{words}: {body}");
+    }
+    let state = fs::read(city.t.state.join("wake-doctor.json")).unwrap();
+    let state: Value = serde_json::from_slice(&state).unwrap();
+    assert!(
+        state["told"].get("doctor:model:claude:sonnet").is_some(),
+        "{state}"
+    );
+    doctor(&mut city, &[], &[]).quiet();
+}
+
+/// The keys the doctor's state holds as told.
+fn told(city: &City) -> Vec<String> {
+    let state = fs::read(city.t.state.join("wake-doctor.json")).unwrap();
+    let state: Value = serde_json::from_slice(&state).unwrap();
+    state["told"].as_object().unwrap().keys().cloned().collect()
+}
+
+#[test]
+fn a_newer_release_is_named_again_after_six_hours_until_the_table_names_it() {
+    let mut city = City::new();
+    a_release_behind(&mut city);
+    doctor(&mut city, &[], &[]).letter();
+    city.minute += 6 * 60;
+    let run = doctor(&mut city, &[], &[]);
+    assert!(run.letter().body.contains("claude-sonnet-5-6"));
+    let path = city.t.city.join("capacity.toml");
+    let table = fs::read_to_string(&path).unwrap();
+    fs::write(
+        &path,
+        table.replace("claude-sonnet-5-5", "claude-sonnet-5-6"),
+    )
+    .unwrap();
+    city.minute += 6 * 60;
+    doctor(&mut city, &[], &[]).quiet();
+    assert_eq!(told(&city), [""; 0]);
+}
+
+#[test]
+fn a_list_or_table_that_cannot_be_read_keeps_what_was_told_and_stops_no_check() {
+    let mut city = City::new();
+    a_release_behind(&mut city);
+    doctor(&mut city, &[], &[]).letter();
+    let root = city.t.h.root.path().to_owned();
+    // One list cannot be read, while the other now holds a newer release.
+    fs::remove_file(root.join("home/.claude/.credentials.json")).unwrap();
+    fs::write(
+        root.join("codex/models_cache.json"),
+        json!({"fetched_at": at(0), "models": [{"slug": "gpt-6.2-sol", "visibility": "list"}]})
+            .to_string(),
+    )
+    .unwrap();
+    let run = doctor(&mut city, &["beads-store"], &[]);
+    assert_eq!(run.code(), Some(1));
+    let body = &run.letter().body;
+    assert!(body.contains("gpt-6.2-sol"), "{body}");
+    assert!(body.contains("gc doctor --check beads-store"), "{body}");
+    let held = [
+        "doctor:beads-store",
+        "doctor:model:claude:sonnet",
+        "doctor:model:codex:sol",
+    ];
+    assert_eq!(told(&city), held);
+    fs::write(city.t.city.join("capacity.toml"), "no table").unwrap();
+    let run = doctor(&mut city, &["beads-store", "controller"], &[]);
+    assert_eq!(run.code(), Some(1));
+    assert!(run.letter().body.contains("gc doctor --check controller"));
+    assert_eq!(
+        told(&city),
+        [&["doctor:beads-store", "doctor:controller"], &held[1..]].concat()
     );
 }

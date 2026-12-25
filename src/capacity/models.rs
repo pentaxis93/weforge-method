@@ -4,12 +4,12 @@ use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
 use super::Env;
-use super::readers::{Failure, claude_get};
+use super::readers::{Failure, claude_get_within};
 use super::table::{Table, base_id, same_model};
 use crate::clock::Utc;
 use crate::process::run_bounded;
@@ -24,32 +24,30 @@ pub fn run(table: &Table, city: &Path, env: &Env) -> i32 {
             return 2;
         }
     };
-    let mut newer = Vec::new();
+    let mut newer_lines = Vec::new();
     let mut unknown = Vec::new();
     let mut stale = Vec::new();
     let mut unreadable = Vec::new();
     let mut readable = 0;
-    if table.providers.contains_key("claude") {
-        match claude_get("/v1/models?limit=100", env)
-            .and_then(|(_, body)| claude_models(table, &body))
-        {
-            Ok(lines) => {
+    for (provider, list) in newer(table, env, None) {
+        match list {
+            Ok(list) => {
                 readable += 1;
-                newer.extend(lines);
-            }
-            Err(kind) => unreadable.push(format!("unreadable: claude {kind}")),
-        }
-    }
-    if table.providers.contains_key("codex") {
-        match codex_models(table, env) {
-            Ok((lines, fetched)) => {
-                readable += 1;
-                newer.extend(lines);
-                if now.since(fetched) > 14 * 86_400 {
-                    stale.push(format!("stale: codex's model list was fetched {fetched}"));
+                newer_lines.extend(list.newer.iter().map(|found| {
+                    format!(
+                        "newer: {provider} {} {} than {}",
+                        found.family, found.newer_id, found.current_id
+                    )
+                }));
+                if let Some(fetched) = list.fetched
+                    && now.since(fetched) > 14 * 86_400
+                {
+                    stale.push(format!(
+                        "stale: {provider}'s model list was fetched {fetched}"
+                    ));
                 }
             }
-            Err(kind) => unreadable.push(format!("unreadable: codex {kind}")),
+            Err(kind) => unreadable.push(format!("unreadable: {provider} {kind}")),
         }
     }
     match configuration(table, city, env) {
@@ -59,18 +57,20 @@ pub fn run(table: &Table, city: &Path, env: &Env) -> i32 {
         }
         Err(kind) => unreadable.push(format!("unreadable: config {kind}")),
     }
-    newer.sort();
+    newer_lines.sort();
     unknown.sort();
     println!(
         "{} newer, {} unknown, {} stale, {} unreadable",
-        newer.len(),
+        newer_lines.len(),
         unknown.len(),
         stale.len(),
         unreadable.len()
     );
-    let warning =
-        !newer.is_empty() || !unknown.is_empty() || !stale.is_empty() || !unreadable.is_empty();
-    for line in newer
+    let warning = !newer_lines.is_empty()
+        || !unknown.is_empty()
+        || !stale.is_empty()
+        || !unreadable.is_empty();
+    for line in newer_lines
         .iter()
         .chain(&unknown)
         .chain(&stale)
@@ -82,6 +82,39 @@ pub fn run(table: &Table, city: &Path, env: &Env) -> i32 {
         println!("level");
     }
     if readable == 0 { 2 } else { i32::from(warning) }
+}
+
+/// A newer release of a line the table names.
+pub(crate) struct Newer {
+    pub(crate) family: String,
+    pub(crate) newer_id: String,
+    pub(crate) current_id: String,
+}
+
+/// What one provider's model list holds against the table.
+pub(crate) struct List {
+    pub(crate) newer: Vec<Newer>,
+    /// When the list was fetched, where it is a copy kept on disk.
+    fetched: Option<Utc>,
+}
+
+/// Read the model list of each provider the table names, giving up at `until`
+/// where there is one. It reads no configuration of the city's.
+pub(crate) fn newer(
+    table: &Table,
+    env: &Env,
+    until: Option<Instant>,
+) -> Vec<(&'static str, Result<List, Failure>)> {
+    let mut lists = Vec::new();
+    if table.providers.contains_key("claude") {
+        let list = claude_get_within("/v1/models?limit=100", env, until)
+            .and_then(|(_, body)| claude_models(table, &body));
+        lists.push(("claude", list));
+    }
+    if table.providers.contains_key("codex") {
+        lists.push(("codex", codex_models(table, env)));
+    }
+    lists
 }
 
 fn timestamp(text: &str) -> Result<Utc, Failure> {
@@ -110,7 +143,7 @@ pub(crate) fn claude_family(id: &str) -> Option<&str> {
     .then_some(family)
 }
 
-fn claude_models(table: &Table, body: &str) -> Result<Vec<String>, Failure> {
+fn claude_models(table: &Table, body: &str) -> Result<List, Failure> {
     let data: Value = serde_json::from_str(body).map_err(|_| Failure::Shape)?;
     let rows = data["data"].as_array().ok_or(Failure::Shape)?;
     let mut newest: BTreeMap<&str, (Utc, &str)> = BTreeMap::new();
@@ -127,7 +160,7 @@ fn claude_models(table: &Table, body: &str) -> Result<Vec<String>, Failure> {
             newest.insert(family, candidate);
         }
     }
-    let mut lines = Vec::new();
+    let mut newer = Vec::new();
     for providers in table.classes.values() {
         if let Some(model) = providers.get("claude")
             && let Some(family) = claude_family(&model.id)
@@ -137,10 +170,17 @@ fn claude_models(table: &Table, body: &str) -> Result<Vec<String>, Failure> {
                 .get(base_id(&model.id))
                 .is_none_or(|current| created > current)
         {
-            lines.push(format!("newer: claude {family} {id} than {}", model.id));
+            newer.push(Newer {
+                family: family.to_owned(),
+                newer_id: (*id).to_owned(),
+                current_id: model.id.clone(),
+            });
         }
     }
-    Ok(lines)
+    Ok(List {
+        newer,
+        fetched: None,
+    })
 }
 
 /// A version's trailing zero components do not make it newer (6 == 6.0).
@@ -160,7 +200,7 @@ pub(crate) fn codex_family(id: &str) -> Option<(&str, Vec<u64>)> {
     Some((family, version))
 }
 
-fn codex_models(table: &Table, env: &Env) -> Result<(Vec<String>, Utc), Failure> {
+fn codex_models(table: &Table, env: &Env) -> Result<List, Failure> {
     let root = env
         .get(OsStr::new("CODEX_HOME"))
         .map(PathBuf::from)
@@ -188,17 +228,24 @@ fn codex_models(table: &Table, env: &Env) -> Result<(Vec<String>, Utc), Failure>
             newest.insert(family, candidate);
         }
     }
-    let mut lines = Vec::new();
+    let mut newer = Vec::new();
     for providers in table.classes.values() {
         if let Some(model) = providers.get("codex")
             && let Some((family, version)) = codex_family(&model.id)
             && let Some((latest, id)) = newest.get(family)
             && latest > &version
         {
-            lines.push(format!("newer: codex {family} {id} than {}", model.id));
+            newer.push(Newer {
+                family: family.to_owned(),
+                newer_id: (*id).to_owned(),
+                current_id: model.id.clone(),
+            });
         }
     }
-    Ok((lines, fetched))
+    Ok(List {
+        newer,
+        fetched: Some(fetched),
+    })
 }
 
 fn configuration(table: &Table, city: &Path, env: &Env) -> Result<Vec<String>, Failure> {
@@ -273,4 +320,46 @@ fn inspect_defaults(
         _ => {}
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// No command shows the bound: the watch's runs end well inside theirs.
+    #[test]
+    fn no_list_is_asked_for_once_the_caller_s_deadline_has_passed() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(
+            dir.path().join("capacity.toml"),
+            r#"dir = "state"
+stale_hours = 2
+mayor_provider = "claude"
+meters = { "claude:Fable" = { within = "claude", use = "design" } }
+brainstorm_cost = 2
+[policy]
+speed = "standard"
+second = "none"
+[providers.claude]
+reader = "claude-oauth-usage"
+[classes.middleweight]
+claude = { id = "claude-sonnet-5-5", name = "Sonnet", effort = "high" }
+"#,
+        )
+        .unwrap();
+        fs::create_dir(dir.path().join(".claude")).unwrap();
+        fs::write(
+            dir.path().join(".claude/.credentials.json"),
+            r#"{"claudeAiOauth": {"accessToken": "made-up-for-tests"}}"#,
+        )
+        .unwrap();
+        let table = super::super::table::load(dir.path()).unwrap();
+        // An empty `PATH`, so that a read that did start would find no program.
+        let env = Env::from([
+            ("HOME".into(), dir.path().into()),
+            ("PATH".into(), "".into()),
+        ]);
+        let lists = newer(&table, &env, Some(Instant::now()));
+        assert!(matches!(lists[..], [("claude", Err(Failure::Timeout))]));
+    }
 }

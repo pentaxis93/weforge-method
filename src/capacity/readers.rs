@@ -190,7 +190,9 @@ fn answered(env: &Env, now: Utc) -> Utc {
     Utc::now(env).map_or(now, |then| then.max(now))
 }
 
-fn claude_get_within(
+/// As [`claude_get`], giving up at `until` where that comes before its own
+/// bound.
+pub(crate) fn claude_get_within(
     path: &str,
     env: &Env,
     until: Option<Instant>,

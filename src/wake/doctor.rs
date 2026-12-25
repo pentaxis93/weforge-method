@@ -1,6 +1,7 @@
 //! The doctor order: the checks of `gc doctor` that bear on the watch, whether
-//! the reader of builds has stopped, and whether the scratch share fills. Each
-//! check that fails is told once until it passes.
+//! the reader of builds has stopped, whether the scratch share fills, and
+//! whether a model line the city's table names has a newer release. Each thing
+//! found is told once for as long as it holds.
 
 use std::ffi::OsString;
 use std::path::Path;
@@ -10,6 +11,7 @@ use serde_json::Value;
 
 use super::ledger::{Ledger, Notice, Says, post};
 use super::{MAYOR, Wake, builds, load, save, text};
+use crate::capacity::{models, table};
 use crate::clock::Utc;
 use crate::state;
 use crate::workspace::{self, Fill};
@@ -44,6 +46,9 @@ const CURSOR_STANDS_AFTER: u64 = 15 * 60;
 /// The share of the scratch share in use, in percent, from which it is told, so
 /// that its owners can trim it before a write fails.
 const SCRATCH_TELL_AT: u64 = 70;
+/// What the keys of the newer releases open with: the provider and the line
+/// follow.
+const RELEASE: &str = "doctor:model:";
 
 /// What a check found: the words to tell where it fails, or why it could not be
 /// read.
@@ -86,7 +91,8 @@ impl Wake<'_> {
                 says,
             });
         }
-        if notices.is_empty() {
+        self.releases(&ledger, &mut notices, &mut faults);
+        if notices.is_empty() && faults.is_empty() {
             println!("quiet: the doctor's checks pass");
         }
         ledger.take("doctor", now, notices, |_| true);
@@ -97,6 +103,53 @@ impl Wake<'_> {
         match faults.is_empty() {
             true => Ok(()),
             false => Err(faults.join("; ")),
+        }
+    }
+
+    /// Each line of the city's table that has a newer release. A city with no
+    /// table has no line to ask of. What was told of a table or a list that
+    /// cannot be read stays told.
+    fn releases(&self, ledger: &Ledger, notices: &mut Vec<Notice>, faults: &mut Vec<String>) {
+        if matches!(self.city.join("capacity.toml").try_exists(), Ok(false)) {
+            return;
+        }
+        let held = |prefix: &str| {
+            let keys = ledger.told_under(prefix).into_iter();
+            keys.map(|key| Notice { key, says: None })
+        };
+        let Ok(table) = table::load(self.city) else {
+            faults.push("newer releases: capacity.toml does not load".into());
+            notices.extend(held(RELEASE));
+            return;
+        };
+        for (provider, list) in models::newer(&table, self.env, Some(self.deadline)) {
+            let prefix = format!("{RELEASE}{provider}:");
+            let found = match list {
+                Ok(list) => list.newer,
+                Err(kind) => {
+                    faults.push(format!("newer releases: {provider} {kind}"));
+                    notices.extend(held(&prefix));
+                    continue;
+                }
+            };
+            notices.extend(found.into_iter().map(|release| Notice {
+                key: format!("{prefix}{}", release.family),
+                says: Some(Says {
+                    to: MAYOR.into(),
+                    subject: format!(
+                        "wake: the {provider} {} line has a newer release",
+                        release.family
+                    ),
+                    line: format!(
+                        "{} is out, newer than {}, which capacity.toml names.",
+                        release.newer_id, release.current_id
+                    ),
+                    next: format!(
+                        "Put the newer ID on that model's line in capacity.toml, then run gc --city {} weforge-method policy apply.",
+                        self.city.display()
+                    ),
+                }),
+            }));
         }
     }
 

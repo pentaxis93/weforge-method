@@ -3,12 +3,12 @@
 //! failing order cannot report its own failure.
 //!
 //! Each run evaluates the city's conditions in order, prints one line for
-//! each, and pings the dead-man's check: success when every condition holds,
-//! `/fail` with the failed conditions' reasons when one does not. A condition
-//! the watchdog cannot evaluate has failed; it raises no error of its own to
-//! the operator. The check's URL is a secret, read from the file
-//! `WEFORGE_WATCHDOG_CITY_PING`, or else the settings file, names, by the
-//! channel's carrier, and never printed.
+//! each, and pings the dead-man's check: `/fail` when two runs in a row fail
+//! or the state could not be saved (itself a failure of the run), and success
+//! otherwise. A condition the watchdog cannot evaluate has failed; it raises
+//! no error of its own to the operator. The check's URL is a secret, read from
+//! the file `WEFORGE_WATCHDOG_CITY_PING`, or else the settings file, names, by
+//! the channel's carrier, and never printed.
 
 use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
@@ -82,14 +82,6 @@ const WAITING_REMINDER_SECS: i64 = 72 * 60 * 60;
 const SCAN_OVERLAP_SECS: u64 = 10 * 60;
 const SCAN_REACH_SECS: u64 = 7 * 24 * 60 * 60;
 
-/// What condition 5 says when its count of an order's runs cannot be kept.
-const ORDERS_UNKEPT: &str = "the watchdog keeps no state to count an order's runs";
-
-/// What condition 4 says when the time of its first run, from which it waits
-/// for the sweep's first completed run, cannot be kept.
-const SWEEP_UNKEPT: &str =
-    "the watchdog keeps no state to wait for the sweep's first completed run";
-
 /// An order whose last runs all failed, this many or more, is mailed to the
 /// Mayor: upstream's threshold, which counts two in a row as a plausible
 /// transient (`gc doctor`'s `order-outcome-healthy`).
@@ -108,9 +100,9 @@ const ORDER_FAILED: &str = "order.failed";
 const CONTROLLER_STARTED: &str = "controller.started";
 
 const STATE_FILE: &str = "watchdog.json";
-const MAYOR_DOWN_SINCE: &str = "mayor_down_since";
 const LAST_RUN: &str = "last_run";
 const LAST_LINES: &str = "last_lines";
+const LAST_FAILURE: &str = "last_failure";
 const FIRST_RUN: &str = "first_run";
 const ORDERS: &str = "orders";
 
@@ -210,9 +202,8 @@ fn first_line(text: &str) -> &str {
 
 /// What the watchdog keeps between runs: an object in `watchdog.json` in the
 /// pack's own directory for the city, which no move of the pin changes; fields
-/// this run does not know are kept. Where the state cannot be kept (a file
-/// that cannot be written) a run cannot wait for a second sighting, and
-/// [`run`] does not ask it to.
+/// this run does not know are kept. A state that cannot be saved fails the run
+/// at once.
 struct State {
     path: PathBuf,
     fields: Map<String, Value>,
@@ -243,6 +234,22 @@ impl State {
             .get(LAST_RUN)
             .and_then(Value::as_str)
             .and_then(|text| Utc::parse(text).ok())
+    }
+
+    /// Whether the previous run recorded a failed condition in `last_lines`.
+    fn had_failure(&self) -> bool {
+        self.fields
+            .get(LAST_LINES)
+            .and_then(|value| value.get("lines"))
+            .and_then(Value::as_array)
+            .is_some_and(|lines| {
+                lines.iter().any(|line| {
+                    line.as_str().is_some_and(|line| {
+                        line.split_once(": ")
+                            .is_some_and(|(_, rest)| rest.starts_with("failed: "))
+                    })
+                })
+            })
     }
 
     /// Write the state; on failure, why, and the failure is printed to
@@ -297,6 +304,7 @@ pub fn run(env: &Env) -> i32 {
         settings: &settings,
     };
     let mut state = State::load(&city);
+    let prior_failed = state.had_failure();
 
     // Conditions 1 and 3 both read the open escalations; they are read once.
     let beads = Store::new(&city, env).within(watch.deadline, CALL_FLOOR);
@@ -307,7 +315,7 @@ pub fn run(env: &Env) -> i32 {
     let liaison = sessions
         .as_ref()
         .is_ok_and(|rows| crate::standing::running(rows, "liaison").is_some());
-    let (mayor, first_seen) = mayor(&watch, &mut state, &open, &sessions);
+    let mayor = mayor(&watch, &open, &sessions);
     let store_answers = store(&watch);
     let escalations = escalations(&watch, &state, &beads, &open, liaison);
     // The scan of closed escalations starts from the last run that attended
@@ -315,9 +323,9 @@ pub fn run(env: &Env) -> i32 {
     if escalations == Verdict::Held(None) {
         state.fields.insert(LAST_RUN.into(), now.to_string().into());
     }
-    let (sweep, waiting) = sweep(&watch, &mut state);
-    let (orders, counted) = orders(&watch, &mut state);
-    let mut conditions = [
+    let sweep = sweep(&watch, &mut state);
+    let orders = orders(&watch, &mut state);
+    let conditions = [
         ("1", "The Mayor", mayor),
         ("2", "The store", store_answers),
         ("3", "The escalations", escalations),
@@ -328,45 +336,37 @@ pub fn run(env: &Env) -> i32 {
         .iter()
         .map(|(number, name, verdict)| format!("{number}. {name}: {verdict}"))
         .collect();
-    state.fields.insert(
-        LAST_LINES.into(),
-        serde_json::json!({"at": now.to_string(), "lines": lines}),
-    );
-    // Save the diagnostics before the ping. A first sighting is a wait only
-    // when it was kept; if saving fails, report that failure instead.
-    // Condition 5 counts an order's runs across runs: a count it cannot keep
-    // would start again at the log's end each time and never reach a streak.
-    if let Err(why) = state.save() {
-        // A grace for the sweep is a wait only when its first run was kept:
-        // else each run starts it again, and a sweep that never completes is
-        // never seen to.
-        if waiting {
-            let sweep = &mut conditions[3].2;
-            *sweep = Verdict::Failed(vec![format!("{SWEEP_UNKEPT} ({why})")]);
-        }
-        if let Some(down) = first_seen {
-            let mayor = &mut conditions[0].2;
-            *mayor = unkept(mayor.clone(), &down, &why);
-        }
-        if counted {
-            let orders = &mut conditions[4].2;
-            let mut reasons = vec![format!("{ORDERS_UNKEPT} ({why})")];
-            if let Verdict::Failed(others) = orders.clone() {
-                reasons.extend(others);
-            }
-            *orders = Verdict::Failed(reasons);
-        }
+    let record = serde_json::json!({"at": now.to_string(), "lines": lines});
+    state.fields.insert(LAST_LINES.into(), record.clone());
+    // Keep the last failing run's lines so a passing run five minutes later
+    // does not overwrite the cause before someone reads it.
+    if conditions
+        .iter()
+        .any(|(_, _, verdict)| matches!(verdict, Verdict::Failed(_)))
+    {
+        state.fields.insert(LAST_FAILURE.into(), record);
     }
+    let saved = state.save();
     let mut failures: Vec<&str> = Vec::new();
-    for (number, name, verdict) in &conditions {
-        println!("{number}. {name}: {verdict}");
+    for (line, (_, _, verdict)) in lines.iter().zip(&conditions) {
+        println!("{line}");
         if let Verdict::Failed(reasons) = verdict {
             failures.extend(reasons.iter().map(String::as_str));
         }
     }
+    if let Err(why) = &saved {
+        failures.push(why.as_str());
+    }
 
+    // Hold `/fail` on a first failing run when this run was saved for the next
+    // to see; two failing runs in a row, or an unsaved state, ping `/fail`.
+    let pinged: &[&str] = if !prior_failed && saved.is_ok() {
+        &[]
+    } else {
+        &failures
+    };
     let file = settings::integration(env, PING_VARIABLE, settings.watchdog.city_ping.as_ref());
-    ping(env, file, &failures, started + BUDGET)
+    ping(env, file, pinged, started + BUDGET)
 }
 
 /// What the sweep's state says of the activity of the standing session `name`
@@ -378,19 +378,6 @@ fn activity(watch: &Watch, name: &str) -> crate::standing::Activity {
         .and_then(|text| serde_json::from_str::<Value>(&text).ok())
         .and_then(|mut state| serde_json::from_value(state["activity"][name].take()).ok())
         .unwrap_or_default()
-}
-
-/// Condition 1 when the Mayor's session was found down for the first time and
-/// the state could not be kept: it cannot wait a run for a second sighting, so
-/// it fails at once, the Mayor's state first.
-fn unkept(mayor: Verdict, down: &str, why: &str) -> Verdict {
-    let mut reasons = vec![format!(
-        "{down}, and the watchdog keeps no state to wait a run ({why})"
-    )];
-    if let Verdict::Failed(others) = mayor {
-        reasons.extend(others);
-    }
-    Verdict::Failed(reasons)
 }
 
 /// The dead-man's ping: success when nothing failed, else `/fail` with the
@@ -422,33 +409,16 @@ fn ping(env: &Env, file: Option<PathBuf>, failures: &[&str], deadline: Instant) 
 
 /// Condition 1: the Mayor's session is active, no mail to the Mayor from
 /// another sender has waited past an hour, and no proposal that passed has
-/// stayed open past an hour since the Mayor was told. With the verdict, the
-/// Mayor's state when this run is the first to find it down: [`run`] fails the
-/// condition on it at once when the state cannot be kept.
+/// stayed open past an hour since the Mayor was told.
 fn mayor(
     watch: &Watch,
-    state: &mut State,
     open: &Result<Vec<Bead>, StoreError>,
     sessions: &Result<Vec<Value>, String>,
-) -> (Verdict, Option<String>) {
+) -> Verdict {
     let mut reasons = Vec::new();
-    let mut note = None;
-    let mut first_seen = None;
     match sessions.as_deref().map(session).map_err(String::as_str) {
-        Ok(None) => {
-            state.fields.remove(MAYOR_DOWN_SINCE);
-        }
-        Ok(Some(down)) => {
-            if state.fields.contains_key(MAYOR_DOWN_SINCE) {
-                reasons.push(down);
-            } else {
-                state
-                    .fields
-                    .insert(MAYOR_DOWN_SINCE.into(), watch.now.to_string().into());
-                note = Some(format!("{down} (first seen)"));
-                first_seen = Some(down);
-            }
-        }
+        Ok(None) => {}
+        Ok(Some(down)) => reasons.push(down),
         Err(reason) => reasons.push(reason.to_string()),
     }
     match inbox(watch) {
@@ -502,12 +472,11 @@ fn mayor(
         Err(_) => reasons.push("the open escalations could not be read".into()),
     }
     reasons.dedup();
-    let verdict = if reasons.is_empty() {
-        Verdict::Held(note)
+    if reasons.is_empty() {
+        Verdict::Held(None)
     } else {
         Verdict::Failed(reasons)
-    };
-    (verdict, first_seen)
+    }
 }
 
 /// The rows of `gc session list --json`.
@@ -1183,24 +1152,17 @@ fn store(watch: &Watch) -> Verdict {
 /// limit to pass from the watchdog's first run, kept in its own state, and
 /// fails then: a first run, or a state the sweep has not yet written, is no
 /// failure of the sweep, but a sweep that never completes is.
-///
-/// With the verdict it says whether the verdict is a wait that rests on the
-/// first run's time, which this run put in `state` and the caller must keep:
-/// where the sweep's record of a completed run settles the condition, the
-/// state's keeping is no part of it.
-fn sweep(watch: &Watch, state: &mut State) -> (Verdict, bool) {
+fn sweep(watch: &Watch, state: &mut State) -> Verdict {
     let limit = match sweep_limit(watch.env) {
         Ok(limit) => limit,
-        Err(reason) => return (Verdict::Failed(vec![reason]), false),
+        Err(reason) => return Verdict::Failed(vec![reason]),
     };
-    let mut set = false;
     let first = match state.fields.get(FIRST_RUN).and_then(Value::as_str) {
         Some(text) => Utc::parse(text).unwrap_or(watch.now),
         None => {
             state
                 .fields
                 .insert(FIRST_RUN.into(), watch.now.to_string().into());
-            set = true;
             watch.now
         }
     };
@@ -1217,27 +1179,24 @@ fn sweep(watch: &Watch, state: &mut State) -> (Verdict, bool) {
     match complete {
         Some(at) => {
             let ago = watch.now.since(at);
-            let verdict = if ago > limit {
+            if ago > limit {
                 Verdict::Failed(vec![format!(
                     "the sweep has completed no run of its core cases for {}",
                     span(ago)
                 )])
             } else {
                 Verdict::Held(None)
-            };
-            (verdict, false)
+            }
         }
         None => {
             let ago = watch.now.since(first);
             if ago > limit {
-                let reason = format!(
+                Verdict::Failed(vec![format!(
                     "the sweep has recorded no completed run, and the watchdog began {} ago",
                     span(ago)
-                );
-                (Verdict::Failed(vec![reason]), false)
+                )])
             } else {
-                let wait = Verdict::Held(Some("no completed run of the sweep yet".into()));
-                (wait, set)
+                Verdict::Held(Some("no completed run of the sweep yet".into()))
             }
         }
     }
@@ -1296,9 +1255,8 @@ struct Streak {
 /// its last failure said. The condition fails only when the log cannot be
 /// read or a mail cannot be sent; the mail is then sent by the next run. A
 /// streak that ends before the watchdog's next run is not mailed: the order
-/// works again. With the verdict, whether the condition counted runs, and so
-/// needs its state kept.
-fn orders(watch: &Watch, state: &mut State) -> (Verdict, bool) {
+/// works again.
+fn orders(watch: &Watch, state: &mut State) -> Verdict {
     let dir = watch.city.join(".gc");
     let mut kept: Orders = state
         .fields
@@ -1308,10 +1266,10 @@ fn orders(watch: &Watch, state: &mut State) -> (Verdict, bool) {
         .unwrap_or_default();
     // A city that has recorded no event has run no order.
     if kept.cursor.is_none() && !dir.join(events::LOG).exists() {
-        return (Verdict::Held(None), false);
+        return Verdict::Held(None);
     }
     if watch.left() < CALL_FLOOR {
-        return (Verdict::Failed(vec![RAN_OUT.into()]), false);
+        return Verdict::Failed(vec![RAN_OUT.into()]);
     }
     let read = events::read(
         &dir,
@@ -1337,10 +1295,7 @@ fn orders(watch: &Watch, state: &mut State) -> (Verdict, bool) {
         Ok(())
     });
     if let Err(error) = read {
-        return (
-            Verdict::Failed(vec![format!("the event log: {error}")]),
-            false,
-        );
+        return Verdict::Failed(vec![format!("the event log: {error}")]);
     }
 
     kept.streaks.retain(|_, streak| {
@@ -1376,14 +1331,13 @@ fn orders(watch: &Watch, state: &mut State) -> (Verdict, bool) {
         serde_json::to_value(&kept).expect("the orders' state is JSON"),
     );
     reasons.dedup();
-    let verdict = if !reasons.is_empty() {
+    if !reasons.is_empty() {
         Verdict::Failed(reasons)
     } else if failing.is_empty() {
         Verdict::Held(None)
     } else {
         Verdict::Held(Some(failing.join("; ")))
-    };
-    (verdict, true)
+    }
 }
 
 /// The pattern of the city's store IDs, from its rigs' prefixes: read from the

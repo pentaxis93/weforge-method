@@ -366,6 +366,40 @@ impl Watch {
         }
     }
 
+    /// Seed a previous failing run in `watchdog.json` so the next failing run
+    /// pings `/fail`.
+    fn seed_prior_failure(&self) {
+        fs::write(
+            self.state.join("watchdog.json"),
+            json!({"last_lines": {"at": NOW, "lines": ["2. The store: failed: prior"]}})
+                .to_string(),
+        )
+        .unwrap();
+    }
+
+    /// Stand in for `curl`, recording each ping URL sent on standard input so
+    /// tests of dead-man's transitions run without `curl` on `PATH`.
+    fn stub_curl(&mut self) -> PathBuf {
+        let log = self.h.root.path().join("curl.log");
+        support::stand_in(
+            &self.h.bin.join("curl"),
+            "#!/bin/sh\ncat >> \"$STUB_CURL_LOG\"\n",
+        );
+        self.env
+            .push(("STUB_CURL_LOG".into(), log.display().to_string()));
+        log
+    }
+
+    /// Whether each dead-man's ping recorded by `stub_curl` was a `/fail` ping.
+    fn stub_fail_pings(log: &PathBuf) -> Vec<bool> {
+        fs::read_to_string(log)
+            .unwrap_or_default()
+            .lines()
+            .filter(|line| line.contains(SECRET))
+            .map(|line| line.contains("/fail\""))
+            .collect()
+    }
+
     /// `(method, path)` of each ping received.
     fn pings(&self) -> Vec<(String, String)> {
         self.endpoint
@@ -442,22 +476,129 @@ fn condition_lines_are_kept_even_when_the_ping_cannot_be_sent() {
     let mut watch = Watch::new();
     fs::remove_file(&watch.ping).unwrap();
     asleep_and_well(&mut watch);
-    let first = watch.run();
-    assert_eq!(first.code, 1);
-    assert!(first.lines()[0].contains("first seen"));
+    let outcome = watch.run();
+    assert_eq!(outcome.code, 1);
+    assert!(outcome.lines()[0].contains("failed: the Mayor's session is asleep"));
+    let state = watch.state_file();
     assert_eq!(
-        watch.state_file().get("last_lines"),
+        state.get("last_lines"),
+        Some(&json!({"at": NOW, "lines": outcome.lines()}))
+    );
+    assert_eq!(
+        state.get("last_failure"),
+        Some(&json!({"at": NOW, "lines": outcome.lines()}))
+    );
+}
+
+#[test]
+fn a_failed_run_keeps_its_cause_across_a_later_passing_run() {
+    let mut watch = Watch::new();
+    unset(&mut watch, "WEFORGE_WATCHDOG_CITY_PING");
+    unset(&mut watch, "WEFORGE_CHANNEL_ESCALATION_PING");
+
+    // Run 1: a store probe fails.
+    watch.sessions(Some(("active", false)));
+    watch.inbox(&[]);
+    watch.store("dolt server unreachable", 1);
+    watch.sweep(Some("2026-11-07T11:55:00Z"));
+    let failed = watch.run();
+    assert_eq!(failed.code, 0, "{}", failed.stderr);
+    assert!(failed.lines()[1].contains("dolt server unreachable"));
+    assert_eq!(
+        watch.state_file().get("last_failure"),
+        Some(&json!({"at": NOW, "lines": failed.lines()}))
+    );
+
+    // Run 2: five minutes later every condition holds. `last_lines` moves on,
+    // while `last_failure` keeps the failing run's time and lines.
+    let later = "2026-11-07T12:05:00Z";
+    watch.env.push(("WEFORGE_NOW".into(), later.into()));
+    watch.all_hold();
+    let passed = watch.run();
+    assert_eq!(passed.code, 0, "{}", passed.stderr);
+    passed.lines().iter().for_each(|line| assert_held(line));
+    let state = watch.state_file();
+    assert_eq!(
+        state.get("last_lines"),
+        Some(&json!({"at": later, "lines": passed.lines()}))
+    );
+    assert_eq!(
+        state.get("last_failure"),
+        Some(&json!({"at": NOW, "lines": failed.lines()}))
+    );
+    assert!(!json!(state).to_string().contains(SECRET));
+}
+
+#[test]
+fn a_first_failure_pings_success_two_in_a_row_fail_and_unsaved_state_fails_at_once() {
+    let mut watch = Watch::new();
+    let log = watch.stub_curl();
+
+    // Run 1: a first failure prints and keeps its cause without pinging /fail.
+    watch.sessions(Some(("active", false)));
+    watch.inbox(&[]);
+    watch.store("dolt server unreachable", 1);
+    watch.sweep(Some("2026-11-07T11:55:00Z"));
+    let first = watch.run();
+    assert_eq!(first.code, 0, "{}", first.stderr);
+    assert!(first.lines()[1].ends_with("failed: dolt server unreachable"));
+    assert_eq!(Watch::stub_fail_pings(&log), vec![false]);
+    assert_eq!(
+        watch.state_file().get("last_failure"),
         Some(&json!({"at": NOW, "lines": first.lines()}))
     );
 
-    asleep_and_well(&mut watch);
+    // Run 2: all hold. The streak resets and the earlier cause stays kept.
+    watch.all_hold();
     let second = watch.run();
-    assert_eq!(second.code, 1);
-    assert!(second.lines()[0].contains("failed: the Mayor's session is asleep"));
+    assert_eq!(second.code, 0, "{}", second.stderr);
+    assert_eq!(Watch::stub_fail_pings(&log), vec![false, false]);
     assert_eq!(
-        watch.state_file().get("last_lines"),
-        Some(&json!({"at": NOW, "lines": second.lines()}))
+        watch.state_file().get("last_failure"),
+        Some(&json!({"at": NOW, "lines": first.lines()}))
     );
+
+    // Run 3: any failure after a pass starts again and pings success.
+    watch.all_hold();
+    watch.sweep(Some("2026-11-07T10:59:00Z"));
+    let third = watch.run();
+    assert_eq!(third.code, 0, "{}", third.stderr);
+    assert!(third.lines()[3].contains("failed: the sweep has completed no run"));
+    assert_eq!(Watch::stub_fail_pings(&log), vec![false, false, false]);
+
+    // Run 4: a second failing run in a row pings /fail.
+    watch.sessions(Some(("active", false)));
+    watch.inbox(&[]);
+    watch.store("dolt server unreachable", 1);
+    watch.sweep(Some("2026-11-07T11:55:00Z"));
+    let fourth = watch.run();
+    assert_eq!(fourth.code, 0, "{}", fourth.stderr);
+    assert_eq!(
+        Watch::stub_fail_pings(&log),
+        vec![false, false, false, true]
+    );
+
+    // A held run whose state cannot be saved pings /fail at once.
+    let mut watch = Watch::new();
+    let log = watch.stub_curl();
+    watch.all_hold();
+    watch.with_unwritable_state_file();
+    let outcome = watch.run();
+    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+    outcome.lines().iter().for_each(|line| assert_held(line));
+    assert_eq!(Watch::stub_fail_pings(&log), vec![true]);
+
+    // A failing run whose state cannot be saved pings /fail at once too.
+    let mut watch = Watch::new();
+    let log = watch.stub_curl();
+    watch.sessions(Some(("active", false)));
+    watch.inbox(&[]);
+    watch.store("dolt server unreachable", 1);
+    watch.sweep(Some("2026-11-07T11:55:00Z"));
+    watch.with_unwritable_state_file();
+    let outcome = watch.run();
+    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+    assert_eq!(Watch::stub_fail_pings(&log), vec![true]);
 }
 
 #[test]
@@ -476,6 +617,7 @@ fn a_gc_read_answering_after_30_seconds_holds_its_condition() {
 #[ignore = "needs curl on PATH and waits for the 45-second gc read bound"]
 fn a_gc_read_answering_after_50_seconds_fails_with_the_45_second_bound() {
     let mut watch = Watch::new();
+    watch.seed_prior_failure();
     watch.all_hold();
     watch.delay_gc_answer(&["session", "list", "--json"], 50);
     let started = Instant::now();
@@ -559,17 +701,11 @@ fn when_every_condition_holds_it_pings_success_once() {
 fn the_mayor_not_active_fails_on_the_second_run_and_not_the_first() {
     let mut watch = Watch::new();
 
-    watch.sessions(Some(("asleep", false)));
-    watch.inbox(&[]);
-    watch.store("", 0);
-    watch.sweep(Some("2026-11-07T11:55:00Z"));
+    asleep_and_well(&mut watch);
     let first = watch.run();
     assert_eq!(first.code, 0, "{}", first.stderr);
     assert!(
-        first
-            .lines()
-            .iter()
-            .any(|line| line.ends_with("held: the Mayor's session is asleep (first seen)")),
+        first.lines()[0].ends_with("failed: the Mayor's session is asleep"),
         "{:?}",
         first.lines()
     );
@@ -577,19 +713,11 @@ fn the_mayor_not_active_fails_on_the_second_run_and_not_the_first() {
         watch.pings(),
         vec![("POST".to_string(), Watch::success_path())]
     );
-    assert!(watch.state_file().contains_key("mayor_down_since"));
+    assert!(!watch.state_file().contains_key("mayor_down_since"));
 
-    watch.sessions(Some(("asleep", false)));
-    watch.inbox(&[]);
-    watch.store("", 0);
-    watch.sweep(Some("2026-11-07T11:55:00Z"));
+    asleep_and_well(&mut watch);
     let second = watch.run();
     assert_eq!(second.code, 0, "{}", second.stderr);
-    assert!(
-        second.lines()[0].contains("failed: the Mayor's session is asleep"),
-        "{:?}",
-        second.lines()
-    );
     let requests = watch.endpoint.requests();
     assert_eq!(requests.len(), 2);
     assert_eq!(requests[1].path, Watch::fail_path());
@@ -603,13 +731,9 @@ fn the_mayor_not_active_fails_on_the_second_run_and_not_the_first() {
     let third = watch.run();
     assert_eq!(third.code, 0, "{}", third.stderr);
     assert_eq!(watch.endpoint.requests()[2].path, Watch::success_path());
-    assert!(!watch.state_file().contains_key("mayor_down_since"));
 
-    // And the next time it is down is a first time.
-    watch.sessions(Some(("asleep", false)));
-    watch.inbox(&[]);
-    watch.store("", 0);
-    watch.sweep(Some("2026-11-07T11:55:00Z"));
+    // And the next time it is down is a first failing run again.
+    asleep_and_well(&mut watch);
     watch.run();
     assert_eq!(watch.endpoint.requests()[3].path, Watch::success_path());
 }
@@ -622,44 +746,37 @@ fn asleep_and_well(watch: &mut Watch) {
     watch.sweep(Some("2026-11-07T11:55:00Z"));
 }
 
-/// A not-active Mayor, found for the first time by a run that cannot keep
-/// the sighting for the next, fails condition 1 at once and says why it did
-/// not wait.
-fn assert_fails_at_once(watch: &Watch, outcome: &Outcome, why: &str) {
+#[test]
+#[ignore = "needs curl on PATH"]
+fn an_unsaved_state_fails_the_run_at_once_whatever_the_conditions_say() {
+    // Every condition holds (including an event log present and a recent sweep
+    // completion), yet the state file cannot be written: the conditions stay
+    // held and `/fail` is pinged at once with the save failure alone.
+    let mut watch = Watch::new();
+    let _log = Log::new(&watch);
+    watch.all_hold();
+    watch.with_unwritable_state_file();
+    let outcome = watch.run();
     assert_eq!(outcome.code, 0, "{}", outcome.stderr);
-    let lines = outcome.lines();
+    outcome.lines().iter().for_each(|line| assert_held(line));
     assert!(
-        lines[0].starts_with("1. The Mayor: failed: the Mayor's session is asleep"),
-        "{lines:?}"
+        outcome.stderr.contains("was not written"),
+        "{}",
+        outcome.stderr
     );
-    assert!(!lines[0].contains("first seen"), "{lines:?}");
-    assert!(lines[0].contains(why), "{lines:?}");
     let requests = watch.endpoint.requests();
     assert_eq!(requests.len(), 1, "{requests:?}");
     assert_eq!(requests[0].path, Watch::fail_path());
-    let first = requests[0].body.lines().next().unwrap();
-    assert!(
-        first.starts_with("the Mayor's session is asleep"),
-        "{first}"
-    );
-    assert!(first.contains(why), "{first}");
-}
+    let body: Vec<&str> = requests[0].body.lines().collect();
+    assert_eq!(body.len(), 1, "{body:?}");
+    assert!(body[0].contains("was not written"), "{body:?}");
 
-#[test]
-#[ignore = "needs curl on PATH"]
-fn a_mayor_not_active_fails_at_once_when_the_state_cannot_be_written() {
+    // When a condition fails and the state directory cannot be written (no
+    // sweep record and an event log present), no condition answers for the
+    // unsaved state; `/fail` carries the condition's reasons and the save
+    // failure once.
     let mut watch = Watch::new();
-    watch.with_unwritable_state_directory();
-    asleep_and_well(&mut watch);
-    let outcome = watch.run();
-    assert_fails_at_once(&watch, &outcome, "was not written");
-    assert!(outcome.stderr.contains("was not written"));
-}
-
-#[test]
-#[ignore = "needs curl on PATH"]
-fn an_unkept_sighting_leaves_the_mayors_other_failures_after_it() {
-    let mut watch = Watch::new();
+    let _log = Log::new(&watch);
     watch.with_unwritable_state_directory();
     watch.sessions(Some(("asleep", false)));
     watch.inbox(&[("someone", "2026-11-07T10:00:00Z")]);
@@ -667,82 +784,22 @@ fn an_unkept_sighting_leaves_the_mayors_other_failures_after_it() {
     watch.sweep(Some("2026-11-07T11:55:00Z"));
     let outcome = watch.run();
     assert_eq!(outcome.code, 0, "{}", outcome.stderr);
-    let requests = watch.endpoint.requests();
-    assert_eq!(requests.len(), 1);
-    let body: Vec<&str> = requests[0].body.lines().collect();
-    // The unwritable directory holds no sweep record either, so the sweep's
-    // wait fails after the Mayor's reasons.
-    assert_eq!(body.len(), 3, "{body:?}");
-    assert!(body[0].starts_with("the Mayor's session is asleep"));
-    assert_eq!(body[1], "1 message to the Mayor unread past 60 minutes");
-    assert!(
-        body[2].starts_with("the watchdog keeps no state to wait for the sweep"),
-        "{body:?}"
-    );
-}
-
-#[test]
-#[ignore = "needs curl on PATH"]
-fn an_active_mayor_whose_state_cannot_be_written_holds_but_the_sweep_waits_on_it() {
-    // No state directory, so no sweep record either: the sweep's wait for its
-    // first completed run cannot be kept, and a wait that starts again at each
-    // run never ends. The other conditions hold.
-    let mut watch = Watch::new();
-    watch.with_unwritable_state_directory();
-    watch.all_hold();
-    let outcome = watch.run();
-    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
     let lines = outcome.lines();
-    for (index, line) in lines.iter().enumerate() {
-        if index != 3 {
-            assert_held(line);
-        }
-    }
     assert!(
-        lines[3].contains(
-            "failed: the watchdog keeps no state to wait for the sweep's first completed run"
-        ),
+        lines[0].starts_with("1. The Mayor: failed: the Mayor's session is asleep"),
         "{lines:?}"
     );
-    assert!(lines[3].contains("was not written"), "{lines:?}");
-    assert_eq!(watch.pings(), vec![("POST".into(), Watch::fail_path())]);
-}
-
-#[test]
-#[ignore = "needs curl on PATH"]
-fn a_sweep_that_never_completes_fails_though_the_watchdog_can_keep_no_state() {
-    let mut watch = Watch::new();
-    watch.with_unwritable_state_directory();
-    watch.all_hold();
-    watch.run();
-    watch.all_hold();
-    watch
-        .env
-        .push(("WEFORGE_NOW".into(), "2026-11-07T14:00:00Z".into()));
-    let outcome = watch.run();
-    assert!(
-        outcome.lines()[3].contains("failed: the watchdog keeps no state to wait"),
-        "{:?}",
-        outcome.lines()
-    );
-}
-
-#[test]
-#[ignore = "needs curl on PATH"]
-fn a_recent_sweep_completion_holds_though_the_watchdog_can_keep_no_state() {
-    // The sweep's record settles the condition; the watchdog's own state is no
-    // part of it, so its failing to be kept is not the sweep's failure.
-    let mut watch = Watch::new();
-    watch.all_hold();
-    watch.with_unwritable_state_file();
-    let outcome = watch.run();
-    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
-    assert!(
-        outcome.stderr.contains("was not written"),
-        "{}",
-        outcome.stderr
-    );
-    assert_held(outcome.lines()[3]);
+    for line in &lines[1..] {
+        assert_held(line);
+    }
+    let requests = watch.endpoint.requests();
+    assert_eq!(requests.len(), 1, "{requests:?}");
+    assert_eq!(requests[0].path, Watch::fail_path());
+    let body: Vec<&str> = requests[0].body.lines().collect();
+    assert_eq!(body.len(), 3, "{body:?}");
+    assert_eq!(body[0], "the Mayor's session is asleep");
+    assert_eq!(body[1], "1 message to the Mayor unread past 60 minutes");
+    assert!(body[2].contains("was not written"), "{body:?}");
 }
 
 #[test]
@@ -755,14 +812,12 @@ fn the_state_an_earlier_pin_s_directory_holds_is_taken_up() {
         r#"{"kept": "across the move"}"#,
     )
     .unwrap();
-    watch.sessions(Some(("asleep", false)));
-    watch.inbox(&[]);
-    watch.store("", 0);
-    watch.sweep(Some("2026-11-07T11:55:00Z"));
+    asleep_and_well(&mut watch);
     watch.run();
     let state = watch.state_file();
     assert_eq!(state["kept"], "across the move");
-    assert!(state.contains_key("mayor_down_since"));
+    assert!(state.contains_key("last_lines"));
+    assert!(state.contains_key("last_failure"));
 }
 
 #[test]
@@ -770,37 +825,34 @@ fn a_state_file_lost_keeps_the_other_fields_it_finds() {
     let mut watch = Watch::new();
     fs::write(
         watch.state.join("watchdog.json"),
-        r#"{"kept": "as it was"}"#,
+        r#"{"kept": "as it was", "mayor_down_since": "2026-11-07T11:50:00Z"}"#,
     )
     .unwrap();
-    watch.sessions(Some(("asleep", false)));
-    watch.inbox(&[]);
-    watch.store("", 0);
-    watch.sweep(Some("2026-11-07T11:55:00Z"));
-    watch.run();
+    asleep_and_well(&mut watch);
+    let outcome = watch.run();
+    assert!(outcome.lines()[0].ends_with("failed: the Mayor's session is asleep"));
     let state = watch.state_file();
     assert_eq!(state["kept"], "as it was");
-    assert!(state.contains_key("mayor_down_since"));
+    assert!(state.contains_key("last_lines"));
+    assert!(state.contains_key("last_failure"));
 }
 
 #[test]
 fn a_mayor_that_is_not_listed_or_is_closed_is_down() {
     for mayor in [None, Some(("closed", true))] {
         let mut watch = Watch::new();
-        for expected in ["held", "failed"] {
-            watch.sessions(mayor);
-            watch.inbox(&[]);
-            watch.store("", 0);
-            watch.sweep(Some("2026-11-07T11:55:00Z"));
-            let outcome = watch.run();
-            let line = outcome.lines()[0].to_string();
-            assert!(line.contains(&format!(": {expected}")), "{line}");
-            let reason = match mayor {
-                None => "the Mayor's session is not listed",
-                Some(_) => "the Mayor's session is closed",
-            };
-            assert!(line.contains(reason), "{line}");
-        }
+        watch.sessions(mayor);
+        watch.inbox(&[]);
+        watch.store("", 0);
+        watch.sweep(Some("2026-11-07T11:55:00Z"));
+        let outcome = watch.run();
+        let line = outcome.lines()[0].to_string();
+        assert!(line.contains(": failed"), "{line}");
+        let reason = match mayor {
+            None => "the Mayor's session is not listed",
+            Some(_) => "the Mayor's session is closed",
+        };
+        assert!(line.contains(reason), "{line}");
     }
 }
 
@@ -842,6 +894,7 @@ fn a_message_unread_past_sixty_minutes_fails_the_mayor_condition() {
     ];
     for (created_at, from, fails) in cases {
         let mut watch = Watch::new();
+        watch.seed_prior_failure();
         watch.sessions(Some(("active", false)));
         watch.inbox(&[(from, created_at)]);
         watch.store("", 0);
@@ -944,19 +997,21 @@ fn a_command_that_fails_fails_the_condition_and_names_the_command() {
 #[ignore = "needs curl on PATH"]
 fn a_store_that_fails_fails_condition_two_with_its_line() {
     let mut watch = Watch::new();
-    watch.sessions(Some(("active", false)));
-    watch.inbox(&[]);
-    watch.store("dolt server unreachable\nmore", 1);
-    watch.sweep(Some("2026-11-07T11:55:00Z"));
-    let outcome = watch.run();
-    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
-    let lines = outcome.lines();
-    assert_held(lines[0]);
-    assert!(
-        lines[1].ends_with("failed: dolt server unreachable"),
-        "{lines:?}"
-    );
-    assert_eq!(watch.pings(), vec![("POST".into(), Watch::fail_path())]);
+    for expected_path in [Watch::success_path(), Watch::fail_path()] {
+        watch.sessions(Some(("active", false)));
+        watch.inbox(&[]);
+        watch.store("dolt server unreachable\nmore", 1);
+        watch.sweep(Some("2026-11-07T11:55:00Z"));
+        let outcome = watch.run();
+        assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+        let lines = outcome.lines();
+        assert_held(lines[0]);
+        assert!(
+            lines[1].ends_with("failed: dolt server unreachable"),
+            "{lines:?}"
+        );
+        assert_eq!(watch.pings().last().unwrap().1, expected_path);
+    }
 }
 
 #[test]
@@ -968,6 +1023,7 @@ fn a_turn_owed_thirty_minutes_fails_the_mayor() {
         ("2026-11-07T11:30:00Z", false),
     ] {
         let mut watch = Watch::new();
+        watch.seed_prior_failure();
         watch.mayor_active("2026-11-07T11:00:00Z");
         watch.sessions(Some(("active", false)));
         watch.inbox(&[("human", created_at)]);
@@ -1036,6 +1092,7 @@ fn a_sweep_with_no_completed_run_for_sixty_minutes_fails() {
         ("2026-11-07T11:00:00Z", false),
     ] {
         let mut watch = Watch::new();
+        watch.seed_prior_failure();
         watch.all_hold();
         watch.sweep(Some(completed));
         let outcome = watch.run();
@@ -1138,6 +1195,7 @@ fn the_sweep_limit_is_set_by_its_variable() {
 #[ignore = "needs curl on PATH"]
 fn two_failures_give_one_fail_ping_with_both_lines_the_first_first() {
     let mut watch = Watch::new();
+    watch.seed_prior_failure();
     watch.sessions(Some(("active", false)));
     watch.inbox(&[]);
     watch.store("dolt server unreachable", 1);
@@ -1204,12 +1262,12 @@ fn an_endpoint_answering_500_exits_one() {
 #[ignore = "needs curl on PATH"]
 fn a_failure_ping_that_is_taken_exits_zero() {
     let mut watch = Watch::new();
-    watch.sessions(Some(("active", false)));
-    watch.inbox(&[]);
-    watch.store("dolt server unreachable", 1);
-    watch.sweep(Some("2026-11-07T11:55:00Z"));
+    watch.seed_prior_failure();
+    watch.all_hold();
+    watch.sweep(Some("2026-11-07T10:55:00Z"));
     let outcome = watch.run();
     assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+    assert_eq!(watch.pings(), vec![("POST".into(), Watch::fail_path())]);
 }
 
 const RAN_OUT: &str = "not evaluated: the run's time ran out";
@@ -1223,6 +1281,7 @@ fn strs(args: &[String]) -> Vec<&str> {
 #[ignore = "needs curl on PATH and waits for the store's bounds, about 120 seconds"]
 fn a_store_that_hangs_gives_a_fail_ping_within_the_budget() {
     let mut watch = Watch::new();
+    watch.seed_prior_failure();
     // The store never answers: the open read, condition 2's probe and the
     // closed read all outlast any bound. The Mayor's session, its inbox and
     // the sweep's state answer at once.
@@ -1267,6 +1326,7 @@ fn a_store_that_hangs_gives_a_fail_ping_within_the_budget() {
 #[ignore = "needs curl on PATH and waits out the run's budget, about 180 seconds"]
 fn beads_after_the_deadline_are_not_attended_and_the_run_still_fails_in_time() {
     let mut watch = Watch::new();
+    watch.seed_prior_failure();
     let names = ["a", "b", "c", "d", "e", "f", "g", "h"];
     let beads: Vec<Value> = names
         .iter()
@@ -1610,15 +1670,17 @@ fn a_mail_not_sent_fails_the_condition_and_is_sent_by_the_next_run() {
         "2026-11-07T11:20:00Z",
         "1 hour",
     );
-    watch.all_hold();
-    watch.expect_order_mail(&mail, 1);
-    let failed = watch.run();
-    assert_eq!(failed.code, 0, "{}", failed.stderr);
-    assert_eq!(
-        failed.lines()[4],
-        "5. The orders: failed: wake-closed: mailing the Mayor: gc mail send exited 1"
-    );
-    assert_eq!(watch.pings()[1].1, Watch::fail_path());
+    for expected_path in [Watch::success_path(), Watch::fail_path()] {
+        watch.all_hold();
+        watch.expect_order_mail(&mail, 1);
+        let failed = watch.run();
+        assert_eq!(failed.code, 0, "{}", failed.stderr);
+        assert_eq!(
+            failed.lines()[4],
+            "5. The orders: failed: wake-closed: mailing the Mayor: gc mail send exited 1"
+        );
+        assert_eq!(watch.pings().last().unwrap().1, expected_path);
+    }
 
     watch.all_hold();
     watch.expect_order_mail(&mail, 0);
@@ -1628,8 +1690,8 @@ fn a_mail_not_sent_fails_the_condition_and_is_sent_by_the_next_run() {
         sent.lines()[4],
         "5. The orders: held: wake-closed has failed its last 3 runs"
     );
-    assert_eq!(watch.mails_sent(), vec![mail.clone(), mail]);
-    assert_eq!(watch.pings()[2].1, Watch::success_path());
+    assert_eq!(watch.mails_sent(), vec![mail.clone(), mail.clone(), mail]);
+    assert_eq!(watch.pings().last().unwrap().1, Watch::success_path());
 }
 
 #[test]
@@ -1643,15 +1705,17 @@ fn an_event_log_that_cannot_be_read_fails_the_condition() {
     let mut text = fs::read_to_string(&log.path).unwrap();
     text.push_str("not an event\n");
     fs::write(&log.path, text).unwrap();
-    watch.all_hold();
-    let outcome = watch.run();
-    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
-    assert!(
-        outcome.lines()[4].starts_with("5. The orders: failed: the event log: "),
-        "{:?}",
-        outcome.lines()
-    );
-    assert_eq!(watch.pings()[1].1, Watch::fail_path());
+    for expected_path in [Watch::success_path(), Watch::fail_path()] {
+        watch.all_hold();
+        let outcome = watch.run();
+        assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+        assert!(
+            outcome.lines()[4].starts_with("5. The orders: failed: the event log: "),
+            "{:?}",
+            outcome.lines()
+        );
+        assert_eq!(watch.pings().last().unwrap().1, expected_path);
+    }
 }
 
 #[test]
@@ -1750,25 +1814,6 @@ fn a_gap_in_the_log_starts_every_count_again() {
         "5. The orders: held: wake-closed has failed its last 3 runs"
     );
     assert_eq!(watch.mails_sent(), vec![first, after]);
-}
-
-#[test]
-#[ignore = "needs curl on PATH"]
-fn a_count_that_cannot_be_kept_fails_the_condition() {
-    let mut watch = Watch::new();
-    let _log = Log::new(&watch);
-    watch.with_unwritable_state_directory();
-    watch.all_hold();
-    let outcome = watch.run();
-    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
-    let line = outcome.lines()[4];
-    assert!(
-        line.starts_with(
-            "5. The orders: failed: the watchdog keeps no state to count an order's runs ("
-        ),
-        "{line}"
-    );
-    assert_eq!(watch.pings()[0].1, Watch::fail_path());
 }
 
 #[test]

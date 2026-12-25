@@ -780,7 +780,10 @@ fn a_mail_that_fails_fails_the_condition_by_slug_and_step_and_the_other_beads_ar
     );
     assert_eq!(life.carrier.requests().len(), before + 2);
 
-    // The dead-man's check is told, without the bead's ID.
+    // A first failing run holds `/fail`; a second failing run in a row tells
+    // the dead-man's check, without the bead's ID.
+    let second = life.run_expecting(&[]);
+    assert_eq!(second.code, 0, "{}{}", second.stdout, second.stderr);
     let bodies: Vec<String> = life
         .dead_man
         .requests()
@@ -790,7 +793,10 @@ fn a_mail_that_fails_fails_the_condition_by_slug_and_step_and_the_other_beads_ar
     assert!(bodies.iter().all(|body| !body.contains(&commented.id)));
     assert_eq!(
         life.dead_man_paths(),
-        vec![format!("/ping/{DEAD_MAN_SECRET}/fail")]
+        vec![
+            format!("/ping/{DEAD_MAN_SECRET}"),
+            format!("/ping/{DEAD_MAN_SECRET}/fail"),
+        ]
     );
     // The last run is not advanced past a failure.
     assert!(life.state_file().get("last_run").is_none());
@@ -1136,9 +1142,16 @@ fn at_the_deadline_the_pass_is_mailed_once_and_an_hour_later_condition_one_fails
     );
     assert_eq!(
         life.dead_man_paths().last().unwrap(),
-        &format!("/ping/{DEAD_MAN_SECRET}/fail")
+        &format!("/ping/{DEAD_MAN_SECRET}")
     );
     assert!(!mayor.contains(&bead.id));
+
+    let second = life.run_with_mails(&[], &[]);
+    assert_eq!(second.code, 0, "{}{}", second.stdout, second.stderr);
+    assert_eq!(
+        life.dead_man_paths().last().unwrap(),
+        &format!("/ping/{DEAD_MAN_SECRET}/fail")
+    );
 }
 
 #[test]

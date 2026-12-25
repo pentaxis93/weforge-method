@@ -626,15 +626,17 @@ the Mayor. Attending the escalations is the lifecycle's
 clock: it delivers a proposal whose ping failed and one that a running liaison
 has not taken within the bound, reminds the operator, mails the Mayor what the
 operator commented or closed, mails the Mayor when a proposal passed, and keeps
-the escalation check up while none is open. The run pings the dead-man's check `city-healthy` up when
-every condition holds, and down with the reasons when one does not. Each
+the escalation check up while none is open. The run pings the dead-man's check
+`city-healthy` down with the reasons when two runs in a row fail or the state
+could not be saved (itself a failure of the run), and up otherwise. Each
 session, mail or order read is allowed 45 seconds; a store too slow to answer
 that read within the bound fails its condition. The run has a 210-second budget
 within the order's four-minute timeout. Before pinging, it keeps the condition
 lines as printed and the run's time in `watchdog.json`'s `last_lines` field
-(`at` and `lines`) in the pack's own directory for the city,
-`<city>/.gc/runtime/packs/weforge-method`, so that the operator can read
-a down's reason there. The watchdog, the wake and the pin keep their state
+(`at` and `lines`), and keeps the last failing run in `last_failure` across
+later passing runs, in the pack's own directory for the city,
+`<city>/.gc/runtime/packs/weforge-method`, so that the operator and the Mayor
+can read a failure's reason there. The watchdog, the wake and the pin keep their state
 there rather than in `GC_PACK_STATE_DIR`, which Gas City names by a pinned
 pack's cache and so changes at every move of the pin; the watchdog and the
 wake take up the newest copy an earlier pin's directory holds, once. If the city itself is down, nothing pings and
@@ -657,9 +659,9 @@ City's configuration warnings and the IDs of store beads removed. An order
 that goes on failing is not mailed again; after a completed run, a new streak
 is mailed anew. A streak that ends before the watchdog's next run is not
 mailed, because the order works again. The watchdog's own order is left to
-the dead-man's check. The condition fails the ping only when the log cannot
-be read, a mail cannot be sent (the next run sends it) or the watchdog cannot
-keep its count, which it keeps in `watchdog.json` under `orders`. A streak
+the dead-man's check. The condition fails only when the log cannot
+be read or a mail cannot be sent (the next run sends it); the count is kept in
+`watchdog.json` under `orders`. A streak
 with no failure for 30 days is dropped, since an order renamed or removed
 while it failed records no outcome again.
 [ADR 0035](adr/0035-an-order-that-keeps-failing-reaches-the-mayor-by-the-watchdog-s-read-of-the-event-log.md)

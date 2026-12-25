@@ -777,10 +777,10 @@ fn the_worker_role_keeps_its_turn_while_a_command_runs() {
          not failed",
         "give it no timeout of its own",
         "never park because what it waits on is busy",
-        // The procedure itself: detached with a status file, then bounded
-        // foreground waits for it.
-        "nohup bash -c 'bash <script> > <log file> 2>&1; echo $? > <status file>.part; mv \
-         <status file>.part <status file>' >/dev/null 2>&1 &",
+        // The procedure itself: in a session of its own with a status file,
+        // then bounded foreground waits for it.
+        "setsid -f bash -c 'bash <script> > <log file> 2>&1; echo $? > <status file>.part; mv \
+         <status file>.part <status file>' </dev/null >/dev/null 2>&1",
         "A call that ends at its timeout means the command is still running",
         "`pgrep -f '^bash <script>'` finds no process",
         "never start it a second time",

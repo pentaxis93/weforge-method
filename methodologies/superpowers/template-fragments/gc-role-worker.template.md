@@ -45,10 +45,12 @@ A worker that ends its turn to wait for a background command, its notice or a
 monitor is quiet; one whose command runs in the foreground is not. Run each
 command in the foreground, with your command tool's timeout set to cover it, up
 to the tool's limit (in Claude Code, `timeout: 600000`). Start a command that
-may outlast that limit detached from the first, not after a timeout: write it
-to a script file, remove any status file left from before, and run the script
-with its exit status written to the status file whole, only when it ends:
-`rm -f <status file>; nohup bash -c 'bash <script> > <log file> 2>&1; echo $? > <status file>.part; mv <status file>.part <status file>' >/dev/null 2>&1 &`.
+may outlast that limit in a session of its own from the first, not after a
+timeout, since a command tool ends the process group of its call when the call
+returns: write it to a script file, remove any status file left from before,
+and run the script under `setsid -f` with its exit status written to the
+status file whole, only when it ends:
+`rm -f <status file>; setsid -f bash -c 'bash <script> > <log file> 2>&1; echo $? > <status file>.part; mv <status file>.part <status file>' </dev/null >/dev/null 2>&1`.
 Then wait for it in the foreground, one bounded call at a time, each with the
 tool's timeout above that call's own,
 `timeout 540 bash -c 'until test -e <status file>; do sleep 10; done'`. A call

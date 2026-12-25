@@ -154,7 +154,7 @@ offer it.
 | 2 | The start: arguments and environment for a model, an effort, and the research floor, fresh or resumed | the routes fragment, the launcher, `policy run` | moves | moves | new |
 | 3 | The arguments a run may not carry, since they would change the model or effort | `policy run` | moves | moves | new |
 | 4 | Whether a command line starts a session | the shell hook | moves | moves | new |
-| 5 | What its hooks tell the admission hook: a session's start, and each start of an agent or workflow, with the fields, efforts, and short names it uses | the admission hook | moves | moves | a session's start: new; the rest none |
+| 5 | What its hooks tell the admission hook: a session's start, and each start of an agent or workflow, with the fields, efforts, and short names it uses | the admission hook | moves | moves | a session's start: new; the rest not used |
 | 6 | What a session ran, from the harness's own record | `policy look` | moves | moves | new |
 | 7 | The meter readers it provides, by the names the table uses | the meter, the card | moves | moves | moves |
 | 8 | Whether a run now would be paid for beyond the subscription | `policy room`, `policy run`, the hand command, the card | none | moves | none |
@@ -300,13 +300,21 @@ Its new items are short, since the pack's skill already records each fact:
   for the other two. A start is a command with a prompt, or with no subcommand
   at all. The one prompt that passes is `/usage`, which is the quota reading and
   starts no turn. `models` and the other subcommands pass.
-- **A session's start** is recorded from the hook Antigravity runs before every
-  turn, since it has none for a start: one line, at a conversation's first turn.
-  The conversation's id comes from Antigravity's environment, and not in the
-  message that the other two harnesses' hooks are handed. The pack ships the
-  hook in the same file as Gas City's own, `.agents/hooks.json`, under a group
-  name of its own, since Gas City merges the two files by those names. This is
-  what lets a look find an Antigravity session by the city's id for it.
+- **A session's start** is recorded from Antigravity's own `SessionStart` hook,
+  which runs once when a conversation begins and not when it is taken up again.
+  Its message carries the conversation's id and the model. It runs for a
+  subagent's conversation too, where the message holds no input from outside,
+  and that one writes no line. The pack ships the hook in the same file as Gas
+  City's own, `.agents/hooks.json`, under a group name of its own, since Gas City
+  merges the two files by those names. This is what lets a look find an
+  Antigravity session by the city's id for it.
+- **Its hook before each tool is not used.** Antigravity 1.5.20 has one, and it
+  runs for the agent tool and for the shell. A call of its agent tool names no
+  model, and the agent runs on its parent's, so there is nothing to refuse. A
+  door on its shell would stop a session there from starting another harness
+  without the policy, which nobody has seen, and which `policy look` would show;
+  it would cost a hook before every shell command. The Mayor decided this on
+  2026-12-25. If the case is met, the door is one small task.
 - **The record** is the conversation's transcript, whose steps name their model.
   Turns are read from it as from the others'.
 
@@ -394,8 +402,8 @@ The first design had these, and each is left out for its own reason.
    and the command says how it can be reached.
 5. **Antigravity.** The start holds no effort beside a model that carries one;
    the refused arguments are refused; the shell hook passes `agy models` and the
-   quota reading and refuses any other prompt; a conversation's first turn
-   writes one line and its later turns none; the look reads the models from the
+   quota reading and refuses any other prompt; a conversation's start
+   writes one line and a subagent's none; the look reads the models from the
    transcript fixtures. Those stand among the first plan's build records, which
    go when the feature closes, so the tests take copies.
 6. **The join.** A look by the city's id for a session finds its record, on each
@@ -425,7 +433,8 @@ build and a hand on Antigravity are the small form's, and are not repeated.
   program; a provider names its harness and its allowance; a harness without a
   file takes routed work through Gas City alone. It amends
   [ADR 0052](../../adr/0052-which-model-does-a-kind-of-work-is-a-city-s-table-resolved-by-one-program-and-refused-at-the-harness-s-doors.md),
-  which says that a third harness has no door. Its number is taken when it is
+  which says that a third harness has no hook. Antigravity has one before every
+  tool, and the ADR says that the pack does not use it for this, and why. Its number is taken when it is
   written.
 - **weforge-commons ADR 0050** is proposed, and describes the first design. It
   is amended to this one. What stands: a session runs on the harness its city
@@ -631,19 +640,20 @@ record, 4). The record lists no correction to the catalogue.
   meter by tokens and cost several hundred lines more.
 - Nothing is waiting on you.
 
-## Unverified repository claims (for the plan)
+## Repository claims the plan checked
 
-- That Antigravity runs the pack's own hook beside Gas City's in a session's
-  directory. Gas City's source merges the two, and its own hook reads the
-  conversation's id from Antigravity's environment; the pack's has not been
-  tried. If it does not run, a look at an Antigravity session takes the
-  conversation's id, which Gas City's record of the session gives for some days
-  after it closes: the record of a review on 2026-12-22 still gave it, and its
-  transcript named the model.
-- That no agent-tool hook exists in Antigravity 1.5.20. The pack's ADR 0052 says
-  that a third harness has none, and it was not tried again.
-- That the estimates of lines hold. They were made by reading the code that
-  moves, and not by writing it.
+Settled by the plan's hand on 2026-12-25, by live runs of Antigravity 1.5.20 and
+by the source:
+
+- **That Antigravity runs the pack's own hook beside Gas City's: true.** Every
+  group of the merged file ran. It has a hook for a session's start as well,
+  which this design had said it lacks; Antigravity's file, above, is corrected.
+- **That Antigravity has no hook on its agent tool: false.** It has one before
+  every tool. The Mayor kept the layer as approved, for the reason given under
+  Antigravity's file, and the pack's ADR 0052 is corrected with the layer.
+- **That the estimates of lines hold: true of what the pack keeps, by a count of
+  the new lines written out.** The plan's section on size gives the count and
+  how it is taken.
 
 ## Mid-session asks
 

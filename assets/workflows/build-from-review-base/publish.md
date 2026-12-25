@@ -26,18 +26,21 @@ for helper success; preserve their values and do not ask for another operator
 confirmation.
 Do not perform forge operations in this pointer.
 
-Before launch, read the repository part's own labels. Its one label other
-than `member:*` is the delivered feature's slug; fail publication if there are
-none or several. Cross-check this slug against a city epic only when one exists;
-a mismatch or ambiguous city epic fails publication. A part without a city
-epic can publish. Record the slug as `weforge.publish.slug` on the build root
-and this step; never substitute a bead ID, the pack name, or a fixed feature
-name. Write a private JSON handoff beside the resolved final report at `<final_report>.publish-context.json`, containing
-`caller_root` (this build
-root), `part` (the repository part), `convoy` (its ordered implementation
-convoy), `artifact_root` (the durable build artifact directory), and `slug`
-(the part's slug label). Resolve these from the build inputs and decomposition evidence; missing or ambiguous
-context fails publication. Keep this handoff out of public proposal text.
+Before launch, obtain the convoy from the build root's `gc.input_convoy_id` or
+decomposition evidence, and the repository part from `weforge.publish.part` on
+that convoy (or from the build inputs and decomposition evidence when absent);
+missing or ambiguous context fails publication. Read the repository part's own
+labels. Its one label other than `member:*` is the delivered feature's slug;
+fail publication if there are none or several. Cross-check this slug against a
+city epic only when one exists; a mismatch or ambiguous city epic fails
+publication. A part without a city epic can publish. Record the slug as
+`weforge.publish.slug` on the build root and this step; never substitute a bead
+ID, the pack name, or a fixed feature name. Write a private JSON handoff beside
+the resolved final report at `<final_report>.publish-context.json`, containing
+`caller_root` (this build root), `part` (the repository part), `convoy` (its
+ordered implementation convoy), `artifact_root` (the durable build artifact
+directory), and `slug` (the part's slug label). Keep this handoff out of public
+proposal text.
 
 Launch the pack's `publish` helper in the same rig and city, with
 `gc --city "$GC_CITY" sling <rig>/gc.run-operator publish --formula --var final_report=<absolute-report-path> --var push={{push}} --var open_pr={{open_pr}}`.

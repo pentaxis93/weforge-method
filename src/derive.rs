@@ -681,7 +681,7 @@ impl DeriveGc<'_> {
         }
         match value.as_array().map(Vec::as_slice) {
             Some([bead]) => Ok(bead.clone()),
-            _ => Err(Error::Refused(format!("expected one task for {id}"))),
+            _ => Err(Error::Refused(format!("expected one bead for {id}"))),
         }
     }
 }
@@ -1073,6 +1073,37 @@ fn derive(args: &Args, env: &Env) -> Result<String, Error> {
         .map(String::as_str)
         .or(args.dry_run.then_some("would be made"))
         .ok_or_else(|| Error::Refused("upstream's Created Beads table names no convoy".into()))?;
+    if !args.dry_run {
+        let convoy_bead = gc.show(convoy)?;
+        if field(&convoy_bead, "status") != "closed" {
+            let has_label = |want: &str| {
+                convoy_bead["labels"]
+                    .as_array()
+                    .is_some_and(|list| list.iter().any(|label| label.as_str() == Some(want)))
+            };
+            let mut update = vec!["update".to_owned(), convoy.to_owned()];
+            if !has_label(&part.slug) {
+                update.extend(["--add-label".to_owned(), part.slug.clone()]);
+            }
+            if !has_label(&member) {
+                update.extend(["--add-label".to_owned(), member.clone()]);
+            }
+            let part_recorded = convoy_bead["metadata"]
+                .get("weforge.publish.part")
+                .is_some_and(|value| !value.is_null() && value.as_str() != Some(""));
+            if !part_recorded {
+                let id = part_id.as_deref().expect("real run's part");
+                update.extend([
+                    "--set-metadata".to_owned(),
+                    format!("weforge.publish.part={id}"),
+                ]);
+            }
+            if update.len() > 2 {
+                let args: Vec<&str> = update.iter().map(String::as_str).collect();
+                gc.bd(&args)?;
+            }
+        }
+    }
     let mut output = format!(
         "part: {}\nconvoy: {convoy}\n",
         part_id.as_deref().unwrap_or("would be made")

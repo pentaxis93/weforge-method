@@ -175,6 +175,34 @@ impl CommandFixture {
             json!({"stdout": "loop-in-city: dry run passed\n"}),
         );
         self.answer("python3", script_args, json!({"created_beads": "## Created Beads\n\n| Key | Kind | Bead ID | Title |\n|---|---|---|---|\n| part-8 | convoy | part-convoy | loop-in-city |\n| 8.1 | bead | task-one | loop-in-city first task |\n| 8.2 | bead | task-two | loop-in-city second task |\n"}));
+        let part_meta = format!("weforge.publish.part={made}");
+        self.gc(
+            &[
+                "bd",
+                "--rig",
+                "weforge-commons",
+                "show",
+                "part-convoy",
+                "--json",
+            ],
+            json!([{"id": "part-convoy", "status": "open", "labels": [], "metadata": {}}]),
+        );
+        self.gc(
+            &[
+                "bd",
+                "--rig",
+                "weforge-commons",
+                "update",
+                "part-convoy",
+                "--add-label",
+                "loop-in-city",
+                "--add-label",
+                "member:weforge-commons",
+                "--set-metadata",
+                &part_meta,
+            ],
+            json!({}),
+        );
         for id in ["task-one", "task-two"] {
             self.gc(
                 &["bd", "--rig", "weforge-commons", "show", id, "--json"],
@@ -277,6 +305,10 @@ impl CommandFixture {
         fs::write(self.work.join("tasks.md"), tasks).unwrap();
         self.python_answer(true, true, json!({}));
         self.python_answer(false, true, json!({"created_beads": "## Created Beads\n\n| Key | Kind | Bead ID | Title |\n|---|---|---|---|\n| part-8 | convoy | part-convoy | loop-in-city |\n| 8.1 | bead | task-one | loop-in-city |\n| 8.2 | bead | task-two | loop-in-city |\n"}));
+        self.replace_gc(
+            &["bd", "--rig", "weforge-commons", "show", "part-convoy", "--json"],
+            json!([{"id": "part-convoy", "status": "open", "labels": ["loop-in-city", "member:weforge-commons"], "metadata": {"weforge.publish.part": "part-epic"}}]),
+        );
         let part = read_part(FIXTURE_PLAN, 8).unwrap();
         for (task, id) in part.tasks.iter().zip(["task-one", "task-two"]) {
             self.replace_gc(
@@ -672,6 +704,84 @@ fn a_claimed_task_is_left() {
         assert!(f.success(&[]).contains("left: 8.1 task-one claimed\n"));
         assert!(f.updates().is_empty());
     }
+}
+
+#[test]
+fn a_convoy_is_labeled_and_linked_to_its_part_without_overwriting_existing_records() {
+    // An older convoy without labels or part metadata gains all three on rerun.
+    let mut missing = CommandFixture::new();
+    missing.existing(&[("8.1", "task-one"), ("8.2", "task-two")]);
+    missing.replace_gc(
+        &[
+            "bd",
+            "--rig",
+            "weforge-commons",
+            "show",
+            "part-convoy",
+            "--json",
+        ],
+        json!([{"id": "part-convoy", "status": "open", "labels": [], "metadata": {}}]),
+    );
+    missing.success(&[]);
+    assert_eq!(missing.updates().len(), 1);
+    assert_eq!(
+        missing.updates()[0]["argv"],
+        json!([
+            "--city",
+            missing.city.display().to_string(),
+            "bd",
+            "--rig",
+            "weforge-commons",
+            "update",
+            "part-convoy",
+            "--add-label",
+            "loop-in-city",
+            "--add-label",
+            "member:weforge-commons",
+            "--set-metadata",
+            "weforge.publish.part=part-epic",
+        ])
+    );
+
+    // A convoy that already has a slug label and another recorded part keeps
+    // that part and gains only the missing member label.
+    let mut partial = CommandFixture::new();
+    partial.existing(&[("8.1", "task-one"), ("8.2", "task-two")]);
+    partial.replace_gc(
+        &["bd", "--rig", "weforge-commons", "show", "part-convoy", "--json"],
+        json!([{"id": "part-convoy", "status": "open", "labels": ["loop-in-city"], "metadata": {"weforge.publish.part": "other-part"}}]),
+    );
+    partial.gc(
+        &[
+            "bd",
+            "--rig",
+            "weforge-commons",
+            "update",
+            "part-convoy",
+            "--add-label",
+            "member:weforge-commons",
+        ],
+        json!({}),
+    );
+    partial.success(&[]);
+    assert_eq!(partial.updates().len(), 1);
+
+    // A closed convoy is left alone even when unlabeled.
+    let mut closed = CommandFixture::new();
+    closed.existing(&[("8.1", "task-one"), ("8.2", "task-two")]);
+    closed.replace_gc(
+        &[
+            "bd",
+            "--rig",
+            "weforge-commons",
+            "show",
+            "part-convoy",
+            "--json",
+        ],
+        json!([{"id": "part-convoy", "status": "closed", "labels": [], "metadata": {}}]),
+    );
+    closed.success(&[]);
+    assert!(closed.updates().is_empty());
 }
 
 #[test]
@@ -1371,7 +1481,9 @@ impl CommandFixture {
             let verb = |word: &&str| ["create", "update", "dep"].contains(word);
             Some(words[words.iter().position(verb)?..].join(" "))
         });
-        writes.filter(|line| !line.contains("--parent")).collect()
+        writes
+            .filter(|line| !line.contains("--parent") && !line.starts_with("update part-convoy "))
+            .collect()
     }
 }
 

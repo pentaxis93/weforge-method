@@ -66,9 +66,11 @@ In this order, stopping at the first command that fails:
    with `--dry-run`, then for real. Both calls use `--force` once the carried
    status is `created`; upstream's script reuses the recorded task keys and
    makes only new ones.
-7. Puts tasks without a parent beneath the part. On a rerun, rewrites a
-   changed title or brief only while its task is open and unassigned. Names
-   removed tasks and leaves them for the Mayor.
+7. Labels the convoy with the slug and `member:<repository>` and records the
+   part on it as `weforge.publish.part` when absent, leaving any existing
+   record alone. Puts tasks without a parent beneath the part. On a rerun,
+   rewrites a changed title or brief only while its task is open and
+   unassigned. Names removed tasks and leaves them for the Mayor.
 8. Prints the part, convoy, task results and sling variables. The Mayor
    slings the convoy through the city's continuation with the upstream
    Mayor skill's sling and these variables, including the forge's flags.

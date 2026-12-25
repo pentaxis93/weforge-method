@@ -388,8 +388,10 @@ impl Radicle {
             if rejected {
                 return Ok(false);
             }
-            accepted |=
-                verdicts.contains(&"accept") && change(&[&format!("{base}...{oid}")])? == work;
+            // The two commits as they stand, as a reviewer is told to diff them:
+            // from their merge base, a sibling of the head would hide work.
+            accepted |= verdicts.contains(&"accept")
+                && change(&[base, oid]).is_ok_and(|shown| shown == work);
         }
         Ok(accepted)
     }

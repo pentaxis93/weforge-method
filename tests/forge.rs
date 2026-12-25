@@ -255,11 +255,9 @@ impl Forge {
         // The accepted revision is the head's: from the target, then from its
         // own base.
         let storage = storage_at(rad_home);
-        for range in [
-            format!("refs/heads/main...{HEAD}"),
-            format!("{BASE}...{HEAD}"),
-        ] {
-            let args = diff_args_in(&storage, &[&range]);
+        let from_target = format!("refs/heads/main...{HEAD}");
+        for range in [&[from_target.as_str()][..], &[BASE, HEAD]] {
+            let args = diff_args_in(&storage, range);
             self.answer("git", &args, &diff_of("111..222", 1, "new"));
         }
     }
@@ -2799,7 +2797,7 @@ fn reviewed_earlier(f: &mut Forge, reviews: Value, brought: Option<&str>, shown:
         Some(diff) => f.answer("git", &args, diff),
         None => f.answer_full("git", &args, "", "fatal: bad object", 128),
     }
-    f.answer("git", &diff_args(&[&format!("{BASE}...{OLD}")]), shown);
+    f.answer("git", &diff_args(&[BASE, OLD]), shown);
 }
 
 #[test]

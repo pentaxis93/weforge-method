@@ -29,5 +29,5 @@ filter = "binary(=watchdog_lifecycle) | binary(=wake) | binary(=watchdog)"
 priority = 60
 
 [[profile.default.overrides]]
-filter = "binary(=item) | binary(=channel_send) | binary(=move_parts) | binary(=city_move_run) | binary(=channel_command)"
+filter = "binary(=item) | binary(=channel_send) | binary(=city_move_run) | binary(=channel_command)"
 priority = 40

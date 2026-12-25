@@ -94,15 +94,15 @@ that commit; checkout edits need a new commit and pin to take effect.
 The pack's programs are written in Rust, as weforge-commons' ADR 0014
 (`docs/adr/0014-weforge-writes-its-programs-in-rust.md` in
 `rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`) decides: `weforge-forge`, `weforge-bridge`,
-`weforge-merged-check`, `weforge-move-parts`, `weforge-hand`, `weforge-stop`,
+`weforge-merged-check`, `weforge-hand`, `weforge-stop`,
 `weforge-close`, `weforge-channel`, `weforge-watchdog`, `weforge-wake`,
 `weforge-derive`, `weforge-evidence-check`, `weforge-capacity`, `weforge-pin`,
 `weforge-policy`, `weforge-launch`, `weforge-own-pack`, `weforge-wait`,
 `weforge-benchmark`, `weforge-city-move`, `weforge-packet`, `weforge-item`,
 `weforge-settings`, `weforge-github-token`, `weforge-identity`,
-`weforge-github-register`, `weforge-github-send` and `weforge-upgrade`,
-twenty-eight programs built from the crate at the repository root. The flake's
-package `weforge-method` installs all twenty-eight. Its `postInstall` removes
+`weforge-github-register`, `weforge-github-send` and `weforge-upgrade`, all
+built from the crate at the repository root. The flake's package
+`weforge-method` installs them all. Its `postInstall` removes
 only the test double, so a program the crate declares needs no change to the
 flake. `nix flake check` builds the crate and runs all
 its tests, with cargo-nextest from one queue across the test binaries, two
@@ -689,7 +689,7 @@ orders' recipients and skip the remotes patrol, the pack declares the Mayor's
 channel, and `weforge.toml` names the ping files and sets the autonomy settings
 ([README](../README.md#what-it-does-without-you)). A city pinned through
 `packs.lock` configures the pack in `city.toml` and its settings file, as
-follows. Both use the migration command:
+follows:
 
 - Name the scopes to publish to the forge in `weforge.toml` at the city's root,
   as `publish_stores = ["<scope>"]` under `[autonomy]`. Turning it on publishes
@@ -742,8 +742,6 @@ follows. Both use the migration command:
   they write to `human`.
 - In `[orders]`, set `skip = ["dolt-remotes-patrol"]`,
   so the bridge owns the scopes' remotes.
-- Run `gc weforge-method move-parts --from <city/.beads> --to <rig/.beads>
-  --member <repository>` when moving a repository's open parts into its rig.
 
 ### Answering a proposal
 

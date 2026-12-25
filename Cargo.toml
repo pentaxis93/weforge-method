@@ -24,10 +24,6 @@ name = "weforge-bridge"
 path = "src/bin/bridge.rs"
 
 [[bin]]
-name = "weforge-move-parts"
-path = "src/bin/move_parts.rs"
-
-[[bin]]
 name = "weforge-channel"
 path = "src/bin/channel.rs"
 

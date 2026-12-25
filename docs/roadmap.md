@@ -67,19 +67,19 @@ merge and delivery.
   `weforge-github-register` and given its tokens by `weforge-github-token`.
 - The WeForge pack, which imports nothing and which a city imports as
   `weforge-method`, by path from the installed factory or by a pin in
-  `packs.lock`: a `publish` formula, a `bridge` order, a `move-parts` command,
+  `packs.lock`: a `publish` formula, a `bridge` order,
   a merge gate and the `formulas-win` doctor check, which carry work through
   the forge and the planning store and check that the pack's formulas win in
   every rig.
 - The pack's programs in Rust: `weforge-forge`, `weforge-bridge`,
-  `weforge-merged-check`, `weforge-move-parts`, `weforge-hand`, `weforge-stop`,
+  `weforge-merged-check`, `weforge-hand`, `weforge-stop`,
   `weforge-close`, `weforge-channel`, `weforge-watchdog`, `weforge-wake`,
   `weforge-derive`, `weforge-evidence-check`, `weforge-capacity`, `weforge-pin`,
   `weforge-policy`, `weforge-launch`, `weforge-own-pack`, `weforge-wait`,
   `weforge-benchmark`, `weforge-city-move`, `weforge-packet`, `weforge-item`,
   `weforge-settings`, `weforge-github-token`, `weforge-identity`,
   `weforge-github-register`, `weforge-github-send` and `weforge-upgrade`.
-  The flake's `weforge-method` package installs all twenty-eight programs, and
+  The flake's `weforge-method` package installs them all, and
   `nix flake check` tests them. The pack calls them by name on `PATH`.
 - Packets: `gc weforge-method packet` (`weforge-packet`) cuts the packet a design
   or a morning formulation starts from, outside the context of the session that

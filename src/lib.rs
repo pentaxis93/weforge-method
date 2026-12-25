@@ -21,7 +21,6 @@ pub mod item;
 pub mod launch;
 pub mod litter;
 pub mod merged;
-pub mod move_parts;
 pub mod outcome;
 pub mod own_pack;
 pub mod packet;

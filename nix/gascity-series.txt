@@ -9,3 +9,5 @@ demand-reads
 startup-records
 completions-sweep
 7809
+rig-roster
+open-once

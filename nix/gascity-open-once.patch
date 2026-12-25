@@ -1,0 +1,249 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: WeForge Gas City series <series@weforge.invalid>
+Date: Fri, 25 Dec 2026 04:41:18 +0000
+Subject: [PATCH] demand: list each store's open work once a snapshot
+
+The assigned-work pass and the unassigned-routed pass each listed every
+store's open work, one pass after the other, so the second read cost a
+snapshot a whole round of bd lists (1.2 s a tick on a city of 7 stores,
+1.6 s in a slow one). They share one read through the pass's
+readyDemandCache.
+
+The unassigned pass and its work_dir repair now run before the run-session
+stamp: the stamp writes open run roots, and a repair of rows read before
+that write would put the stale work_dir back. A bead routed between the two
+old reads is now seen by the next snapshot; it is not lost.
+---
+ cmd/gc/build_desired_state.go    | 87 ++++++++++++++++++++------------
+ cmd/gc/demand_open_reads_test.go | 68 +++++++++++++++++++++++++
+ 2 files changed, 122 insertions(+), 33 deletions(-)
+ create mode 100644 cmd/gc/demand_open_reads_test.go
+
+diff --git a/cmd/gc/build_desired_state.go b/cmd/gc/build_desired_state.go
+index cff525ed9ad851140c087cf90cd4ab0b06662dc7..66770cd78dfdd9a99ebe98f5233a71ac16f22bd4 100644
+--- a/cmd/gc/build_desired_state.go
++++ b/cmd/gc/build_desired_state.go
+@@ -910,6 +910,37 @@ func buildDesiredStateWithSessionBeadsAt(
+ 		// stamp. Repair reads the snapshot it was collected with; the live
+ 		// stamp gets the last word.
+ 		repairPoolSlotWorkDirClobber(cfg, assignedWorkBeads, assignedWorkStores, stderr)
++		// Re-home open, unassigned work still routed to a legacy template identity.
++		// This is the demand/claim half of the migration: empty-assignee open work
++		// never enters the assigned-work collection above, and the canonical
++		// pool-demand probe below (defaultScaleCheckCounts) plus the worker
++		// work_query/claim path match gc.routed_to canonically by raw string, so
++		// the route must be canonicalized before demand is counted or the cold
++		// pool never wakes for it.
++		subPhaseStart = time.Now()
++		var unassignedRoutedPartial bool
++		unassignedRoutedBeads, unassignedRoutedStores, unassignedRoutedStoreRefs, unassignedRoutedPartial = collectOpenUnassignedRoutedWork(cityPath, cfg, store, rigStores, suspendedRigPaths, stderr, assignedReadyCache)
++		// Same repair as above, over the open/unassigned collection: a bead
++		// released back to open by a drain is clobbered the same way an
++		// in_progress one is, and never appears in assignedWorkBeads once
++		// reopened. Ordered first here for the same reason as the assigned
++		// site: the sweep reads the snapshot it was collected with, before any
++		// later pass writes through the store behind it. The stamp below writes
++		// open run roots, so this runs before it.
++		repairPoolSlotWorkDirClobber(cfg, unassignedRoutedBeads, unassignedRoutedStores, stderr)
++		canonicalizeLegacyBoundUnassignedRoutedWork(cfg, unassignedRoutedBeads, unassignedRoutedStores, stderr)
++		// Same pass, same reason, different legacy form: a route stamped at a
++		// live slot ("<base>-N") is a load-balancing HINT that every raw reader
++		// — the generated query's --metadata-field, the claim's string compare —
++		// treats as a different target entirely. Collapsing it here, before
++		// demand is counted below, is what makes the row both countable and
++		// claimable in the same tick instead of neither.
++		collapseSlotSuffixedRoutedWork(cfg, unassignedRoutedBeads, unassignedRoutedStores, stderr)
++		controlDispatcherScopeGaps = repairControlDispatcherRoutesForStoreScope(cityPath, cfg, unassignedRoutedBeads, unassignedRoutedStores, unassignedRoutedStoreRefs, stderr)
++		controlDispatcherOpenDemand := openControlDispatcherDemand(cfg, unassignedRoutedBeads)
++		recordDemandSubPhase(trace, "demand_snapshot.collect_unassigned_routed", subPhaseStart, map[string]any{
++			"beads": len(unassignedRoutedBeads),
++		})
+ 		// Durably record which session is executing each in-progress work
+ 		// bead. The Assignee link is transient (cleared on close), so without
+ 		// this a completed run carries no session/worktree reference. See
+@@ -923,32 +954,6 @@ func buildDesiredStateWithSessionBeadsAt(
+ 		// accounting wakes for it can actually surface and claim it (the
+ 		// agent-side work_query/claim path matches identities by raw string).
+ 		canonicalizeLegacyBoundAssignedWork(cfg, assignedWorkBeads, assignedWorkStores, sessionBeads, stderr)
+-		// Re-home open, unassigned work still routed to a legacy template identity.
+-		// This is the demand/claim half of the migration: empty-assignee open work
+-		// never enters the assigned-work collection above, and the canonical
+-		// pool-demand probe below (defaultScaleCheckCounts) plus the worker
+-		// work_query/claim path match gc.routed_to canonically by raw string, so
+-		// the route must be canonicalized before demand is counted or the cold
+-		// pool never wakes for it.
+-		subPhaseStart = time.Now()
+-		var unassignedRoutedPartial bool
+-		unassignedRoutedBeads, unassignedRoutedStores, unassignedRoutedStoreRefs, unassignedRoutedPartial = collectOpenUnassignedRoutedWork(cityPath, cfg, store, rigStores, suspendedRigPaths, stderr)
+-		// Same repair as above, over the open/unassigned collection: a bead
+-		// released back to open by a drain is clobbered the same way an
+-		// in_progress one is, and never appears in assignedWorkBeads once
+-		// reopened. Ordered first here for the same reason as the assigned
+-		// site: the sweep reads the snapshot it was collected with, before any
+-		// later pass writes through the store behind it.
+-		repairPoolSlotWorkDirClobber(cfg, unassignedRoutedBeads, unassignedRoutedStores, stderr)
+-		canonicalizeLegacyBoundUnassignedRoutedWork(cfg, unassignedRoutedBeads, unassignedRoutedStores, stderr)
+-		// Same pass, same reason, different legacy form: a route stamped at a
+-		// live slot ("<base>-N") is a load-balancing HINT that every raw reader
+-		// — the generated query's --metadata-field, the claim's string compare —
+-		// treats as a different target entirely. Collapsing it here, before
+-		// demand is counted below, is what makes the row both countable and
+-		// claimable in the same tick instead of neither.
+-		collapseSlotSuffixedRoutedWork(cfg, unassignedRoutedBeads, unassignedRoutedStores, stderr)
+-		controlDispatcherScopeGaps = repairControlDispatcherRoutesForStoreScope(cityPath, cfg, unassignedRoutedBeads, unassignedRoutedStores, unassignedRoutedStoreRefs, stderr)
+ 		// canonicalizeLegacyBound* above rewrote gc.routed_to on open ready
+ 		// work, so the assigned-work snapshot is now stale for demand
+ 		// bucketing. Read the post-rewrite state from a fresh per-store
+@@ -958,10 +963,6 @@ func buildDesiredStateWithSessionBeadsAt(
+ 		// snapshot as the authoritative demand read.
+ 		demandReadyCache := newReadyDemandCache()
+ 		demandReadyCache.blockers = assignedReadyCache.blockers
+-		controlDispatcherOpenDemand := openControlDispatcherDemand(cfg, unassignedRoutedBeads)
+-		recordDemandSubPhase(trace, "demand_snapshot.collect_unassigned_routed", subPhaseStart, map[string]any{
+-			"beads": len(unassignedRoutedBeads),
+-		})
+ 		subPhaseStart = time.Now()
+ 		scaleCheckCounts, poolScaleCheckPartialTemplates = evaluatePendingPoolsMap(cfg, pendingPools, stderr, trace)
+ 		recordDemandSubPhase(trace, "demand_snapshot.evaluate_pending_pools", subPhaseStart, map[string]any{
+@@ -1647,7 +1648,7 @@ func collectAssignedWorkBeadsWithStores(
+ 			// demand (EB-42o8/gc-nz5i; extends gc-4zb/#4395). A Live read reaches
+ 			// the backing store's raw --status=open filter, which excludes it —
+ 			// see listOpenForControllerDemandLive.
+-			if openDemand, err := listOpenForControllerDemandLive(source.store); err == nil {
++			if openDemand, err := cache.openSnapshot(source.store); err == nil {
+ 				appendOpenAssignedMoleculeWorkUnique(&result, &resultStores, &resultStoreRefs, readyIDs, openDemand, seen, source.store, source.ref)
+ 			} else {
+ 				errs = append(errs, fmt.Errorf("List(open, live demand): %w", err))
+@@ -2651,6 +2652,7 @@ type readyDemandCache struct {
+ 	mu     sync.Mutex
+ 	live   map[beads.Store]*readyDemandEntry
+ 	cached map[beads.Store]*readyDemandEntry
++	open   map[beads.Store]*readyDemandEntry
+ 	// blockers is shared by the caches of one demand pass (see BlockerMemo).
+ 	blockers *beads.BlockerMemo
+ }
+@@ -2665,6 +2667,7 @@ func newReadyDemandCache() *readyDemandCache {
+ 	return &readyDemandCache{
+ 		live:   make(map[beads.Store]*readyDemandEntry),
+ 		cached: make(map[beads.Store]*readyDemandEntry),
++		open:   make(map[beads.Store]*readyDemandEntry),
+ 	}
+ }
+ 
+@@ -2705,6 +2708,23 @@ func (c *readyDemandCache) cachedSnapshot(store beads.Store) ([]beads.Bead, erro
+ 	return e.rows, e.err
+ }
+ 
++// openSnapshot returns the memoized live list of store's open work, fetching it
++// once: the assigned-work pass keeps the assigned rows of it, and the
++// unassigned-routed pass the others. Between their reads only the assigned-work
++// pass's work_dir repair writes, to no row the second keeps. The second is the
++// last reader, and rewrites its rows' metadata in place. A nil cache reads
++// directly.
++func (c *readyDemandCache) openSnapshot(store beads.Store) ([]beads.Bead, error) {
++	if c == nil {
++		return listOpenForControllerDemandLive(store)
++	}
++	e := c.entry(c.open, store)
++	e.once.Do(func() {
++		e.rows, e.err = listOpenForControllerDemandLive(store)
++	})
++	return e.rows, e.err
++}
++
+ // liveReady reproduces liveReadyForControllerDemandQuery from the shared live
+ // snapshot. A nil cache reads directly (pre-cache behavior).
+ func (c *readyDemandCache) liveReady(store beads.Store, query beads.ReadyQuery) ([]beads.Bead, error) {
+@@ -5588,7 +5608,8 @@ func canonicalizeLegacyBoundUnassignedRoutedWork(cfg *config.City, workBeads []b
+ // `gc storage migrate` moving it to the binding, after which this arm sees it on
+ // the very next tick; the lost-route half is separately converged off-tick by the
+ // route-recovery backstop, which reads every leg (route_recovery_lane.go).
+-func collectOpenUnassignedRoutedWork(cityPath string, cfg *config.City, store beads.Store, rigStores map[string]beads.Store, suspendedRigPaths map[string]bool, stderr io.Writer) ([]beads.Bead, []beads.Store, []string, bool) {
++func collectOpenUnassignedRoutedWork(cityPath string, cfg *config.City, store beads.Store, rigStores map[string]beads.Store, suspendedRigPaths map[string]bool, stderr io.Writer, caches ...*readyDemandCache) ([]beads.Bead, []beads.Store, []string, bool) {
++	cache := optionalReadyDemandCache(caches)
+ 	if cfg == nil {
+ 		return nil, nil, nil, false
+ 	}
+@@ -5622,7 +5643,7 @@ func collectOpenUnassignedRoutedWork(cityPath string, cfg *config.City, store be
+ 			// and the route-repair passes, and mapBdStatus would otherwise collapse a
+ 			// blocked bead to "open" and let it count as spawn capacity or get its route
+ 			// re-stamped (EB-42o8/gc-nz5i; extends gc-4zb/#4395). See listOpenForControllerDemandLive.
+-			rows, err := listOpenForControllerDemandLive(source.store)
++			rows, err := cache.openSnapshot(source.store)
+ 			results[i] = legResult{rows: rows, err: err}
+ 		}(i, source)
+ 	}
+diff --git a/cmd/gc/demand_open_reads_test.go b/cmd/gc/demand_open_reads_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..1ce1a9186afff45a508a80cda0736e4699ef2fc5
+--- /dev/null
++++ b/cmd/gc/demand_open_reads_test.go
+@@ -0,0 +1,68 @@
++package main
++
++import (
++	"io"
++	"sync/atomic"
++	"testing"
++	"time"
++
++	"github.com/gastownhall/gascity/internal/beads"
++	"github.com/gastownhall/gascity/internal/config"
++	"github.com/gastownhall/gascity/internal/runtime"
++)
++
++type openListCountingStore struct {
++	beads.Store
++	opens *atomic.Int64
++}
++
++func (s openListCountingStore) List(q beads.ListQuery) ([]beads.Bead, error) {
++	if q.Status == "open" && q.AllowScan {
++		s.opens.Add(1)
++	}
++	return s.Store.List(q)
++}
++
++// The assigned-work pass and the unassigned-routed pass of one demand
++// snapshot both list a store's open work; they share one read of it, and the
++// next snapshot reads again.
++func TestDemandSnapshotListsEachStoresOpenWorkOnce(t *testing.T) {
++	store := openListCountingStore{Store: beads.NewMemStore(), opens: &atomic.Int64{}}
++	if _, err := store.Create(beads.Bead{Title: "queued", Type: "task", Metadata: map[string]string{"gc.routed_to": "worker"}}); err != nil {
++		t.Fatal(err)
++	}
++	city := t.TempDir()
++	cfg := &config.City{Agents: []config.Agent{{Name: "worker", StartCommand: "true"}}}
++	for build := int64(1); build <= 2; build++ {
++		got := buildDesiredStateWithSessionBeads("city", city, time.Unix(0, 0), cfg, runtime.NewFake(), store, nil, nil, nil, io.Discard)
++		if len(got.ReadyUnassignedRoutedWorkBeads) != 1 {
++			t.Fatalf("routed work = %d rows, want 1", len(got.ReadyUnassignedRoutedWorkBeads))
++		}
++		if n := store.opens.Load(); n != build {
++			t.Fatalf("open lists after %d snapshots = %d, want one each", build, n)
++		}
++	}
++}
++
++// The run-session stamp writes an open workflow root through the store. The
++// unassigned pass's work_dir repair, on rows read before that write, must run
++// first, or it puts the stale value back.
++func TestDemandSnapshotRepairDoesNotUndoTheRootStamp(t *testing.T) {
++	const session, live = "gascity--worker-gc-7", "/home/ds/gascity-worktrees/ga-live"
++	store := beads.NewMemStoreFrom(0, []beads.Bead{
++		{ID: "ga-root", Type: "task", Status: "open", Metadata: map[string]string{
++			"gc.kind": "workflow", "gc.routed_to": "worker",
++			"gc.work_dir": ".gc/worktrees/gascity/builder-1", "work_dir": "/home/ds/gascity-worktrees/ga-stale",
++		}},
++		{ID: "ga-step", Type: "task", Status: "in_progress", Assignee: session, Metadata: map[string]string{"gc.root_bead_id": "ga-root"}},
++	}, nil)
++	sessions := newSessionBeadSnapshot([]beads.Bead{stampTestSession(session, live)})
++	buildDesiredStateWithSessionBeads("city", t.TempDir(), time.Unix(0, 0), gaConfig(), runtime.NewFake(), store, nil, sessions, nil, io.Discard)
++	root, err := store.Get("ga-root")
++	if err != nil {
++		t.Fatal(err)
++	}
++	if got := root.Metadata["gc.work_dir"]; got != live {
++		t.Errorf("root gc.work_dir = %q, want the stamped %q", got, live)
++	}
++}

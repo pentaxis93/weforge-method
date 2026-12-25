@@ -1,0 +1,263 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: WeForge Gas City series <series@weforge.invalid>
+Date: Fri, 25 Dec 2026 04:36:18 +0000
+Subject: [PATCH] cmd/gc: name a scope's rig without composing the city
+
+providerScopeOwnershipKey loaded and composed the whole city, packs and
+all, to turn a scope path into its rig's name. In a city with a scope
+ownership journal, building a proxied rig session's environment asks it
+twice. The controller builds that environment when the demand snapshot
+resolves a session, and for a session known only from its bead again in
+each of the tick's two refreshes. On a city of 6 rigs and 185 agents a
+composition took 70 to 300 ms, and one rig session's environment falls from
+150-370 ms to 16-46 ms.
+
+config.LoadRigs reads only what names or places a rig: city.toml, its
+fragments, rig patches and .gc/site.toml. It reads them afresh each time,
+as the full load did, so the answer is no staler than before.
+---
+ cmd/gc/beads_scope_ownership.go          |  8 +-
+ cmd/gc/beads_scope_ownership_key_test.go | 28 +++++++
+ internal/config/compose.go               | 67 ++++++++++++++---
+ internal/config/load_rigs_test.go        | 93 ++++++++++++++++++++++++
+ 4 files changed, 184 insertions(+), 12 deletions(-)
+ create mode 100644 cmd/gc/beads_scope_ownership_key_test.go
+ create mode 100644 internal/config/load_rigs_test.go
+
+diff --git a/cmd/gc/beads_scope_ownership.go b/cmd/gc/beads_scope_ownership.go
+index 4868aabb9f8e965df13418cb300c85959ba74078..fc242e42e0663231cf94cdbe447d70c4f57a2fee 100644
+--- a/cmd/gc/beads_scope_ownership.go
++++ b/cmd/gc/beads_scope_ownership.go
+@@ -73,9 +73,11 @@ func providerScopeOwnershipKey(cityPath, scopeRoot string) string {
+ 	if samePath(cityPath, scopeRoot) {
+ 		return "city"
+ 	}
+-	if cfg, err := loadCityConfig(cityPath, io.Discard); err == nil && cfg != nil {
+-		resolveRigPaths(cityPath, cfg.Rigs)
+-		for _, rig := range cfg.Rigs {
++	// Only the rigs matter here, and every session environment asks: composing
++	// the whole city for them took most of the time a session took to resolve.
++	if rigs, err := config.LoadRigs(fsys.OSFS{}, filepath.Join(cityPath, "city.toml")); err == nil {
++		resolveRigPaths(cityPath, rigs)
++		for _, rig := range rigs {
+ 			if strings.TrimSpace(rig.Name) != "" && samePath(rig.Path, scopeRoot) {
+ 				return "rig:" + rig.Name
+ 			}
+diff --git a/cmd/gc/beads_scope_ownership_key_test.go b/cmd/gc/beads_scope_ownership_key_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..7dc5328b4cb713c5660879c2219c622e160ae97c
+--- /dev/null
++++ b/cmd/gc/beads_scope_ownership_key_test.go
+@@ -0,0 +1,28 @@
++package main
++
++import (
++	"os"
++	"path/filepath"
++	"testing"
++)
++
++// The controller asks this for every session of a rig on every tick, so it must
++// read the city's rigs without composing the city.
++// Not parallel: loadCityConfigCalls is process-wide.
++func TestProviderScopeOwnershipKeyDoesNotComposeTheCity(t *testing.T) {
++	city := t.TempDir()
++	if err := os.WriteFile(filepath.Join(city, "city.toml"), []byte("[[rigs]]\nname = \"repo\"\npath = \"rigs/repo\"\n"), 0o644); err != nil {
++		t.Fatal(err)
++	}
++	before := loadCityConfigCalls.Load()
++	if got := providerScopeOwnershipKey(city, filepath.Join(city, "rigs", "repo")); got != "rig:repo" {
++		t.Fatalf("providerScopeOwnershipKey = %q, want rig:repo", got)
++	}
++	other := filepath.Join(city, "elsewhere")
++	if got, want := providerScopeOwnershipKey(city, other), "path:"+normalizePathForCompare(other); got != want {
++		t.Fatalf("providerScopeOwnershipKey = %q, want %q", got, want)
++	}
++	if n := loadCityConfigCalls.Load() - before; n != 0 {
++		t.Fatalf("providerScopeOwnershipKey composed the city %d times", n)
++	}
++}
+diff --git a/internal/config/compose.go b/internal/config/compose.go
+index 4393202190653c67301bee6f0bc7cb1ff9717c3f..69909639ea1840e24cdeffa3c297fc2066e5bb16 100644
+--- a/internal/config/compose.go
++++ b/internal/config/compose.go
+@@ -420,15 +420,9 @@ func loadWithIncludesOptionsReal(fs fsys.FS, path string, opts LoadOptions, extr
+ 	root.Include = origInclude
+ 
+ 	for _, inc := range includes {
+-		var fragPath string
+-		if isRemoteInclude(inc) || isGitHubTreeURL(inc) {
+-			resolved, err := resolvePackRef(inc, cityRoot, cityRoot, opts.RepoCacheNonBlocking)
+-			if err != nil {
+-				return nil, nil, fmt.Errorf("resolving include %q: %w", inc, err)
+-			}
+-			fragPath = resolved
+-		} else {
+-			fragPath = resolveConfigPath(inc, cityRoot, cityRoot)
++		fragPath, err := includePath(inc, cityRoot, opts)
++		if err != nil {
++			return nil, nil, err
+ 		}
+ 
+ 		fragData, err := fs.ReadFile(fragPath)
+@@ -1077,6 +1071,61 @@ func validateCityRequirements(reqs []PackRequirement, agents []Agent) error {
+ 	return nil
+ }
+ 
++// includePath resolves one include entry of the city at cityRoot to the
++// fragment file it names, fetching a remote one.
++func includePath(inc, cityRoot string, opts LoadOptions) (string, error) {
++	if !isRemoteInclude(inc) && !isGitHubTreeURL(inc) {
++		return resolveConfigPath(inc, cityRoot, cityRoot), nil
++	}
++	resolved, err := resolvePackRef(inc, cityRoot, cityRoot, opts.RepoCacheNonBlocking)
++	if err != nil {
++		return "", fmt.Errorf("resolving include %q: %w", inc, err)
++	}
++	return resolved, nil
++}
++
++// LoadRigs returns the rigs of the city whose city.toml is at path, named and
++// placed as LoadWithIncludes would, without expanding packs. Only city.toml,
++// its fragments, rig patches and .gc/site.toml declare or place a rig, so a
++// caller that asks only which rig is where need not pay for composing the city.
++func LoadRigs(fs fsys.FS, path string) ([]Rig, error) {
++	parse := func(path string) (*City, error) {
++		data, err := fs.ReadFile(path)
++		if err != nil {
++			return nil, fmt.Errorf("loading config %q: %w", path, err)
++		}
++		cfg, _, _, err := parseWithMeta(data, path)
++		if err != nil {
++			return nil, fmt.Errorf("loading config %q: %w", path, err)
++		}
++		return cfg, nil
++	}
++	root, err := parse(path)
++	if err != nil {
++		return nil, err
++	}
++	cityRoot := filepath.Dir(path)
++	for _, inc := range root.Include {
++		fragPath, err := includePath(inc, cityRoot, LoadOptions{})
++		if err != nil {
++			return nil, err
++		}
++		frag, err := parse(fragPath)
++		if err != nil {
++			return nil, err
++		}
++		root.Rigs = append(root.Rigs, frag.Rigs...)
++		root.Patches.Rigs = append(root.Patches.Rigs, frag.Patches.Rigs...)
++	}
++	if err := ApplyPatches(root, Patches{Rigs: root.Patches.Rigs}); err != nil {
++		return nil, fmt.Errorf("applying rig patches: %w", err)
++	}
++	if _, err := ApplySiteBindings(fs, cityRoot, root); err != nil {
++		return nil, err
++	}
++	return root.Rigs, nil
++}
++
+ // mergeFragment merges a fragment into the base config in-place.
+ // Arrays concatenate, providers deep-merge, workspace per-field merges.
+ func mergeFragment(base, fragment *City, fragMeta toml.MetaData, fragPath string, prov *Provenance) error {
+diff --git a/internal/config/load_rigs_test.go b/internal/config/load_rigs_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..2ae45969e94ec0b2f03180b1641409f59e824866
+--- /dev/null
++++ b/internal/config/load_rigs_test.go
+@@ -0,0 +1,93 @@
++package config
++
++import (
++	"reflect"
++	"testing"
++
++	"github.com/gastownhall/gascity/internal/fsys"
++)
++
++// LoadRigs skips pack expansion, so it must name and place every rig exactly as
++// the full composition does: from city.toml, its fragments, rig patches and
++// .gc/site.toml.
++func TestLoadRigsMatchesTheFullLoad(t *testing.T) {
++	fs := fsys.NewFake()
++	fs.Files["/city/city.toml"] = []byte(`
++include = ["fragment.toml"]
++
++[workspace]
++name = "test"
++
++[[rigs]]
++name = "bound"
++
++[[rigs]]
++name = "legacy"
++path = "rigs/legacy"
++
++[[rigs]]
++name = "moved"
++path = "/old/place"
++`)
++	fs.Files["/city/fragment.toml"] = []byte(`
++[[rigs]]
++name = "from-fragment"
++path = "/srv/from-fragment"
++
++[[patches.rigs]]
++name = "moved"
++path = "/new/place"
++`)
++	fs.Files["/city/.gc/site.toml"] = []byte(`
++[[rig]]
++name = "bound"
++path = "/srv/bound"
++`)
++	full, _, err := LoadWithIncludes(fs, "/city/city.toml")
++	if err != nil {
++		t.Fatalf("LoadWithIncludes: %v", err)
++	}
++	rigs, err := LoadRigs(fs, "/city/city.toml")
++	if err != nil {
++		t.Fatalf("LoadRigs: %v", err)
++	}
++	placed := func(rigs []Rig) map[string]string {
++		m := map[string]string{}
++		for _, r := range rigs {
++			m[r.Name] = r.Path
++		}
++		return m
++	}
++	want := map[string]string{
++		"bound": "/srv/bound", "legacy": "rigs/legacy",
++		"moved": "/new/place", "from-fragment": "/srv/from-fragment",
++	}
++	if got := placed(full.Rigs); !reflect.DeepEqual(got, want) {
++		t.Fatalf("full load rigs = %v, want %v", got, want)
++	}
++	if got := placed(rigs); !reflect.DeepEqual(got, want) {
++		t.Fatalf("LoadRigs = %v, want %v", got, want)
++	}
++}
++
++// A pack that cannot be resolved fails the full load but says nothing about
++// which rigs the city declares.
++func TestLoadRigsDoesNotExpandPacks(t *testing.T) {
++	fs := fsys.NewFake()
++	fs.Files["/city/city.toml"] = []byte(`
++[workspace]
++name = "test"
++
++[[rigs]]
++name = "app"
++path = "/srv/app"
++includes = ["packs/absent"]
++`)
++	if _, _, err := LoadWithIncludes(fs, "/city/city.toml"); err == nil {
++		t.Fatal("LoadWithIncludes: want the absent pack to fail it")
++	}
++	rigs, err := LoadRigs(fs, "/city/city.toml")
++	if err != nil || len(rigs) != 1 || rigs[0].Name != "app" || rigs[0].Path != "/srv/app" {
++		t.Fatalf("LoadRigs = %v, %v", rigs, err)
++	}
++}

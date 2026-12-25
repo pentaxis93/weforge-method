@@ -125,6 +125,9 @@ rec {
     # changed (the FS-pressure skip and the two watchdogs). The release line's
     # completions-sweep and 7809 patches' cases run by name, with the upstream
     # test 7809 changed that holds every Bead field to be compared or exempt.
+    # The release line's rig-roster case runs by name, and its config.LoadRigs
+    # cases with internal/config; the open-once cases are in the `Demand`
+    # selection.
     # Release's two skipped tests match the selection by name and resolve a provider
     # through /bin/echo. Main adds StagesUninstalledMergeableCodexHook with
     # the same provider fixture, so its skip also names that test.
@@ -148,6 +151,7 @@ rec {
       ${lib.optionalString (!main) "go test -count=1 -v ./internal/mail/beadmail -run '^TestSweepReadMessagesBeforeContextStopsAfterTheBeadInHand$'"}
       ${lib.optionalString (!main) "go test -count=1 -v ./cmd/gc -run '^(TestEventExportConfiguredReadsTheSupervisorsConfig|TestCompletionsDeltaPassReadsNoStoreWithoutAnExport|TestBeadCopyDifferenceWitnessesEveryDurableField)$'"}
       ${lib.optionalString (!main) "go test -count=1 -v ./internal/beads -run '^(TestCachingStoreOverBdLiveOpenSkipsParkedRows|TestBdStoreStatusMapping)$'"}
+      ${lib.optionalString (!main) "go test -count=1 -v ./cmd/gc -run '^TestProviderScopeOwnershipKeyDoesNotComposeTheCity$'"}
       ${lib.optionalString main "go test -count=1 -v ./internal/beads -run '^(TestNativeReadParityConformance|TestNativeDoltStoreConvertsDefaultPriorityAsP2|TestNativeDoltCreatedFormFollowsTheStore|TestZombieLadder.*)$'"}
       ${lib.optionalString main "go test -count=1 -v ./cmd/gc -run '^TestProxiedReopenEscalationLadder$'"}
       ${lib.optionalString main "patchShebangs internal/bootstrap/packs/core/assets/scripts/spawn-storm-detect.sh"}

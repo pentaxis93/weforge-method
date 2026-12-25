@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::capacity::table::{Class, ModelName, Shape, Table};
+use crate::capacity::table::{Class, ModelName, Table};
 
 use super::{KINDS, TIERS, default_of, short_name, tier_name};
 
@@ -220,9 +220,6 @@ pub fn resolve_with(
     provider: Option<&str>,
     moved: Option<Move>,
 ) -> Result<Resolved, String> {
-    if table.shape() != Shape::Policy {
-        return Err("the city has no policy yet: capacity.toml is in today's shape".into());
-    }
     let (tier, tier_is_default, why) = tier_of(table, kind)?;
     let tie = table
         .kinds

@@ -22,29 +22,28 @@ reader = "claude-oauth-usage"
 reader = "codex-session-files"
 
 [classes.heavyweight]
-claude = { id = "claude-opus-5-5", name = "Opus" }
-codex = { id = "gpt-6.1-sol", name = "Sol" }
+claude = { id = "claude-opus-5-5", name = "Opus", effort = "high" }
+codex = { id = "gpt-6.1-sol", name = "Sol", effort = "high" }
 [classes.middleweight]
-claude = { id = "claude-sonnet-5-5", name = "Sonnet" }
-codex = { id = "gpt-6.1-terra", name = "Terra" }
+claude = { id = "claude-sonnet-5-5", name = "Sonnet", effort = "high" }
+codex = { id = "gpt-6.1-terra", name = "Terra", effort = "high" }
 
-[groups.implement]
+[policy]
+speed = "standard"
+second = "none"
+
+[kinds.implement]
+tier = "middleweight"
 roles = ["superpowers.implementer"]
-min = "middleweight"
-max = "heavyweight"
 formula = "superpowers-build-from-convoy"
-default = "gpt-6.1-sol"
-standing = ["gpt-6.1-sol", "claude-sonnet-5-5"]
-effort = { claude = "high", codex = "high" }
 
-[groups.review]
+[kinds.review]
+tier = "heavyweight"
 roles = ["superpowers.code-reviewer"]
-min = "heavyweight"
-max = "heavyweight"
 formula = "superpowers-build-from-convoy"
-default = "gpt-6.1-sol"
-standing = ["gpt-6.1-sol", "claude-opus-5-5"]
-effort = { claude = "high", codex = "medium" }
+
+[kinds.upkeep]
+tier = "middleweight"
 "#;
 
 /// The card's time, and the reset of the week every meter is in.
@@ -502,10 +501,11 @@ fn the_json_holds_the_same_facts() {
     assert_eq!(fable["percent"], 70);
     assert_eq!(fable["within"], "claude");
     assert_eq!(fable["use"], "design");
-    assert_eq!(data["routes"][0]["model"], "heavyweight");
-    assert_eq!(data["routes"][0]["alternate"], "Sonnet");
-    assert_eq!(data["routes"][0]["proven"], false);
-    assert_eq!(data["routes"][0]["proof"], "unproven");
+    assert!(data.get("routes").is_none());
+    assert_eq!(data["kinds"][0]["kind"], "implement");
+    assert_eq!(data["kinds"][0]["tier"], "middleweight");
+    assert_eq!(data["kinds"][0]["providers"][0]["model"], "Sonnet");
+    assert_eq!(data["kinds"][0]["providers"][0]["proof"], "unproven");
     assert_eq!(
         data["running"],
         json!({"builds":0,"rigs":[],"hands":0,"brainstorms":0})
@@ -804,67 +804,9 @@ fn a_closed_proof_s_entries_are_warned_on_the_routes_line() {
 }
 
 #[test]
-fn one_provider_has_no_routes_line() {
+fn the_card_shows_each_kind_its_tier_its_providers_and_the_assignments() {
     for args in [vec![], vec!["--json"]] {
         let city = CardCity::new();
-        let mut table: toml::Value = toml::from_str(TABLE).unwrap();
-        table["providers"].as_table_mut().unwrap().remove("claude");
-        table.as_table_mut().unwrap().remove("meters");
-        for (_, group) in table["groups"].as_table_mut().unwrap().iter_mut() {
-            group["standing"] = toml::Value::Array(vec![toml::Value::String("gpt-6.1-sol".into())]);
-        }
-        fs::write(
-            city.city.join("capacity.toml"),
-            toml::to_string(&table).unwrap(),
-        )
-        .unwrap();
-        let text = successful(city.card(&args));
-        assert!(city.h.calls().iter().all(|call| call["tool"] == "gc"));
-        if args.is_empty() {
-            assert!(!text.contains("Routes"));
-        } else {
-            let data: Value = serde_json::from_str(&text).unwrap();
-            assert_eq!(data["routes"], json!([]));
-            assert_eq!(data["warnings"], json!([]));
-        }
-    }
-}
-
-/// A table of the new shape: classes with an effort, `[policy]`, the convoy
-/// kinds at their tiers, and no groups.
-fn kinds_table() -> String {
-    let mut table: toml::Value = toml::from_str(TABLE).unwrap();
-    table.as_table_mut().unwrap().remove("groups");
-    for (_, class) in table["classes"].as_table_mut().unwrap().iter_mut() {
-        for (_, model) in class.as_table_mut().unwrap().iter_mut() {
-            model
-                .as_table_mut()
-                .unwrap()
-                .insert("effort".into(), toml::Value::String("high".into()));
-        }
-    }
-    let table = table.as_table_mut().unwrap();
-    table.insert(
-        "policy".into(),
-        toml::from_str("speed = \"standard\"\nsecond = \"none\"").unwrap(),
-    );
-    table.insert(
-        "kinds".into(),
-        toml::from_str(
-            "implement = { tier = \"middleweight\" }\n\
-             review = { tier = \"heavyweight\" }\n\
-             upkeep = { tier = \"middleweight\" }",
-        )
-        .unwrap(),
-    );
-    toml::to_string(&table).unwrap()
-}
-
-#[test]
-fn the_card_of_a_table_of_kinds_shows_each_kind_its_tier_its_providers_and_the_assignments() {
-    for args in [vec![], vec!["--json"]] {
-        let city = CardCity::new();
-        fs::write(city.city.join("capacity.toml"), kinds_table()).unwrap();
         // Sonnet proven for implement; Terra proven at an effort the table has
         // since changed; Sol proven for review; nothing for Opus or upkeep.
         city.city_rows(json!([{
@@ -964,17 +906,15 @@ fn the_card_of_a_table_of_kinds_shows_each_kind_its_tier_its_providers_and_the_a
             );
             assert_eq!(given["city"].as_object().unwrap().len(), 1);
             assert!(given["workshop"]["implement"].get("part").is_none());
-            // Today's `routes` stays, empty, for a reader of today's JSON.
-            assert_eq!(data["routes"], json!([]));
+            assert!(data.get("routes").is_none());
         }
     }
 }
 
-/// A table of kinds with Sonnet proven for implement at the table's effort,
-/// the proof recorded under an older claude.
+/// A city with Sonnet proven for implement at the table's effort, the proof
+/// recorded under an older claude.
 fn kinds_city_proved_under_an_older_claude() -> CardCity {
     let city = CardCity::new();
-    fs::write(city.city.join("capacity.toml"), kinds_table()).unwrap();
     city.city_rows(json!([{
         "id":"proved-pair", "status":"closed", "labels":["route-proof"],
         "created_at":"2026-11-11T00:00:00Z", "metadata":{
@@ -1070,35 +1010,6 @@ fn the_card_writes_nothing_even_with_no_state_directory() {
 }
 
 #[test]
-fn routes_show_proof_validity_and_count_different_role_and_rig_entries() {
-    for args in [vec![], vec!["--json"]] {
-        let city = CardCity::new();
-        city.city_rows(json!([{"id":"proved-pair", "status":"closed", "labels":["route-proof"], "created_at":"2026-11-11T00:00:00Z", "metadata":{
-            "weforge.capacity.proof.result":"proved", "weforge.capacity.proof.pairs":"implement=claude-sonnet-5-5@high",
-            "weforge.capacity.proof.merge":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-        }}]));
-        fs::write(city.city.join("state/routes.json"), json!({
-            "roles":{"superpowers.implementer":"claude-sonnet-5-5"},
-            "rigs":{"workshop":{"groups":{"implement":"gpt-6.1-terra"},"roles":{"superpowers.code-reviewer":"gpt-6.1-sol"}}}
-        }).to_string()).unwrap();
-        let text = successful(city.card(&args));
-        if args.is_empty() {
-            assert!(
-                text.contains("implement: heavyweight (Sonnet proven), 2 set apart"),
-                "{text}"
-            );
-        } else {
-            let data: Value = serde_json::from_str(&text).unwrap();
-            assert_eq!(data["routes"][0]["proven"], true);
-            assert_eq!(data["routes"][0]["proof"], "proven");
-            assert_eq!(data["routes"][0]["set_apart"], 2);
-            assert_eq!(data["routes"][1]["set_apart"], 0);
-        }
-        assert!(!text.contains("proved-pair") && !text.contains("aaaaaaaa"));
-    }
-}
-
-#[test]
 fn a_running_build_is_resolved_without_relisting_a_scope() {
     let city = CardCity::new();
     let mut rows: Value =
@@ -1180,65 +1091,7 @@ fn a_build_line_that_still_carries_a_hold_reads_idle() {
 }
 
 #[test]
-fn a_changed_version_shows_the_alternate_due() {
-    for args in [vec![], vec!["--json"]] {
-        let city = CardCity::new();
-        city.city_rows(json!([{
-            "id":"proved-pair", "status":"closed", "labels":["route-proof"],
-            "created_at":"2026-11-11T00:00:00Z", "metadata":{
-                "weforge.capacity.proof.result":"proved",
-                "weforge.capacity.proof.pairs":"implement=claude-sonnet-5-5@high",
-                "weforge.capacity.proof.merge":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-                "weforge.capacity.proof.harness":"claude=claude@2.1.300"
-            }
-        }]));
-        let text = successful(city.card(&args));
-        if args.is_empty() {
-            assert!(text.contains("(Sonnet smoke test due)"), "{text}");
-        } else {
-            let data: Value = serde_json::from_str(&text).unwrap();
-            assert_eq!(data["routes"][0]["proof"], "smoke test due");
-            assert_eq!(data["routes"][0]["proven"], false);
-        }
-    }
-}
-
-#[test]
-fn an_unreadable_harness_is_a_routes_warning() {
-    for args in [vec![], vec!["--json"]] {
-        let city = CardCity::new();
-        city.city_rows(json!([{
-            "id":"proved-pair", "status":"closed", "labels":["route-proof"],
-            "created_at":"2026-11-11T00:00:00Z", "metadata":{
-                "weforge.capacity.proof.result":"proved",
-                "weforge.capacity.proof.pairs":"implement=claude-sonnet-5-5@high",
-                "weforge.capacity.proof.merge":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-                "weforge.capacity.proof.harness":"claude=claude@2.1.300"
-            }
-        }]));
-        let mut fixture: Value = serde_json::from_slice(&fs::read(&city.answers).unwrap()).unwrap();
-        fixture[json!(["claude", ["--version"]]).to_string()] =
-            json!([{"code":1,"stderr":"version unavailable"}]);
-        fs::write(&city.answers, fixture.to_string()).unwrap();
-        let text = successful(city.card(&args));
-        let warning = "cannot read claude's harness version; its pairs are read by effort alone";
-        if args.is_empty() {
-            assert!(
-                text.contains(&format!("Routes    warning: {warning}\n")),
-                "{text}"
-            );
-            assert!(text.contains("(Sonnet proven)"), "{text}");
-        } else {
-            let data: Value = serde_json::from_str(&text).unwrap();
-            assert_eq!(data["warnings"], json!([warning]));
-            assert_eq!(data["routes"][0]["proof"], "proven");
-            assert_eq!(data["routes"][0]["proven"], true);
-        }
-    }
-}
-
-#[test]
-fn a_newer_audit_leaves_the_standing_alternate_proven() {
+fn a_newer_audit_leaves_the_pair_proven() {
     let city = CardCity::new();
     city.city_rows(json!([
         {"id":"old-proof", "status":"closed", "labels":["route-proof"], "created_at":"2026-11-10T00:00:00Z", "metadata":{
@@ -1247,8 +1100,7 @@ fn a_newer_audit_leaves_the_standing_alternate_proven() {
         {"id":"new-audit", "labels":["route-audit"], "created_at":"2026-11-11T00:00:00Z"}
     ]));
     let data: Value = serde_json::from_str(&successful(city.card(&["--json"]))).unwrap();
-    assert_eq!(data["routes"][0]["proven"], true);
-    assert_eq!(data["routes"][0]["proof"], "proven");
+    assert_eq!(data["kinds"][0]["providers"][0]["proof"], "proven");
 }
 
 #[test]
@@ -1284,34 +1136,6 @@ fn invalid_route_state_is_reported_and_never_replaced() {
         "broken state"
     );
     assert!(!city.city.join("state/routes.toml").exists());
-}
-
-#[test]
-fn a_table_that_still_names_a_gated_meter_shows_it_within_its_provider_and_warns() {
-    // A city's table drops `gated` after the program that retires it is
-    // installed; between the two the meter reads as within its provider's,
-    // with no use, and the program says what to change.
-    let city = CardCity::new();
-    let path = city.city.join("capacity.toml");
-    let table = fs::read_to_string(&path).unwrap().replace(
-        "meters = { \"claude:Fable\" = { within = \"claude\", use = \"design\" } }",
-        "gated = \"claude:Fable\"",
-    );
-    assert!(table.contains("gated = "));
-    fs::write(&path, table).unwrap();
-    let output = city.card(&[]);
-    let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
-    let text = successful(output);
-    assert!(
-        text.contains("\n    of it, Fable  70% of its cap until Sat 12:00Z\n"),
-        "{text}"
-    );
-    assert!(
-        stderr.contains(
-            "`gated`, which is retired: replace it with a [meters.\"claude:Fable\"] table"
-        ),
-        "{stderr}"
-    );
 }
 
 #[test]
@@ -1649,7 +1473,9 @@ stale_hours = 2
 mayor_provider = "claude"
 brainstorm_cost = 2
 classes = {}
-groups = {}
+[policy]
+speed = "standard"
+second = "none"
 [providers.gemini-api]
 reader = "credit-ledger"
 socket = "/run/weforge-gemini/api.sock"
@@ -1757,45 +1583,39 @@ fn an_existing_rows_json_is_what_it_was_but_for_its_kind() {
     }
 }
 
-/// A city with the credit pool, in the table of groups or the table of
-/// kinds, whose gate answers a quiet pool.
-fn city_with_a_pool(kinds: bool) -> CardCity {
+/// A city with the credit pool whose gate answers a quiet pool.
+fn city_with_a_pool() -> CardCity {
     let city = CardCity::new();
-    if kinds {
-        fs::write(city.city.join("capacity.toml"), kinds_table()).unwrap();
-        city.city_rows(json!([]));
-    }
+    city.city_rows(json!([]));
     let socket = credit(&city, None);
     gate(&socket, &status("ledger-est"));
     city
 }
 
 #[test]
-fn the_credit_pool_is_no_route_and_the_card_of_kinds_and_routes_do_not_name_it() {
-    for kinds in [false, true] {
-        let output = city_with_a_pool(kinds).card(&[]);
-        let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
-        let text = successful(output);
-        assert!(!stderr.contains("gemini-api"), "{stderr}");
-        // The pool has a burn row, and no other line names it.
+fn the_credit_pool_is_no_route_and_the_card_does_not_name_it_there() {
+    let output = city_with_a_pool().card(&[]);
+    let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+    let text = successful(output);
+    assert!(!stderr.contains("gemini-api"), "{stderr}");
+    // The pool has a burn row, and no other line names it.
+    assert!(
+        text.contains("  Gemini API  ~$38.20 of a month's credit left"),
+        "{text}"
+    );
+    for line in text
+        .lines()
+        .filter(|line| !line.starts_with("  Gemini API"))
+    {
         assert!(
-            text.contains("  Gemini API  ~$38.20 of a month's credit left"),
-            "{text}"
+            !line.contains("gemini-api") && !line.contains("Gemini API"),
+            "{line}\n{text}"
         );
-        for line in text
-            .lines()
-            .filter(|line| !line.starts_with("  Gemini API"))
-        {
-            assert!(
-                !line.contains("gemini-api") && !line.contains("Gemini API"),
-                "{line}\n{text}"
-            );
-        }
-        let data = card_json(&city_with_a_pool(kinds));
-        for key in ["routes", "kinds", "assignments"] {
-            if let Some(value) = data.get(key) {
-                assert!(!value.to_string().contains("gemini-api"), "{key}: {value}");
-            }
+    }
+    let data = card_json(&city_with_a_pool());
+    for key in ["kinds", "assignments"] {
+        if let Some(value) = data.get(key) {
+            assert!(!value.to_string().contains("gemini-api"), "{key}: {value}");
         }
     }
 }

@@ -33,15 +33,17 @@ stale_hours = 2
 mayor_provider = "claude"
 meters = { "claude:Fable" = { within = "claude", use = "design" } }
 brainstorm_cost = 2
-groups = {}
+[policy]
+speed = "standard"
+second = "none"
 [providers.claude]
 reader = "claude-oauth-usage"
 [providers.codex]
 reader = "codex-session-files"
 [classes.middleweight]
-claude = { id = "claude-sonnet-5-5", name = "Sonnet" }
+claude = { id = "claude-sonnet-5-5", name = "Sonnet", effort = "high" }
 [classes.heavyweight]
-codex = { id = "gpt-6.1-sol", name = "Sol" }
+codex = { id = "gpt-6.1-sol", name = "Sol", effort = "high" }
 "#;
 
 struct ModelsCity {

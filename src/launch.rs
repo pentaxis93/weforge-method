@@ -182,9 +182,7 @@ fn policy_for(
         return Ok(None);
     }
     let table = table::load(&city)?;
-    let Some(policy) = &table.policy else {
-        return Ok(None);
-    };
+    let policy = &table.policy;
     // An alias that cannot be read is logged on its own; it has no record.
     let Some(alias) = alias else {
         return Ok(None);

@@ -1115,14 +1115,12 @@ fn a_move_in_a_city_of_the_new_shape_runs_policy_apply_after_it() {
 }
 
 #[test]
-fn a_move_in_a_city_of_todays_shape_does_not_run_policy_apply() {
-    for table in ["groups = {}\n", ""] {
-        let (f, output) = moved_with_table(table);
-        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-        assert!(stdout(&output).starts_with("moved:"), "{}", stdout(&output));
-        assert!(!stdout(&output).contains("policy:"));
-        assert!(!tools(&f).iter().any(|tool| tool == "weforge-policy"));
-    }
+fn a_move_in_a_city_without_policy_does_not_run_policy_apply() {
+    let (f, output) = moved_with_table("");
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(stdout(&output).starts_with("moved:"), "{}", stdout(&output));
+    assert!(!stdout(&output).contains("policy:"));
+    assert!(!tools(&f).iter().any(|tool| tool == "weforge-policy"));
 }
 
 #[test]

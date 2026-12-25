@@ -719,37 +719,8 @@ tier = "middleweight"
 why = "After a detailed plan, a middleweight model is plenty."
 "#;
 
-/// A table of today's shape: groups of roles, no `[policy]`.
-const TODAY_TABLE: &str = r#"dir = "state"
-stale_hours = 2
-mayor_provider = "claude"
-brainstorm_cost = 2
-
-[providers.claude]
-reader = "claude-oauth-usage"
-
-[classes.premium]
-claude = { id = "claude-fable-5-2", name = "Fable" }
-[classes.heavyweight]
-claude = { id = "claude-opus-5-5", name = "Opus" }
-[classes.middleweight]
-claude = { id = "claude-sonnet-5-5", name = "Sonnet" }
-[classes.lightweight]
-claude = { id = "claude-haiku-5-5", name = "Haiku" }
-
-[groups.implement]
-roles = ["superpowers.implementer"]
-min = "middleweight"
-max = "heavyweight"
-formula = "superpowers-build-from-convoy"
-default = "claude-sonnet-5-5"
-standing = ["claude-sonnet-5-5"]
-effort = { claude = "high" }
-"#;
-
 impl Fixture {
-    /// Make the city one of the new shape: its table, and the provider Gas
-    /// City gives an agent that names none.
+    /// Give the city its capacity table and default provider.
     fn policy_city(&self) {
         self.codex_allows(true);
         fs::write(self.city.join("capacity.toml"), POLICY_TABLE).unwrap();
@@ -1509,57 +1480,6 @@ fn a_bead_in_each_store_is_two_charges_and_is_refused() {
         stderr(&output)
     );
     made_nothing(&f);
-}
-
-#[test]
-fn a_city_of_todays_shape_starts_as_today_says_so_once_and_refuses_kind_and_move() {
-    let mut f = Fixture::new();
-    fs::write(f.city.join("capacity.toml"), TODAY_TABLE).unwrap();
-    f.rigs();
-    f.forge_head();
-    f.sessions(json!([]));
-    f.session_new("rig/weforge-method.hand", true);
-
-    let output = f.run(&["rig", SLUG, "--no-attach"]);
-
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    assert_eq!(
-        stderr(&output).matches("no policy yet").count(),
-        1,
-        "{}",
-        stderr(&output)
-    );
-    assert!(!stdout(&output).iter().any(|line| line.starts_with("kind:")));
-    assert!(!f.city.join("state/hands.json").exists());
-    assert!(!called(&f, &["bd", "--rig", "rig", "list"]));
-
-    // The form that needs a policy is refused in the same table, with that
-    // reason said once, and nothing is made.
-    for form in [
-        &["--kind", "review"][..],
-        &["--move", "up", "--reason", "r"],
-        &["--reason", "r"],
-    ] {
-        let mut f = Fixture::new();
-        fs::write(f.city.join("capacity.toml"), TODAY_TABLE).unwrap();
-        f.rigs();
-        let mut argv = vec!["rig", SLUG, "--no-attach"];
-        argv.extend_from_slice(form);
-        let refused = f.run(&argv);
-        assert_eq!(
-            refused.status.code(),
-            Some(2),
-            "{form:?}: {}",
-            stderr(&refused)
-        );
-        assert_eq!(
-            stderr(&refused).matches("no policy yet").count(),
-            1,
-            "{form:?}: {}",
-            stderr(&refused)
-        );
-        made_nothing(&f);
-    }
 }
 
 /// The fixture's repository as a project on `forge`, with the factory's

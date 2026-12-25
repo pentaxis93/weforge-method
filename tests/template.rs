@@ -272,7 +272,6 @@ fn each_copy_s_capacity_table_loads() {
         let table = table(provider);
         assert_eq!(table.dir, Path::new(".gc/weforge-capacity"));
         assert_eq!(table.providers.keys().collect::<Vec<_>>(), [provider]);
-        assert!(table.warnings.is_empty(), "{:?}", table.warnings);
     }
 }
 

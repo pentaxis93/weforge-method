@@ -81,18 +81,6 @@ roles = ["dog"]
 formula = "the dog's orders"
 "#;
 
-/// A table of today's shape, as `tests/capacity_models.rs` writes it.
-const TODAY_TABLE: &str = r#"dir = "state"
-stale_hours = 2
-mayor_provider = "claude"
-brainstorm_cost = 2
-groups = {}
-[providers.claude]
-reader = "claude-oauth-usage"
-[classes.middleweight]
-claude = { id = "claude-sonnet-5-5", name = "Sonnet" }
-"#;
-
 /// A city that keeps its own `mayor` beside the pack's `weforge-method.mayor`
 /// has one Mayor to name: the agent named exactly as the role.
 #[test]
@@ -572,30 +560,7 @@ fn show_prints_the_rest_where_gc_cannot_list_the_agents() {
     );
 }
 
-#[test]
-fn a_table_of_todays_shape_has_no_policy_yet() {
-    let city = PolicyCity::new(TODAY_TABLE);
-    for args in [&["show"][..], &["resolve", "design"]] {
-        let output = city.run(args);
-        assert_eq!(output.status.code(), Some(0), "{args:?}");
-        let stdout = String::from_utf8(output.stdout).unwrap();
-        assert_eq!(stdout.lines().count(), 1, "{args:?}: {stdout}");
-    }
-}
-
-#[test]
-fn check_warns_of_a_city_with_no_policy_and_exits_one() {
-    let city = PolicyCity::new(TODAY_TABLE);
-    let output = city.run(&["check"]);
-    let stdout = String::from_utf8(output.stdout).unwrap();
-    assert_eq!(output.status.code(), Some(1), "{stdout}");
-    let lines: Vec<&str> = stdout.lines().collect();
-    assert_eq!(lines[0], "warnings: 1, failures: 0", "{stdout}");
-    assert_eq!(lines.len(), 2, "{stdout}");
-    assert!(lines[1].starts_with("no-policy: "), "{stdout}");
-}
-
-/// A table of the new shape that lists only the Mayor, with Claude alone.
+/// A table that lists only the Mayor, with Claude alone.
 fn check_table(second: &str, roles: &str) -> String {
     format!(
         r#"dir = "state"

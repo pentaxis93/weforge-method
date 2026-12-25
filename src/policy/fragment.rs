@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use serde_json::{Value, json};
 
 use crate::capacity::routes::{self, State};
-use crate::capacity::table::{Shape, Table};
+use crate::capacity::table::Table;
 
 use super::resolve::{
     Move, Resolved, Start, launch_default, launch_provider, launch_route, resolve_with,
@@ -279,22 +279,16 @@ impl Patch {
     }
 }
 
-/// The fragment for `table`.
-///
-/// In a table of today's shape this is what the route tool renders from its
-/// state alone. In the new shape it is the header, the provider sections, and
-/// one entry for each agent in `agents` (qualified names, as the live listing
-/// gives them), each at its kind's tier. A kind that cannot be resolved is an
-/// error: the fragment names no agent at a model it was not given.
+/// The fragment for `table`: the header, the provider sections, and one entry
+/// for each agent in `agents` (qualified names, as the live listing gives
+/// them), each at its kind's tier. A kind that cannot be resolved is an error:
+/// the fragment names no agent at a model it was not given.
 pub fn render(
     table: &Table,
     state: &State,
     agents: &[String],
     providers: &Providers,
 ) -> Result<String, String> {
-    if table.shape() == Shape::Groups {
-        return Ok(routes::render(table, state));
-    }
     build(table, state, agents, providers).map(|(text, _)| text)
 }
 
@@ -319,16 +313,12 @@ fn build(
 /// agent's qualified name, its provider, model and effort after every
 /// entry of the fragment that reaches it, the standing assignment and the
 /// open proofs over the kind's tier, in the order the fragment writes them.
-/// A table of today's shape has none.
 pub fn applied(
     table: &Table,
     state: &State,
     agents: &[String],
     providers: &Providers,
 ) -> Result<Vec<Value>, String> {
-    if table.shape() == Shape::Groups {
-        return Ok(Vec::new());
-    }
     let (_, patches) = build(table, state, agents, providers)?;
     Ok(agents
         .iter()
@@ -349,11 +339,8 @@ pub fn applied(
 /// held to, and its launch default, which an agent the `applied` line does
 /// not name starts on: `{"floors": {provider: {model, effort}}, "launch":
 /// {...}}`, for each provider of the configuration or the fragment that the
-/// table names a model on. A table of today's shape has neither.
+/// table names a model on.
 pub fn starts(table: &Table, providers: &Providers) -> Result<Value, String> {
-    if table.shape() == Shape::Groups {
-        return Ok(json!({}));
-    }
     let providers = providers.declaring(table);
     let mut floors = serde_json::Map::new();
     let mut launch = serde_json::Map::new();
@@ -395,7 +382,7 @@ fn resolve(
 /// What every session of a provider is given at its start, in the section
 /// that declares the provider on Gas City's own.
 fn sections(table: &Table, providers: &Providers, text: &mut String) -> Result<(), String> {
-    let policy = table.policy.as_ref().expect("a table of the new shape");
+    let policy = &table.policy;
     let mut patches = String::new();
     for name in declared(table) {
         let floor = resolve(table, providers, "research", Some(name), None)?;

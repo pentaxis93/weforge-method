@@ -703,30 +703,15 @@ fn codex_agent_file_effort_and_lower_model_are_read_as_the_calls_own() {
 }
 
 #[test]
-fn legacy_and_missing_tables_are_completely_silent_in_both_harnesses() {
+fn missing_tables_are_completely_silent_in_both_harnesses() {
     for provider in ["claude", "codex"] {
-        for missing in [false, true] {
-            let city = City::new();
-            if missing {
-                fs::remove_file(city.0.path().join("capacity.toml")).unwrap();
-            } else {
-                fs::write(
-                    city.0.path().join("capacity.toml"),
-                    String::from("groups = {}\n")
-                        + &POLICY_TABLE
-                            .replace("[policy]\nspeed = \"standard\"\nsecond = \"none\"", ""),
-                )
-                .unwrap();
-            }
-            if !missing {
-                table::load(city.0.path()).expect("the legacy fixture is valid");
-            }
-            let output = city.run(provider, Some("liaison"), &city.event(provider));
-            assert!(output.status.success(), "{output:?}");
-            assert!(output.stdout.is_empty(), "{output:?}");
-            assert!(output.stderr.is_empty(), "{output:?}");
-            assert!(!city.0.path().join("state/policy.jsonl").exists());
-        }
+        let city = City::new();
+        fs::remove_file(city.0.path().join("capacity.toml")).unwrap();
+        let output = city.run(provider, Some("liaison"), &city.event(provider));
+        assert!(output.status.success(), "{output:?}");
+        assert!(output.stdout.is_empty(), "{output:?}");
+        assert!(output.stderr.is_empty(), "{output:?}");
+        assert!(!city.0.path().join("state/policy.jsonl").exists());
     }
 }
 

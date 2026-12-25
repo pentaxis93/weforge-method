@@ -8,71 +8,10 @@ use std::path::Path;
 
 use weforge_method::capacity;
 use weforge_method::capacity::readings::{self, Reading};
-use weforge_method::capacity::table::{self, Class, Shape};
+use weforge_method::capacity::table::{self, Class};
 use weforge_method::clock::Utc;
 
 const TABLE: &str = r#"dir = "state"
-stale_hours = 2
-mayor_provider = "claude"
-meters = { "claude:Fable" = { within = "claude", use = "design" } }
-brainstorm_cost = 2
-
-[providers.claude]
-reader = "claude-oauth-usage"
-[providers.codex]
-reader = "codex-session-files"
-
-[classes.premium]
-claude = { id = "claude-fable-5-2", name = "Fable" }
-codex = { id = "gpt-6-astra", name = "Astra" }
-[classes.heavyweight]
-claude = { id = "claude-opus-5-5", name = "Opus" }
-codex = { id = "gpt-6.1-sol", name = "Sol" }
-[classes.middleweight]
-claude = { id = "claude-sonnet-5-5", name = "Sonnet" }
-codex = { id = "gpt-6.1-terra", name = "Terra" }
-[classes.lightweight]
-claude = { id = "claude-haiku-5-5", name = "Haiku" }
-codex = { id = "gpt-6-luna", name = "Luna" }
-
-[groups.implement]
-roles = ["gc.run-operator", "gc.implementation-worker", "gc.publisher",
-         "superpowers.implementer", "superpowers.finisher",
-         "superpowers.review-fixer"]
-min = "middleweight"
-max = "heavyweight"
-formula = "superpowers-build-from-convoy"
-default = "gpt-6.1-sol"
-standing = ["gpt-6.1-sol", "claude-sonnet-5-5"]
-effort = { claude = "high", codex = "high" }
-
-[groups.review]
-roles = ["gc.implementation-reviewer", "gc.design-implementation-reviewer",
-         "gc.design-test-risk-reviewer", "gc.quality-judge",
-         "gc.review-synthesizer", "superpowers.code-reviewer",
-         "superpowers.code-quality-reviewer", "superpowers.plan-reviewer",
-         "superpowers.spec-reviewer"]
-min = "heavyweight"
-max = "heavyweight"
-formula = "superpowers-build-from-convoy"
-default = "gpt-6.1-sol"
-standing = ["gpt-6.1-sol", "claude-opus-5-5"]
-effort = { claude = "high", codex = "medium" }
-
-[groups.janitor]
-roles = ["dog"]
-min = "lightweight"
-max = "middleweight"
-formula = "the dog's orders"
-default = "claude-sonnet-5-5"
-standing = ["claude-sonnet-5-5"]
-effort = { claude = "high", codex = "high" }
-"#;
-
-/// The same head, providers and meters as `TABLE`, in the new shape: each
-/// class entry holds its effort, `[policy]` holds the two settings, and kinds
-/// stand where the groups stood.
-const POLICY_TABLE: &str = r#"dir = "state"
 stale_hours = 2
 mayor_provider = "claude"
 meters = { "claude:Fable" = { within = "claude", use = "design" } }
@@ -137,7 +76,7 @@ formula = "the dog's orders"
 "#;
 
 #[test]
-fn the_weforge_table_loads_with_its_groups_and_classes() {
+fn the_weforge_table_loads_with_its_policy_kinds_and_classes() {
     let city = tempfile::tempdir().unwrap();
     fs::write(city.path().join("capacity.toml"), TABLE).unwrap();
 
@@ -147,7 +86,20 @@ fn the_weforge_table_loads_with_its_groups_and_classes() {
     assert_eq!(model.name, "Terra");
     assert_eq!(model.provider, "codex");
     assert_eq!(model.class, Class::Middleweight);
-    assert_eq!(table.group_of_role("dog"), Some("janitor"));
+
+    assert_eq!(table.policy.speed, "standard");
+    assert_eq!(table.policy.second, "none");
+
+    let opus = &table.classes[&Class::Heavyweight]["claude"];
+    assert_eq!(opus.effort.as_deref(), Some("high"));
+
+    let design = &table.kinds["design"];
+    assert_eq!(design.provider.as_deref(), Some("claude"));
+    let orchestrate = &table.kinds["orchestrate"];
+    assert_eq!(orchestrate.roles, ["mayor", "weforge-method.liaison"]);
+    let upkeep = &table.kinds["upkeep"];
+    assert_eq!(upkeep.formula.as_deref(), Some("the dog's orders"));
+    assert_eq!(table.meters["claude:Fable"].within, "claude");
 }
 
 fn load_text(text: &str) -> Result<table::Table, String> {
@@ -174,52 +126,6 @@ fn a_meter_within_another_is_read_with_its_use() {
     let fable = &table.meters["claude:Fable"];
     assert_eq!(fable.within, "claude");
     assert_eq!(fable.purpose.as_deref(), Some("design"));
-    assert!(table.warnings.is_empty());
-}
-
-#[test]
-fn a_table_that_still_names_a_gated_meter_loads_with_a_warning() {
-    // A city's table drops `gated` after the program that retires it is
-    // installed; between the two the meter is read as within its provider's
-    // meter, with no use, and the warning says what to write instead.
-    let text = TABLE.replace(
-        "meters = { \"claude:Fable\" = { within = \"claude\", use = \"design\" } }",
-        "gated = \"claude:Fable\"",
-    );
-    assert!(text.contains("gated = "));
-    let table = load_text(&text).unwrap();
-    let fable = &table.meters["claude:Fable"];
-    assert_eq!(fable.within, "claude");
-    assert_eq!(fable.purpose, None);
-    assert_eq!(table.warnings.len(), 1);
-    assert!(
-        table.warnings[0].contains(
-            "`gated`, which is retired: replace it with a [meters.\"claude:Fable\"] \
-             table holding within = \"claude\" and use = \"<its use>\""
-        ),
-        "{}",
-        table.warnings[0]
-    );
-}
-
-#[test]
-fn a_gated_meter_that_cannot_be_within_its_provider_s_is_dropped_with_a_warning() {
-    // An older table loaded whatever `gated` named; one naming a provider's
-    // main meter or another provider's still loads, with nothing declared.
-    for gated in ["claude", "other:X"] {
-        let text = TABLE.replace(
-            "meters = { \"claude:Fable\" = { within = \"claude\", use = \"design\" } }",
-            &format!("gated = \"{gated}\""),
-        );
-        let table = load_text(&text).unwrap();
-        assert!(table.meters.is_empty(), "{gated}");
-        assert_eq!(table.warnings.len(), 1);
-        assert!(
-            table.warnings[0].contains("`gated`, which is retired and is not read: remove it"),
-            "{}",
-            table.warnings[0]
-        );
-    }
 }
 
 #[test]
@@ -255,42 +161,8 @@ fn a_meter_within_another_provider_s_or_a_nested_meter_is_refused() {
 }
 
 #[test]
-fn a_default_outside_its_range_is_refused() {
-    let text = TABLE.replace("default = \"gpt-6.1-sol\"", "default = \"gpt-6-luna\"");
-    assert!(load_text(&text).is_err());
-}
-
-#[test]
-fn a_standing_model_outside_its_range_is_refused() {
-    let text = TABLE.replace(
-        "standing = [\"gpt-6.1-sol\", \"claude-sonnet-5-5\"]",
-        "standing = [\"gpt-6-luna\"]",
-    );
-    assert!(load_text(&text).is_err());
-}
-
-#[test]
 fn an_unknown_reader_is_refused() {
     assert!(load_text(&TABLE.replace("codex-session-files", "not-a-reader")).is_err());
-}
-
-#[test]
-fn an_unknown_default_or_standing_model_is_refused() {
-    for text in [
-        TABLE.replace("default = \"gpt-6.1-sol\"", "default = \"unknown\""),
-        TABLE.replace(
-            "standing = [\"claude-sonnet-5-5\"]",
-            "standing = [\"unknown\"]",
-        ),
-    ] {
-        assert!(load_text(&text).is_err());
-    }
-}
-
-#[test]
-fn a_reversed_class_range_is_refused() {
-    let text = TABLE.replace("min = \"lightweight\"", "min = \"premium\"");
-    assert!(load_text(&text).is_err());
 }
 
 #[test]
@@ -520,7 +392,7 @@ fn the_separate_lock_blocks_an_append() {
     assert_eq!(readings::load(dir.path()).unwrap().len(), 1);
 }
 
-// ---- The new shape (Decisions 1, 2, 4, 5 and 7) ----
+// ---- Policy and kind validation ----
 
 /// The 1-based line of the one line of `text` holding `needle`.
 fn line_of(text: &str, needle: &str) -> usize {
@@ -545,67 +417,19 @@ fn refused_at(text: &str, line: usize) {
     );
 }
 
-#[test]
-fn a_table_of_today_s_shape_is_read_as_today() {
-    let table = load_text(TABLE).unwrap();
-    assert_eq!(table.shape(), Shape::Groups);
-    assert_eq!(table.group_of_role("dog"), Some("janitor"));
-    assert!(table.policy.is_none() && table.kinds.is_empty());
-
-    // An effort on a class is ignored in today's shape, so that a city can
-    // write its efforts before it writes its kinds.
-    let text = TABLE.replace(
-        "claude = { id = \"claude-opus-5-5\", name = \"Opus\" }",
-        "claude = { id = \"claude-opus-5-5\", name = \"Opus\", effort = \"high\" }",
-    );
-    assert_ne!(text, TABLE);
-    let table = load_text(&text).unwrap();
-    assert_eq!(table.shape(), Shape::Groups);
-    assert_eq!(table.group_of_role("dog"), Some("janitor"));
-}
-
-#[test]
-fn a_table_with_policy_is_the_new_shape() {
-    let table = load_text(POLICY_TABLE).unwrap();
-    assert_eq!(table.shape(), Shape::Policy);
-    assert!(table.groups.is_empty());
-
-    let policy = table.policy.as_ref().unwrap();
-    assert_eq!(policy.speed, "standard");
-    assert_eq!(policy.second, "none");
-
-    let opus = &table.classes[&Class::Heavyweight]["claude"];
-    assert_eq!(opus.effort.as_deref(), Some("high"));
-
-    let design = &table.kinds["design"];
-    assert_eq!(design.provider.as_deref(), Some("claude"));
-    let orchestrate = &table.kinds["orchestrate"];
-    assert_eq!(orchestrate.roles, ["mayor", "weforge-method.liaison"]);
-    let upkeep = &table.kinds["upkeep"];
-    assert_eq!(upkeep.formula.as_deref(), Some("the dog's orders"));
-
-    // The head, providers and meters read as they do in today's shape.
-    assert_eq!(
-        table.model("gpt-6.1-terra").unwrap().class,
-        Class::Middleweight
-    );
-    assert_eq!(table.meters["claude:Fable"].within, "claude");
-}
-
-// Each refusal below names the line of the value at fault; the shape faults
-// name the first offending table's header, and a table of neither shape
-// names line 1.
+// Each refusal below names the line of the value at fault; missing `[policy]`
+// with no `[kinds.*]` or `[launch]` names line 1.
 
 #[test]
 fn a_kind_outside_the_vocabulary_is_refused() {
-    let text = format!("{POLICY_TABLE}\n[kinds.brainstorm]\ntier = \"middleweight\"\n");
+    let text = format!("{TABLE}\n[kinds.brainstorm]\ntier = \"middleweight\"\n");
     refused_at(&text, line_of(&text, "[kinds.brainstorm]"));
 }
 
 #[test]
 fn a_kind_whose_tier_no_provider_holds_a_model_for_is_refused() {
     // The lightweight class has no entry for either provider.
-    let text = POLICY_TABLE
+    let text = TABLE
         .replace(
             "claude = { id = \"claude-haiku-5-5\", name = \"Haiku\", effort = \"high\" }\n",
             "",
@@ -620,14 +444,14 @@ fn a_kind_whose_tier_no_provider_holds_a_model_for_is_refused() {
 
 #[test]
 fn an_effort_off_the_list_is_refused() {
-    let text = POLICY_TABLE.replace(
+    let text = TABLE.replace(
         "name = \"Opus\", effort = \"high\"",
         "name = \"Opus\", effort = \"ultracode\"",
     );
     refused_at(&text, line_of(&text, "effort = \"ultracode\""));
     // Codex's own extra values are not on the city's list either.
     for effort in ["ultra", "none", "minimal"] {
-        let text = POLICY_TABLE.replace(
+        let text = TABLE.replace(
             "name = \"Sol\", effort = \"high\"",
             &format!("name = \"Sol\", effort = \"{effort}\""),
         );
@@ -636,8 +460,8 @@ fn an_effort_off_the_list_is_refused() {
 }
 
 #[test]
-fn a_class_entry_with_no_effort_is_refused_in_the_new_shape() {
-    let text = POLICY_TABLE.replace(
+fn a_class_entry_with_no_effort_is_refused() {
+    let text = TABLE.replace(
         "name = \"Terra\", effort = \"high\" }",
         "name = \"Terra\" }",
     );
@@ -646,18 +470,18 @@ fn a_class_entry_with_no_effort_is_refused_in_the_new_shape() {
 
 #[test]
 fn a_tie_to_a_provider_the_table_does_not_name_is_refused() {
-    let text = POLICY_TABLE.replace(
+    let text = TABLE.replace(
         "tier = \"premium\"\nprovider = \"claude\"",
         "tier = \"premium\"\nprovider = \"gemini\"",
     );
-    assert_ne!(text, POLICY_TABLE);
+    assert_ne!(text, TABLE);
     refused_at(&text, line_of(&text, "provider = \"gemini\""));
 }
 
 #[test]
 fn a_tie_to_a_provider_with_no_model_at_the_kind_s_tier_is_refused() {
     // Design is premium; Codex holds no premium model in this table.
-    let text = POLICY_TABLE
+    let text = TABLE
         .replace(
             "codex = { id = \"gpt-6-astra\", name = \"Astra\", effort = \"high\" }\n",
             "",
@@ -673,13 +497,13 @@ fn a_tie_to_a_provider_with_no_model_at_the_kind_s_tier_is_refused() {
 #[test]
 fn a_role_listed_by_two_kinds_is_refused() {
     // The later listing in the file is the one at fault: the last line.
-    let text = format!("{POLICY_TABLE}\n[kinds.deploy]\nroles = [\"dog\"]\n");
+    let text = format!("{TABLE}\n[kinds.deploy]\nroles = [\"dog\"]\n");
     refused_at(&text, text.lines().count());
 }
 
 #[test]
 fn the_hand_s_agent_listed_by_a_kind_is_refused() {
-    let text = format!("{POLICY_TABLE}\n[kinds.deploy]\nroles = [\"weforge-method.hand\"]\n");
+    let text = format!("{TABLE}\n[kinds.deploy]\nroles = [\"weforge-method.hand\"]\n");
     refused_at(&text, line_of(&text, "weforge-method.hand"));
 }
 
@@ -687,62 +511,73 @@ fn the_hand_s_agent_listed_by_a_kind_is_refused() {
 fn the_hand_s_agent_listed_by_its_bare_role_name_is_refused() {
     // `hand` matches `weforge-method.hand` once its binding is removed, as
     // `dog` matches `bd.dog`, so it is the hand's agent listed all the same.
-    let text = format!("{POLICY_TABLE}\n[kinds.deploy]\nroles = [\"hand\"]\n");
+    let text = format!("{TABLE}\n[kinds.deploy]\nroles = [\"hand\"]\n");
     refused_at(&text, line_of(&text, "roles = [\"hand\"]"));
 }
 
 #[test]
 fn a_speed_or_a_second_off_their_values_is_refused() {
-    let text = POLICY_TABLE.replace("speed = \"standard\"", "speed = \"turbo\"");
+    let text = TABLE.replace("speed = \"standard\"", "speed = \"turbo\"");
     refused_at(&text, line_of(&text, "speed = \"turbo\""));
-    let text = POLICY_TABLE.replace("second = \"none\"", "second = \"huge\"");
+    let text = TABLE.replace("second = \"none\"", "second = \"huge\"");
     refused_at(&text, line_of(&text, "second = \"huge\""));
     // `second` may also be a tier, and `speed` may be fast.
-    let text = POLICY_TABLE
+    let text = TABLE
         .replace("speed = \"standard\"", "speed = \"fast\"")
         .replace("second = \"none\"", "second = \"heavyweight\"");
     assert!(load_text(&text).is_ok());
 }
 
 #[test]
-fn groups_beside_policy_or_kinds_without_policy_or_neither_are_refused() {
+fn groups_and_missing_policy_are_refused() {
+    let head = TABLE.split_once("[policy]").unwrap().0;
+    let groups = "[groups.implement]\nroles = [\"dog\"]\nmin = \"middleweight\"\nmax = \"heavyweight\"\nformula = \"f\"\ndefault = \"gpt-6.1-sol\"\nstanding = [\"gpt-6.1-sol\"]\neffort = { claude = \"high\" }\n";
+
+    // A `[groups]` table alone is refused with one plain line naming what the
+    // table needs.
+    let text = format!("{head}{groups}");
+    let error = load_text(&text).expect_err("groups must be refused");
+    assert_eq!(error.lines().count(), 1, "{error}");
+    assert!(error.contains("[policy]"), "{error}");
+    assert!(
+        error.contains(&format!(
+            "capacity.toml:{}:",
+            line_of(&text, "[groups.implement]")
+        )),
+        "{error}"
+    );
+
     // Groups beside `[policy]`.
-    let groups = TABLE.split_once("[groups.implement]").unwrap().1;
-    let text = format!("{POLICY_TABLE}\n[groups.implement]{groups}");
+    let text = format!("{TABLE}\n{groups}");
     refused_at(&text, line_of(&text, "[groups.implement]"));
 
+    // Empty `[groups]` alone.
+    let text = format!("{head}\n[groups]\n");
+    refused_at(&text, line_of(&text, "[groups]"));
+
     // Kinds and no `[policy]`.
-    let text = POLICY_TABLE.replace("[policy]\nspeed = \"standard\"\nsecond = \"none\"\n", "");
-    assert_ne!(text, POLICY_TABLE);
+    let text = TABLE.replace("[policy]\nspeed = \"standard\"\nsecond = \"none\"\n", "");
+    assert_ne!(text, TABLE);
     refused_at(&text, line_of(&text, "[kinds.design]"));
 
     // Neither groups nor `[policy]`.
-    let (head, _) = TABLE.split_once("[groups.implement]").unwrap();
     refused_at(head, 1);
 
     // Groups beside kinds and no `[policy]` names the groups.
-    let text = POLICY_TABLE.replace("[policy]\nspeed = \"standard\"\nsecond = \"none\"\n", "");
-    let text = format!("{text}\n[groups.implement]{groups}");
+    let text = TABLE.replace("[policy]\nspeed = \"standard\"\nsecond = \"none\"\n", "");
+    let text = format!("{text}\n{groups}");
     refused_at(&text, line_of(&text, "[groups.implement]"));
 }
 
 #[test]
 fn an_empty_groups_beside_policy_is_named_by_its_own_line_not_a_comment() {
     // A comment that mentions groups comes first; the refusal names the key.
-    let text = POLICY_TABLE.replace(
+    let text = TABLE.replace(
         "dir = \"state\"\n",
         "# the groups below are retired\ndir = \"state\"\ngroups = {}\n",
     );
-    assert_ne!(text, POLICY_TABLE);
+    assert_ne!(text, TABLE);
     refused_at(&text, line_of(&text, "groups = {}"));
-}
-
-#[test]
-fn a_table_with_empty_groups_is_still_today_s_shape() {
-    let head = TABLE.split_once("[groups.implement]").unwrap().0;
-    let table = load_text(&format!("{head}\n[groups]\n")).unwrap();
-    assert_eq!(table.shape(), Shape::Groups);
-    assert!(table.groups.is_empty());
 }
 
 // ---- Credit readings and the credit-ledger reader ----
@@ -815,20 +650,17 @@ fn credit_lines_do_not_disturb_meter_and_failure_lines() {
 }
 
 #[test]
-fn a_credit_provider_loads_in_a_groups_table_and_in_a_policy_table() {
-    for (text, shape) in [(TABLE, Shape::Groups), (POLICY_TABLE, Shape::Policy)] {
-        let table = load_text(&with_credit_provider(text)).unwrap();
-        assert_eq!(table.shape(), shape);
-        let provider = &table.providers["gemini-api"];
-        assert_eq!(provider.reader, "credit-ledger");
-        assert_eq!(
-            provider.socket.as_deref(),
-            Some(Path::new("/run/weforge-gemini/api.sock"))
-        );
-        assert_eq!(provider.label.as_deref(), Some("Gemini API"));
-        assert!(table.providers["claude"].socket.is_none());
-        assert!(table.providers["claude"].label.is_none());
-    }
+fn a_credit_provider_loads() {
+    let table = load_text(&with_credit_provider(TABLE)).unwrap();
+    let provider = &table.providers["gemini-api"];
+    assert_eq!(provider.reader, "credit-ledger");
+    assert_eq!(
+        provider.socket.as_deref(),
+        Some(Path::new("/run/weforge-gemini/api.sock"))
+    );
+    assert_eq!(provider.label.as_deref(), Some("Gemini API"));
+    assert!(table.providers["claude"].socket.is_none());
+    assert!(table.providers["claude"].label.is_none());
 }
 
 #[test]

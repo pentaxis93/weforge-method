@@ -59,7 +59,7 @@ use super::{
     remove_parked_refs, remove_worktree, say, short, text,
 };
 use crate::capacity::routes;
-use crate::capacity::table::{self, Shape};
+use crate::capacity::table;
 use crate::forge::project::{self, Forge};
 use crate::hand::Stop;
 use crate::litter::{LITTER, only_litter};
@@ -179,10 +179,7 @@ struct Sweep<'a> {
 fn sweep(dry: bool, city: Option<PathBuf>, env: &Env) -> Result<bool, Stop> {
     let city = lasting_path(find_city(city, env)?)?;
     // Only under a policy does the hand command take the lock.
-    let records = table::load(&city)
-        .ok()
-        .filter(|table| table.shape() == Shape::Policy)
-        .map(|table| table.dir(&city));
+    let records = table::load(&city).ok().map(|table| table.dir(&city));
     let mut s = Sweep {
         env,
         city,

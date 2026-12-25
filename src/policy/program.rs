@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use serde::Deserialize;
 
 use crate::capacity::routes;
-use crate::capacity::table::{self, Shape, Table};
+use crate::capacity::table::{self, Table};
 use crate::capacity::{self, Env};
 use crate::clock::Utc;
 use crate::process::{CommandError, Output, run_bounded};
@@ -100,24 +100,13 @@ pub fn run(args: Args, env: &Env) -> i32 {
             return 2;
         }
     };
-    for warning in &table.warnings {
-        eprintln!("policy: warning: {warning}");
-    }
-    if let Command::Check = args.command {
-        let found = check::check(&table, &city, env);
-        print!("{}", found.report());
-        return found.code();
-    }
-    if table.shape() == Shape::Groups {
-        if matches!(args.command, Command::Run { .. } | Command::Room { .. }) {
-            eprintln!("the city has no policy yet: capacity.toml is in today's shape");
-            return 2;
-        }
-        println!("the city has no policy yet: capacity.toml is in today's shape");
-        return 0;
-    }
     match args.command {
         Command::Admit => unreachable!("admit has its own fail-open table loading"),
+        Command::Check => {
+            let found = check::check(&table, &city, env);
+            print!("{}", found.report());
+            found.code()
+        }
         Command::Run {
             kind,
             provider,
@@ -186,7 +175,6 @@ pub fn run(args: Args, env: &Env) -> i32 {
                 }
             }
         }
-        Command::Check => unreachable!("check is answered before the shape is read"),
         Command::Resolve { kind, provider } => {
             match resolve(&table, &city, &kind, provider.as_deref(), None) {
                 Ok(resolved) => {
@@ -286,10 +274,8 @@ fn show(table: &Table, city: &Path, env: &Env) -> i32 {
             }
         }
     }
-    if let Some(policy) = &table.policy {
-        println!("speed {}", policy.speed);
-        println!("second {}", policy.second);
-    }
+    println!("speed {}", table.policy.speed);
+    println!("second {}", table.policy.second);
     // The configuration's providers say which agents are Gas City's own for a
     // provider; where gc cannot show it, none is taken for one.
     let providers = listing.as_ref().ok().and_then(|_| {

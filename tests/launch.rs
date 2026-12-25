@@ -458,34 +458,6 @@ why = "After a detailed plan, a middleweight model is plenty."
 tier = "middleweight"
 "#;
 
-/// A city of today's shape: no `[policy]`.
-const TODAY_TABLE: &str = r#"dir = "state"
-stale_hours = 2
-mayor_provider = "claude"
-brainstorm_cost = 2
-
-[providers.claude]
-reader = "claude-oauth-usage"
-
-[classes.premium]
-claude = { id = "claude-fable-5-2", name = "Fable" }
-[classes.heavyweight]
-claude = { id = "claude-opus-5-5", name = "Opus" }
-[classes.middleweight]
-claude = { id = "claude-sonnet-5-5", name = "Sonnet" }
-[classes.lightweight]
-claude = { id = "claude-haiku-5-5", name = "Haiku" }
-
-[groups.implement]
-roles = ["superpowers.implementer"]
-min = "middleweight"
-max = "heavyweight"
-formula = "superpowers-build-from-convoy"
-default = "claude-sonnet-5-5"
-standing = ["claude-sonnet-5-5"]
-effort = { claude = "high" }
-"#;
-
 /// A city holding `table` as its `capacity.toml`.
 fn city_with(table: &str) -> tempfile::TempDir {
     let city = tempfile::tempdir().unwrap();
@@ -734,16 +706,4 @@ fn a_codex_hand_keeps_its_provider_and_records_the_moved_tier() {
         .unwrap();
     assert_eq!(second_session.status.code(), Some(1));
     assert!(launch_log(city.path()).contains("belongs to an earlier session"));
-}
-
-#[test]
-fn a_city_of_todays_shape_starts_as_passed_with_no_line() {
-    let stand = Stand::named("claude");
-    let city = city_with(TODAY_TABLE);
-    let started = stand.started(Some(RIG_ALIAS), Some(city.path()), &GAS_CITY_ARGUMENTS);
-    assert_eq!(
-        started.arguments,
-        named_and_remote("twin · alpha", &GAS_CITY_ARGUMENTS)
-    );
-    assert_eq!(launch_log(city.path()), "", "no policy, no line");
 }

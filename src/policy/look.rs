@@ -338,9 +338,7 @@ impl Reading<'_> {
     /// The checks that hold whatever the turn was let through as: a second
     /// model, and a faster tier.
     fn extras(&self, report: &mut Report, kind: &str, turn: &Turn) {
-        let Some(policy) = &self.table.policy else {
-            return;
-        };
+        let policy = &self.table.policy;
         if let Some(advisor) = &turn.advisor {
             let limit = TIERS
                 .iter()

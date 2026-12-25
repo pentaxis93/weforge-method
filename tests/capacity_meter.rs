@@ -96,7 +96,9 @@ mayor_provider = "claude"
 meters = {{ "claude:Fable" = {{ within = "claude", use = "design" }} }}
 brainstorm_cost = 2
 classes = {{}}
-groups = {{}}
+[policy]
+speed = "standard"
+second = "none"
 [providers.claude]
 reader = "{claude}"
 [providers.codex]

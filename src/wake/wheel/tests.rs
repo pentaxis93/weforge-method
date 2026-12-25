@@ -51,8 +51,7 @@ fn sweep_reminds_then_resumes_one_charge_from_the_pushed_close() {
     reminds_then_resumes(None, false);
 }
 
-/// The tables are cut to what `takes_kind` reads: one of the new shape, and
-/// one of today's, which Babbie's city held when the wake first named a kind.
+/// A minimal table for `takes_kind`.
 const POLICY_TABLE: &str = r#"dir = "state"
 stale_hours = 2
 mayor_provider = "claude"
@@ -73,37 +72,9 @@ tier = "middleweight"
 why = "After a detailed plan, a middleweight model is plenty."
 "#;
 
-const TODAY_TABLE: &str = r#"dir = "state"
-stale_hours = 2
-mayor_provider = "claude"
-brainstorm_cost = 2
-
-[providers.claude]
-reader = "claude-oauth-usage"
-
-[classes.middleweight]
-claude = { id = "claude-sonnet-5-5", name = "Sonnet" }
-[classes.heavyweight]
-claude = { id = "claude-opus-5-5", name = "Opus" }
-
-[groups.implement]
-roles = ["superpowers.implementer"]
-min = "middleweight"
-max = "heavyweight"
-formula = "superpowers-build-from-convoy"
-default = "claude-sonnet-5-5"
-standing = ["claude-sonnet-5-5"]
-effort = { claude = "high" }
-"#;
-
 #[test]
 fn sweep_names_the_kind_only_in_a_city_with_a_policy() {
     reminds_then_resumes(Some(POLICY_TABLE), true);
-}
-
-#[test]
-fn sweep_names_no_kind_in_a_city_of_todays_shape() {
-    reminds_then_resumes(Some(TODAY_TABLE), false);
 }
 
 /// Run the sweep from a reminder to a started hand in a city whose

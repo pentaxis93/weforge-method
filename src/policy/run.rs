@@ -185,7 +185,7 @@ fn launch(table: &Table, city: &Path, env: &Env, resolved: &Resolved) -> Result<
         .envs(env)
         .env("GC_PROVIDER", &resolved.provider);
     let floor = resolve::resolve(table, city, "research", Some(&resolved.provider), None)?;
-    let policy = table.policy.as_ref().ok_or("the city has no policy")?;
+    let policy = &table.policy;
     if resolved.provider == "claude" {
         command.args(["--model", &resolved.model, "--effort", &resolved.effort]);
         command

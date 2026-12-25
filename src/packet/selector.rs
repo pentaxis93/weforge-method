@@ -18,7 +18,7 @@ use super::config::Config;
 use super::selection::Selection;
 use super::stage::{self, Inputs};
 use super::{Env, PacketError, deps, privacy, scan::read_question};
-use crate::capacity::table::{self, Class, Shape, same_model};
+use crate::capacity::table::{self, same_model};
 use crate::policy::resolve;
 use crate::process::{self, CommandError};
 
@@ -145,7 +145,7 @@ pub fn keep_reply(config: &Config, reply: &str, error: PacketError) -> PacketErr
 struct Model {
     provider: String,
     id: String,
-    effort: Option<String>,
+    effort: String,
     env: Vec<(&'static str, &'static str)>,
 }
 
@@ -154,49 +154,21 @@ struct Model {
 /// one with no model, fails the cut (exit `1`).
 fn model(city: &Path, provider: Option<&str>) -> Result<Model, PacketError> {
     let table = table::load(city).map_err(PacketError::Usage)?;
-    let found = match table.shape() {
-        Shape::Policy => {
-            // The kind's tie decides unless `--provider` is given.
-            let resolved = resolve::resolve(&table, city, "research", provider, None)
-                .map_err(PacketError::Failed)?;
-            let policy = table
-                .policy
-                .as_ref()
-                .expect("the policy shape has a policy");
-            let mut env = Vec::new();
-            if policy.speed == "standard" {
-                env.push(("CLAUDE_CODE_DISABLE_FAST_MODE", "1"));
-            }
-            if policy.second == "none" {
-                env.push(("CLAUDE_CODE_DISABLE_ADVISOR_TOOL", "1"));
-            }
-            Model {
-                provider: resolved.provider,
-                id: resolved.model,
-                effort: Some(resolved.effort),
-                env,
-            }
-        }
-        Shape::Groups => {
-            let provider = match provider {
-                Some(provider) => provider.to_string(),
-                None => resolve::city_provider(city).map_err(PacketError::Usage)?,
-            };
-            only_claude(&provider)?;
-            let id = resolve::model_at(&table, Class::Middleweight, &provider)
-                .map(|model| model.id.clone())
-                .ok_or_else(|| {
-                    PacketError::Failed(format!(
-                        "capacity.toml has no middleweight model for {provider}"
-                    ))
-                })?;
-            Model {
-                provider,
-                id,
-                effort: None,
-                env: Vec::new(),
-            }
-        }
+    // The kind's tie decides unless `--provider` is given.
+    let resolved =
+        resolve::resolve(&table, city, "research", provider, None).map_err(PacketError::Failed)?;
+    let mut env = Vec::new();
+    if table.policy.speed == "standard" {
+        env.push(("CLAUDE_CODE_DISABLE_FAST_MODE", "1"));
+    }
+    if table.policy.second == "none" {
+        env.push(("CLAUDE_CODE_DISABLE_ADVISOR_TOOL", "1"));
+    }
+    let found = Model {
+        provider: resolved.provider,
+        id: resolved.model,
+        effort: resolved.effort,
+        env,
     };
     only_claude(&found.provider)?;
     Ok(found)
@@ -216,7 +188,7 @@ fn only_claude(provider: &str) -> Result<(), PacketError> {
 
 /// The harness's arguments for `model`, the prompt last.
 fn arguments(model: &Model, prompt: &str) -> Vec<OsString> {
-    let mut arguments: Vec<OsString> = [
+    let arguments: Vec<OsString> = [
         "--print",
         "--restricted",
         "--strict-mcp-config",
@@ -229,14 +201,13 @@ fn arguments(model: &Model, prompt: &str) -> Vec<OsString> {
         "json",
         "--model",
         &model.id,
+        "--effort",
+        &model.effort,
+        prompt,
     ]
     .iter()
     .map(OsString::from)
     .collect();
-    if let Some(effort) = &model.effort {
-        arguments.extend(["--effort".into(), effort.into()]);
-    }
-    arguments.push(prompt.into());
     arguments
 }
 
@@ -535,7 +506,7 @@ mod tests {
         let model = Model {
             provider: "claude".into(),
             id: "model-mid".into(),
-            effort: Some("high".into()),
+            effort: "high".into(),
             env: Vec::new(),
         };
         let text: Vec<String> = arguments(&model, "go")

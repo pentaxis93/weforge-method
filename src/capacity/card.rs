@@ -17,7 +17,7 @@ use super::queue::{Queue, Rows};
 use super::readers;
 use super::readings::{self, Reading};
 use super::routes::{self, State, Usable};
-use super::table::{Class, Shape, Table, provider_of};
+use super::table::{Table, provider_of};
 use crate::clock::Utc;
 use crate::process;
 use crate::workflow::{self, StoreRead};
@@ -37,14 +37,6 @@ pub enum Proof {
     Unproven,
 }
 
-pub struct Route {
-    pub group: String,
-    pub model: String,
-    pub alternate: Option<String>,
-    pub proof: Proof,
-    pub set_apart: usize,
-}
-
 /// One provider's model at a convoy kind's tier, with its standing.
 pub struct KindProvider {
     pub provider: String,
@@ -53,8 +45,7 @@ pub struct KindProvider {
     pub proof: Proof,
 }
 
-/// A convoy kind in a table of kinds: its tier and the providers that hold a
-/// model at it.
+/// A convoy kind: its tier and the providers that hold a model at it.
 pub struct KindRoute {
     pub kind: String,
     pub tier: String,
@@ -79,11 +70,10 @@ pub struct Card {
     pub at: Utc,
     pub pipeline: Pipeline,
     pub burn: Vec<Row>,
-    pub routes: Vec<Route>,
-    /// In a table of kinds: each convoy kind with its tier and providers.
+    /// Each convoy kind with its tier and providers.
     pub kinds: Vec<KindRoute>,
-    /// In a table of kinds: what each rig, or `city`, stands assigned, by
-    /// kind: an open proof's entries over the ordinary assignment's.
+    /// What each rig, or `city`, stands assigned, by kind: an open proof's
+    /// entries over the ordinary assignment's.
     pub assignments: BTreeMap<String, Vec<Assigned>>,
     pub warnings: Vec<String>,
     pub machine: Machine,
@@ -103,94 +93,36 @@ pub fn build(
     now: Utc,
 ) -> Card {
     let standing = routes::standing(table, proofs, harness);
-    let mut routes = Vec::new();
     let mut kinds = Vec::new();
-    let mut assignments = BTreeMap::new();
     let mut warnings = Vec::new();
-    if table.shape() == Shape::Policy {
-        for kind in routes::CONVOY_KINDS {
-            let Ok((class, _, _)) = crate::policy::resolve::tier_of(table, kind) else {
-                continue;
-            };
-            let providers = table
-                .providers
-                .keys()
-                .filter_map(|provider| {
-                    let model = crate::policy::resolve::model_at(table, class, provider)?;
-                    Some(KindProvider {
-                        provider: provider.clone(),
-                        model: model.name.clone(),
-                        effort: model.effort.clone(),
-                        proof: match routes::usable(table, &standing, kind, &model.id) {
-                            Usable::Proven => Proof::Proven,
-                            Usable::Due(_) => Proof::Due,
-                            Usable::Unproven => Proof::Unproven,
-                        },
-                    })
+    for kind in routes::CONVOY_KINDS {
+        let Ok((class, _, _)) = crate::policy::resolve::tier_of(table, kind) else {
+            continue;
+        };
+        let providers = table
+            .providers
+            .keys()
+            .filter_map(|provider| {
+                let model = crate::policy::resolve::model_at(table, class, provider)?;
+                Some(KindProvider {
+                    provider: provider.clone(),
+                    model: model.name.clone(),
+                    effort: model.effort.clone(),
+                    proof: match routes::usable(table, &standing, kind, &model.id) {
+                        Usable::Proven => Proof::Proven,
+                        Usable::Due(_) => Proof::Due,
+                        Usable::Unproven => Proof::Unproven,
+                    },
                 })
-                .collect();
-            kinds.push(KindRoute {
-                kind: kind.to_owned(),
-                tier: crate::policy::tier_name(class).to_owned(),
-                providers,
-            });
-        }
-        assignments = assigned(table, state);
+            })
+            .collect();
+        kinds.push(KindRoute {
+            kind: kind.to_owned(),
+            tier: crate::policy::tier_name(class).to_owned(),
+            providers,
+        });
     }
-    // A table of the new shape names kinds, not groups, and has no routes
-    // for the card to show.
-    if table.providers.len() > 1 && table.shape() == Shape::Groups {
-        for (name, group) in &table.groups {
-            let id = state.city.get(name).unwrap_or(&group.default);
-            let Some(model) = table.model(id) else {
-                warnings.push(format!("{name}: current route names an unknown model"));
-                continue;
-            };
-            let alternate = group
-                .standing
-                .iter()
-                .filter_map(|id| table.model(id))
-                .find(|other| other.provider != model.provider);
-            let mut apart = state
-                .roles
-                .iter()
-                .filter(|(role, selected)| group.roles.contains(role) && *selected != id)
-                .count();
-            for rig in state.rigs.values() {
-                apart += usize::from(rig.groups.get(name).is_some_and(|selected| selected != id));
-                apart += rig
-                    .roles
-                    .iter()
-                    .filter(|(role, selected)| group.roles.contains(role) && *selected != id)
-                    .count();
-            }
-            apart += state
-                .proofs
-                .values()
-                .filter(|proof| proof.pairs.get(name).is_some_and(|selected| selected != id))
-                .count();
-            routes.push(Route {
-                group: name.clone(),
-                model: match model.class {
-                    Class::Lightweight => "lightweight",
-                    Class::Middleweight => "middleweight",
-                    Class::Heavyweight => "heavyweight",
-                    Class::Premium => "premium",
-                }
-                .to_owned(),
-                proof: match alternate
-                    .as_ref()
-                    .and_then(|other| standing.get(&(name.clone(), other.id.clone())))
-                {
-                    Some(proof) if proof.due.is_empty() => Proof::Proven,
-                    Some(_) => Proof::Due,
-                    None => Proof::Unproven,
-                },
-                alternate: alternate.map(|other| other.name),
-                set_apart: apart,
-            });
-        }
-    }
+    let assignments = assigned(table, state);
     for (task, proof) in &state.proofs {
         if proofs
             .iter()
@@ -212,7 +144,6 @@ pub fn build(
         at: now,
         burn: burn::current(table, readings, live, now),
         pipeline,
-        routes,
         kinds,
         assignments,
         warnings,
@@ -413,24 +344,6 @@ pub fn json(card: &Card) -> Value {
                 burn
             })
             .collect();
-    let routes: Vec<_> = card
-        .routes
-        .iter()
-        .map(|route| {
-            json!({
-                "group": route.group,
-                "model": route.model,
-                "alternate": route.alternate,
-                "proven": route.proof == Proof::Proven,
-                "proof": match route.proof {
-                    Proof::Proven => "proven",
-                    Proof::Due => "smoke test due",
-                    Proof::Unproven => "unproven",
-                },
-                "set_apart": route.set_apart
-            })
-        })
-        .collect();
     let kinds: Vec<_> = card
         .kinds
         .iter()
@@ -487,7 +400,6 @@ pub fn json(card: &Card) -> Value {
         "queues": {"briefed": card.pipeline.queues.0, "queued": card.pipeline.queues.1},
         "pipeline": pipeline,
         "burn": burn,
-        "routes": routes,
         "kinds": kinds,
         "assignments": assignments,
         "warnings": warnings,
@@ -833,30 +745,6 @@ pub fn text(card: &Card) -> String {
             burn_text(row, card.at)
         ));
     }
-    if !card.routes.is_empty() {
-        let routes: Vec<_> = card
-            .routes
-            .iter()
-            .map(|route| {
-                let mut text = format!("{}: {}", route.group, route.model);
-                if let Some(other) = &route.alternate {
-                    text.push_str(&format!(
-                        " ({other} {})",
-                        match route.proof {
-                            Proof::Proven => "proven",
-                            Proof::Due => "smoke test due",
-                            Proof::Unproven => "unproven",
-                        }
-                    ));
-                }
-                if route.set_apart > 0 {
-                    text.push_str(&format!(", {} set apart", route.set_apart));
-                }
-                text
-            })
-            .collect();
-        out.push_str(&format!("Routes    {}\n", routes.join(" · ")));
-    }
     if !card.kinds.is_empty() {
         let kinds: Vec<_> = card
             .kinds
@@ -1117,15 +1005,9 @@ fn print_card(
     pipeline.unreadable.extend(unreadable);
     pipeline.unreadable.sort();
     pipeline.unreadable.dedup();
-    // A table of kinds reads each provider's harness as `route` does, so a
-    // standing the route command derives as due is not shown as proven.
-    let (harness, harness_warnings) = if table.shape() == Shape::Policy
-        || (table.providers.len() > 1 && table.shape() == Shape::Groups)
-    {
-        harness::current(table, city, env)
-    } else {
-        (BTreeMap::new(), Vec::new())
-    };
+    // Read each provider's harness as `route` does, so a standing the route
+    // command derives as due is not shown as proven.
+    let (harness, harness_warnings) = harness::current(table, city, env);
     let live = live();
     // The card is as of the time it is put together, so that a window that
     // reset while its stores and meters were read is not shown as current.

@@ -13,7 +13,7 @@ use serde_json::Value;
 
 use crate::capacity::Env;
 use crate::capacity::routes;
-use crate::capacity::table::{Class, Shape, Table};
+use crate::capacity::table::{Class, Table};
 
 use super::fragment::{self, Providers};
 use super::program::{
@@ -71,12 +71,6 @@ impl Findings {
 /// Check the city against its table.
 pub fn check(table: &Table, city: &Path, env: &Env) -> Findings {
     let mut found = Findings::default();
-    if table.shape() == Shape::Groups {
-        found.warnings.push(
-            "no-policy: the city has no policy yet: capacity.toml is in today's shape".into(),
-        );
-        return found;
-    }
     let dir = table.dir(city);
     let path = routes::fragment_path(city, &dir);
     match read_city(city, env) {
@@ -271,10 +265,7 @@ fn configuration_findings(table: &Table, config: &str, found: &mut Findings) {
     let Some(config) = value.get("config") else {
         return;
     };
-    let second = table
-        .policy
-        .as_ref()
-        .map_or("none", |policy| policy.second.as_str());
+    let second = table.policy.second.as_str();
     let ceiling = TIERS
         .iter()
         .find_map(|&(class, name)| (name == second).then_some(class));

@@ -1169,7 +1169,10 @@ fn credit(city: &City, basis: &str, read_at: u64) {
 stale_hours = 2
 mayor_provider = "claude"
 brainstorm_cost = 2
-groups = {}
+
+[policy]
+speed = "standard"
+second = "none"
 
 [providers.claude]
 reader = "claude-oauth-usage"
@@ -1180,7 +1183,7 @@ socket = "/nonexistent/gate.sock"
 label = "Gemini API"
 
 [classes.heavyweight]
-claude = { id = "claude-opus-5-5", name = "Opus" }
+claude = { id = "claude-opus-5-5", name = "Opus", effort = "high" }
 "#;
     fs::write(city.t.city.join("capacity.toml"), table).unwrap();
     fs::create_dir_all(city.t.city.join("capacity")).unwrap();

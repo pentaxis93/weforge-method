@@ -49,9 +49,7 @@ pub struct Provider {
 pub struct ModelName {
     pub id: String,
     pub name: String,
-    /// The class's effort for this provider. Required in the new shape and
-    /// ignored in today's, so that a city can write its efforts before its
-    /// kinds.
+    /// The class's effort for this provider.
     #[serde(default)]
     pub effort: Option<String>,
 }
@@ -65,18 +63,7 @@ pub struct Model {
     pub class: Class,
 }
 
-#[derive(Debug, Deserialize)]
-pub struct Group {
-    pub roles: Vec<String>,
-    pub min: Class,
-    pub max: Class,
-    pub formula: String,
-    pub default: String,
-    pub standing: Vec<String>,
-    pub effort: BTreeMap<String, String>,
-}
-
-/// The city-wide settings of a table in the new shape.
+/// The city-wide settings of the table.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Policy {
@@ -132,13 +119,6 @@ pub struct LaunchRoute {
     pub effort: Option<String>,
 }
 
-/// The shape a table takes: today's groups, or the policy's kinds.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Shape {
-    Groups,
-    Policy,
-}
-
 /// A meter that is part of another meter's capacity, not capacity beside it,
 /// with the one use the city puts it to.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -157,23 +137,13 @@ pub struct Table {
     pub stale_hours: u64,
     pub mayor_provider: String,
     pub brainstorm_cost: u32,
-    /// The retired `gated` key, read only to carry an older table.
-    #[serde(default)]
-    gated: Option<String>,
     /// Meters declared part of another, by meter name.
     #[serde(default)]
     pub meters: BTreeMap<String, Within>,
-    /// What the table's reading asks the city to change; nothing is refused.
-    #[serde(skip)]
-    pub warnings: Vec<String>,
     pub providers: BTreeMap<String, Provider>,
     pub classes: BTreeMap<Class, BTreeMap<String, ModelName>>,
-    /// Today's groups of roles; empty in the new shape.
-    #[serde(default)]
-    pub groups: BTreeMap<String, Group>,
-    /// The new shape's city-wide settings; its presence marks the shape.
-    #[serde(default)]
-    pub policy: Option<Policy>,
+    /// The city-wide policy settings.
+    pub policy: Policy,
     /// The kinds the table sets, by name; a kind it leaves out takes the
     /// pack's default.
     #[serde(default)]
@@ -188,8 +158,7 @@ pub struct Table {
 struct Spans {
     #[serde(default)]
     classes: BTreeMap<Class, BTreeMap<String, Spanned<EffortSpan>>>,
-    /// Present even when empty: a table that says `groups = {}` is in
-    /// today's shape.
+    /// Retired `[groups]`, read only to refuse it at its own line.
     groups: Option<BTreeMap<Spanned<String>, toml::Value>>,
     #[serde(default)]
     policy: Option<PolicySpan>,
@@ -239,32 +208,11 @@ pub fn load(city: &Path) -> Result<Table, String> {
     let path = city.join("capacity.toml");
     let text = fs::read_to_string(&path)
         .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
-    let mut table: Table = toml::from_str(&text)
+    let spans: Spans = toml::from_str(&text)
         .map_err(|error| format!("cannot parse {}: {error}", path.display()))?;
-    // A table written before meters could be declared within another names
-    // its one such meter `gated`. A scoped meter of a provider in the table is
-    // read as within that provider's meter, with no use, so that the meter and
-    // card keep working until the city rewrites it; any other is dropped.
-    if let Some(meter) = table.gated.take() {
-        let provider = provider_of(&meter).to_owned();
-        if meter.contains(':') && table.providers.contains_key(&provider) {
-            table.warnings.push(format!(
-                "{} names `gated`, which is retired: replace it with a \
-                 [meters.\"{meter}\"] table holding within = \"{provider}\" \
-                 and use = \"<its use>\"",
-                path.display()
-            ));
-            table.meters.entry(meter).or_insert(Within {
-                within: provider,
-                purpose: None,
-            });
-        } else {
-            table.warnings.push(format!(
-                "{} names `gated`, which is retired and is not read: remove it",
-                path.display()
-            ));
-        }
-    }
+    check_presence(&spans, &text, &path)?;
+    let table: Table = toml::from_str(&text)
+        .map_err(|error| format!("cannot parse {}: {error}", path.display()))?;
     for (meter, part) in &table.meters {
         if !table.providers.contains_key(provider_of(&part.within)) {
             return Err(format!(
@@ -301,70 +249,50 @@ pub fn load(city: &Path) -> Result<Table, String> {
             ));
         }
     }
-    check_shape(&table, &text, &path)?;
-    for (name, group) in &table.groups {
-        if group.min > group.max {
-            return Err(format!("group {name} has a reversed class range"));
-        }
-        for id in std::iter::once(&group.default).chain(&group.standing) {
-            let model = table
-                .model(id)
-                .ok_or_else(|| format!("group {name} names unknown model {id}"))?;
-            if model.class < group.min || model.class > group.max {
-                return Err(format!(
-                    "group {name} model {id} is outside its class range"
-                ));
-            }
-        }
-    }
+    check_table(&table, &spans, &text, &path)?;
     Ok(table)
 }
 
-/// Refuse a table that is in neither shape, or in the new shape and cannot be
-/// read whole, with the line at fault: `capacity.toml:<line>: <what>`.
-fn check_shape(table: &Table, text: &str, path: &Path) -> Result<(), String> {
-    let spans: Spans = toml::from_str(text)
-        .map_err(|error| format!("cannot parse {}: {error}", path.display()))?;
-    let at = |offset: usize, what: String| {
-        let line = text[..offset].matches('\n').count() + 1;
-        Err(format!("{}:{line}: {what}", path.display()))
-    };
-    let first = |starts: Vec<usize>| starts.into_iter().min();
+fn at_line(text: &str, path: &Path, offset: usize, what: String) -> Result<(), String> {
+    let line = text[..offset].matches('\n').count() + 1;
+    Err(format!("{}:{line}: {what}", path.display()))
+}
 
-    let has_policy = table.policy.is_some();
-    if let Some(groups) = &spans.groups
-        && (has_policy || !table.kinds.is_empty())
-    {
+/// Refuse a table that carries the retired `[groups]` section or lacks `[policy]`,
+/// naming the line at fault before deserializing the full table.
+fn check_presence(spans: &Spans, text: &str, path: &Path) -> Result<(), String> {
+    if let Some(groups) = &spans.groups {
         // An empty `groups = {}` has no key to name: name the line that
         // writes it, which a comment that mentions groups may precede.
         let keys = groups.keys().map(|key| key.span().start);
-        return at(
+        return at_line(
+            text,
+            path,
             keys.min().unwrap_or_else(|| groups_line(text)),
-            "groups cannot stand beside [policy] or [kinds.*]".into(),
+            "[groups] is retired; the table needs [policy] and [kinds.*]".into(),
         );
     }
-    if !has_policy && !table.kinds.is_empty() {
-        let start = first(spans.kinds.keys().map(|key| key.span().start).collect());
-        return at(
-            start.unwrap_or(0),
-            "[kinds.*] needs [policy], which marks the table's new shape".into(),
-        );
+    if spans.policy.is_none() {
+        if let Some(start) = spans.kinds.keys().map(|key| key.span().start).min() {
+            return at_line(text, path, start, "[kinds.*] needs [policy]".into());
+        }
+        if spans.launch.is_some() {
+            return at_line(
+                text,
+                path,
+                header_line(text, "launch"),
+                "[launch] needs [policy]".into(),
+            );
+        }
+        return at_line(text, path, 0, "the table needs [policy]".into());
     }
-    if spans.launch.is_some() && !has_policy {
-        return at(
-            header_line(text, "launch"),
-            "[launch] needs [policy], which marks the table's new shape".into(),
-        );
-    }
-    if !has_policy && spans.groups.is_none() {
-        return at(
-            0,
-            "the table has neither [groups.*] nor [policy]: it is in no shape".into(),
-        );
-    }
-    if !has_policy {
-        return Ok(());
-    }
+    Ok(())
+}
+
+/// Refuse a table that cannot be read whole, with the line at fault:
+/// `capacity.toml:<line>: <what>`.
+fn check_table(table: &Table, spans: &Spans, text: &str, path: &Path) -> Result<(), String> {
+    let at = |offset: usize, what: String| at_line(text, path, offset, what);
 
     for (class, providers) in &spans.classes {
         for (provider, entry) in providers {
@@ -735,24 +663,5 @@ impl Table {
         self.classes
             .values()
             .any(|models| models.contains_key(provider))
-    }
-
-    /// The shape the table is in: the new shape is marked by `[policy]`.
-    pub fn shape(&self) -> Shape {
-        if self.policy.is_some() {
-            Shape::Policy
-        } else {
-            Shape::Groups
-        }
-    }
-
-    pub fn group_of_role(&self, role: &str) -> Option<&str> {
-        self.groups.iter().find_map(|(name, group)| {
-            group
-                .roles
-                .iter()
-                .any(|value| value == role)
-                .then_some(name.as_str())
-        })
     }
 }

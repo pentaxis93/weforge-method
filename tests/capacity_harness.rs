@@ -209,7 +209,9 @@ fn current_collects_readable_harnesses_and_warns_for_the_rest() {
 stale_hours = 2
 mayor_provider = "claude"
 brainstorm_cost = 2
-groups = {}
+[policy]
+speed = "standard"
+second = "none"
 [providers.codex]
 reader = "codex-session-files"
 [providers.claude]
@@ -217,8 +219,8 @@ reader = "claude-oauth-usage"
 [providers.gemini]
 reader = "agy-usage"
 [classes.heavyweight]
-claude = { id = "claude-opus-5-5", name = "Opus" }
-codex = { id = "gpt-6.1-sol", name = "Sol" }
+claude = { id = "claude-opus-5-5", name = "Opus", effort = "high" }
+codex = { id = "gpt-6.1-sol", name = "Sol", effort = "high" }
 "#,
     )
     .unwrap();

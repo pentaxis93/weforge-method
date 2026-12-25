@@ -36,9 +36,8 @@ fn policy(city: &Path) -> Result<bool, String> {
     Ok(table.contains_key("policy"))
 }
 
-/// Whether the city's table is in the policy's shape, marked by `[policy]`. A
-/// table that is absent or cannot be read is not: `policy apply` reads it
-/// whole and refuses what it cannot.
+/// Whether the city's table holds `[policy]`. A table that is absent or cannot
+/// be read does not: `policy apply` reads it whole and refuses what it cannot.
 pub fn has_policy(city: &Path) -> bool {
     policy(city).unwrap_or(false)
 }

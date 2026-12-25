@@ -2,8 +2,7 @@
 //!
 //! The fragment is parsed as TOML and its values asserted, not its text. It is
 //! written by `weforge-policy apply` against the test double standing in for
-//! `gc`. A table of today's shape renders what `routes::render` rendered before
-//! the change, held by a golden file (`tests/fixtures/capacity/routes-today.toml`).
+//! `gc`.
 
 mod support;
 
@@ -14,7 +13,7 @@ use std::process::Output;
 
 use serde_json::{Map, Value, json};
 use support::Harness;
-use weforge_method::capacity::routes::{self, Assignment, Proof, Rig, State};
+use weforge_method::capacity::routes::{Assignment, Proof, State};
 use weforge_method::capacity::table::{self, Table};
 use weforge_method::policy::fragment::{self, Providers};
 use weforge_method::policy::resolve::Move;
@@ -83,69 +82,6 @@ why = "As the janitor runs today."
 roles = ["dog"]
 formula = "the dog's orders"
 "#;
-
-/// A table of today's shape: groups of roles, no `[policy]`.
-const TODAY_TABLE: &str = r#"dir = "state"
-stale_hours = 2
-mayor_provider = "claude"
-meters = { "claude:Fable" = { within = "claude", use = "design" } }
-brainstorm_cost = 2
-
-[providers.claude]
-reader = "claude-oauth-usage"
-[providers.codex]
-reader = "codex-session-files"
-
-[classes.premium]
-claude = { id = "claude-fable-5-2", name = "Fable" }
-codex = { id = "gpt-6-astra", name = "Astra" }
-[classes.heavyweight]
-claude = { id = "claude-opus-5-5", name = "Opus" }
-codex = { id = "gpt-6.1-sol", name = "Sol" }
-[classes.middleweight]
-claude = { id = "claude-sonnet-5-5", name = "Sonnet" }
-codex = { id = "gpt-6.1-terra", name = "Terra" }
-[classes.lightweight]
-claude = { id = "claude-haiku-5-5", name = "Haiku" }
-codex = { id = "gpt-6-luna", name = "Luna" }
-
-[groups.implement]
-roles = ["gc.run-operator", "gc.implementation-worker", "gc.publisher",
-         "superpowers.implementer", "superpowers.finisher",
-         "superpowers.review-fixer"]
-min = "middleweight"
-max = "heavyweight"
-formula = "superpowers-build-from-convoy"
-default = "gpt-6.1-sol"
-standing = ["gpt-6.1-sol", "claude-sonnet-5-5"]
-effort = { claude = "high", codex = "high" }
-
-[groups.review]
-roles = ["gc.implementation-reviewer", "gc.design-implementation-reviewer",
-         "gc.design-test-risk-reviewer", "gc.quality-judge",
-         "gc.review-synthesizer", "superpowers.code-reviewer",
-         "superpowers.code-quality-reviewer", "superpowers.plan-reviewer",
-         "superpowers.spec-reviewer"]
-min = "heavyweight"
-max = "heavyweight"
-formula = "superpowers-build-from-convoy"
-default = "gpt-6.1-sol"
-standing = ["gpt-6.1-sol", "claude-opus-5-5"]
-effort = { claude = "high", codex = "medium" }
-
-[groups.janitor]
-roles = ["dog"]
-min = "lightweight"
-max = "middleweight"
-formula = "the dog's orders"
-default = "claude-sonnet-5-5"
-standing = ["claude-sonnet-5-5"]
-effort = { claude = "high", codex = "high" }
-"#;
-
-/// The golden: what `routes::render` rendered for `TODAY_TABLE` and
-/// `today_state()` before the change.
-const TODAY_GOLDEN: &str = include_str!("fixtures/capacity/routes-today.toml");
 
 /// What `gc agent list --json` shows: the agents of the city's configuration.
 const AGENTS: [&str; 6] = [
@@ -562,42 +498,6 @@ fn a_table_with_one_provider_declares_that_provider_alone() {
     let fragment = render(&claude_only, &AGENTS, &BOTH);
     assert!(fragment["providers"].get("claude").is_some(), "{fragment}");
     assert!(fragment["providers"].get("codex").is_none(), "{fragment}");
-}
-
-fn today_state() -> State {
-    State {
-        city: BTreeMap::from([("implement".into(), "claude-sonnet-5-5".into())]),
-        roles: BTreeMap::from([("dog".into(), "claude-haiku-5-5".into())]),
-        rigs: BTreeMap::from([(
-            "alpha".into(),
-            Rig {
-                groups: BTreeMap::from([("review".into(), "claude-opus-5-5".into())]),
-                roles: BTreeMap::from([("gc.publisher".into(), "gpt-6.1-terra".into())]),
-            },
-        )]),
-        proofs: BTreeMap::from([(
-            "t1".into(),
-            Proof {
-                rig: "alpha".into(),
-                pairs: BTreeMap::from([("implement".into(), "claude-sonnet-5-5".into())]),
-            },
-        )]),
-        ..State::default()
-    }
-}
-
-#[test]
-fn a_table_of_todays_shape_renders_what_the_route_tool_rendered_before() {
-    let (_dir, table) = load(TODAY_TABLE);
-    let state = today_state();
-    assert_eq!(routes::render(&table, &state), TODAY_GOLDEN);
-    // The new render keeps that shape for a table of today's shape, listing
-    // and providers set aside.
-    let providers = Providers::new("claude", BOTH);
-    assert_eq!(
-        fragment::render(&table, &state, &[], &providers).unwrap(),
-        TODAY_GOLDEN
-    );
 }
 
 /// A city for `weforge-policy apply`, with the test double as `gc`.
@@ -1521,18 +1421,6 @@ fn apply_leaves_a_seeded_fragment_unchanged_when_it_refuses() {
     assert_eq!(fs::read_to_string(city.routes()).unwrap(), seeded);
 }
 
-#[test]
-fn apply_in_a_table_of_todays_shape_says_so_and_changes_nothing() {
-    let city = Apply::new();
-    fs::write(city.city.join("capacity.toml"), TODAY_TABLE).unwrap();
-    let output = city.run();
-    assert_eq!(output.status.code(), Some(0), "{}", text(&output));
-    let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
-    assert!(stdout.contains("the city has no policy yet"), "{stdout}");
-    assert!(!city.routes().exists(), "{}", text(&output));
-    assert!(city.calls().is_empty(), "{:?}", city.calls());
-}
-
 fn entries_of(fragment: &str) -> Vec<toml::Value> {
     let parsed: toml::Value = toml::from_str(fragment).expect("the fragment is TOML");
     parsed["patches"]["agent"].as_array().unwrap().clone()
@@ -1876,18 +1764,6 @@ fn a_proof_stands_over_an_assignment_in_the_snapshot_as_in_the_fragment() {
     assert_eq!(
         held(&applied, "alpha/gc.implementation-worker"),
         ("codex".into(), "gpt-6.1-terra".into(), "high".into())
-    );
-}
-
-#[test]
-fn a_table_of_todays_shape_has_no_snapshot() {
-    let (_dir, table) = load(TODAY_TABLE);
-    let providers = Providers::new("claude", BOTH);
-    let agents = vec!["mayor".to_owned()];
-    assert!(
-        fragment::applied(&table, &State::default(), &agents, &providers)
-            .unwrap()
-            .is_empty()
     );
 }
 

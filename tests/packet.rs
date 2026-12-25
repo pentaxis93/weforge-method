@@ -48,13 +48,12 @@ const READ_BY_MANY: &str = "oldname_alpha";
 const READ_IN_WORKINGS: &str = "oldname_beta";
 const READ_OUTSIDE_THE_ALLOW_LIST: &str = "oldname_gamma";
 
-/// The city's `capacity.toml` in today's shape, with the middleweight models
-/// the selector's tests name.
-const GROUPS_TABLE: &str = r#"dir = "state"
+/// The city's `capacity.toml`, with the middleweight models the selector's
+/// tests name.
+const CAPACITY_TABLE: &str = r#"dir = "state"
 stale_hours = 2
 mayor_provider = "claude"
 brainstorm_cost = 2
-groups = {}
 
 [providers.claude]
 reader = "none"
@@ -62,8 +61,16 @@ reader = "none"
 reader = "none"
 
 [classes.middleweight]
-claude = { id = "model-mid", name = "Mid" }
-codex = { id = "codex-mid", name = "CodexMid" }
+claude = { id = "model-mid", name = "Mid", effort = "medium" }
+codex = { id = "codex-mid", name = "CodexMid", effort = "low" }
+
+[policy]
+speed = "standard"
+second = "none"
+
+[kinds.research]
+tier = "middleweight"
+why = "Reading and reporting."
 "#;
 
 fn root() -> PathBuf {
@@ -737,7 +744,7 @@ impl Repos {
             workings,
         };
         repos.write_config("docs/site.md");
-        fs::write(repos.city.join("capacity.toml"), GROUPS_TABLE).unwrap();
+        fs::write(repos.city.join("capacity.toml"), CAPACITY_TABLE).unwrap();
         repos.write_stores();
         repos
     }
@@ -4034,6 +4041,8 @@ fn the_selector_runs_read_confined_in_the_staged_workspace() {
             "json",
             "--model",
             "model-mid",
+            "--effort",
+            "medium",
         ]
     );
     assert!(!arguments.iter().any(|argument| argument == "--add-dir"));
@@ -4041,8 +4050,7 @@ fn the_selector_runs_read_confined_in_the_staged_workspace() {
     assert!(prompt.contains("_packet/selection-rules.md"), "{prompt}");
 
     // It runs in a directory of the cut's own under the city's temporary one,
-    // with nothing on its standard input and neither policy variable set (the
-    // Groups shape names no policy).
+    // with nothing on its standard input and both policy variables set.
     let cwd = repos.claude_log("cwd");
     let staging = repos.city.join(".gc/tmp/weforge-packet");
     assert!(
@@ -4055,7 +4063,7 @@ fn the_selector_runs_read_confined_in_the_staged_workspace() {
         "CLAUDE_CODE_DISABLE_FAST_MODE",
         "CLAUDE_CODE_DISABLE_ADVISOR_TOOL",
     ] {
-        assert!(!keys.contains(key), "{key} was set: {keys}");
+        assert!(keys.contains(key), "{key} was not set: {keys}");
     }
 
     // The workspace is gone once the cut ends.
@@ -4347,20 +4355,9 @@ fn the_model_comes_from_capacity_toml_alone() {
         arguments[at + 1].clone()
     };
 
-    // Groups shape: the middleweight model of the city's provider, no effort.
-    let output = repos.selected_cut();
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    assert_eq!(model_of(&repos), "model-mid");
-    assert!(
-        !repos
-            .claude_args()
-            .iter()
-            .any(|argument| argument == "--effort")
-    );
-
-    // Policy shape: the model and effort the `research` kind resolves to, and
-    // both settings in the harness's environment. A move waiting in
-    // `moves.jsonl` is neither applied nor consumed.
+    // The model and effort the `research` kind resolves to, and both settings
+    // in the harness's environment. A move waiting in `moves.jsonl` is neither
+    // applied nor consumed.
     repos.restart("claude", &policy_table(None));
     let moves = repos.city.join("state/moves.jsonl");
     fs::create_dir_all(moves.parent().unwrap()).unwrap();
@@ -4400,35 +4397,36 @@ fn the_model_comes_from_capacity_toml_alone() {
         stderr(&output)
     );
 
-    // `--provider codex` is refused on either shape.
-    for table in [policy_table(Some("claude")), GROUPS_TABLE.to_string()] {
-        repos.restart("claude", &table);
-        repos.claude_prints_the_fixture_reply();
-        let output = repos.build_selected(
-            "schema-and-rules",
-            "site",
-            &["site"],
-            &["--provider", "codex"],
-        );
-        assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
-        assert!(stderr(&output).contains("codex has no read confinement"));
-    }
+    // `--provider codex` is refused.
+    repos.restart("claude", &policy_table(Some("claude")));
+    repos.claude_prints_the_fixture_reply();
+    let output = repos.build_selected(
+        "schema-and-rules",
+        "site",
+        &["site"],
+        &["--provider", "codex"],
+    );
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(stderr(&output).contains("codex has no read confinement"));
 
     // A provider with no middleweight model fails the cut.
     repos.restart(
         "claude",
-        &GROUPS_TABLE.replace("claude = { id = \"model-mid\", name = \"Mid\" }\n", ""),
+        &CAPACITY_TABLE.replace(
+            "claude = { id = \"model-mid\", name = \"Mid\", effort = \"medium\" }\n",
+            "",
+        ),
     );
     let output = repos.selected_cut();
     assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
     assert!(
-        stderr(&output).contains("no middleweight model for claude"),
+        stderr(&output).contains("has no model on claude"),
         "{}",
         stderr(&output)
     );
 
     // A table that cannot be read is a configuration error.
-    repos.restart("claude", GROUPS_TABLE);
+    repos.restart("claude", CAPACITY_TABLE);
     fs::remove_file(repos.city.join("capacity.toml")).unwrap();
     let output = repos.selected_cut();
     assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
@@ -4657,7 +4655,7 @@ fn selector_failures_fail_the_cut() {
     };
 
     // No `claude` on `PATH`: only `git`, `bd` and `gc` are.
-    repos.restart("claude", GROUPS_TABLE);
+    repos.restart("claude", CAPACITY_TABLE);
     let only = repos.harness.root.path().join("only");
     fs::create_dir(&only).unwrap();
     for tool in ["bd", "gc"] {
@@ -4723,7 +4721,7 @@ fn selector_failures_fail_the_cut() {
         ),
     ];
     for (label, code, why, reply) in cases {
-        repos.restart("claude", GROUPS_TABLE);
+        repos.restart("claude", CAPACITY_TABLE);
         match reply {
             Reply::Script(script) => repos.claude_runs(script),
             Reply::Text(text) => repos.claude_prints(&text),
@@ -4778,7 +4776,7 @@ fn extra_patterns_are_searched_mechanically() {
     assert!(!packet.contains("deploy.nix"));
 
     // A name nobody reads adds nothing and sets no flag.
-    repos.restart("claude", GROUPS_TABLE);
+    repos.restart("claude", CAPACITY_TABLE);
     selection["extra_dep_patterns"] = json!(["a_name_nobody_reads"]);
     repos.claude_prints(&canned(&selection, &["model-mid"]));
     let output = repos.build_selected("schema-and-rules", "site", &["site"], &[]);

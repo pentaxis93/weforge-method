@@ -556,7 +556,7 @@ pub fn run(table: &Table, city: &Path, env: &Env, request: Request) -> Result<bo
         at: now_text.clone(),
         moves: moves.clone(),
     };
-    let changed = routes::save(table, &state, city, Some(&ctx))?;
+    let changed = routes::save(table, &state, city, &ctx)?;
     let written = changed
         .then(|| Utc::now(env))
         .transpose()
@@ -605,6 +605,6 @@ pub fn run(table: &Table, city: &Path, env: &Env, request: Request) -> Result<bo
             ]);
         }
     }
-    gc.reload_applied(table, &state, &dir, Some(&ctx), written);
+    gc.reload_applied(table, &state, &dir, &ctx, written);
     Ok(gc.failed)
 }

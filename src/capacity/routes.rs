@@ -1,4 +1,4 @@
-//! Persistent role routes and the proofs that permit a swap.
+//! Persistent routes, assignments and the proofs that permit them.
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 
 use super::Env;
 use super::harness::{self, Harness};
-use super::table::{Class, Model, Shape, Table, same_model};
+use super::table::{Model, Table, same_model};
 use crate::clock::Utc;
 use crate::policy::fragment::{self as policy_fragment, Providers};
 use crate::process;
@@ -39,14 +39,6 @@ pub enum Command {
         moves: Vec<String>,
         #[arg(long)]
         reason: Option<String>,
-    },
-    Set {
-        subject: String,
-        model: String,
-        #[arg(long)]
-        reason: String,
-        #[arg(long)]
-        rig: Option<String>,
     },
     Prove {
         #[arg(long)]
@@ -159,79 +151,6 @@ pub fn load(dir: &Path) -> Result<State, String> {
     }
 }
 
-fn quote(text: &str) -> String {
-    toml::Value::String(text.to_owned()).to_string()
-}
-
-/// Render defaults, city roles, rig overrides, then the temporary proof entries.
-/// Callers must validate persisted state against the current table before use.
-pub fn render(table: &Table, state: &State) -> String {
-    let mut text = "# weforge-capacity route writes this file; city.toml includes it.\n".to_owned();
-    let mut entry = |group: &str, role: &str, id: &str, rig: Option<&str>, proof: Option<&str>| {
-        let Some(model) = table.model(id) else { return };
-        let Some(effort) = table.groups[group].effort.get(&model.provider) else {
-            return;
-        };
-        text.push_str(&format!(
-            "\n# {}{}\n[[patches.agent]]\n",
-            proof
-                .map(|task| format!("proof {} ", quote(task)))
-                .unwrap_or_default(),
-            quote(group)
-        ));
-        if let Some(rig) = rig {
-            text.push_str(&format!("rig = {}\n", quote(rig)));
-        }
-        text.push_str(&format!(
-            "name = {}\nprovider = {}\noption_defaults = {{ model = {}, effort = {} }}\n",
-            quote(role),
-            quote(&model.provider),
-            quote(&model.id),
-            quote(effort)
-        ));
-    };
-    for (name, group) in &table.groups {
-        let model = state.city.get(name).unwrap_or(&group.default);
-        for role in &group.roles {
-            entry(name, role, model, Some("*"), None);
-        }
-    }
-    for (role, model) in &state.roles {
-        if let Some(group) = table.group_of_role(role) {
-            entry(group, role, model, Some("*"), None);
-        }
-    }
-    for (rig, routes) in &state.rigs {
-        for (name, model) in &routes.groups {
-            for role in &table.groups[name].roles {
-                entry(name, role, model, Some(rig), None);
-            }
-        }
-        for (role, model) in &routes.roles {
-            if let Some(group) = table.group_of_role(role) {
-                entry(group, role, model, Some(rig), None);
-            }
-        }
-    }
-    for (task, proof) in &state.proofs {
-        for (name, model) in &proof.pairs {
-            // The task is named beside every proof table so an abandoned entry
-            // can be tied back to the warning without consulting another file.
-            // The janitor's city proof targets what its group entry targets.
-            for role in &table.groups[name].roles {
-                entry(
-                    name,
-                    role,
-                    model,
-                    Some(if proof.rig == "city" { "*" } else { &proof.rig }),
-                    Some(task),
-                );
-            }
-        }
-    }
-    text
-}
-
 fn metadata<'a>(row: &'a Value, key: &str) -> Option<&'a str> {
     row.get("metadata")?.get(key)?.as_str()
 }
@@ -287,40 +206,17 @@ pub fn standing(
             let Some(model) = table.model_named(id) else {
                 continue;
             };
-            // Today's shape reads a pair as its group's, at the group's effort
-            // and within its range; the new shape reads it as its kind's, at
-            // the effort of the model's class, and the kind decides what may
-            // take it in `usable`.
-            let (name, current_effort, in_range, janitor) = match table.shape() {
-                Shape::Groups => {
-                    let Some(group) = table.groups.get(name) else {
-                        continue;
-                    };
-                    let Some(effort) = group.effort.get(&model.provider) else {
-                        continue;
-                    };
-                    (
-                        name,
-                        effort.as_str(),
-                        model.class >= group.min && model.class <= group.max,
-                        name == "janitor",
-                    )
-                }
-                Shape::Policy => {
-                    let Some(kind) = kind_of_name(name) else {
-                        continue;
-                    };
-                    let Some(effort) =
-                        crate::policy::resolve::model_at(table, model.class, &model.provider)
-                            .and_then(|named| named.effort.as_deref())
-                    else {
-                        continue;
-                    };
-                    (kind, effort, true, kind == "upkeep")
-                }
+            let Some(kind) = kind_of_name(name) else {
+                continue;
+            };
+            let Some(current_effort) =
+                crate::policy::resolve::model_at(table, model.class, &model.provider)
+                    .and_then(|named| named.effort.as_deref())
+            else {
+                continue;
             };
             let merge = metadata(proof, "weforge.capacity.proof.merge").filter(|m| merge_id(m));
-            let run = janitor
+            let run = kind == "upkeep"
                 && metadata(proof, "weforge.capacity.proof.rig") == Some("city")
                 && listed.split_whitespace().count() == 1
                 && metadata(proof, "weforge.capacity.proof.run")
@@ -328,8 +224,8 @@ pub fn standing(
             if merge.is_none() && !run {
                 continue;
             }
-            let key = (name.to_owned(), model.id.clone());
-            if in_range && newest.get(&key).is_none_or(|old| at > *old) {
+            let key = (kind.to_owned(), model.id.clone());
+            if newest.get(&key).is_none_or(|old| at > *old) {
                 let mut due = Vec::new();
                 if effort != current_effort {
                     due.push(format!("effort {effort} to {current_effort}"));
@@ -423,16 +319,8 @@ fn has_label(row: &Value, label: &str) -> bool {
         .is_some_and(|labels| labels.iter().any(|v| v.as_str() == Some(label)))
 }
 
-fn class_name(class: Class) -> &'static str {
-    match class {
-        Class::Lightweight => "lightweight",
-        Class::Middleweight => "middleweight",
-        Class::Heavyweight => "heavyweight",
-        Class::Premium => "premium",
-    }
-}
-
-/// The human route listing; the card can use the same proof and state facts.
+/// Each convoy kind with its tier, each provider's model at it and the model's
+/// standing, each assignment and each open proof.
 pub fn show(
     table: &Table,
     state: &State,
@@ -441,86 +329,6 @@ pub fn show(
     warnings: &[String],
 ) -> String {
     let standing = standing(table, proofs, harness);
-    if table.shape() == Shape::Policy {
-        return show_kinds(table, state, proofs, &standing, warnings);
-    }
-    let mut text = String::new();
-    for (name, group) in &table.groups {
-        let id = state.city.get(name).unwrap_or(&group.default);
-        let Some(model) = table.model(id) else {
-            continue;
-        };
-        text.push_str(&format!(
-            "{name}  {id}@{} ({})  range {}..{}\n",
-            group.effort[&model.provider],
-            model.name,
-            class_name(group.min),
-            class_name(group.max)
-        ));
-        for models in table
-            .classes
-            .range(group.min..=group.max)
-            .map(|(_, models)| models)
-        {
-            for model in models.values() {
-                let id = &model.id;
-                let resolved = table.model(id).expect("table model");
-                let pair = standing.get(&(name.clone(), id.clone()));
-                let proof = describe(&verdict(pair), pair);
-                text.push_str(&format!(
-                    "  {id}@{}  {proof}\n",
-                    group.effort[&resolved.provider]
-                ));
-            }
-        }
-        for (role, id) in &state.roles {
-            if group.roles.contains(role) {
-                text.push_str(&format!("  {role}: {id} (set)\n"));
-            }
-        }
-        for (rig, routes) in &state.rigs {
-            if let Some(id) = routes.groups.get(name) {
-                text.push_str(&format!("  in {rig}: {id} (set)\n"));
-            }
-            for (role, id) in &routes.roles {
-                if group.roles.contains(role) {
-                    text.push_str(&format!("  in {rig}: {id} (set, {role})\n"));
-                }
-            }
-        }
-        for proof in state.proofs.values() {
-            if let Some(id) = proof.pairs.get(name) {
-                text.push_str(&format!("  in {}: {id} (proof)\n", proof.rig));
-            }
-        }
-    }
-    for (task, proof) in &state.proofs {
-        if proofs
-            .iter()
-            .any(|p| p["id"].as_str() == Some(task) && p["status"] == "closed")
-        {
-            text.push_str(&format!(
-                "warning: proof {task} is closed and its entries remain in {}\n",
-                proof.rig
-            ));
-        }
-    }
-    for warning in warnings {
-        text.push_str(&format!("warning: {warning}\n"));
-    }
-    text
-}
-
-/// The listing of the new shape: each convoy kind with its tier, each
-/// provider's model at it and the model's standing, each assignment and each
-/// open proof.
-fn show_kinds(
-    table: &Table,
-    state: &State,
-    proofs: &[Value],
-    standing: &BTreeMap<(String, String), Standing>,
-    warnings: &[String],
-) -> String {
     let mut text = String::new();
     for kind in CONVOY_KINDS {
         let Ok((tier, _, _)) = crate::policy::resolve::tier_of(table, kind) else {
@@ -537,7 +345,7 @@ fn show_kinds(
                 "  {}@{effort}  {}\n",
                 named.id,
                 describe(
-                    &usable(table, standing, kind, &named.id),
+                    &usable(table, &standing, kind, &named.id),
                     standing.get(&key)
                 )
             ));
@@ -587,27 +395,6 @@ fn show_kinds(
     text
 }
 
-fn group_model(table: &Table, subject: &str, id: &str) -> Result<(String, Model), String> {
-    let name = if table.groups.contains_key(subject) {
-        subject
-    } else {
-        table
-            .group_of_role(subject)
-            .ok_or_else(|| format!("unknown group or role {subject}"))?
-    };
-    let group = &table.groups[name];
-    let model = table
-        .model(id)
-        .ok_or_else(|| format!("unknown model {id}"))?;
-    if model.class < group.min || model.class > group.max {
-        return Err(format!("{id} is outside {name}'s range"));
-    }
-    if !group.effort.contains_key(&model.provider) {
-        return Err(format!("{name} has no effort for {}", model.provider));
-    }
-    Ok((name.into(), model))
-}
-
 fn override_model(city: &Path, provider: &str) -> Result<Option<String>, String> {
     let text = fs::read_to_string(city.join("city.toml")).map_err(|_| "cannot read city.toml")?;
     let config: toml::Value = toml::from_str(&text).map_err(|_| "cannot parse city.toml")?;
@@ -650,128 +437,6 @@ fn nonempty(value: &str, name: &str) -> Result<(), String> {
     } else {
         Ok(())
     }
-}
-
-// Use resolved identities: the TOML config dump omits import binding names.
-// Wildcard city swaps need a match somewhere; rig swaps and city proofs need
-// each exact target that render will publish, including every role in a group.
-fn validate_targets(
-    table: &Table,
-    agents: &[Value],
-    subjects: &[&str],
-    rig: Option<&str>,
-    city_proof: bool,
-) -> Result<(), String> {
-    for subject in subjects {
-        let roles: Vec<&str> = if let Some(group) = table.groups.get(*subject) {
-            group.roles.iter().map(String::as_str).collect()
-        } else {
-            vec![*subject]
-        };
-        for role in roles {
-            let target = rig.map(|rig| format!("{rig}/{role}"));
-            if !agents.iter().any(|agent| {
-                let identity = agent["qualified_name"].as_str().unwrap_or_default();
-                if let Some(target) = &target {
-                    identity == target
-                } else if city_proof {
-                    identity == role
-                } else {
-                    identity.rsplit('/').next() == Some(role)
-                }
-            }) {
-                return Err(format!(
-                    "route target {} is absent from the resolved city configuration",
-                    target.as_deref().unwrap_or(role)
-                ));
-            }
-        }
-    }
-    Ok(())
-}
-
-fn proof_pairs(
-    table: &Table,
-    city: &Path,
-    rig: &str,
-    pairs: &[String],
-) -> Result<BTreeMap<String, String>, String> {
-    nonempty(rig, "rig")?;
-    let mut resolved = BTreeMap::new();
-    for pair in pairs {
-        let (group, id) = pair.split_once('=').ok_or("use group=model for a proof")?;
-        if !table.groups.contains_key(group) {
-            return Err(format!("unknown group {group}"));
-        }
-        let (_, model) = group_model(table, group, id)?;
-        override_check(city, &model)?;
-        if resolved.insert(group.into(), id.into()).is_some() {
-            return Err(format!("duplicate proof group {group}"));
-        }
-    }
-    if resolved.is_empty() {
-        return Err("a proof needs a pair".into());
-    }
-    if rig == "city" && (resolved.len() != 1 || !resolved.contains_key("janitor")) {
-        return Err("only the janitor has a city proof".into());
-    }
-    Ok(resolved)
-}
-
-fn validate_state(table: &Table, state: &State) -> Result<(), String> {
-    for (name, group) in &table.groups {
-        for models in table
-            .classes
-            .range(group.min..=group.max)
-            .map(|(_, models)| models)
-        {
-            for model in models.values() {
-                group_model(table, name, &model.id)?;
-            }
-        }
-    }
-    for (group, id) in &state.city {
-        if !table.groups.contains_key(group) {
-            return Err(format!("unknown state group {group}"));
-        }
-        group_model(table, group, id)?;
-    }
-    for (role, id) in &state.roles {
-        if table.group_of_role(role).is_none() {
-            return Err(format!("unknown state role {role}"));
-        }
-        group_model(table, role, id)?;
-    }
-    for routes in state.rigs.values() {
-        for (group, id) in &routes.groups {
-            if !table.groups.contains_key(group) {
-                return Err(format!("unknown state group {group}"));
-            }
-            group_model(table, group, id)?;
-        }
-        for (role, id) in &routes.roles {
-            if table.group_of_role(role).is_none() {
-                return Err(format!("unknown state role {role}"));
-            }
-            group_model(table, role, id)?;
-        }
-    }
-    for proof in state.proofs.values() {
-        nonempty(&proof.rig, "proof rig")?;
-        if proof.rig == "city" && (proof.pairs.len() != 1 || !proof.pairs.contains_key("janitor")) {
-            return Err("only the janitor has a city proof".into());
-        }
-        if proof.pairs.is_empty() {
-            return Err("empty proof in state".into());
-        }
-        for (group, id) in &proof.pairs {
-            if !table.groups.contains_key(group) {
-                return Err(format!("unknown proof group {group}"));
-            }
-            group_model(table, group, id)?;
-        }
-    }
-    Ok(())
 }
 
 // State is replaced by rename. A reader can take a snapshot without
@@ -862,19 +527,16 @@ pub(crate) fn fragment_path(city: &Path, dir: &Path) -> PathBuf {
 /// The fragment's file name.
 const FRAGMENT: &str = "routes.toml";
 
-/// What the new shape's fragment is rendered from beside the state: the
-/// agents the live listing shows and the providers the configuration has.
+/// What the fragment is rendered from beside the state: the agents the live
+/// listing shows and the providers the configuration has.
 pub(super) struct Ctx {
     pub(super) agents: Vec<String>,
     pub(super) providers: Providers,
 }
 
 /// Write the fragment where its text changed: whether it did.
-fn fragment(table: &Table, state: &State, city: &Path, ctx: Option<&Ctx>) -> Result<bool, String> {
-    let rendered = match ctx {
-        Some(ctx) => policy_fragment::render(table, state, &ctx.agents, &ctx.providers)?,
-        None => render(table, state),
-    };
+fn fragment(table: &Table, state: &State, city: &Path, ctx: &Ctx) -> Result<bool, String> {
+    let rendered = policy_fragment::render(table, state, &ctx.agents, &ctx.providers)?;
     let path = fragment_path(city, &table.dir(city));
     if fs::read_to_string(&path).ok().as_deref() == Some(rendered.as_str()) {
         return Ok(false);
@@ -884,12 +546,7 @@ fn fragment(table: &Table, state: &State, city: &Path, ctx: Option<&Ctx>) -> Res
 }
 
 /// Save the state and the fragment: whether the fragment's text changed.
-pub(super) fn save(
-    table: &Table,
-    state: &State,
-    city: &Path,
-    ctx: Option<&Ctx>,
-) -> Result<bool, String> {
+pub(super) fn save(table: &Table, state: &State, city: &Path, ctx: &Ctx) -> Result<bool, String> {
     let bytes = serde_json::to_vec(state).map_err(|_| "cannot serialize routes state")?;
     atomic(&table.dir(city).join("routes.json"), &bytes)?;
     fragment(table, state, city, ctx)
@@ -985,24 +642,19 @@ impl Gc<'_> {
     }
 
     /// Reload after the fragment was written from `state` at `written`, where
-    /// its text changed, and
-    /// in a city of the policy's shape record what each agent now runs as an
-    /// `applied` line, which `look` holds later sessions to, as `policy
-    /// apply` records it: whatever the reload does, saying whether one was
-    /// answered. A reload not answered, or a line that cannot be written,
-    /// fails the command.
+    /// its text changed, and record what each agent now runs as an `applied`
+    /// line, which `look` holds later sessions to, as `policy apply` records
+    /// it: whatever the reload does, saying whether one was answered. A reload
+    /// not answered, or a line that cannot be written, fails the command.
     pub(super) fn reload_applied(
         &mut self,
         table: &Table,
         state: &State,
         dir: &Path,
-        ctx: Option<&Ctx>,
+        ctx: &Ctx,
         written: Option<Utc>,
     ) {
         let answered = self.reload();
-        let Some(ctx) = ctx.filter(|_| table.shape() != Shape::Groups) else {
-            return;
-        };
         let recorded = policy_fragment::applied(table, state, &ctx.agents, &ctx.providers)
             .and_then(|held| {
                 let starts = policy_fragment::starts(table, &ctx.providers)?;
@@ -1016,47 +668,6 @@ impl Gc<'_> {
         if let Err(error) = recorded {
             self.failed = true;
             eprintln!("route: the fragment is written and the record of it cannot be: {error}");
-        }
-    }
-    fn record(&mut self, subject: &str, model: &str, rig: Option<&str>, reason: &str) {
-        let Some(rows) = self.json(&[
-            "bd", "list", "--label", "capacity", "--status", "open", "--json", "-n", "0",
-        ]) else {
-            return;
-        };
-        let Some(rows) = rows.as_array() else {
-            self.failed = true;
-            return;
-        };
-        let id = if let Some(id) = rows.iter().find_map(|r| r["id"].as_str()) {
-            Some(id.to_owned())
-        } else {
-            self.json(&[
-                "bd",
-                "create",
-                "--title",
-                "weforge: the city's capacity, and the record of its route swaps",
-                "--type",
-                "task",
-                "--priority",
-                "2",
-                "--label",
-                "capacity",
-                "--json",
-            ])
-            .and_then(created_id)
-        };
-        let Some(id) = id else {
-            self.failed = true;
-            return;
-        };
-        let scope = rig.map(|r| format!(" in {r}")).unwrap_or_default();
-        let comment = format!("route set {subject} {model}{scope}: {reason}");
-        if self
-            .call(&["bd", "comments", "add", &id, &comment])
-            .is_some()
-        {
-            println!("recorded: capacity {id}");
         }
     }
 }
@@ -1119,16 +730,6 @@ fn pins(city: &Path) -> Result<String, String> {
 
 /// Keep the lock from the state read through publication, reload and recording.
 pub fn run(table: &Table, city: &Path, env: &Env, command: Command) -> i32 {
-    if table.shape() == Shape::Policy {
-        return match execute_kinds(table, city, env, command) {
-            Ok(failed) => i32::from(failed),
-            Err(error) => {
-                println!("refused: {error}");
-                2
-            }
-        };
-    }
-    eprintln!("route: the city has no policy yet: capacity.toml is in today's shape");
     match execute(table, city, env, command) {
         Ok(failed) => i32::from(failed),
         Err(error) => {
@@ -1138,224 +739,20 @@ pub fn run(table: &Table, city: &Path, env: &Env, command: Command) -> i32 {
     }
 }
 
-fn execute(table: &Table, city: &Path, env: &Env, command: Command) -> Result<bool, String> {
-    if matches!(command, Command::Assign { .. }) {
-        return Err("route assign needs a table of the new shape; the city's is in today's".into());
-    }
-    // Local refusals precede any mutation. External proof checks require the
-    // fragment to exist first, because gc loads it on every call.
-    match &command {
-        Command::Set {
-            subject,
-            model,
-            reason,
-            rig,
-        } => {
-            nonempty(reason, "reason")?;
-            if let Some(rig) = rig {
-                nonempty(rig, "rig")?;
-            }
-            let (_, model) = group_model(table, subject, model)?;
-            override_check(city, &model)?;
-        }
-        Command::Prove { rig, pairs } => {
-            proof_pairs(table, city, rig, pairs)?;
-            pins(city)?;
-        }
-        Command::Proved { .. } | Command::Failed { .. } => finish_arguments(&command)?,
-        Command::Show | Command::Assign { .. } => {}
-    }
-    let (harness, harness_warnings) = harness::current(table, city, env);
-    if let Command::Prove { rig, pairs } = &command {
-        for id in proof_pairs(table, city, rig, pairs)?.values() {
-            let provider = &table.model(id).expect("validated model").provider;
-            if !harness.contains_key(provider) {
-                return Err(format!("cannot read {provider}'s harness version"));
-            }
-        }
-    }
-    let dir = table.dir(city);
-    let _lock = writer_lock(&command, &dir)?;
-    let mut state = load(&dir)?;
-    validate_state(table, &state)?;
-    if let Command::Proved { task, merge, run } = &command {
-        let proof = state
-            .proofs
-            .get(task)
-            .ok_or("proof has no entries in the routes state")?;
-        let janitor =
-            proof.rig == "city" && proof.pairs.len() == 1 && proof.pairs.contains_key("janitor");
-        if janitor != run.is_some() || (merge.is_none() && run.is_none()) {
-            return Err(
-                "only the janitor's city proof ends on --run; other proofs require --merge".into(),
-            );
-        }
-    }
-    if let Command::Failed { task, .. } = &command
-        && !state.proofs.contains_key(task)
-    {
-        return Err("proof has no entries in the routes state".into());
-    }
-    if !matches!(command, Command::Show) {
-        fragment(table, &state, city, None)?;
-    }
-    let mut gc = Gc {
-        city,
-        env,
-        failed: false,
-    };
-    let targets = match &command {
-        Command::Set { subject, rig, .. } => Some((vec![subject.as_str()], rig.as_deref(), false)),
-        Command::Prove { rig, pairs } => Some((
-            pairs
-                .iter()
-                .map(|pair| pair.split_once('=').expect("validated pair").0)
-                .collect(),
-            (rig != "city").then_some(rig.as_str()),
-            rig == "city",
-        )),
-        _ => None,
-    };
-    if let Some((subjects, rig, city_proof)) = targets {
-        let Some(listing) = gc.json(&["agent", "list", "--json"]) else {
-            return Ok(true);
-        };
-        let Some(agents) = listing["agents"].as_array().filter(|agents| {
-            agents.iter().all(|agent| {
-                agent["qualified_name"]
-                    .as_str()
-                    .is_some_and(|name| !name.is_empty())
-            })
-        }) else {
-            eprintln!("route: invalid gc agent listing");
-            return Ok(true);
-        };
-        validate_targets(table, agents, &subjects, rig, city_proof)?;
-    }
-    let Some(mut proofs) = gc.list("route-proof") else {
-        return Ok(true);
-    };
-    match command {
-        Command::Show | Command::Assign { .. } => {}
-        Command::Set {
-            subject,
-            model,
-            reason,
-            rig,
-        } => {
-            let (group, resolved) = group_model(table, &subject, &model)?;
-            let standing = standing(table, &proofs, &harness);
-            let rig_name =
-                rig.as_deref()
-                    .unwrap_or(if group == "janitor" { "city" } else { "<rig>" });
-            let Some(proof) = standing.get(&(group.clone(), model.clone())) else {
-                return Err(format!(
-                    "{group}={model} is unproven; run route prove --rig {rig_name} {group}={model}"
-                ));
-            };
-            if !proof.due.is_empty() {
-                return Err(format!(
-                    "{group}={model} is due a smoke test ({}); run route prove --rig {rig_name} {group}={model}",
-                    proof.due.join(", ")
-                ));
-            }
-            if let Some(rig) = &rig {
-                let routes = state.rigs.entry(rig.clone()).or_default();
-                if table.groups.contains_key(&subject) {
-                    routes.groups.insert(subject.clone(), model.clone());
-                } else {
-                    routes.roles.insert(subject.clone(), model.clone());
-                }
-            } else if table.groups.contains_key(&subject) {
-                state.city.insert(subject.clone(), model.clone());
-            } else {
-                state.roles.insert(subject.clone(), model.clone());
-            }
-            save(table, &state, city, None)?;
-            println!(
-                "set: {subject} {model}@{} for {}",
-                table.groups[&group].effort[&resolved.provider],
-                rig.as_deref().unwrap_or("the city")
-            );
-            gc.reload();
-            gc.record(&subject, &model, rig.as_deref(), &reason);
-        }
-        Command::Prove { rig, pairs } => {
-            let pairs = proof_pairs(table, city, &rig, &pairs)?;
-            if open_proof(
-                &mut gc, table, city, &harness, &mut state, &dir, None, &proofs, &rig, pairs,
-            )? {
-                return Ok(true);
-            }
-        }
-        Command::Proved { task, merge, run } => {
-            let evidence = if let Some(merge) = merge {
-                ("merge", merge)
-            } else {
-                ("run", run.expect("validated run"))
-            };
-            let finished = finish(
-                &mut gc,
-                table,
-                &mut state,
-                city,
-                &task,
-                Some((evidence.0, &evidence.1)),
-                None,
-                None,
-            )?;
-            if finished && let Some(row) = proofs.iter_mut().find(|p| p["id"] == task) {
-                row["status"] = "closed".into();
-                row["metadata"]["weforge.capacity.proof.result"] = "proved".into();
-                row["metadata"][format!("weforge.capacity.proof.{}", evidence.0)] =
-                    evidence.1.into();
-            }
-        }
-        Command::Failed { task, reason } => {
-            let finished = finish(
-                &mut gc,
-                table,
-                &mut state,
-                city,
-                &task,
-                None,
-                Some(&reason),
-                None,
-            )?;
-            if finished && let Some(row) = proofs.iter_mut().find(|p| p["id"] == task) {
-                row["status"] = "closed".into();
-                row["metadata"]["weforge.capacity.proof.result"] = "failed".into();
-            }
-        }
-    }
-    print!(
-        "{}",
-        show(table, &state, &proofs, &harness, &harness_warnings)
-    );
-    Ok(gc.failed)
-}
-
-/// The effort a proof's pair runs at: the group's for the provider in today's
-/// shape, the effort of the model's class in the new.
-fn proof_effort(table: &Table, name: &str, model: &Model) -> String {
-    match table.shape() {
-        Shape::Groups => table.groups[name].effort[&model.provider].clone(),
-        Shape::Policy => crate::policy::resolve::model_at(table, model.class, &model.provider)
-            .and_then(|named| named.effort.clone())
-            .expect("validated effort"),
-    }
+/// The effort a proof's pair runs at: the effort of the model's class.
+fn proof_effort(table: &Table, model: &Model) -> String {
+    crate::policy::resolve::model_at(table, model.class, &model.provider)
+        .and_then(|named| named.effort.clone())
+        .expect("validated effort")
 }
 
 /// The formula a proof's pair is slung with.
 fn proof_formula(table: &Table, name: &str) -> Result<String, String> {
-    match table.shape() {
-        Shape::Groups => Ok(table.groups[name].formula.clone()),
-        Shape::Policy => table
-            .kinds
-            .get(name)
-            .and_then(|entry| entry.formula.clone())
-            .ok_or_else(|| format!("the table names no formula for {name}")),
-    }
+    table
+        .kinds
+        .get(name)
+        .and_then(|entry| entry.formula.clone())
+        .ok_or_else(|| format!("the table names no formula for {name}"))
 }
 
 /// Open a proof's task, record its entries and reload. Whether gc failed.
@@ -1367,7 +764,7 @@ fn open_proof(
     harness: &BTreeMap<String, Harness>,
     state: &mut State,
     dir: &Path,
-    ctx: Option<&Ctx>,
+    ctx: &Ctx,
     proofs: &[Value],
     rig: &str,
     pairs: BTreeMap<String, String>,
@@ -1394,14 +791,14 @@ fn open_proof(
         .map(|g| proof_formula(table, g))
         .collect::<Result<std::collections::BTreeSet<_>, _>>()?;
     if formulas.len() != 1 {
-        return Err("a proof's groups must use one formula".into());
+        return Err("a proof's kinds must use one formula".into());
     }
     let formula = formulas.first().expect("nonempty pairs").clone();
     let listed = pairs
         .iter()
         .map(|(g, m)| {
             let model = table.model(m).expect("validated model");
-            format!("{g}={m}@{}", proof_effort(table, g, &model))
+            format!("{g}={m}@{}", proof_effort(table, &model))
         })
         .collect::<Vec<_>>()
         .join(" ");
@@ -1514,9 +911,9 @@ pub(super) fn read_in_kinds(state: &mut State) -> Result<usize, String> {
     Ok(dropped)
 }
 
-/// A proof's pairs in the new shape: convoy kinds, each given a model that
-/// the table names, at its class's effort.
-fn proof_pairs_kinds(
+/// A proof's pairs: convoy kinds, each given a model that the table names, at
+/// its class's effort.
+fn proof_pairs(
     table: &Table,
     city: &Path,
     rig: &str,
@@ -1656,7 +1053,7 @@ fn validate_proof_providers(
     Ok(())
 }
 
-fn execute_kinds(table: &Table, city: &Path, env: &Env, command: Command) -> Result<bool, String> {
+fn execute(table: &Table, city: &Path, env: &Env, command: Command) -> Result<bool, String> {
     if let Command::Assign {
         target,
         implement,
@@ -1681,14 +1078,8 @@ fn execute_kinds(table: &Table, city: &Path, env: &Env, command: Command) -> Res
         );
     }
     let proving = match &command {
-        Command::Set { .. } => {
-            return Err(
-                "the city's table names kinds, so route set is retired; route assign chooses the providers for a part"
-                    .into(),
-            );
-        }
         Command::Prove { rig, pairs } => {
-            let pairs = proof_pairs_kinds(table, city, rig, pairs)?;
+            let pairs = proof_pairs(table, city, rig, pairs)?;
             pins(city)?;
             Some(pairs)
         }
@@ -1753,20 +1144,12 @@ fn execute_kinds(table: &Table, city: &Path, env: &Env, command: Command) -> Res
         return Ok(true);
     };
     match command {
-        Command::Show | Command::Set { .. } | Command::Assign { .. } => {}
+        Command::Show | Command::Assign { .. } => {}
         Command::Prove { rig, .. } => {
             let pairs = proving.expect("validated pairs");
+            let ctx = ctx.as_ref().expect("non-show command loaded context");
             if open_proof(
-                &mut gc,
-                table,
-                city,
-                &harness,
-                &mut state,
-                &dir,
-                ctx.as_ref(),
-                &proofs,
-                &rig,
-                pairs,
+                &mut gc, table, city, &harness, &mut state, &dir, ctx, &proofs, &rig, pairs,
             )? {
                 return Ok(true);
             }
@@ -1777,6 +1160,7 @@ fn execute_kinds(table: &Table, city: &Path, env: &Env, command: Command) -> Res
             } else {
                 ("run", run.expect("validated run"))
             };
+            let ctx = ctx.as_ref().expect("non-show command loaded context");
             let finished = finish(
                 &mut gc,
                 table,
@@ -1785,7 +1169,7 @@ fn execute_kinds(table: &Table, city: &Path, env: &Env, command: Command) -> Res
                 &task,
                 Some((evidence.0, &evidence.1)),
                 None,
-                ctx.as_ref(),
+                ctx,
             )?;
             if finished && let Some(row) = proofs.iter_mut().find(|p| p["id"] == task) {
                 row["status"] = "closed".into();
@@ -1795,6 +1179,7 @@ fn execute_kinds(table: &Table, city: &Path, env: &Env, command: Command) -> Res
             }
         }
         Command::Failed { task, reason } => {
+            let ctx = ctx.as_ref().expect("non-show command loaded context");
             let finished = finish(
                 &mut gc,
                 table,
@@ -1803,7 +1188,7 @@ fn execute_kinds(table: &Table, city: &Path, env: &Env, command: Command) -> Res
                 &task,
                 None,
                 Some(&reason),
-                ctx.as_ref(),
+                ctx,
             )?;
             if finished && let Some(row) = proofs.iter_mut().find(|p| p["id"] == task) {
                 row["status"] = "closed".into();
@@ -1827,7 +1212,7 @@ fn finish(
     task: &str,
     evidence: Option<(&str, &str)>,
     reason: Option<&str>,
-    ctx: Option<&Ctx>,
+    ctx: &Ctx,
 ) -> Result<bool, String> {
     let result = if evidence.is_some() {
         "proved"

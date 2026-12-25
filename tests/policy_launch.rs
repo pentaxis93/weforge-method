@@ -510,12 +510,12 @@ fn a_class_whose_effort_contradicts_its_models_id_is_refused() {
 }
 
 #[test]
-fn a_launch_in_a_table_of_todays_shape_is_refused() {
+fn a_launch_without_policy_is_refused() {
     let text = "dir = \"state\"\nstale_hours = 2\n\
-                mayor_provider = \"claude\"\nbrainstorm_cost = 2\nclasses = {}\ngroups = {}\n\
+                mayor_provider = \"claude\"\nbrainstorm_cost = 2\nclasses = {}\n\
                 [providers.claude]\nreader = \"claude-oauth-usage\"\n\
                 [launch]\nprovider = \"claude\"\n";
-    let error = load(text).expect_err("launch needs the new shape");
+    let error = load(text).expect_err("launch needs [policy]");
     assert!(error.contains("[launch] needs [policy]"), "{error}");
 }
 

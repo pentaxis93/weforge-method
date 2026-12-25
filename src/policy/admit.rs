@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-use crate::capacity::table::{self, Class, Shape, Table, same_model};
+use crate::capacity::table::{self, Class, Table, same_model};
 use crate::capacity::{self, Env};
 use crate::clock::Utc;
 
@@ -200,9 +200,6 @@ fn evaluate(
         context.lock().unwrap_or_else(|e| e.into_inner()).dir = Some(city.join(dir));
     }
     let table = table::load(&city)?;
-    if table.shape() == Shape::Groups {
-        return Ok(None);
-    }
     context.lock().unwrap_or_else(|e| e.into_inner()).dir = Some(table.dir(&city));
     let mut input = String::new();
     io::stdin()

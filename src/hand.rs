@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
-use crate::capacity::table::{self, Shape, Table};
+use crate::capacity::table::{self, Table};
 use crate::charge::{self, Works};
 use crate::policy::resolve::{self, Move, Resolved};
 use crate::policy::{CODEX_HAND, HAND, KINDS, hands, room, tier_name};
@@ -97,7 +97,7 @@ fn start(args: &Args, env: &Env) -> Result<(), Stop> {
     check_slug(&args.slug, &here, env)?;
     let city = find_city(args, env)?;
     let mut target = resolve_target(args, &city, &here, env)?;
-    let policy = read_policy(&city, args)?;
+    let policy = read_policy(&city)?;
     // Keep the alias lookup, kind record and session creation together.
     let start_lock = match &policy {
         Policy::Table(table) => {
@@ -167,43 +167,32 @@ fn start(args: &Args, env: &Env) -> Result<(), Stop> {
 
 /// What the city's `capacity.toml` gives the command.
 enum Policy {
-    /// A table of the new shape.
+    /// A loaded table.
     Table(Box<Table>),
-    /// No policy: the command starts the hand as it always did.
+    /// No policy: the city has no `capacity.toml`.
     None { reason: String },
 }
 
 /// Whether the command takes `--kind` in `city`, which it does only where a
-/// `capacity.toml` of the new shape gives it a policy. A program that starts
-/// hands in any city passes a kind only where this holds.
+/// `capacity.toml` gives it a policy. A program that starts hands in any city
+/// passes a kind only where this holds.
 pub fn takes_kind(city: &Path) -> Result<bool, String> {
     if !city.join("capacity.toml").exists() {
         return Ok(false);
     }
-    table::load(city).map(|table| table.shape() == Shape::Policy)
+    table::load(city).map(|_| true)
 }
 
-/// Read the table. A city with no `capacity.toml`, or one in today's shape,
-/// has no policy; the second says so once on standard error.
-fn read_policy(city: &Path, args: &Args) -> Result<Policy, Stop> {
+/// Read the table. A city with no `capacity.toml` has no policy.
+fn read_policy(city: &Path) -> Result<Policy, Stop> {
     if !city.join("capacity.toml").exists() {
         return Ok(Policy::None {
             reason: "the city has no capacity.toml".into(),
         });
     }
-    match table::load(city) {
-        Ok(table) if table.shape() == Shape::Policy => Ok(Policy::Table(Box::new(table))),
-        Ok(_) => {
-            let reason = "the city has no policy yet: capacity.toml is in today's shape";
-            if args.kind.is_none() && args.moved.is_none() && args.reason.is_none() {
-                eprintln!("hand: {reason}");
-            }
-            Ok(Policy::None {
-                reason: reason.into(),
-            })
-        }
-        Err(error) => Err(Stop::Failed(error)),
-    }
+    table::load(city)
+        .map(|table| Policy::Table(Box::new(table)))
+        .map_err(Stop::Failed)
 }
 
 /// What the new shape settled before the worktree is made.

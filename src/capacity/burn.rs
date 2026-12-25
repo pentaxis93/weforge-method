@@ -589,7 +589,9 @@ stale_hours = 2
 mayor_provider = "claude"
 brainstorm_cost = 2
 classes = {}
-groups = {}
+[policy]
+speed = "standard"
+second = "none"
 [providers.claude]
 reader = "claude-oauth-usage"
 [meters."claude:Fable"]
@@ -1135,8 +1137,10 @@ stale_hours = 2
 mayor_provider = "claude"
 brainstorm_cost = 2
 classes = {}
-groups = {}
 providers = { claude = { reader = "none" }, codex = { reader = "none" }, gemini = { reader = "none" }, antigravity = { reader = "none" } }
+[policy]
+speed = "standard"
+second = "none"
 [meters."claude:Fable"]
 within = "claude"
 use = "design"

@@ -55,7 +55,7 @@ The target went out with them, though the operator never ended it, and the next
 day an account sat nearly unused with days left while nothing in the text
 called that a matter to act on. So the text names the target again (2026-12-25)
 and no program does: the card already forecasts what would be left unused at a
-reset, which is the distance to it.
+reset, which is the distance to the target.
 
 The card first showed each meter's newest reading in the meter's record, which
 the meter takes hourly, and marked one old only after the table's freshness
@@ -202,9 +202,11 @@ on its own provider once that is used up.
 The city aims to have each subscription at about 100 percent used at its reset,
 since using the tokens is what the city is for and an allowance unused then is
 lost. It is a target the Mayor steers toward with judgement, not a rule or a
-gate, by which ready work goes first and which provider it runs on. The margin
-kept below it is the Mayor's: running to zero is acceptable in the last night
-before a reset and not earlier.
+gate, and no steady speed is asked. The Mayor steers by which ready work goes
+first and which provider it runs on, never by holding or stopping work, and room
+is a reason to start ready work, never to invent work. The margin kept below the
+target is the Mayor's: running to zero is acceptable in the last night before a
+reset and not earlier, and an account's paid credits are never spent.
 
 The `models-current` doctor check warns when a provider offers a newer model
 in a family, the resolved configuration names a model outside the table, or

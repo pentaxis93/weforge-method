@@ -229,12 +229,11 @@ to set. The city aims to have each subscription at about 100 percent used at
 its reset, because using the tokens is what the city is for and an allowance
 unused then is lost. That is a target to steer toward with judgement, not a rule
 or a gate, and the margin kept below it is yours. No steady speed is asked: when
-an allowance is spent before its reset is a choice, but it runs to zero only in
-the last night before one, and an account's paid credits are never spent. Work
-goes where there is room.
-The city's table names the Mayor's own provider and a brainstorm's cost,
-and declares each meter that is part of another meter's capacity, with the one
-use the city puts it to.
+an allowance is spent is a choice, but an account may run to zero only in the
+last night before its reset, and its paid credits are never spent. Work goes
+where there is room. The city's table names the Mayor's own provider and a
+brainstorm's cost, and declares each meter that is part of another meter's
+capacity, with the one use the city puts it to.
 
 Read the card with `gc weforge-method capacity`. It reads each meter as it
 runs; a meter it cannot read now is shown as of its last reading's time, or as
@@ -278,9 +277,10 @@ first, on a provider with room, or assign the next build's implementing there;
 name a provider to `route assign` when an account resetting sooner would
 otherwise leave allowance unused. Where a burn line forecasts points unused at
 the reset, or shows plenty left with the reset near, start ready work on that
-account, a fix batch of accepted findings among it, while the machine carries
-it. Room is a reason to start work that is ready, never to invent it. Where a line says the last day's use would use its account up
-before the reset, give the next pieces to another account that can take them.
+account, a fix batch of accepted findings included, while the machine carries
+it. Room is a reason to start ready work, never to invent work. Where a line
+says the last day's use would use its account up before the reset, give the
+next pieces to another account that can take them.
 Where the pair `assign` would choose is unproven or due a smoke test, do not
 wait for a proof: sling the next smallest ready part as that pair's proving
 run, moving the work and proving the pair at once. When

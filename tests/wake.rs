@@ -609,6 +609,94 @@ fn a_hand_with_no_running_session_is_gone() {
 }
 
 #[test]
+fn a_hand_with_no_session_whose_bead_waits_on_the_store_is_not_gone() {
+    let mut city = City::new();
+    for name in ["blocked", "dep", "deferred", "gone"] {
+        city.hand(name, "alone", 30);
+    }
+    city.sessions.clear();
+    for bead in &mut city.beads {
+        match bead["id"].as_str() {
+            Some("wm-blocked") => bead["status"] = json!("blocked"),
+            Some("wm-dep") => {
+                bead["dependencies"] = json!([{"type":"blocks", "depends_on_id":"wm-blocker"}]);
+            }
+            Some("wm-deferred") => {
+                bead["status"] = json!("deferred");
+                bead["defer_until"] = json!(at(420));
+            }
+            _ => {}
+        }
+    }
+    city.beads
+        .push(json!({"id":"wm-blocker", "status":"open", "updated_at":at(360)}));
+    let run = city.run();
+    success(&run.output);
+    let body = &run.letter().body;
+    assert!(
+        body.contains(&format!("{RIG}.gone has no running session.")),
+        "{body}"
+    );
+    for waiting in ["blocked", "dep", "deferred"] {
+        assert!(!body.contains(waiting), "{waiting} should wait: {body}");
+    }
+
+    // Once the blocker closes, the hand with no session is gone.
+    city.beads.pop();
+    let run = city.again();
+    success(&run.output);
+    let body = &run.letter().body;
+    assert!(
+        body.contains(&format!("{RIG}.dep has no running session.")),
+        "{body}"
+    );
+    for other in ["blocked", "deferred", "gone"] {
+        assert!(!body.contains(other), "{other} should not be told: {body}");
+    }
+}
+
+#[test]
+fn a_hand_whose_bead_is_deferred_holds_it() {
+    let mut city = City::new();
+    for name in ["charged", "unreadable", "bare"] {
+        city.hand(name, "alone", 30);
+        city.row(name)["template"] = json!("weforge-method/weforge-method.hand");
+    }
+    for bead in &mut city.beads {
+        bead["status"] = json!("deferred");
+        bead["defer_until"] = json!(at(420));
+    }
+    city.comments[1].1 = json!([{"id":"c-1", "created_at":at(60), "text":"Charge for someone"}]);
+    city.beads.pop();
+    city.comments.pop();
+    for name in ["charged", "unreadable", "bare"] {
+        let alias = format!("{RIG}.{name}");
+        let closed = [
+            "bd",
+            "list",
+            "--json",
+            "-n",
+            "0",
+            "--status",
+            "closed",
+            "--assignee",
+            &alias,
+            "--limit",
+            "1",
+        ];
+        city.answer_instead(&closed, json!({"stdout": "[]"}));
+    }
+    let run = city.run();
+    success(&run.output);
+    let body = &run.letter().body;
+    assert!(!body.contains("charged"), "{body}");
+    for name in ["unreadable", "bare"] {
+        let line = format!("{RIG}.{name} has no charge's record the sweep can read.");
+        assert!(body.contains(&line), "{body}");
+    }
+}
+
+#[test]
 fn a_suspended_hand_is_woken_once_all_it_waits_for_is_met() {
     let mut city = City::new();
     city.hand("alpha", "alone", 30);

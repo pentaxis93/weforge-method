@@ -610,8 +610,8 @@ fn hands(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<(), 
     let running = commanding(wake.env);
     let rows = Rows::new(beads.rows(), false, now);
     let open: HashSet<&str> = beads
-        .all
-        .iter()
+        .rows()
+        .map(|(_, bead)| bead)
         .chain(&beads.wisps)
         .filter_map(|bead| text(bead, "id"))
         .collect();
@@ -620,7 +620,7 @@ fn hands(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<(), 
     let before = out.stopped.clone();
     // Each session some bead's assignment names, waiting or not.
     let mut holding = HashSet::new();
-    for bead in &beads.all {
+    for bead in beads.rows().map(|(_, bead)| bead) {
         let Some(alias) = text(bead, "assignee").filter(|alias| is_hand_alias(alias)) else {
             continue;
         };
@@ -652,9 +652,11 @@ fn hands(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<(), 
             _ => text(bead, "started_at").is_some(),
         };
         let limit = |at: u64| now.since(Utc(at)).max(0) as u64 > reads.quiet;
+        let waiting = matches!(text(bead, "status"), Some("blocked" | "deferred"))
+            || !rows.waits(bead).is_empty();
         let found: Option<(&str, String)> = match session {
             _ if stopped => None,
-            None => (claimed || record.is_some_and(|(_, at)| limit(at)))
+            None => (!waiting && (claimed || record.is_some_and(|(_, at)| limit(at))))
                 .then(|| ("gone", "has no running session".into())),
             Some(session) => match session_phase(text(session, "state")) {
                 // A starting session is neither gone nor unstarted.
@@ -676,8 +678,7 @@ fn hands(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<(), 
                             .waiting
                             .as_ref()
                             .is_some_and(|waiting| waiting.contains(id))
-                        && bead["status"] != "blocked"
-                        && rows.waits(bead).is_empty()
+                        && !waiting
                         && idle > reads.quiet
                         && (!commanding || idle > HELD_BY_COMMAND))
                         .then(|| match commanding {

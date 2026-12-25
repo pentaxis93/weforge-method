@@ -488,7 +488,7 @@ pub(crate) fn edges<'a>(bead: &'a Value, kind: &'static str) -> impl Iterator<It
         .filter_map(|edge| text(edge, "depends_on_id"))
 }
 
-pub(super) fn text<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
+pub(crate) fn text<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
     value
         .get(key)
         .and_then(Value::as_str)

@@ -165,10 +165,6 @@ impl State {
         Ok(values)
     }
 
-    pub(super) fn check_bound(&self) -> Result<(), Error> {
-        self.values().map(|_| ())
-    }
-
     pub(super) fn metadata(&self) -> Result<String, Error> {
         let metadata: BTreeMap<_, _> = self
             .values()?
@@ -285,20 +281,9 @@ pub(super) fn changes(rows: &[Value], now: &str) -> Result<BTreeMap<String, Chan
                 .as_u64()
                 .filter(|priority| *priority <= 4)
                 .ok_or_else(|| Error::read("could not read the city's scope: feature priority"))?;
-            let mut blocks: Vec<String> = row["dependencies"]
-                .as_array()
+            let mut blocks: Vec<String> = super::hooks::blocks(row, &epics)
                 .into_iter()
-                .flatten()
-                .filter(|dep| {
-                    dep["type"] == "blocks"
-                        && (dep.get("issue_id").is_none() || dep["issue_id"] == row["id"])
-                })
-                .filter_map(|dep| {
-                    epics
-                        .iter()
-                        .find(|(_, target)| target["id"] == dep["depends_on_id"])
-                        .map(|(slug, _)| (*slug).to_owned())
-                })
+                .map(|(_, slug)| slug)
                 .collect();
             blocks.sort();
             blocks.dedup();

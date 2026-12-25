@@ -357,8 +357,8 @@ It begins the record of what your tool has been served with
   `weforge-superpowers`, and template names of your own beside the four above.
 - **A template that fails.** Gas City drops one that does not parse without a
   sign. Run `gc doctor` after changing your pack: its check
-  `weforge-method:mayor-prompt` renders the Mayor's prompt, names what failed,
-  and warns where your pack and a factory pack define one name.
+  `weforge-method:mayor-prompt` renders the Mayor's prompt and names what
+  failed.
 - **The check renders the Mayor's prompt alone.** After changing
   `strategy-tool` or `liaison-charter`, render the liaison's prompt with
   `gc prime --strict liaison`. After changing `hand-design-research`, render

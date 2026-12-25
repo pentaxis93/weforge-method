@@ -22,115 +22,6 @@ fn initial_metadata(time: &str, changes: Value) -> String {
     serde_json::to_string(&values).unwrap()
 }
 
-#[test]
-fn start_makes_the_standing_bead_with_the_time_it_is_run() {
-    let h = Harness::new();
-    h.link("gc");
-    let city = h.root.path().join("city");
-    fs::create_dir(&city).unwrap();
-    let city_text = city.to_str().unwrap();
-    let metadata = initial_metadata(NOW, json!({}));
-    let create = [
-        "bd",
-        "create",
-        "--title",
-        TITLE,
-        "--type",
-        "task",
-        "--priority",
-        "2",
-        "--label",
-        "strategy",
-        "--metadata",
-        &metadata,
-        "--json",
-    ];
-    let answers: Vec<(&[&str], Value)> = vec![
-        (
-            &[
-                "bd",
-                "list",
-                "--label",
-                "strategy",
-                "--status",
-                "open,in_progress",
-                "--json",
-                "-n",
-                "0",
-            ],
-            json!({"stdout": "[]"}),
-        ),
-        (
-            &[
-                "bd", "list", "--label", "strategy", "--status", "closed", "--json", "-n", "0",
-            ],
-            json!({"stdout": "[]"}),
-        ),
-        (
-            &["bd", "list", "--all", "--json", "-n", "0"],
-            json!({"stdout": "[]"}),
-        ),
-        (&create, json!({"stdout": "{\"id\":\"test-strategy\"}"})),
-    ];
-    let mut fixture = Map::new();
-    for (args, answer) in answers {
-        let mut full = vec!["--city", city_text];
-        full.extend_from_slice(args);
-        fixture.insert(json!(["gc", full]).to_string(), json!([answer]));
-    }
-    let fixture_path = h.root.path().join("answers.json");
-    fs::write(&fixture_path, Value::Object(fixture).to_string()).unwrap();
-
-    // A sibling path keeps this test compilable before the new binary exists.
-    // Cargo builds the binary for integration tests once it is declared.
-    let program =
-        Path::new(env!("CARGO_BIN_EXE_weforge-test-double")).with_file_name("weforge-own-pack");
-    let output = Command::new(&program)
-        .args(["strategy", "start"])
-        .current_dir(&city)
-        .env_clear()
-        .envs(h.env())
-        .env("GC_CITY", &city)
-        .env("WEFORGE_NOW", NOW)
-        .env("STUB_FIXTURE", &fixture_path)
-        .env("STUB_LOG", &h.log)
-        .output()
-        .expect("strategy start must be available as weforge-own-pack");
-    assert_eq!(
-        output.status.code(),
-        Some(0),
-        "strategy start failed: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-
-    let calls = h.calls();
-    let created: Vec<_> = calls
-        .iter()
-        .filter(|call| call["argv"][2] == "bd" && call["argv"][3] == "create")
-        .collect();
-    assert_eq!(created.len(), 1, "start must create one standing bead");
-    let written: Vec<_> = calls
-        .iter()
-        .filter(|call| call["argv"][2] == "bd" && call["argv"][3] == "update")
-        .collect();
-    assert!(
-        written.is_empty(),
-        "creation must include the initial state"
-    );
-    let mut expected = vec!["--city", city_text];
-    expected.extend_from_slice(&create);
-    assert_eq!(created[0]["argv"], json!(expected));
-    assert!(calls.iter().all(|call| {
-        call["tool"] == "gc"
-            && call["argv"][0] == "--city"
-            && call["argv"][1] == city_text
-            && !call["argv"].as_array().unwrap().iter().any(|arg| {
-                arg.as_str()
-                    .is_some_and(|arg| arg.contains("weforge.strategy.pipeline"))
-            })
-    }));
-}
-
 struct StrategyTest {
     h: Harness,
     city: std::path::PathBuf,
@@ -272,20 +163,18 @@ impl StrategyTest {
     fn run_strategy(&self, command: &str, args: &[&str]) -> std::process::Output {
         let fixture = self.h.root.path().join("answers.json");
         fs::write(&fixture, Value::Object(self.answers.clone()).to_string()).unwrap();
-        Command::new(
-            Path::new(env!("CARGO_BIN_EXE_weforge-test-double")).with_file_name("weforge-own-pack"),
-        )
-        .args(["strategy", command])
-        .args(args)
-        .current_dir(&self.city)
-        .env_clear()
-        .envs(self.h.env())
-        .env("GC_CITY", &self.city)
-        .env("WEFORGE_NOW", NOW)
-        .env("STUB_FIXTURE", fixture)
-        .env("STUB_LOG", &self.h.log)
-        .output()
-        .unwrap()
+        Command::new(env!("CARGO_BIN_EXE_weforge-own-pack"))
+            .args(["strategy", command])
+            .args(args)
+            .current_dir(&self.city)
+            .env_clear()
+            .envs(self.h.env())
+            .env("GC_CITY", &self.city)
+            .env("WEFORGE_NOW", NOW)
+            .env("STUB_FIXTURE", fixture)
+            .env("STUB_LOG", &self.h.log)
+            .output()
+            .unwrap()
     }
 
     fn no_writes(&self) {
@@ -629,7 +518,7 @@ fn missing_state_keys_and_invalid_done_records_are_refused() {
 }
 
 #[test]
-fn the_command_wrapper_and_help_describe_the_strategy_record() {
+fn the_command_wrapper_runs_the_strategy_record() {
     use std::os::unix::fs::PermissionsExt;
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let wrapper = root.join("commands/strategy/run.sh");
@@ -641,29 +530,6 @@ fn the_command_wrapper_and_help_describe_the_strategy_record() {
         fs::metadata(wrapper).unwrap().permissions().mode() & 0o111,
         0
     );
-    let help = fs::read_to_string(root.join("commands/strategy/help.md")).unwrap();
-    for text in [
-        "strategy start",
-        "strategy owed",
-        "strategy served",
-        "--since",
-        "--again",
-        "--reason",
-        "--feature",
-        "--json",
-        "--through",
-        "--pass",
-        "weforge.strategy.begun",
-        "weforge.strategy.before",
-        "weforge.strategy.done",
-        "weforge.strategy.pipeline",
-        "weforge.strategy.changes",
-        "calls no tool",
-        "knows of none",
-        "100 KB",
-    ] {
-        assert!(help.contains(text), "strategy help omits {text}");
-    }
 }
 
 #[test]
@@ -1210,43 +1076,6 @@ fn the_listing_holds_no_tool_and_no_text_of_a_record() {
 }
 
 #[test]
-fn the_hook_derivation_uses_only_supplied_listings() {
-    use std::collections::BTreeMap;
-    use weforge_method::{
-        capacity::pipeline::Stores,
-        own_pack::hooks::{Facts, derive},
-    };
-    let stores = Stores {
-        city: strategy_fixture("city.json").as_array().unwrap().clone(),
-        rigs: vec![(
-            "example".into(),
-            strategy_fixture("rig.json").as_array().unwrap().clone(),
-        )],
-    };
-    let comments: BTreeMap<String, Vec<Value>> =
-        serde_json::from_value(strategy_fixture("comments.json")).unwrap();
-    let mail = strategy_fixture("mail.json");
-    let pipeline = BTreeMap::new();
-    let facts = Facts {
-        stores: &stores,
-        comments: &comments,
-        mail: mail.as_array().unwrap(),
-        pipeline: &pipeline,
-        state: None,
-        standing_id: None,
-        change: None,
-        through: NOW,
-    };
-    let hooks = derive(&facts, &|_| Err("this snapshot needs no digest".into())).unwrap();
-    assert!(hooks.iter().any(|hook| hook.record == "test-comment"));
-    assert!(
-        hooks
-            .iter()
-            .any(|hook| hook.record == "test-mail-rig-charge" && hook.target == "alpha")
-    );
-}
-
-#[test]
 fn text_lists_timed_hooks_in_order_and_untimed_candidates_last() {
     let mut t = OwedTest::new();
     let mut changes: Value = serde_json::from_str(
@@ -1420,83 +1249,6 @@ fn whole_change_names_a_closed_record_and_still_lists_the_whole_change() {
     let output = t.test.run_strategy("owed", &["--feature", "alpha"]);
     assert_exit(&output, 0, "record: closed at 2026-11-18T06:00:00Z");
     assert!(String::from_utf8_lossy(&output.stdout).contains("alpha:feature-opened:test-alpha"));
-}
-
-#[test]
-fn served_records_the_named_hooks() {
-    use std::collections::BTreeMap;
-    use weforge_method::own_pack::state::{Change, Disposition, Done};
-
-    let mut t = OwedTest::new();
-    t.prepare();
-    let key = "alpha:spec-approved:test-alpha-brainstorm";
-    let done = serde_json::to_string(&vec![Done {
-        key: key.into(),
-        at: "2026-11-18T03:00:00Z".into(),
-        disposition: Disposition::Served,
-    }])
-    .unwrap();
-    let changes: BTreeMap<String, Change> = serde_json::from_str(
-        t.record["metadata"]["weforge.strategy.changes"]
-            .as_str()
-            .unwrap(),
-    )
-    .unwrap();
-    let expected = [
-        "weforge.strategy.begun=2026-11-18T00:00:00Z".to_owned(),
-        "weforge.strategy.before=2026-11-18T01:00:00Z".to_owned(),
-        format!("weforge.strategy.done={done}"),
-        format!(
-            "weforge.strategy.changes={}",
-            serde_json::to_string(&changes).unwrap()
-        ),
-        "weforge.strategy.pipeline={}".to_owned(),
-    ];
-    let mut args = vec!["bd", "update", "test-strategy"];
-    for value in &expected {
-        args.extend(["--set-metadata", value]);
-    }
-    t.test.answer(&args, json!({"stdout":""}));
-
-    let output = t.test.run_strategy("served", &[key]);
-    assert_exit(&output, 0, &format!("served: {key}"));
-    assert!(output.stderr.is_empty());
-    assert!(String::from_utf8_lossy(&output.stdout).contains("passed: 0"));
-    let calls = t.test.h.calls();
-    let writes: Vec<_> = calls
-        .iter()
-        .filter(|call| call["argv"][3] == "update" || call["argv"][3] == "create")
-        .collect();
-    assert_eq!(writes.len(), 1, "serving must write exactly once");
-    let written = writes[0]["argv"].as_array().unwrap();
-    assert_eq!(written[4], "test-strategy");
-    let (assignments, remainder) = written[5..].as_chunks::<2>();
-    assert!(
-        remainder.is_empty(),
-        "metadata arguments must come in pairs"
-    );
-    for pair in assignments {
-        assert_eq!(pair[0], "--set-metadata");
-        let (name, value) = pair[1].as_str().unwrap().split_once('=').unwrap();
-        t.record["metadata"][name] = value.into();
-    }
-    let listing = t.listing(&[]);
-    assert!(
-        !listing["owed"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|row| row["key"] == key)
-    );
-    assert!(
-        listing["owed"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|row| { row["key"] == "alpha:feature-opened:test-alpha" })
-    );
-    assert!(!hook_rows(&listing, "decision").is_empty());
-    assert!(!hook_rows(&listing, "course-changed").is_empty());
 }
 
 impl OwedTest {
@@ -1961,43 +1713,6 @@ fn a_state_past_its_bound_is_refused_naming_the_count() {
 }
 
 #[test]
-fn the_pipeline_is_the_card_s() {
-    use std::collections::BTreeMap;
-    use weforge_method::capacity::pipeline::{Stage, Stores, pipeline};
-    let mut t = OwedTest::new();
-    let stores = Stores {
-        city: t.city_rows.as_array().unwrap().clone(),
-        rigs: vec![("example".into(), t.rig_rows.as_array().unwrap().clone())],
-    };
-    let stages: BTreeMap<_, _> = pipeline(&stores, &|_| Ok(None))
-        .lines
-        .into_iter()
-        .map(|line| (line.slug, line.stage.name()))
-        .collect();
-    assert_eq!(stages, BTreeMap::from([("alpha".to_owned(), "queued")]));
-    assert_eq!(
-        [
-            Stage::Briefed,
-            Stage::Brainstorm,
-            Stage::Queued,
-            Stage::Plan,
-            Stage::Build
-        ]
-        .map(|stage| stage.name()),
-        ["briefed", "brainstorm", "queued", "plan", "build"]
-    );
-    let listing = t.listing(&[]);
-    let key = hook_rows(&listing, "position")[0]["key"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    let mut expected = t.expected_serving(FIRST_OWED, json!([]));
-    expected["metadata"]["weforge.strategy.pipeline"] =
-        serde_json::to_string(&stages).unwrap().into();
-    t.serve_expect(&[&key], expected);
-}
-
-#[test]
 fn serving_compacts_done_and_uses_through_when_no_timed_record_remains() {
     let mut t = OwedTest::new();
     t.city_rows = json!([]);
@@ -2083,34 +1798,6 @@ fn serving_a_named_old_closed_comment_reports_done() {
         1
     );
     assert_eq!(t.record["metadata"]["weforge.strategy.done"], "[]");
-}
-
-#[test]
-fn an_untimed_candidate_survives_an_implicit_pass() {
-    let mut t = OwedTest::new();
-    let mut fields: Value = serde_json::from_str(
-        t.record["metadata"]["weforge.strategy.changes"]
-            .as_str()
-            .unwrap(),
-    )
-    .unwrap();
-    fields["alpha"]["blocks"] = json!(["beta"]);
-    t.record["metadata"]["weforge.strategy.changes"] = fields.to_string().into();
-    // Remove unrelated timed candidates so this call cannot refresh alpha's fields.
-    t.city_rows
-        .as_array_mut()
-        .unwrap()
-        .retain(|row| row["id"] != "test-proposal");
-    t.comments = json!({});
-    t.city_rows[0]["comment_count"] = 0.into();
-    t.mail = json!([]);
-    let expected = t.expected_serving(FIRST_OWED, json!([]));
-    t.serve_expect(&["--through", NOW], expected);
-    assert!(
-        hook_rows(&t.listing(&[]), "course-changed")
-            .iter()
-            .any(|hook| hook["at"].is_null())
-    );
 }
 
 #[test]

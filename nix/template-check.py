@@ -303,9 +303,8 @@ def check_own_pack(city):
     doctor(0, "", "with the example")
 
     for name, code, words in (
-        ("noparse", 2, "template does not parse: charter.template.md (my-pack)"),
+        ("noparse", 2, "template does not parse: charter.template.md"),
         ("norender", 2, "prompt render failed: "),
-        ("collide", 1, "my-pack defines weforge-method-mayor, which weforge-method defines"),
     ):
         imported(FAULTY / name)
         doctor(code, words, name)

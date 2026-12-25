@@ -5,7 +5,7 @@ use std::path::Path;
 use std::time::Duration;
 
 mod check;
-pub mod hooks;
+mod hooks;
 pub mod state;
 
 pub type Env = capacity::Env;
@@ -209,7 +209,6 @@ fn start(
     for change in state.changes.values_mut() {
         change.at = now.to_string();
     }
-    state.check_bound()?;
     let id = match record {
         Some(record) => {
             state.write(ctx, &record.id, again, record.closed_at.is_some())?;
@@ -292,7 +291,7 @@ fn owed(ctx: &Context<'_>, change: Option<&str>, json: bool) -> Result<(), Error
         .map_err(|error| Error::refuse(error.to_string()))?
         .to_string();
     let snapshot = Snapshot::read(ctx, record.as_ref(), change, &[])?;
-    let owed = snapshot.hooks(ctx, record.as_ref(), change, &through)?;
+    let owed = snapshot.hooks(record.as_ref(), change, &through)?;
     if json {
         println!(
             "{}",
@@ -381,14 +380,14 @@ impl Snapshot {
                 || epic["status"] != "closed"
                 || change.is_some()
                 || record.is_some_and(|record| {
-                    hooks::text(epic, "closed_at")
+                    capacity::pipeline::text(epic, "closed_at")
                         .and_then(|at| Utc::parse(at).ok())
                         .is_some_and(|at| {
                             Utc::parse(&record.state.before).is_ok_and(|before| at >= before)
                         })
                 });
             if current {
-                let id = hooks::text(epic, "id")
+                let id = capacity::pipeline::text(epic, "id")
                     .ok_or_else(|| Error::read("could not read the city's scope: feature id"))?;
                 comments.insert(id.to_owned(), ctx.list(&["bd", "comments", id, "--json"])?);
             }
@@ -397,7 +396,7 @@ impl Snapshot {
         // that served the tool, which outlive the charge's metadata.
         if let Some(record) = record {
             let commented = stores.city.iter().any(|row| {
-                hooks::text(row, "id") == Some(record.id.as_str())
+                capacity::pipeline::text(row, "id") == Some(record.id.as_str())
                     && row["comment_count"].as_u64().unwrap_or(0) > 0
             });
             if commented {
@@ -426,24 +425,20 @@ impl Snapshot {
 
     fn hooks(
         &self,
-        ctx: &Context<'_>,
         record: Option<&state::Standing>,
         change: Option<&str>,
         through: &str,
     ) -> Result<Vec<hooks::Hook>, Error> {
-        hooks::derive(
-            &hooks::Facts {
-                stores: &self.stores,
-                mail: &self.mail,
-                comments: &self.comments,
-                pipeline: &self.pipeline,
-                state: record.map(|r| &r.state),
-                standing_id: record.map(|r| r.id.as_str()),
-                change,
-                through,
-            },
-            &|value| digest(ctx, value),
-        )
+        hooks::derive(&hooks::Facts {
+            stores: &self.stores,
+            mail: &self.mail,
+            comments: &self.comments,
+            pipeline: &self.pipeline,
+            state: record.map(|r| &r.state),
+            standing_id: record.map(|r| r.id.as_str()),
+            change,
+            through,
+        })
         .map_err(|message| {
             if message == "unknown feature slug" {
                 Error::refuse(message)
@@ -452,24 +447,6 @@ impl Snapshot {
             }
         })
     }
-}
-
-fn digest(ctx: &Context<'_>, value: &str) -> Result<String, String> {
-    let output = process::run_bounded(
-        "sha256sum".as_ref(),
-        &[],
-        ctx.city,
-        ctx.env,
-        &[],
-        Some(value.as_bytes()),
-        Duration::from_secs(20),
-    )
-    .map_err(|_| "could not read the city's scope: digest failed".to_owned())?;
-    let digest = output.stdout.split_whitespace().next().unwrap_or("");
-    if digest.len() != 64 || !digest.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-        return Err("could not read the city's scope: invalid digest".into());
-    }
-    Ok(digest[..12].to_ascii_lowercase())
 }
 
 fn served(
@@ -500,7 +477,7 @@ fn served(
         .collect();
     let named_changes: Vec<_> = targets.iter().copied().collect();
     let snapshot = Snapshot::read(ctx, Some(&record), None, &named_changes)?;
-    let current = snapshot.hooks(ctx, Some(&record), None, &now.to_string())?;
+    let current = snapshot.hooks(Some(&record), None, &now.to_string())?;
     let mut available: BTreeMap<String, hooks::Hook> =
         current.iter().map(|h| (h.key.clone(), h.clone())).collect();
     // Whole-change keys can name records before the cursor, including epic fields.
@@ -510,7 +487,7 @@ fn served(
         }) {
             continue;
         }
-        for hook in snapshot.hooks(ctx, Some(&record), Some(target), &now.to_string())? {
+        for hook in snapshot.hooks(Some(&record), Some(target), &now.to_string())? {
             available.entry(hook.key.clone()).or_insert(hook);
         }
     }
@@ -601,7 +578,7 @@ fn served(
             record.state.changes.insert(slug, fields);
         }
     }
-    let remaining = snapshot.hooks(ctx, Some(&record), None, &now.to_string())?;
+    let remaining = snapshot.hooks(Some(&record), None, &now.to_string())?;
     let oldest = remaining
         .iter()
         .filter_map(|hook| hook.at.as_deref())

@@ -2,8 +2,9 @@
 
 use super::state::State;
 use crate::{
-    capacity::pipeline::{Stores, change_epic_slug},
+    capacity::pipeline::{Stores, change_epic_slug, labels, parent, text},
     clock::Utc,
+    packet::config::sha256_hex,
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -56,31 +57,8 @@ impl Hook {
     }
 }
 
-pub fn text<'a>(row: &'a Value, field: &str) -> Option<&'a str> {
-    row[field].as_str().filter(|value| !value.is_empty())
-}
-
 fn required<'a>(row: &'a Value, field: &str) -> Result<&'a str, String> {
     text(row, field).ok_or_else(|| format!("could not read the city's scope: record {field}"))
-}
-
-fn labels(row: &Value) -> impl Iterator<Item = &str> {
-    row["labels"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-}
-
-fn parent(row: &Value) -> Option<&str> {
-    text(row, "parent").or_else(|| {
-        row["dependencies"].as_array()?.iter().find_map(|edge| {
-            (edge["type"] == "parent-child"
-                && (edge.get("issue_id").is_none() || edge["issue_id"] == row["id"]))
-                .then(|| text(edge, "depends_on_id"))
-                .flatten()
-        })
-    })
 }
 
 fn phases<'a>(epic: &Value, rows: &'a [Value]) -> Vec<&'a Value> {
@@ -91,7 +69,10 @@ fn phases<'a>(epic: &Value, rows: &'a [Value]) -> Vec<&'a Value> {
         .collect()
 }
 
-fn blocks<'a>(row: &'a Value, epics: &BTreeMap<&str, &Value>) -> Vec<(&'a Value, String)> {
+pub(super) fn blocks<'a>(
+    row: &'a Value,
+    epics: &BTreeMap<&str, &Value>,
+) -> Vec<(&'a Value, String)> {
     row["dependencies"]
         .as_array()
         .into_iter()
@@ -109,8 +90,7 @@ fn blocks<'a>(row: &'a Value, epics: &BTreeMap<&str, &Value>) -> Vec<(&'a Value,
         .collect()
 }
 
-/// Supplied facts for one read. The digest seam hashes canonical JSON; tests
-/// can supply it without launching a process. This module performs no IO.
+/// Supplied facts for one read. This module performs no IO.
 pub struct Facts<'a> {
     pub stores: &'a Stores,
     pub mail: &'a [Value],
@@ -122,10 +102,12 @@ pub struct Facts<'a> {
     pub through: &'a str,
 }
 
-pub fn derive(
-    facts: &Facts<'_>,
-    digest: &dyn Fn(&str) -> Result<String, String>,
-) -> Result<Vec<Hook>, String> {
+/// The first twelve hex digits of the SHA-256 of changed fields or a pipeline.
+fn digest(value: &str) -> String {
+    sha256_hex(value.as_bytes())[..12].to_owned()
+}
+
+pub fn derive(facts: &Facts<'_>) -> Result<Vec<Hook>, String> {
     let rows = &facts.stores.city;
     let epics: BTreeMap<_, _> = rows
         .iter()
@@ -222,7 +204,7 @@ pub fn derive(
                 Hook::new(
                     slug,
                     "course-changed",
-                    &digest(&fields)?,
+                    &digest(&fields),
                     Some(required(epic, "updated_at")?),
                     "epic fields",
                 )?
@@ -257,7 +239,7 @@ pub fn derive(
                     Hook::new(
                         slug,
                         "course-changed",
-                        &digest(&fields)?,
+                        &digest(&fields),
                         at,
                         "epic fields changed",
                     )?
@@ -379,7 +361,7 @@ pub fn derive(
         hooks.push(Hook::new(
             "city",
             "position",
-            &digest(&serialized)?,
+            &digest(&serialized),
             Some(facts.through),
             &format!("pipeline: {moved} lines moved"),
         )?);

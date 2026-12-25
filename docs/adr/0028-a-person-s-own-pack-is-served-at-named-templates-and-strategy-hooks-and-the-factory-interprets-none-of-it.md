@@ -113,8 +113,8 @@ A template of a person's pack that does not parse is passed over by Gas
 City, so the charter or the tool is dropped without a sign, and one that
 fails when rendered fails the render of the Mayor's whole prompt. The pack
 gains a doctor check that renders the prompt as a start would and fails on
-either. It warns when a pack other than the factory's defines a template
-name of the factory's.
+either. It does not look for a pack that defines a template name of the
+factory's.
 
 An import whose directory is absent stops the city's configuration from
 loading before the pack's check can run; Gas City's own check of the

@@ -17,6 +17,7 @@ use super::{
     Beads, Env, LIAISON, MAIL_BOUND, MAYOR, Wake, assigned_to, last_active, load, lost, prompt,
     save, standing_name, text, turns, wheel,
 };
+use crate::capacity::pipeline::labels;
 use crate::capacity::queue::{self, Rows};
 use crate::capacity::{burn, readings, table};
 use crate::channel::carrier;
@@ -944,17 +945,22 @@ fn parks(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<(), 
     Ok(())
 }
 
-/// Each dated check whose due date has come: a bead of any scope, open or
-/// blocked, whose `due_at` is past. A check in progress is in someone's hands.
-/// The key holds the date, so that a check given a new date is told of again at
-/// it. A date or scope the sweep cannot read hides no other check.
+/// Each dated check and proposal whose due date has come: a bead of any scope,
+/// open or blocked, whose `due_at` is past, and an escalation in progress too,
+/// for its proposal is still open and its due date is when it lapses. A check in
+/// progress is in someone's hands. The key holds the date, so that a bead given
+/// a new date is told of again at it. A date or scope the sweep cannot read
+/// hides no other check.
 fn dated(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<(), String> {
     let (rigs, beads) = (reads.rigs()?, &reads.beads()?.all);
     let mut unreadable = 0;
-    for bead in beads
-        .iter()
-        .filter(|bead| matches!(bead["status"].as_str(), Some("open" | "blocked")))
-    {
+    for bead in beads {
+        let proposal = labels(bead).any(|label| label == "escalation");
+        match bead["status"].as_str() {
+            Some("open" | "blocked") => {}
+            Some("in_progress") if proposal => {}
+            _ => continue,
+        }
         let Some(due) = text(bead, "due_at") else {
             continue;
         };
@@ -975,22 +981,31 @@ fn dated(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<(), 
         if out.told(&key) {
             continue;
         }
-        // Only a change's own record names its slug: a check's one label may be
-        // any word.
-        let slug = workflow::slug(wake, bead, rigs)?;
-        let slug = slug.as_deref().unwrap_or("wake");
+        // A change's own record names its slug, and a proposal's one label
+        // beside `escalation`; a check's one label may be any word.
+        let recorded = workflow::slug(wake, bead, rigs)?;
+        let mut others = labels(bead).filter(|label| *label != "escalation");
+        let labelled = others
+            .next()
+            .filter(|_| proposal && others.next().is_none());
+        let slug = recorded.as_deref().or(labelled).unwrap_or("wake");
         let what = text(bead, "title")
             .map(|title| format!(": {title}"))
             .unwrap_or_default();
+        let kind = if proposal { "proposal" } else { "dated check" };
+        let read = format!(
+            "Read gc --city {} {} list --overdue.",
+            wake.city.display(),
+            bd(store).join(" ")
+        );
         out.tell(
             key,
-            format!("{slug}: a dated check came due"),
-            format!("{slug}: a dated check in {rig} came due at {due}{what}."),
-            format!(
-                "Read gc --city {} {} list --overdue.",
-                wake.city.display(),
-                bd(store).join(" ")
-            ),
+            format!("{slug}: a {kind} came due"),
+            format!("{slug}: a {kind} in {rig} came due at {due}{what}."),
+            match proposal {
+                true => format!("Close it as lapsed with what was lost, or replace it. {read}"),
+                false => read,
+            },
         );
     }
     match unreadable {

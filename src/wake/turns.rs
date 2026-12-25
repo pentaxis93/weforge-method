@@ -3,12 +3,14 @@
 //! ends, so a turn is owed for the unread mail from others that came after the
 //! session's last activity (`standing::owed`). At 2 minutes owed an idle
 //! standing session is nudged once for a mail. At 15 minutes the Mayor is
-//! restarted, once for the oldest owed mail, unless it is attached, waits on a
-//! prompt or the prompts could not be read, for a restart would end what a
+//! restarted, once for the oldest owed mail, unless it waits on a prompt, the
+//! prompts could not be read, or a terminal is attached to it and none is
+//! proven to have been left alone as long, for a restart would end what a
 //! person or a prompt holds open. The liaison's conversation belongs to the
 //! operator, so the Mayor is told of it instead.
 
 use std::collections::HashMap;
+use std::ffi::OsString;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -16,7 +18,9 @@ use serde_json::{Value, json};
 
 use super::ledger::nudge;
 use super::sweep::{Out, Reads};
-use super::{LIAISON, MAYOR, Wake, is_unread, last_active, save, text};
+use super::{CALL_BOUND, LIAISON, MAYOR, Wake, is_unread, last_active, save, text};
+use crate::benchmark::ledger::socket_of;
+use crate::clock::Utc;
 use crate::standing::{self, GRACE};
 
 /// How long a turn is owed before the Mayor is restarted or told of.
@@ -125,11 +129,12 @@ fn turn(
     if name == MAYOR
         && owed.age >= RESTART_AFTER
         && !out.state.turns.restarted.contains(&owed.oldest_id)
-        && session["attached"] != true
         && out
             .waiting
             .as_ref()
             .is_some_and(|waiting| text(session, "id").is_some_and(|id| !waiting.contains(id)))
+        // Asked last, so that tmux is read only where a reset would follow.
+        && (session["attached"] != true || left_alone(wake, session, reads.now))
     {
         wake.gc(&["session", "reset", MAYOR])?;
         out.state.turns.restarted.push(owed.oldest_id.clone());
@@ -137,4 +142,40 @@ fn turn(
         println!("restarted: {MAYOR}: a turn owed {} minutes", owed.age / 60);
     }
     Ok(())
+}
+
+/// Whether every terminal attached to `session` is proven to have had no input
+/// for longer than [`RESTART_AFTER`]. Whatever falls short of proof says no: a
+/// session with no name, a session tmux does not answer for, no client, and an
+/// input time that cannot be read or is after `now`.
+fn left_alone(wake: &Wake<'_>, session: &Value, now: Utc) -> bool {
+    let Some(name) = text(session, "session_name") else {
+        return false;
+    };
+    let socket = socket_of(wake.city);
+    // `=` holds tmux to this name, never one that only begins with it.
+    let target = format!("={name}");
+    let tmux = |args: &[&str]| {
+        let args: Vec<OsString> = ["-L", &socket]
+            .iter()
+            .chain(args)
+            .map(OsString::from)
+            .collect();
+        wake.call("tmux", &args, None, CALL_BOUND)
+    };
+    if tmux(&["has-session", "-t", &target]).is_err() {
+        return false;
+    }
+    let format = "#{client_activity}";
+    let Ok(clients) = tmux(&["list-clients", "-t", &target, "-F", format]) else {
+        return false;
+    };
+    let quiet = |input: &str| {
+        input.parse().is_ok_and(|at| {
+            now.0
+                .checked_sub(at)
+                .is_some_and(|quiet| quiet > RESTART_AFTER)
+        })
+    };
+    !clients.is_empty() && clients.lines().all(quiet)
 }

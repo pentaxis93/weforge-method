@@ -1082,6 +1082,54 @@ fn a_dated_check_comes_due_at_its_date_and_again_at_a_new_one() {
     );
 }
 
+#[test]
+fn a_proposal_in_progress_that_came_due_is_told_by_its_slug_and_a_check_is_not() {
+    let mut city = City::new();
+    let mut proposal = dated("wf-proposal", &at(300));
+    proposal["status"] = json!("in_progress");
+    proposal["labels"] = json!(["escalation", "a-slug"]);
+    let mut check = dated("wf-check", &at(300));
+    check["status"] = json!("in_progress");
+    check["title"] = json!("read the other meter");
+    // Both are held, as a bead in progress is.
+    for bead in [&mut proposal, &mut check] {
+        bead["assignee"] = json!("mayor");
+    }
+    city.hq = vec![proposal, check];
+    let run = city.run();
+    success(&run.output);
+    let letter = run.letter();
+    assert_eq!(letter.subject, "a-slug: a proposal came due");
+    assert!(
+        !letter.body.contains("read the other meter"),
+        "{}",
+        letter.body
+    );
+    city.again().quiet();
+}
+
+#[test]
+fn a_proposal_comes_due_at_its_date_once_whatever_its_status_and_again_at_a_new_one() {
+    let mut city = City::new();
+    let mut proposal = dated("wf-proposal", &at(365));
+    proposal["labels"] = json!(["escalation", "a-slug"]);
+    city.hq = vec![proposal];
+    city.run().quiet();
+    let run = city.again();
+    let letter = run.letter();
+    assert_eq!(letter.subject, "a-slug: a proposal came due");
+    assert!(
+        letter.body.contains("Close it as lapsed"),
+        "{}",
+        letter.body
+    );
+    city.hq[0]["status"] = json!("in_progress");
+    city.hq[0]["assignee"] = json!("mayor");
+    city.again().quiet();
+    city.hq[0]["due_at"] = json!(at(375));
+    assert_eq!(city.again().letter().subject, "a-slug: a proposal came due");
+}
+
 /// The liaison's store holds one item that came due at `due`.
 fn an_item(city: &mut City, due: &str) {
     fs::create_dir_all(city.t.city.join(".gc/weforge-liaison/.beads")).unwrap();
@@ -1443,6 +1491,132 @@ fn the_mayor_is_not_reset_while_attached_or_at_a_prompt_or_the_prompts_unread() 
         owed_run(&mut city);
         assert_eq!(restarts(&city), 0, "{held}");
     }
+}
+
+/// `name` owed a turn in a session with a terminal attached, on a `tmux` that
+/// logs each call and then runs `script`, a shell `case` over the subcommand.
+fn attached(city: &mut City, name: &str, script: &str) {
+    owed(city, name);
+    city.sessions[0]["attached"] = json!(true);
+    city.sessions[0]["session_name"] = json!("pane");
+    let log = city.t.h.root.path().join("tmux.log");
+    support::stand_in(
+        &city.t.h.bin.join("tmux"),
+        &format!(
+            "echo \"$*\" >> '{}'\ncase \"$3\" in\n{script}\nesac\n",
+            log.display()
+        ),
+    );
+}
+
+/// The calls the city's `tmux` had.
+fn tmux_calls(city: &City) -> String {
+    fs::read_to_string(city.t.h.root.path().join("tmux.log")).unwrap_or_default()
+}
+
+/// A `tmux` that lists a client for each input, so many seconds before the run
+/// in which fifteen minutes are owed.
+fn inputs(ago: &[i64]) -> String {
+    let now = i64::try_from(MIDNIGHT + 370 * 60).unwrap();
+    let times: Vec<String> = ago.iter().map(|ago| (now - ago).to_string()).collect();
+    format!(
+        "has-session) ;;\nlist-clients) printf '%s\\n' {} ;;",
+        times.join(" ")
+    )
+}
+
+/// The run that nudges, and the run fifteen minutes into the owed turn.
+fn owed_fifteen_minutes(city: &mut City) -> Run {
+    success(&owed_run(city).output);
+    assert_eq!(tmux_calls(city), "");
+    city.minute = 370;
+    let run = owed_run(city);
+    success(&run.output);
+    assert!(!run.stdout().contains("skipped"), "{}", run.stdout());
+    run
+}
+
+#[test]
+fn an_attached_mayor_left_alone_for_over_fifteen_minutes_is_reset_once() {
+    for ago in [&[901][..], &[5000, 4000]] {
+        let mut city = City::new();
+        attached(&mut city, "mayor", &inputs(ago));
+        owed_fifteen_minutes(&mut city);
+        assert_eq!(restarts(&city), 1, "{ago:?}");
+        assert_eq!(
+            tmux_calls(&city),
+            "-L city has-session -t =pane\n\
+             -L city list-clients -t =pane -F #{client_activity}\n"
+        );
+        city.minute = 375;
+        success(&owed_run(&mut city).output);
+        assert_eq!(restarts(&city), 1, "{ago:?}");
+    }
+}
+
+#[test]
+fn an_attached_mayor_is_not_reset_without_proof_that_it_was_left_alone() {
+    let held = [
+        ("recent input", inputs(&[60])),
+        ("input exactly fifteen minutes ago", inputs(&[900])),
+        ("one client of two in use", inputs(&[5000, 10])),
+        ("a time to come", inputs(&[-60])),
+        ("no client", "has-session) ;;\nlist-clients) ;;".into()),
+        (
+            "an empty time",
+            "has-session) ;;\nlist-clients) echo ;;".into(),
+        ),
+        (
+            "a time that is none",
+            "has-session) ;;\nlist-clients) printf '1\\nsoon\\n' ;;".into(),
+        ),
+        (
+            "no session on the server",
+            "has-session) exit 1 ;;\nlist-clients) echo 1 ;;".into(),
+        ),
+        (
+            "clients unread",
+            "has-session) ;;\nlist-clients) echo 1; exit 1 ;;".into(),
+        ),
+    ];
+    for (case, script) in held {
+        let mut city = City::new();
+        attached(&mut city, "mayor", &script);
+        owed_fifteen_minutes(&mut city);
+        assert!(!tmux_calls(&city).is_empty(), "{case}");
+        assert_eq!(restarts(&city), 0, "{case}");
+    }
+}
+
+#[test]
+fn tmux_is_not_asked_of_a_mayor_at_a_prompt_nor_of_a_liaison() {
+    let mut city = City::new();
+    attached(&mut city, "mayor", &inputs(&[5000]));
+    city.t
+        .supervisor
+        .pending("city", &[("s-mayor", "req-1")], PROMPT_MARKER);
+    owed_fifteen_minutes(&mut city);
+    assert_eq!(tmux_calls(&city), "");
+    assert_eq!(restarts(&city), 0);
+
+    let mut city = City::new();
+    attached(&mut city, "liaison", &inputs(&[5000]));
+    for _ in 0..2 {
+        city.answers();
+        city.t.answer(
+            &[
+                "session",
+                "nudge",
+                "liaison",
+                "You have 1 unread mail. Read it with gc mail inbox.",
+            ],
+            json!({}),
+        );
+        success(&city.run_order("sweep").output);
+        city.minute = 370;
+    }
+    assert_eq!(tmux_calls(&city), "");
+    assert_eq!(restarts(&city), 0);
 }
 
 #[test]

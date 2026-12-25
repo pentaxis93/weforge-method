@@ -271,12 +271,12 @@ merge and delivery.
   `weforge-method.loop` defines it, names its branch, worktree, spec, plan and
   issues.
 - Delivery by the flake: a merge to `main` reaches an installed factory at its
-  owner's command. WeForge's own city still pins the pack in `packs.lock` and
-  takes the programs from its machine's system until it moves, and `weforge-pin`
-  moves that pin ([delivery](delivery.md#until-the-cutover)).
+  owner's command. WeForge's own city pins the pack in `packs.lock` and
+  takes the programs from its machine's system, and `weforge-pin` moves that
+  pin ([delivery](delivery.md#a-pinned-city)).
 - Architecture decisions that explain how the pack is built.
 
 The [integration's README](../methodologies/superpowers/README.md) describes the
 integration pack. The [delivery procedure](delivery.md) describes how a merge
 reaches an installed factory, how that is verified, and the route WeForge's own
-city takes until it moves.
+city takes.

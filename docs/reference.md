@@ -76,7 +76,7 @@ The pack's root holds `pack.toml`, which imports nothing, `agents/`,
 `skills/`. A city made from the factory's template imports the pack by path,
 through its `factory` link to the installed factory, with no version and no
 entry in `packs.lock`. A city that follows the pack by a pin instead, as
-WeForge's own does until it moves, imports a committed checkout through its
+WeForge's own does, imports a committed checkout through its
 `pack.toml`:
 
 ```toml

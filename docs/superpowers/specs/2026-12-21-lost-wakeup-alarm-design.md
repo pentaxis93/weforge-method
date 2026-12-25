@@ -25,6 +25,10 @@ liaison's word of 00:48Z: the deferred beads come in the sweep's one read of
 each scope and are split off as it returns, in place of a read of their own,
 so that the change adds no call to a store.
 
+Amended 2026-12-25: the operator decided that no private city is stood up
+(weforge-commons ADR 0057). The order that put this change before one has no
+subject left, and section 9 is changed.
+
 Sources read: weforge-method at 5ed9f3c3 (including
 `skills/derivation/SKILL.md`, the method followed here); weforge-commons at
 7f668a3; pentaxis93-city, the city's repository, at 6a82587; Gas City at tag
@@ -582,14 +586,12 @@ skill later carries the loop, it can cite the ADR (Answered from silence, 14).
     operations notes describe the sweep, and the plan reads them for what the
     new cases change.
 
-### 9. The private city
+### 9. Any city
 
-The operator decided on 2026-12-21 at 23:14Z that this change stays before
-the private city, the route's next milestone (Decided by the operator). The
-design depends on nothing of one host, the operator's own pack or a
+The design depends on nothing of one host, the operator's own pack or a
 particular forge. The three cases read only Gas City's sessions and mail and
 the planning stores, and they tell the city's Mayor, which every WeForge city
-runs. The private city takes part 1 with the pack.
+runs.
 
 The last rung differs by city. On the operator's city, mail the Mayor leaves
 unread reaches the operator through the watchdog's outside check. A city that

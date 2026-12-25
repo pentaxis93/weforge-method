@@ -10,6 +10,11 @@ private. Parts 5 to 9 have their place, their waits, and their outcomes here,
 and each is planned in full when what it waits on is near.
 Slug: `merged-is-running`. Home: weforge-method, the WeForge pack.
 
+Amended 2026-12-25: the operator decided that Babbie is WeForge's hosting and
+that no private city is stood up (weforge-commons ADR 0057). What rested on
+their city's move is changed. Whether that city comes to run from the installed
+definition where it stands is open.
+
 > **For agentic workers:** a task's bead carries only the text under its
 > heading, since that is what `derive` puts in it, so each brief opens with a
 > **Read first** line naming what it rests on. Read it before starting. Part 2
@@ -21,9 +26,9 @@ so.
 **Architecture:** a stamp in what each host activates names the revision that
 asks for it. A fixed, read-only reading of the hosts gives those names, and a
 block on the city's capacity card compares them with `main`. Between the merge
-and its running stand two roads, change-path's on Babbie for as long as Babbie
-carries the operator's city, and the definition's in every hosted city, and this
-change makes each plan name the other. A change to the city's own files carries what it alters and lands by
+and its running stand two roads, change-path's on Babbie, for the city pinned
+there, and the definition's in a city that runs from an installed factory, and
+this change makes each plan name the other. A change to the city's own files carries what it alters and lands by
 a soft reload.
 
 **Tech Stack:** Markdown for Parts 1 and 2; Nix, bash, and `jq` for Parts 3 to
@@ -38,9 +43,8 @@ n".
 
 Every brief's **Read first** line names these.
 
-- **Nothing on the private city's road waits on this change.** Where a part
-  here would touch a file that a part of `factory-definition` is changing,
-  that one goes first.
+- **`factory-definition` goes first** where a part here would touch a file that
+  a part of it is changing.
 - **No new program, session, store, order, or timer.**
 - **What the reading claims** is the revision that asks for what runs. No text
   says that it shows a deploy, a time, or an activation that is over.
@@ -259,11 +263,10 @@ Outcome: every host WeForge declares is on the reading, with its revision.
 
 **Waits on:** Part 3 merged
 
-It rests on nothing that the operator's decision changed (the spec's Design, 4).
-Babbie goes on restarting for the pack's pin, and by the count there about half
-of the crate's own changes would no longer restart it. The same division spares
-the seed, the Gazette and the other guests each other's changes, and the
-operator's city when it is a guest of the same host.
+Babbie restarts for the pack's pin, and by the count in the spec's Design, 4,
+about half of the crate's own changes would no longer restart it. The same
+division spares the seed, the Gazette and the other guests each other's
+changes.
 
 The crate divided so that a machine's system holds only the programs it runs,
 each package built from its own sources and tests and the shared library's; the
@@ -289,12 +292,9 @@ weforge-method capacity --live`, ADR 0026's dated note, and
 factory-definition's Part 5 lands second adds the installed factory's row,
 from the one reader of `release.toml`. Babbie's city has no installed factory and
 never shows that row; its programs show in Babbie's own line, by the pin. The
-row is proved in a test. It is read live on a hosted city after that city's first
-upgrade to a commit that holds this part, `factory-definition`'s Task 21.2 or a
-later one that the Mayor asks its owner for when that task's commit was older. The
-first private city's job waits for none of it. Its plan settles
-first how the block
-orders and shortens its lines when many merges wait. A commit its rig does not
+row is proved in a test. A city that runs from an installed factory reads it
+live after its first upgrade to a commit that holds this part. Its plan settles
+first how the block orders and shortens its lines when many merges wait. A commit its rig does not
 hold is `unknown`, as the spec has it, and so is one of a repository that has no
 rig in the city; the plan says how such lines are kept from hiding the rest,
 since they would stand for good. The steps of `docs/delivery.md` that ask by hand which build is
@@ -318,9 +318,6 @@ program that does not know a table in the settings file turns every autonomy
 setting off. If such a program is ever restored, the line is taken out first,
 by one commit.
 
-When the operator's city moves, the line goes with its files, and the move says
-which key asks for the reading from there.
-
 Outcome: the block shows this city's machines.
 
 ### Part 9: weforge-method, the effect of a change to the city
@@ -333,13 +330,11 @@ carries its output; the soft landing's four steps, in the Mayor's text and the
 ledger of departures with what would retire them; and a run of the four steps
 in a scratch city. Its plan settles first that `gc config show` gives the same
 output for two scratch copies of the same files but for the copies' own paths.
-The plan of the operator's city's move may use it. After its delivery to Babbie,
-by the pin and a restart, the Mayor lands the next change to the city's files by
-the four steps, a task of this part in the city's scope, which closes on the
-record of that landing. If Babbie has ended by then, the operator's city lands it
-in its new home. On Babbie the city is still pinned, so the part's plan also
-shows the command on a scratch copy of a pinned city, as the pin program makes
-one.
+After its delivery to Babbie, by the pin and a restart, the Mayor lands the next
+change to the city's files by the four steps, a task of this part in the city's
+scope, which closes on the record of that landing. The city there is pinned, so
+the part's plan also shows the command on a scratch copy of a pinned city, as
+the pin program makes one.
 
 Outcome: a change to the city's files has landed by the four steps with its
 effect in its proposal, and what became of each open session is recorded.

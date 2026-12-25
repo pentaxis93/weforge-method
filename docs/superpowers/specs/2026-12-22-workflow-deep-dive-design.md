@@ -4,6 +4,10 @@
 > smaller one, since the Mayor needs only what can start and what the rest waits
 > for ([ADR 0055](../../adr/0055-ready-means-startable-and-no-open-change-is-passed-over.md)).
 
+Amended 2026-12-25: the operator decided that no private city is stood up
+(weforge-commons ADR 0057), so the order that put this work before one has no
+subject left.
+
 Date: 2026-12-22
 
 Slug: workflow-deep-dive
@@ -93,8 +97,7 @@ decisions in the city's store. Reasons are the operator's unless marked.
   open Escape Wheel work, since its site is in production; then the city
   working properly, its queue and its performance, as the minimum before the
   release. The order says which work goes first where work competes, on every
-  provider, and never idles capacity. Arcs in motion finish. The route's
-  milestone has since become the private city (2026-12-21).
+  provider, and never idles capacity. Arcs in motion finish.
 - **Capacity is an autonomous function** (2026-12-11 18:06Z). It is not a loop
   of watching each pool, raising an alarm when it deviates, and correcting it
   toward a line that moves with every hour. Two halves get there. The reading

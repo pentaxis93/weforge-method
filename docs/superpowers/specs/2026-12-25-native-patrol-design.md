@@ -18,6 +18,9 @@ them. Approved by the liaison on 2026-12-25 at
 on the Mayor's word: the sweep's interval override is removed when the skip is
 added, and restored when the skip is removed.
 
+Amended 2026-12-25: the operator decided that Babbie is WeForge's hosting and
+that no private city is stood up (weforge-commons ADR 0057).
+
 Sources read: weforge-method at c39e5462 (including
 `skills/derivation/SKILL.md`, the method followed here); weforge-commons at
 b412dae; the city's repository at e29083c; Gas City at tag v1.5.1 (4f698fe2),
@@ -92,8 +95,8 @@ escalation is not one: upstream leaves that to each city, and its default,
 - **Less is better than more internal machinery** (2026-12-19). New machinery
   is built only where what exists cannot carry the work. Reason: internal
   machinery is expensive to maintain.
-- **This change stands before the first client's city, and not before the
-  private one** (2026-12-21). The brief gives no reason for it.
+- **This change stands before the first client's city** (2026-12-21). The brief
+  gives no reason for it.
 
 ### Decided by the operator in this session
 
@@ -346,7 +349,7 @@ order of the pack's and of the city's own settings is found there:
 | The benchmark, which reads the city's pace against its bounds and tells the Mayor a breach and its end. | Upstream holding a city to such bounds and telling someone. |
 | The daily mail that has the liaison rewrite its card ([ADR 0051](../../adr/0051-the-liaison-s-notebook-may-have-a-private-home-that-every-save-reaches-and-holds-the-operator-s-card.md)). | The card's own retirement. |
 | The mail to the Mayor that a GitHub mirror is behind. | The mirrors' own retirement. |
-| `pin`, which keeps this city's pin of the pack level with the programs installed on its host. | This city's move to WeForge's hosting. |
+| `pin`, which keeps this city's pin of the pack level with the programs installed on its host. | Nothing named; whether this city comes to run from an installed factory is open. |
 
 In the ledger the links are relative to its own directory. The city also runs
 orders of a private pack, which a public ledger does not list.

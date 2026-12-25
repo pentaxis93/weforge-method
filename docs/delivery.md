@@ -5,12 +5,12 @@ WeForge Method is delivered as the factory: one Nix profile of an account,
 harnesses, their tools, the packs, the programs and the city template at one
 revision of this repository. A merge to `main` is delivered to an account when
 its installed factory is at a revision that holds it, and only its owner's
-command moves it. One city still takes the pack and the programs another way,
-[until the cutover](#until-the-cutover).
+command moves it. WeForge's own city takes the pack and the programs
+[another way](#a-pinned-city).
 
-## Until the cutover
+## A pinned city
 
-*2026-12-23.* Until WeForge's city moves to WeForge's hosting, it runs the pack
+WeForge's city runs the pack
 pinned through `packs.lock`, and its programs as Babbie, the machine it runs on,
 has them installed by the procedure below. The city's own `pin` order moves the
 pin once the installed programs are the head's, and `weforge-pin --check` says
@@ -23,8 +23,7 @@ package `weforge-method`. The pack's orders, commands and gate call them by name
 on `PATH`, so a pack commit and an installed build must agree on the programs'
 contracts.
 
-A city still pinned through `packs.lock`, as the weforge city is until it moves
-to an installed factory, runs `weforge-pin` from an order of its own files; the
+A city pinned through `packs.lock`, as the weforge city is, runs `weforge-pin` from an order of its own files; the
 pack ships no such order. `weforge-pin` moves the city's pin to the head of the
 default branch once the installed programs are the head's. It reads the
 installed build from `/run/current-system/sw/bin/weforge-forge --version`,
@@ -727,8 +726,8 @@ of the [design's proving](superpowers/specs/2026-11-22-gc-main-lane-design.md#th
 Run the others as well where the week's diff touches what they test, each
 judged on the diff's files.
 
-Deliver the week as any other merge, by [Upgrade](#upgrade), or for the city
-[until the cutover](#until-the-cutover) by its procedure, and under
+Deliver the week as any other merge, by [Upgrade](#upgrade), or for the
+[pinned city](#a-pinned-city) by its procedure, and under
 [Readings, deploys and lane changes](#readings-deploys-and-lane-changes).
 The benchmark's triggered reading of the new side is then judged twice: against
 the previous side, and against R2, the stage 2 reading kept in `docs/evidence/`

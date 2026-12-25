@@ -26,7 +26,7 @@ is a second pack in this repository, and `nix flake check` runs its tests.
 
 Delivery target and procedure: an account's installed factory, moved by its
 owner's command, in [docs/delivery.md](docs/delivery.md), which holds the other
-route WeForge's own city takes until it moves.
+route WeForge's own city takes.
 
 ## Branches
 

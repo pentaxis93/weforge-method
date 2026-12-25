@@ -12,6 +12,10 @@ parts of `factory-definition` that this plan names by their numbers of
 2026-11-14 are, since that plan was written again, its part 4 (the Mayor in the
 pack, the template) for "part 2" and its part 6 (the documents) for "part 3".
 
+**Amended 2026-12-25.** Babbie is WeForge's hosting, and no second city is
+stood up (weforge-commons ADR 0057). On which city Task 4.4's second proof is
+made is open and is decided under `merged-is-running`.
+
 **Spec:** `docs/superpowers/specs/2026-11-14-personal-pack-design.md`
 
 > **For agentic workers:** part 1 is a weforge-method rig part built by the
@@ -887,14 +891,13 @@ are written by a hand the Mayor starts with `gc weforge-method hand city
 personal-pack-city --repo ~/cities/weforge`, since the Mayor writes no
 code; Tasks 4.2 to 4.4 are the Mayor's.
 
-Babbie's city keeps its own copy of the Mayor's prompt until it moves to
-WeForge's hosting. That copy opens with the charter by a line of its own, and
+Babbie's city, which is pinned, keeps its own copy of the Mayor's prompt. That
+copy opens with the charter by a line of its own, and
 the fragment it includes already renders the section with the operator's entry,
 since part 1's Tasks 1.1 to 1.5 and part 2 are delivered. So Tasks 4.1 to 4.3 and
 the first half of 4.4 wait on nothing, and are done on Babbie. Only the charter
 through the pack's own line needs a city that runs from the installed factory.
-That is proved on the first private city, whose Mayor's prompt is the pack's
-from its first day and which `first-job-clear` gives its owner's pack. Done when
+Which city that is proved on is open. Done when
 the change's completion condition is met and recorded on its epic.
 
 **Requirements**
@@ -910,8 +913,8 @@ the change's completion condition is met and recorded on its epic.
 4. On Babbie the Mayor's prompt renders the section with the operator's entry,
    the searches find nothing, and a change opened after the feature is live is
    served with no word from the operator.
-5. On the first private city the Mayor's prompt opens with the charter through
-   the pack's own line.
+5. On a city that runs from the installed factory the Mayor's prompt opens with
+   the charter through the pack's own line.
 
 #### Task 4.1: the city's `AGENTS.md`
 
@@ -989,15 +992,13 @@ check is dated in the operator's own record when this change completes:
 when that change closes, the operator says whether any reconciliation fell
 to them.
 
-**On the first private city,** once `first-job-clear`'s Task 5.4 has rehearsed
-it: as that city's account, `gc prime mayor` opens with the charter through the
-pack's own line, one blank line and then the first line of Gas City's template,
-and `weforge-own-pack check` exits 0. The hand that rehearses that city reads it
-there and never pastes it, and says of the charter only that it opens the prompt.
-Whether that city's pack also defines `strategy-tool` is its owner's choice, and
-the proof does not ask for it. If that city has ended before it was read, the
-operator's city gives the proof in its new home. Neither the first job nor the
-move waits for this reading.
+**On a city that runs from the installed factory,** which city being open: as
+that city's account, `gc prime mayor` opens with the charter through the pack's
+own line, one blank line and then the first line of Gas City's template, and
+`weforge-own-pack check` exits 0. The hand that reads it there never pastes it,
+and says of the charter only that it opens the prompt. Whether that city's pack
+also defines `strategy-tool` is its owner's choice, and the proof does not ask
+for it.
 
 Verify: each read recorded on this change's epic as the completion's
 evidence, with no text of the charter, the entry or the tool.
@@ -1029,7 +1030,7 @@ the card's rule the command takes, so the command lists none of its records.
 | 2 | the operator's adoption of the entry's text (Task 3.1) |
 | 3 | nothing |
 | 4, Tasks 4.1 to 4.3 and Babbie's half of 4.4 | nothing: parts 2 and 3 are done, and part 1's Tasks 1.1 to 1.5 are delivered to Babbie |
-| 4, the hosted half of Task 4.4 | `first-job-clear`'s Task 5.4, the first private city's rehearsal, which itself follows `factory-definition`'s part 4 |
+| 4, the second half of Task 4.4 | the decision on which city proves it |
 
 ## The spec's completion condition, mapped
 

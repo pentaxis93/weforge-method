@@ -116,8 +116,7 @@ harnesses. A harness's file goes when WeForge leaves the harness.
   half is what it costs to take on a harness or a provider outside the three,
   and to leave one (2026-12-24).
 - Principle 5 is met in its least form (2026-12-24).
-- "Now" means without waiting for a fourth harness, and not ahead of the private
-  city's road, which the operator has put first (2026-12-24).
+- "Now" means without waiting for a fourth harness (2026-12-24).
 - What fell on 2026-12-23 stays fallen: the refusal where a line is written,
   publish's check of a review, and a harness named at a hand's start.
 

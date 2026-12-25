@@ -9,13 +9,18 @@ which this feature makes the factory's repository. Slug:
 `one-command-install`, on the route to the factory release. The amendment of
 2026-12-22 is `merged-is-running`'s, whose design was approved that day and
 gives the reason in its section 1: this city's pin follows by itself until
-the cutover (The upgrade and a release). Later that day the operator decided
-that Babbie goes away once their city runs on WeForge's hosting. So Babbie's
-city is no longer cut over in place, and "The cutover" names the moment the
-operator's city runs from its new home (Babbie until the move). This spec was kept
+the cutover (The upgrade and a release). This spec was kept
 in weforge-commons, on the branch `factory-definition`, beside the records it
 proposed, until the planning session carried it into the home, where it
 replaced the copy of 2026-11-13.
+
+**Amended 2026-12-25.** Babbie is WeForge's hosting, and no second city is
+stood up (weforge-commons ADR 0057). Whether the operator's city comes to run
+from the installed definition where it stands, and where the definition is
+proved on a running city, are open and are decided under `merged-is-running`.
+"The cutover" names the moment the operator's city would run from the installed
+factory.
+
 
 ## Intent
 
@@ -84,8 +89,7 @@ secret, no forge and no provider. It draws the line between what is Gas
 City's, what is the product's and what is its owner's, and builds each where
 it belongs: the product in the definition, and the operator's own setup in
 their city's files, their own pack and their own machine's configuration.
-A city on WeForge's hosting runs the factory from that definition, the
-operator's first private city before their own. The
+A city made from the template runs the factory from that definition. The
 feature also records the structure of the whole repository set, of which the
 factory's repository is the first piece carried out. It builds no installer:
 the light install is the next feature beneath the same capability, and this
@@ -471,9 +475,9 @@ would sit in every adopter's factory one line away from following an
 unreleased branch.
 
 **What runs the upgrade for the operator's city.** *A timer in the operator's
-account on Babbie, declared in their Nix configuration:* chosen on 2026-11-16,
-and not built since Babbie ends. The design of that city's new home chooses
-again. The updater stands outside
+account on Babbie, declared in their Nix configuration:* chosen on 2026-11-16
+and not built, and open again with whether that city runs from the installed
+factory. The updater stands outside
 what it updates, so it works when the supervisor does not and restarts it
 directly. *An order in the operator's own pack:* Gas City's own form and
 visible among the city's orders, but the supervisor it may have to restart
@@ -943,9 +947,8 @@ registered with the account's Gas City whose `factory` link names the
 profile. A city registered there with no such link is not the factory's and
 is neither checked nor counted. No link is rewritten. The program therefore
 takes one lock for the account, checks each of those cities, and switches
-once, from whichever city it was run. Babbie has one city today; the rule is
-stated so that a second city is never switched under by a command run in the
-first.
+once, from whichever city it was run, so that no city is switched under by a
+command run in another.
 
 **One program does it, for Babbie and for an adopter.** It is
 `weforge-upgrade`, written from clean close's `weforge-pin` and aimed at the
@@ -1034,12 +1037,10 @@ no release is cut without it (Left to the Mayor). Until then the command is
 given a revision by someone who chose it.
 
 **No timer follows the head on Babbie.** One was designed, in the operator's own
-Nix configuration, for the days after a cutover of Babbie's city. That cutover
-is gone, so the timer is not built, and its form is in this file's history at
-`4a0c6b6d`. The operator also decided on 2026-12-20 against a second way to
-update Babbie. Until the move, a merge that changes a program reaches Babbie by a
-restart of Babbie. How the operator's city follows the factory's `main` in its
-new home, by a timer or by the command, is that home's design.
+Nix configuration, for the days after a cutover of Babbie's city. It is not
+built, and its form is in this file's history at `4a0c6b6d`. The operator also
+decided on 2026-12-20 against a second way to update Babbie, so a merge that
+changes a program reaches a pinned city there by a restart of Babbie.
 
 **The programs' state.** Gas City names a pack's state directory after the
 pack's cached copy, so what a program kept there was lost when the pin
@@ -1303,19 +1304,17 @@ fixed here and not left to the build.
 - The test that the retired term is not in the shipped text passes.
 
 No provider can be logged in inside a check, so a Mayor that answers is
-proven on the first private city's machine, in a scratch city on each provider.
+proven in a scratch city on each provider, on a machine that runs the
+definition.
 
-### Babbie until the move
+### The pinned city
 
-Babbie's city stays on the pinned pack and on the programs of Babbie's system
-until it moves to WeForge's hosting. weforge-infra's `city-home` design, "The
-operator's city moves, and Babbie ends", says what the move must hold, and the
-move is a change of its own. A cutover in place was designed here first. It
-would have taken the same risk to the running city twice, since the move imports
-the city into an account that already runs from the definition. Its steps are in
-this file's history at `4a0c6b6d`, and the move's design starts from them.
+Babbie's city runs the pinned pack and the programs of Babbie's system. Whether
+it comes to run from the installed factory where it stands is open. A cutover
+in place was designed here first; its steps are in this file's history at
+`4a0c6b6d`.
 
-What this feature owes Babbie meanwhile:
+What this feature owes the pinned city:
 
 1. **Its three autonomy lines** are in the city's `weforge.toml` before any
    program that reads them runs there.
@@ -1324,11 +1323,9 @@ What this feature owes Babbie meanwhile:
    commit without the pack's order is delivered.
 3. **The rules of its machine** are in the city's own files before a commit
    whose pack no longer carries them is delivered.
-4. **The pin program** stays in the factory's repository until Babbie has ended,
-   since the way back from the move needs it.
+4. **The pin program** stays in the factory's repository while a city runs it.
 
-What the cutover was to prove is proved on a city that runs from the definition:
-the first private city, and then the operator's own at its move.
+What the cutover was to prove is proved on a city that runs from the definition.
 
 ## Findings this feature takes
 
@@ -1379,15 +1376,13 @@ Superpowers plugin comes before part 1.
    pack's order is first delivered. An autonomy setting is
    read from the settings file alone, which is why the city holds its lines
    first (part 3).
-2. *The first private city, the definition proved.* A scratch city on each
+2. *The definition proved on a city that runs it.* A scratch city on each
    provider alone, and one upgrade at its owner's command. The Mayor, with a
-   hand, after that city's first job.
+   hand. Which city is open.
 3. *The city.* Its three autonomy lines, set before the programs that read them
    reach Babbie; the pin's order and its check; and the rules of its machine,
-   before the pack without them is delivered. Its files as the template plus
-   WeForge's choices are the move's.
-4. *pentaxis93-nix-config.* The programs' package named. The factory's modules
-   leave with Babbie.
+   before the pack without them is delivered.
+4. *pentaxis93-nix-config.* The programs' package named.
 5. *weforge-infra.* An input of its own for the definition, for hosted machines;
    the word in its instructions. A hand.
 6. *weforge-commons.* The five records accepted, each "Amended by" line on
@@ -1404,7 +1399,7 @@ Superpowers plugin comes before part 1.
 
 The feature is complete when:
 
-- a city on WeForge's hosting runs its tools, programs and packs from one
+- the city the proof is made on runs its tools, programs and packs from one
   installed revision of the definition, in its own account, and holds no
   `packs.lock`;
 - a merge to the factory's `main` that changes a program, of whatever feature,
@@ -1426,10 +1421,7 @@ The feature is complete when:
 - the five records are on weforge-commons' `main`.
 
 The measure is in the second condition: one merge and no restart, against
-three repositories, two patches and a restart on 2026-11-13. The move of the
-operator's city carries what these conditions asked of Babbie: that its
-configuration resolves as before but for named differences, what became of its
-sessions, and that no factory module is left in the operator's configuration.
+three repositories, two patches and a restart on 2026-11-13.
 
 ## Left to the Mayor
 

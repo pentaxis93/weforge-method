@@ -12,6 +12,11 @@ Slug: `personal-pack`. Work beneath the capability of the same name, beside
 the route to the factory release, which the operator moved into the release
 on 2026-11-14.
 
+**Amended 2026-12-25.** Babbie is WeForge's hosting, and no second city is
+stood up (weforge-commons ADR 0057). On which city the charter is proved
+through the pack's own line is open and is decided under `merged-is-running`. "The cutover" names the moment the operator's city would
+run from the installed factory.
+
 ## Intent
 
 A person who runs a factory brings two things of their own to it. One is who
@@ -583,8 +588,7 @@ of part 1's program to Babbie.
 The feature is complete when:
 
 - the checks pass, and the record is in this repository's series;
-- on a city that runs from the installed factory, the first private city, the
-  Mayor's prompt opens with the charter through the pack's own line; and on the
+- on a city that runs from the installed factory, the Mayor's prompt opens with the charter through the pack's own line; and on the
   operator's city the section renders with the operator's entry;
 - a search of this repository, the city's repository and the city's scope
   finds no sentence of the charter or of the entry; and the search terms

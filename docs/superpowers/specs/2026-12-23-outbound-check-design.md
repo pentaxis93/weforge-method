@@ -150,11 +150,11 @@ registration, run by hand, would not get.
 **8. The sender stands before the App.** On a machine whose first
 generation with a minter also holds the sender, the sender is on, and shown
 to send nothing, before the App is registered, so no session there ever
-holds a token that writes. One installation then names the scratch
-repository and the chosen one; a repository gets nothing sent until its
-check stands, and the chosen one's rig stays suspended until the drill's
-proofs are recorded. A machine whose sessions have held a token that writes
-goes the longer way: the sender on, one later run of the minter writing both
+holds a token that writes. The first installation names the scratch
+repository; a repository gets nothing sent until its check stands, and a
+project's own follows the drill's proofs, its rig suspended until then
+(amended 2026-12-25, weforge-commons ADR 0057). A machine whose sessions
+have held a token that writes goes the longer way: the sender on, one later run of the minter writing both
 tokens, an hour from its end (that token's life), no other credential in the
 city's account, and only then a protected repository added.
 

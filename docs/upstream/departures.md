@@ -72,7 +72,7 @@ with what would retire it.
 | The benchmark, which reads the city's pace against its bounds and tells the Mayor a breach and its end. | Upstream holding a city to such bounds and telling someone. |
 | The daily mail that has the liaison rewrite its card ([ADR 0051](../adr/0051-the-liaison-s-notebook-may-have-a-private-home-that-every-save-reaches-and-holds-the-operator-s-card.md)). | The card's own retirement. |
 | The mail to the Mayor that a GitHub mirror is behind. | The mirrors' own retirement. |
-| `pin`, which keeps this city's pin of the pack level with the programs installed on its host. | This city's move to WeForge's hosting. |
+| `pin`, which keeps this city's pin of the pack level with the programs installed on its host. | Nothing named; whether this city comes to run from an installed factory is open. |
 
 ## Upstream's optional layer not taken
 

@@ -54,7 +54,7 @@ After the merge, a person or agent follows the project's delivery procedure.
 This repository's [delivery procedure](docs/delivery.md) upgrades an installed
 factory at its owner's command: the new revision is built, checked in a scratch
 copy of each city, and switched to when no build is in flight. Our own city
-still takes an older route, through the host it runs on, until it moves.
+takes an older route, through the host it runs on.
 
 In one [nine-task build](docs/evidence/2026-12-liaison-discipline.md),
 the first review caught a bug that reset the displayed waiting time on an
@@ -122,15 +122,15 @@ Codex alone. No other system has been tried.
 
 ## Install the factory
 
-These steps are for whoever builds the definition themselves. On WeForge's
-hosting a city is declared through the flake's machine module instead,
+These steps are for whoever builds the definition themselves. A client's city
+is declared through the flake's machine module instead,
 `nixosModules.default`: its `weforge.factory.city` declares the machine's one
 city, makes its account and gives it the factory, while
 `weforge.factory.accounts` gives the factory to accounts a machine already has
 (a machine sets one of the two, and the city itself is still made in its account,
 as [Make a city](#make-a-city) says;
 [ADR 0057](docs/adr/0057-the-machine-module-declares-a-machine-s-one-city-and-writes-in-its-account-only-what-is-absent.md);
-weforge-commons' ADRs 45 and 47 say what that hosting is for).
+weforge-commons' ADRs 45, 47 and 57 say what hosting is for).
 
 You need x86-64 Linux with systemd, Nix with flakes turned on, and a git
 identity.

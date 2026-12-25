@@ -16,6 +16,8 @@ Amended 2026-12-25: the city still aims to have each subscription at about 100 p
 
 Amended 2026-12-25: the older `[groups]` table shape, its retired `gated` key, the card's `routes` array, and `route set` are removed; every table holds `[policy]` and `[kinds.*]`.
 
+Amended 2026-12-25: no second city is stood up beside WeForge's own (weforge-commons `rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`, its ADR 0057), so no hosted city draws on that city's card.
+
 ## Context
 
 A count of slots does not say how much work a city can carry. Its providers

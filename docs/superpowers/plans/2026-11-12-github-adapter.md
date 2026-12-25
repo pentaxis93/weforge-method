@@ -13,6 +13,11 @@ weforge-infra, weforge-commons and the city's repository.
 **Spec:** `docs/superpowers/specs/2026-11-11-github-adapter-design.md`
 (weforge-method).
 
+Amended 2026-12-25: Babbie is WeForge's hosting and no second city is stood up
+(weforge-commons ADR 0057). The App's trial, the drill and the sender's proofs
+are this city's, on Babbie, behind the sender. The operator's condition of
+2026-11-18 on an App on Babbie stands until they knowingly choose otherwise.
+
 > **For agentic workers:** parts 4 and 8 are rig parts built by the dispatched
 > path (`superpowers-build-from-convoy` over one convoy each, slung by the
 > Mayor) from the build inputs `gc weforge-method derive` makes from this plan.
@@ -28,16 +33,15 @@ through `ci` and waited for, by the factory's own App, which writes only where
 it is installed.
 
 **Architecture:** `weforge-forge` reads the forge's name from the project's
-file and hands each verb to one of two adapters behind one seam (Task 4.1). The
-GitHub adapter drives `gh api` and git over HTTPS with `gh`'s credential helper
-alone (Tasks 4.2 to 4.6). Publish, the Mayor and a hand's branch go through the
-verbs (Task 4.7). A minter alone reads the App's key (Task 4.9), and a command
-its owner runs once registers the App (Task 4.10). That is all the private
-city's first job needs. The App is then registered, tried and drilled on that
-city's own machine (Parts 3b and 7). After it come a hand's own delivery
-through `ship`, issues as five verbs on both adapters, and the test that there
-is one path (Part 8), with the record of issues (Part 9) and their proof (Part
-10).
+file and hands each verb to one of two adapters behind one seam (Task 4.1).
+The GitHub adapter drives `gh api` and git over HTTPS with `gh`'s credential
+helper alone (Tasks 4.2 to 4.6). Publish, the Mayor and a hand's branch go
+through the verbs (Task 4.7). A minter alone reads the App's key (Task 4.9),
+and a command its owner runs once registers the App (Task 4.10). The App is
+then registered, tried and drilled on Babbie behind the sender (Parts 3b and
+7). After it come a hand's own delivery through `ship`, issues as five verbs
+on both adapters, and the test that there is one path (Part 8), with the
+record of issues (Part 9) and their proof (Part 10).
 
 **Tech Stack:** Rust 1.98.1 in the pack's crate with its present dependencies
 (weforge-commons' ADR 0014); gh 2.102.0 and git; GitHub's REST API through `gh
@@ -414,15 +418,14 @@ rest on them.
 | 1, 2 | done | |
 | 3a | the registration page, and the minter's module | this plan merged |
 | 4 | the adapter, the callers, the minter, the registration | this plan merged |
-| 5 | the pack on the main city; later, its App | 5.1 and 5.3: part 4. 5.2: the main city's move to the hosting, and the first job's record |
-| 3b | the App's trial, on the private city's machine, behind the sender | parts 3a, 4 and 11 and Task 12.1; `first-job-clear`'s plan amended (Left to the Mayor), its activation and its setup request |
+| 5 | the pack on the city | part 4 |
+| 3b | the App's trial, on Babbie, behind the sender | parts 3a, 4 and 11 and Task 12.1; the minter and sender standing on Babbie; the operator's yes |
 | 7 | the drill: 7.1, 7.3 and 7.4, through the sender | part 3b's Steps 0 to 4 |
 | 11 | the outbound check in the pack | part 4 on `main` and this part approved |
 | 12 | the sender on the machine (12.1), and the drill's proofs (12.2) | 12.1: this part approved. 12.2: part 3b's Steps 0 to 4 and Task 7.4 |
-| | *the private city's first job* | *`first-job-clear`'s, and Task 12.2* |
-| 7 | the drill's other proofs | the first job; 7.2 also on part 8; 7.5 on 5.2 |
+| 7 | the drill's other proofs | 7.2: part 8. 7.5: Task 7.4 and the `publish_stores` line. 7.7: after 7.2 and 7.5 |
 | 6 | the documents elsewhere | part 5's Task 5.3 |
-| 8 | reviews on GitHub, the skills, issues, the one-path test, `create-repository`, the pin on GitHub | part 4, and part 3b whole; slung after the first job's work, never before it |
+| 8 | reviews on GitHub, the skills, issues, the one-path test, `create-repository`, the pin on GitHub | part 4, and part 3b whole |
 | 9 | the record of issues | part 8 |
 | 10 | issues proven | part 8 delivered |
 
@@ -431,7 +434,7 @@ Parts 3a and 4 start side by side the day this plan merges.
 ### Part 3a: what the registration and the minter need elsewhere
 
 Two tasks in two repositories, each a hand's, side by side. Neither changes how
-a city runs, needs a deploy of the main city's host, or asks the operator for
+a city runs, needs a deploy of Babbie, or asks the operator for
 anything. The part is done when both are merged and the page is live.
 
 #### Task 3a.1: weforge-explorer, the registration page
@@ -1363,14 +1366,10 @@ Commit: `Register the factory's GitHub App from the pack's manifest`.
   pass.
 - [ ] **Step 4: commit.**
 
-### Part 5: the city, delivery on the main city
+### Part 5: the city, delivery
 
-The merged pack on the main city's host, and later that city's own App (the spec's
-part 5). In the city's scope. Tasks 5.1 and 5.3 follow part 4 as any change of
-the pack is delivered; nothing of the private city waits on them. Task 5.2
-waits on the operator's city's move to WeForge's hosting and on the record of the
-first job (amended on 2026-12-22, when the operator decided that Babbie goes away
-after that move).
+The merged pack on the city's host (the spec's part 5). In the city's scope.
+Tasks 5.1 and 5.3 follow part 4 as any change of the pack is delivered.
 
 #### Task 5.1: the programs
 
@@ -1380,39 +1379,17 @@ after that move).
   --help` shows `--head`, and `weforge-forge --repo <the pack's checkout>
   default-branch` answers as it did.
 
-#### Task 5.2: the main city's App, and the first credentials retired
+#### Task 5.2: replaced
 
-Babbie gets no App: its sessions have root there, and it goes away. The main city
-gets its App on the machine it moves to, and the first credentials end with
-Babbie. This task is that move's to schedule: Step 1 is deployed with the new
-machine, before the city starts there; Steps 2 and 3 follow its first boot; and
-Step 4 waits on Step 3 alone.
-
-- [ ] **Step 1: the module.** In weforge-infra, a hand switches Task 3a.2's
-  module on for the city's new machine, serving the city's account. The branch
-  that ends Babbie removes the fine-grained token's secret, its check, its
-  fixture and its documents. The weforge-infra task is in that rig's scope.
-- [ ] **Step 2: the registration.** After the deploy the Mayor puts one request
-  to the operator, for one sitting: run `weforge-github-register` as the
-  minter's account and install the App, `pentaxis93-weforge`, on the scratch
-  repository. The command prints what it holds.
-- [ ] **Step 3: the check.** As the factory's account: `weforge-forge --repo <a
-  checkout of the scratch repository> default-branch` answers; the key cannot
-  be read; the token file is the minter's and 0440. The token's content is
-  never read for the check.
-- [ ] **Step 4: the operator's act**, in the same request, to be done once the
-  Mayor reports the check: revoke the fine-grained token on GitHub, delete it
-  from where they keep it, and remove the GitHub login stored in the account
-  the workers run as. The answer is recorded on the part. Should the operator
-  retire both sooner, as the spec suggests, this step is done then and Step 1's
-  removal goes with it.
+Part 3b registers the App in this city. The first design's token leaves by the
+change `old-github-token`, and the stored GitHub login by its own.
 
 #### Task 5.3: the city's pin
 
 - [ ] The `pin` order moves it once Task 5.1's programs are installed. `gc
       weforge-method pin --check` prints `level:`; record the pin's commit.
 
-### Part 3b: the App's trial, on the private city's machine
+### Part 3b: the App's trial, on Babbie
 
 Amended on 2026-12-23 by parts 11 and 12. The sender stands on this machine
 before the App is registered (Decision 8 of the check's spec), so no session
@@ -1423,13 +1400,20 @@ login, as the sender's account with the sender's token, and no session of
 the city does; what a step does through `weforge-forge` goes through the
 sender.
 
-What that request carries for this part, which the Mayor has
-`first-job-clear`'s request say: run `weforge-github-register <login> --name
-<the chosen name>` as the minter's account; install the App on the chosen
-repository and on `pentaxis93/weforge-adapter-trial`, in the one act; and
-that the trial will try, and must fail, to write to one named repository of
-theirs outside the installation, which the hand picks among those the
-operator would not mind a test on.
+The operator's condition of 2026-11-18 stands: no App is registered on Babbie
+until its workers have lost the three ways to become administrator, unless the
+operator knowingly chooses otherwise. The Mayor asks once, when everything
+before their act is live and rehearsed. The request says how long the sitting
+takes, exactly what each key can reach, and that a session with root on Babbie
+could read the App's key.
+
+What that request carries for this part: run `weforge-github-register <login>
+--name <the chosen name>` as the minter's account; install the App on
+`pentaxis93/weforge-adapter-trial` alone, the first private repository
+following as an act of its own unless the yes covers it under stated
+conditions; and that the trial will try, and must fail, to write to one named
+repository of theirs outside the installation, which the hand picks among
+those the operator would not mind a test on.
 
 - [ ] **Step 0: the sender first.** Before the registration: the machine's
   declaration holds the minter and the sender together, from a pack pinned at
@@ -1438,18 +1422,20 @@ operator would not mind a test on.
   run says the registration is not finished; a request to the socket is
   answered an error and sends nothing. After the registration and the
   installation, before any check is placed: the minter's mark stands; the
-  city's account holds no other credential for GitHub (no stored login under
-  any `gh` directory, no SSH key, no token in the supervisor's environment);
+  city's account holds no other credential for GitHub (no SSH key, no token in
+  the supervisor's environment), except the operator's stored login, which the
+  trial does not wait for since the scratch repository holds nothing the
+  sender protects, and the mirrors' deploy keys, which the record names;
   with the sessions' token a write is refused by GitHub; and a clean branch's
-  `weforge-forge push-ref` to each of the two repositories is answered an
-  error for want of a check, no ref appearing. Then the deploying hand places
+  `weforge-forge push-ref` to the scratch repository is answered an error for
+  want of a check, no ref appearing. Then the deploying hand places
   the drill's check for the scratch repository under its number: a program
   that refuses one made-up word and passes everything else, written to
-  Decision 2 of the check's spec. The chosen repository has no check yet, and
-  its rig stays suspended until Task 12.2 is recorded.
+  Decision 2 of the check's spec. No private repository is installed yet.
 - [ ] **Step 1: the boundary of the machine.** The registration's last lines
-  name the two repositories and no other. As the factory's account, the
-  settings and the token can be read and the key cannot; `weforge-forge --repo
+  name the scratch repository and no other. As the factory's account, the
+  settings and the token can be read and the key cannot, proved without root,
+  and the record says root is not covered; `weforge-forge --repo
   <a checkout of the scratch repository> default-branch` answers `main`, the
   checkout made as Task 7.1 makes it.
 - [ ] **Step 2: proposals.** Through `weforge-forge` in that checkout, its
@@ -1471,7 +1457,7 @@ operator would not mind a test on.
   request are attempted on the named repository, and each must be refused,
   while Step 2's writes on the scratch repository succeeded. A write that
   succeeds is undone where the App can undo it, recorded exactly, and stops the
-  trial and the first job: the operator decides what follows.
+  trial: the operator decides what follows.
 - [ ] **Step 5: issues and a new repository,** at any time before part 8, by
   `gh api`, for Part 8's fixtures: one opened, listed beside an open pull
   request, commented on, closed as completed and one as not planned, each read
@@ -1484,22 +1470,20 @@ operator would not mind a test on.
   token, key or JWT; no repository but the scratch one; no account but the
   operator's public login and the bot's; no ID of a store. They are for
   `docs/superpowers/builds/github-adapter/captures/app/`, and handed to the
-  main city's Mayor, whose hand carries them to `main`. An answer of Steps 1 to
-  4 that contradicts the spec or a Decision is mended in the pack by the main
-  city, with the document, before the drill, and one of Step 5 in part 8's task
-  that rests on it; through the liaison where it changes what was approved.
+  Mayor, whose hand carries them to `main`. An answer of Steps 1 to 4 that
+  contradicts the spec or a Decision is mended in the pack, with the document,
+  before the drill, and one of Step 5 in part 8's task that rests on it;
+  through the liaison where it changes what was approved.
 
 ### Part 7: the drill
 
 Amended on 2026-12-23 by parts 11 and 12: the drill runs through the sender,
 on the scratch repository, whose check the deploying hand placed at part
-3b's Step 0. Task 12.2 follows Task 7.4, and the chosen repository's rig
-stays suspended until it is recorded.
+3b's Step 0. Task 12.2 follows Task 7.4.
 
-The GitHub lifecycle on the scratch repository, on the delivered pack, in the
-private city (the spec's part 7). Its Mayor's, with hands where named. Tasks
-7.1, 7.3 and 7.4 come before the first job, in that order, and
-`first-job-clear`'s Task 5.4 reads their evidence; the rest come after it.
+The GitHub lifecycle on the scratch repository, on the delivered pack, in
+this city, on Babbie (the spec's part 7). The Mayor's, with hands where named.
+Tasks 7.1, 7.3 and 7.4 come first, in that order; the rest come after them.
 Evidence goes to the private operating record, and what it shows of the adapter
 to this part's beads.
 
@@ -1522,8 +1506,7 @@ to this part's beads.
   named `github-adapter-drill`, in the form below, commits them, publishes the
   branch with `push-ref refs/heads/github-adapter-drill` and tells the Mayor,
   who approves the plan, merges it by the fragment's form, and closes the hand
-  with `--proposal`. This is how the first job's own plan reaches its
-  repository. Record the pull request, the method GitHub used, the merged
+  with `--proposal`. Record the pull request, the method GitHub used, the merged
   commit, and that the branch is gone.
 
 The spec, `docs/superpowers/specs/<date>-github-adapter-drill-design.md`, has
@@ -1568,7 +1551,7 @@ Commit: `Add mul and name the functions`.
 #### Task 7.4: the dispatched part, and its merge asked for twice
 
 - [ ] **Step 1: the part.** The change's epic, labelled `github-adapter-drill`,
-  in the private city; then `gc weforge-method derive <the merged plan> --part
+  in the city's scope; then `gc weforge-method derive <the merged plan> --part
   1` makes the part's beads and build inputs.
 - [ ] **Step 2: the sling,** as the fragment has it. Publish proposes one pull
   request from the slug's branch, waits for Actions with `state --wait` and
@@ -1593,35 +1576,35 @@ Commit: `Add mul and name the functions`.
 #### Task 7.6: the owner's approval
 
 - [ ] The first pull request of the App's that the operator approves on GitHub
-  in the course of their work, the first job's among them, is recorded here
+  in the course of their work is recorded here
   with the review GitHub shows. Nobody asks for one.
 
 #### Task 7.7: the rig leaves
 
-- [ ] The rig leaves the private city, and one run of its sweep and of its other
+- [ ] The rig leaves the city, and one run of its sweep and of its other
       orders passes without it. The repository stays.
 
-#### Task 7.5: the planning store, from the main city
+#### Task 7.5: the planning store
 
-After Task 5.2.
+After Task 7.4.
 
-- [ ] **Step 1: the rig and the publish.** The scratch repository as a rig of
-  the main city, made as Task 7.1 makes it and named in the bridge's allowlist
-  (`WEFORGE_BRIDGE_PUSH`). A bridge run prints its scope published; its record
+- [ ] **Step 1: the rig and the publish.** The scratch rig of Task 7.1, named
+  under `[autonomy] publish_stores`. That line is the operator's, asked by
+  proposal before the step. A bridge run prints its scope published; its record
   names the commit of `refs/dolt/data` it pushed, `A`, and the commit's parent,
   `P`, is read locally (`git rev-parse A^`).
-- [ ] **Step 2: the replace.** With the rig out of the allowlist for Steps 2 to
-  4: the local `refs/dolt/data` set to `P` (`git update-ref refs/dolt/data P
+- [ ] **Step 2: the replace.** With the rig out of `publish_stores` for Steps 2
+  to 4: the local `refs/dolt/data` set to `P` (`git update-ref refs/dolt/data P
   A`); `weforge-forge --repo <the checkout> push-ref refs/dolt/data --lease A`
   answers exit 0 with `"replaced": A`.
 - [ ] **Step 3: the stale lease.** The same command again answers exit 3,
   `{"refused": "stale-lease", "held": P}`.
 - [ ] **Step 4: the restore.** The local ref set back to `A` (`git update-ref
   refs/dolt/data A P`); a plain `push-ref refs/dolt/data` answers exit 0; the
-  rig rejoins the allowlist and the next bridge run passes. Record the four
+  rig rejoins `publish_stores` and the next bridge run passes. Record the four
   answers.
-- [ ] **Step 5: the rig leaves** the bridge's allowlist, then the city; one run
-  of the bridge and one of `wake-sweep` pass without it.
+- [ ] **Step 5: the rig leaves** `publish_stores`; one run of the bridge passes
+  without it. It leaves the city in Task 7.7.
 
 ### Part 6: the documents elsewhere
 
@@ -1652,7 +1635,7 @@ After Task 5.3. Hands, one per repository. Done when both are merged.
 
 Repository weforge-method, rig `weforge-method`, as part 4: one convoy over
 Tasks 8.1 to 8.7 in that order, after part 4 has merged and part 3b's captures
-are on `main`. It never comes before the first job's work. The part is done
+are on `main`. The part is done
 when its seven tasks are merged through publish. Its delivery follows as part
 4's did, and then Tasks 7.2 and 10.1 prove it; they gate the shipping of GitHub
 support to others and not this part's close.
@@ -2173,28 +2156,25 @@ its own runs the check and makes every write. Repository weforge-method, rig
 11.5 in that order, slung when part 4 is on `main` and this part is approved.
 The part is done when the five are on `main`. Part 12 puts the sender on a
 machine and proves it. Part 11 and Task 12.1 come before the App's
-registration on the private city's machine, and Task 12.2 before its first
-job.
+registration on Babbie, and Task 12.2 before the first private repository.
 
 **What parts 11 and 12 change in parts 3a, 3b, 4 and 7.** *Part 3a*: Task
-3a.2's module gains the sender as an option that is off unless declared (Task
-12.1); Task 3a.1 is untouched. *Part 3b* runs behind the sender, which stands before the App is registered
-(its new Step 0): one installation names the scratch repository and the
-chosen one, and the steps that write by hand with a token are the deploying
-hand's, as the sender's account, never a session's.
-*Part 4*: nothing built is rebuilt. On a machine with a sender, Decision 3's
+3a.2's module gains the sender as an option that is off unless declared
+(Task 12.1); Task 3a.1 is untouched. *Part 3b* runs behind the sender, which
+stands before the App is registered (its new Step 0): one installation names
+the scratch repository alone, and the steps that write by hand with a token
+are the deploying hand's, as the sender's account, never a session's. *Part
+4*: nothing built is rebuilt. On a machine with a sender, Decision 3's
 `GH_TOKEN` and Decision 5's file are the token that reads; Task 4.9's minter
 and Task 4.10's registration write two tokens (Task 11.1); the calls of
 Decisions 9 and 10 that write are made by the sender, with the same options
 and environment (Tasks 11.2 to 11.4); and Requirement 8's "narrowed to the
-App's permissions" reads "that can only read". *Part 7* runs through
-the sender, the drill's check placed at part 3b's Step 0; Tasks 7.3 and 7.4
-run as written; Task 12.2 follows 7.4 and precedes the first job, the chosen
-repository's rig suspended until then, and `first-job-clear`'s Task 5.4
-reads it with them. *Part 8*, later: each verb that writes adds its row to
-the sender's table in its own task, and Task 8.6's `create-repository` is
-refused on a machine with a sender. Parts 3b and 7 carry a note of this at
-their heads.
+App's permissions" reads "that can only read". *Part 7* runs through the
+sender, the drill's check placed at part 3b's Step 0; Tasks 7.3 and 7.4 run
+as written; Task 12.2 follows 7.4 and precedes the first private repository.
+*Part 8*, later: each verb that writes adds its row to the sender's table in
+its own task, and Task 8.6's `create-repository` is refused on a machine
+with a sender. Parts 3b and 7 carry a note of this at their heads.
 
 **Requirements**
 
@@ -2611,21 +2591,9 @@ Commit: `Record the outbound check and say what a session does when it refuses`.
 
 Two tasks, neither derived: Task 12.1 is a hand's in weforge-infra, side by
 side with part 11 from the day it is approved, since its check takes a
-stand-in for the programs as Task 3a.2's does; Task 12.2 is the private
-city's Mayor's, with a hand. The check's spec
+stand-in for the programs as Task 3a.2's does; Task 12.2 is this city's
+Mayor's, with a hand. The check's spec
 (`docs/superpowers/specs/2026-12-23-outbound-check-design.md`) binds both.
-
-**A machine whose sessions have held a token that writes,** the main city's
-among them (Task 5.2), takes Decision 8's longer way when it gets a sender:
-the declaration switches the sender on with no registration and no run of
-the minter in progress; the minter is started until one run that began after
-the switch has written both tokens and left its mark; the machine's
-generations from before the sender are deleted, so that no rollback reaches
-a minter without one; the city's account is found to hold no other
-credential for GitHub; an hour passes from that run's end; and only then is
-a protected repository added to the App's installation, by a second act of
-its owner's. The private city's machine needs none of this (part 3b's Step
-0).
 
 #### Task 12.1: weforge-infra, the sender in the minter's module
 
@@ -2694,16 +2662,17 @@ for no machine.
 
 Commit: `Declare the sender of the factory's GitHub App beside its minter`.
 
-#### Task 12.2: the drill's proofs, in the private city
+#### Task 12.2: the drill's proofs, in this city
 
 After part 3b's Steps 0 to 4 and Task 7.4. Evidence goes where part 7's
 goes, and names no word of any list but the drill's own.
 
 - [ ] **Step 1: the boundary.** From the city's account: the sender's token,
   its home, the scratch repository's check and its list cannot be read or
-  written; the account holds no other credential for GitHub (no stored login
-  under any `gh` directory, no SSH key, no token in the supervisor's
-  environment).
+  written. What other credential for GitHub the account holds is recorded (a
+  stored login under any `gh` directory, an SSH key, a token in the
+  supervisor's environment); none may be left before Step 8. "Cannot be read"
+  is proved without root, and the record says root is not covered.
 - [ ] **Step 2: a session's own write fails.** With the sessions' token, a
   `git push` of a new branch and a `gh api -X POST` of an issue on the
   scratch repository are each refused by GitHub, and nothing appears there.
@@ -2724,8 +2693,10 @@ goes, and names no word of any list but the drill's own.
   through the sender, are named here with the journal's lines for them. The
   scratch repository, which is private, keeps the drill's check until Task
   7.7, where the check leaves with the rig.
-- [ ] **Step 8: the chosen repository's check.** With Steps 1 to 7 recorded:
-  its owner confirms the repository's two settings (Actions' own token set to
+- [ ] **Step 8: the first private repository's check.** With Steps 1 to 7
+  recorded, the stored login gone, the App installed there by its owner's act,
+  and the operator's condition, or what their yes puts in its place, met: its
+  owner confirms the repository's two settings (Actions' own token set to
   read, no secret in a workflow), which the App cannot read; a clean branch's
   `push-ref` there is still answered an error for want of a check; the
   deploying hand places the project's own check and its list under that
@@ -2768,15 +2739,15 @@ a hand.
 | Condition | Evidence |
 | --- | --- |
 | part 4 merged through publish, Radicle's deliveries unchanged, its effort recorded | part 4's own merge as a Radicle patch, Task 4.3's `todays_callers_are_served_unchanged`, the part's bead |
-| the private city's machine answers as the App, the key and another city's token out of the account's reach, the trial recorded, every write outside refused | Task 3a.2's check, part 3b |
+| Babbie answers as the App, the key and another account's token out of the account's reach, the trial recorded, every write outside refused | Task 3a.2's check, part 3b |
 | two chained tasks merged as the App's pull request, `ci` waited for, a second merge changing nothing | Task 7.4 |
 | issues worked on both forges with the same command lines | Task 10.1 |
 | a hand's `ship` with its review read back, the Mayor's merge | Tasks 7.2 and 7.3 |
 | no second path, the list holding a Radicle repository's inspection alone, the city read | Tasks 8.5 and 6.1 |
-| the main city's App on a machine whose sessions have no root, the first credentials gone | Task 5.2, with the main city's move |
+| the App under the operator's condition, the first credentials gone | part 3b, `old-github-token`, the stored login's leaving |
 | the store published, replaced and refused | Task 7.5 |
 | the operator approved one | Task 7.6 |
-| the private city delivers to GitHub in its ordinary days' work | its own record, read by the Mayor before support ships to another |
+| the city delivers to GitHub in its ordinary days' work | its own record, read by the Mayor before support ships to another |
 | the records, the finding, the Hub's side | Tasks 4.8, 8.5 and 9.1; the finding closed on part 8's merge; the Hub's side is filed |
 
 ## Left to the builder
@@ -2802,21 +2773,6 @@ a hand.
   4.10 added to the chain and the convoy. The three inputs that stood under
   `docs/superpowers/builds/github-adapter/` described the first design and
   leave with this revision.
-- **What the milestone waits on.** The change's epic now holds parts that come
-  after the first job. The private city's epic, and `first-job-clear`'s
-  activation, wait on parts 3a and 4, and since 2026-12-23 on part 11 and
-  Task 12.1, which the App's registration follows, not on the change's epic
-  or its build's phase.
-- **`first-job-clear`'s amendments** stand before part 3b, and the Mayor makes
-  them. They are done when that plan says: its Task 4.1 switches on Task 3a.2's
-  module, with no deployer's hand-off of the settings; its Task 5.2 activates
-  the machine from a pack pinned at part 11 or later, with the sender (see
-  parts 11 and 12 below), and its one request
-  carries what part 3b lists, two repositories for the App among them; the
-  resume is the command run again; its Task 5.3 gives the chosen repository's
-  rig its identity with `gc weforge-method identity`; and its Task 5.4 reads
-  part 3b's Steps 0 to 4 and Tasks 7.1, 7.3, 7.4 and 12.2, run in that city,
-  in place of a drill completed elsewhere.
 - **Patch 001d8c7.** Its amendments to this spec and plan are taken in or
   answered here: the account's own settings, stricter; the resume, without a
   flag; two accounts' separation, in Task 3a.2; the replay, in Task 7.4. Its
@@ -2824,18 +2780,7 @@ a hand.
 - **owner-merge's GitHub part.** Its Tasks 8.1, 8.2 and 8.6 are built here, by
   Tasks 4.3 to 4.6. The rest of it is taken out, on 2026-12-24.
 - **The operator's reading.** Eight answers are theirs to correct (the spec's
-  For the operator). Two would change this plan's order if they answered
-  otherwise: issues before the first job, which would put Tasks 8.2 to 8.5
-  before the first job; and leave for Babbie's App now, which would let part 3b
-  run on Babbie as soon as Task 3a.2 and part 4 are in.
-- **Parts 11 and 12 on the private city's machine.** `first-job-clear` is
-  amended once more: its machine's declaration holds the minter and the
-  sender together from the first generation that has a minter, from a pack
-  pinned at part 11 or later, so the App's registration waits on part 11 and
-  Task 12.1; its setup request stays one act, the installation naming the
-  scratch repository and the chosen one; the chosen repository's rig stays
-  suspended until Task 12.2 is recorded; and its Task 5.4 reads Task 12.2
-  with the drill's.
+  For the operator).
 - **Who places a check.** The hand that deploys the machine, through the
   deploy's own admin login, never a city's session: the drill's at part 3b's
   Step 0, the project's own with its list at Task 12.2's last step. How the

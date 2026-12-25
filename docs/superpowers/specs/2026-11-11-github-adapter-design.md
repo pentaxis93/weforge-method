@@ -20,6 +20,11 @@ requests carry the review's comment. Amended later that day, after the operator
 decided that Babbie goes away once their city runs on WeForge's hosting: Babbie
 gets no App, and the main city gets its App on the machine it moves to.
 
+Amended 2026-12-25: Babbie is WeForge's hosting and no second city is stood up
+(weforge-commons ADR 0057). The App's trial, the drill and the first use are
+this city's, on Babbie, behind the sender. The operator's condition of
+2026-11-18 on an App on Babbie stands until they knowingly choose otherwise.
+
 The revision's sources were read on 2026-12-22 at weforge-method 5ed9f3c3,
 with its open patches 001d8c7 (at b1f66c0) and 2f1661e (at dee7ad5);
 weforge-commons 7f668a3, with its open branch `private-route` (at 19a1d07);
@@ -60,10 +65,9 @@ shaped by reshape, the project's checks green, a merge made the way the
 repository itself is set up to merge, and an issue that says it was taken up,
 is named by the pull request that answers it, and closes when that merges.
 
-The first use is near. A private city on WeForge's hosting is to take one
-change to a merged pull request in one of the operator's own GitHub
-repositories, and it waits on this change. So the design says which of its
-parts that first job needs and which can follow it.
+The first use is WeForge's next milestone: a change this city made, merged as a
+pull request in one of the operator's private GitHub repositories. The design
+says which of its parts that needs and which can follow it.
 
 ## Decided and proposed
 
@@ -151,14 +155,12 @@ operator's is marked in Answered from silence.
   after this spec's approval, and names the few it leaves to owner-merge.
 - **One place for the factory's settings for GitHub**, the running account's
   own file, with no fallback to the machine's; and a registration that resumes
-  when it is run again. These take in what `first-job-clear` asks of this
-  change.
-- **An order that serves the first job**: what it needs is built first, on what
-  the first trial and GitHub's documentation establish, and the App is first
-  registered, tried and drilled on the private city's own machine. So nothing
-  of the first job waits on Babbie, and this change asks the operator for no
-  act before it. Issues, repository creation, Babbie's App and the rest of the
-  drill follow, before GitHub support ships to anyone but the operator.
+  when it is run again.
+- **An order that serves the first use**: what it needs is built first, on what
+  the first trial and GitHub's documentation establish, and the App is then
+  registered, tried and drilled on Babbie behind the sender. Issues, repository
+  creation and the rest of the drill follow, before GitHub support ships to
+  anyone but the operator.
 
 ## Goals
 
@@ -182,8 +184,8 @@ operator's is marked in Answered from silence.
   that no session can renew by itself, and never with its owner's login.
 - The factory writes only to the repositories its App is installed on, and
   that boundary is tested, not assumed.
-- The adapter's build waits for nothing the private city's first job does not
-  need, and asks the operator for as few acts as the design allows.
+- The adapter's build waits for nothing its first use does not need, and asks
+  the operator for as few acts as the design allows.
 
 ## Anti-goals
 
@@ -318,7 +320,7 @@ each takes an installation's token.
 **Where the GitHub lifecycle is proven.** *On the operator's chosen
 repository*: real work, but a fault would be found in it. *On a private
 scratch repository, which the operator deletes when the drill is done*:
-chosen, as approved. It is a rig of the private city while the drill runs.
+chosen, as approved. It is a rig of the city while the drill runs.
 
 ## Design
 
@@ -796,26 +798,21 @@ the path of the token file. None of it is a secret. The registration writes all
 of it. Every program finds it in one place, `.config/weforge/github.toml` under
 the home that the running account's passwd entry names, and not under `HOME`,
 which the gate that runs the merged check replaces. There is no second place; a
-variable names another file for the tests alone. An earlier form of this design
-read `/etc/weforge/github.toml` first, and `first-job-clear` asks that an
-account's own file come before it, so that one city never acts through
-another's App. With one place the wish holds by construction: an account with
-no file of its own has no App, and says so. The file on the machine is a link
+variable names another file for the tests alone. An account with no file of
+its own has no App, and says so. The file on the machine is a link
 the host declares, from the factory's account to the file the registration
 wrote in the minter's directory, so a registration takes effect without a
 deploy. The minter and the registration run as the minter's account, in whose
 own home the file itself rests.
 
-**One App to a factory.** Each city's machine has its own App, minter, key,
+**One App to a factory.** The factory's machine has its own App, minter, key,
 settings and token, all of one form: weforge-infra declares them by one module
 that takes the App's name and the account it serves. The key rests where only
 the minter's account can enter, the settings where the factory's account can
 read them, and the token file in a directory of a group that holds those two
 accounts alone. The registration writes the key and the settings there
 itself, so no deployer carries either, and the host's check proves the modes and
-that neither the key nor another city's token can be read. The operator's
-factories are thus each an App of its own on one GitHub account, and neither
-can mint for the other's installation.
+that neither the key nor another account's token can be read.
 
 **The minter**, `weforge-github-token`, a program of the pack, is the one
 reader of the App's key. It signs a JWT with RS256 whose `iat` is 60 seconds in
@@ -892,22 +889,18 @@ stop counting toward the owner's own account activity, which the README
 says. Babbie's commits on Radicle go on naming the operator's git identity
 until a change of their own, filed as a finding.
 
-**The private city's machine is the first.** Its App is registered in the one
-setup request that `first-job-clear` makes, under a name of its own, and
-installed on the chosen repository and, while the drill runs, on the scratch
-one. weforge-infra holds no copy of the key. A lost key is not restored from a
-copy: the owner makes a new one in the App's settings, where GitHub allows up
-to 25, and writes it in as the minter's user.
-
-**The main city** follows when it moves to WeForge's hosting. Babbie's workers
-have root, so the operator's condition is not met there, and Babbie goes away
-after the move. The city's App is `pentaxis93-weforge`, declared by the same
-module on its new machine. Part 2 placed a fine-grained token on Babbie for the
-first design. Its secret, its check and its documents go with Babbie. Once the
-App has passed its check the operator revokes the token, deletes it
-from where they keep it, and removes the GitHub login stored in the account the
-workers run as (their decision of 2026-11-18, about 06:32Z). Until then the
-adapter reads neither, and a project on GitHub is not worked from Babbie.
+**Babbie's App** is `pentaxis93-weforge`. It is not registered until Babbie's
+workers have lost the three ways to become administrator, unless the operator
+knowingly chooses otherwise (2026-11-18). The sender of the outbound check
+(`2026-12-23-outbound-check-design.md`) stands before it. It is installed on the
+scratch repository alone at first; the first private repository follows as an
+act of its own. weforge-infra holds no copy of the key. A lost key is not
+restored from a copy: the owner makes a new one in the App's settings, where
+GitHub allows up to 25, and writes it in as the minter's user. Part 2's
+fine-grained token leaves by the change `old-github-token`, and the GitHub login
+stored in the account the workers run as by its own (their decision of
+2026-11-18, about 06:32Z). The adapter reads neither. Until the App is
+registered, no project on GitHub is worked from Babbie.
 
 ### Registering and installing the App
 
@@ -920,7 +913,7 @@ owner on the repositories they choose.
 
 **The manifest** is a file of the pack, so every adopter's App is the same App.
 Its name is `<owner's login>-weforge`, or the one the command is given with
-`--name`, which a second factory of the same owner needs, and the owner may
+`--name`, and the owner may
 edit it on GitHub's page; GitHub allows 34 characters and a name unique on
 GitHub, and says so on that page where the proposal does not fit. Its
 description says it is the owner's WeForge factory, with WeForge's site as its
@@ -1032,8 +1025,8 @@ build and comes here whole.
 
 **The pin** proposes and merges the city's own repository. For a city whose
 repository is on GitHub it names a branch, waits for the checks before each of
-its two merges and passes the head. No city needs that for the first job, so it
-is built with what follows it.
+its two merges and passes the head. No city needs that yet, so it is built
+with what follows part 4.
 
 **Ship.** The skill becomes forge-neutral. It reads the proposal with `state
 --fetch`, publishes a rewrite with `propose --id`, decides whether to review
@@ -1049,7 +1042,7 @@ the close given the proposal, `gc weforge-method close hand ... --proposal
 <id>`, on both forges: GitHub's merge writes new commits, so the branch's tip
 is not in the default branch and only the merged proposal proves it landed.
 
-**Until `ship` and the skills are rewritten**, which follows the first job,
+**Until `ship` and the skills are rewritten**, which comes with part 8,
 `ship` and the `radicle` skill say at their head that they serve a project on
 Radicle alone, and that on any other a hand pushes its branch with `push-ref`
 and the Mayor merges it by the fragment's form. So nothing sends a session on a
@@ -1224,10 +1217,10 @@ the order has changed, it says so.
      weforge-explorer, the registration page on weforge.build. In weforge-infra,
      the module for the minter: its user, its directories, the token file, the
      unit and its timer, and the link to the settings, with a check of two
-     cities' accounts that cannot read each other's, and switched on for no
+     accounts that cannot read each other's, and switched on for no
      machine. Neither needs a deploy of Babbie or an act of the operator's.
-   - *3b, the App's trial*, which now follows part 4. On the private city's
-     machine, with the App its owner has just registered there by the
+   - *3b, the App's trial*, which now follows part 4. On Babbie, behind the
+     sender, with the App its owner has just registered there by the
      command, a hand measures through the adapter and `gh api`, on the scratch
      repository: what the approved trial names (whom GitHub names as author and
      committer of each kind of merge, how a commit under the bot's name shows,
@@ -1238,9 +1231,9 @@ the order has changed, it says so.
      one closed by a pull request's keyword when the App merges it. An answer
      that contradicts this design is mended in the pack before the drill.
      The boundary test's repository is one of the operator's own outside the
-     installation, named in the setup request. The issues' measures cost a few
+     installation, named in the request. The issues' measures cost a few
      calls and are taken here so that part 8 need not ask for a second trial;
-     nothing of the first job waits on them.
+     only part 8 waits on them.
 4. *weforge-method, the build.* One part of ten tasks in one chain, slung by
    the Mayor once the plan is merged, waiting on neither part 3: what the first
    job needs and no more.
@@ -1262,30 +1255,24 @@ the order has changed, it says so.
    - the minter;
    - the registration, which resumes, with the manifest and the identity
      command.
-5. *Delivery.* The merged pack reaches the main city as any change of the pack
-   does, its programs before the city's pin. The private city takes it with a
-   pinned commit of the definition that holds part 4, installed on its machine
-   before the registration; it waits for no release. What was this part's work
-   on Babbie, an App, its minter and the retiring of the old credentials,
-   follows the first job and goes with the main city's move.
+5. *Delivery.* The merged pack reaches the city as any change of the pack does,
+   its programs before the city's pin. The App is registered by part 3b, and the
+   old credentials leave by changes of their own.
 6. *The documents elsewhere.* The city: the `Delivery:` line of its
    `AGENTS.md`, the Mayor's briefs, and the reading of its prompt and orders
    for a second path. weforge-commons: CONTRIBUTING says delivery is by the
    forge a repository names. Hands.
-7. *The drill*, in the private city, on the scratch repository as a rig of it.
-   Before the first job, two proofs: the Mayor's merge of a hand's branch,
-   which carries the drill's own small plan as the first job's branch will
-   carry its own; and a dispatched part of two chained tasks, its beads and
-   inputs made by `derive` from that plan, merged as a pull request, and then
-   the same merge asked for again, which must change nothing and leave the same
-   head, base and commit. After it, once part 8 is delivered: a hand's work
-   through `ship`. Then the rig leaves the city, and one run of its sweep and
-   its other orders passes without it. The planning store's publishing is
-   proven from the main city once Babbie has its App, since the private city
-   publishes no store: the scratch repository is a rig there for that proof and
-   leaves it in the approved order, the bridge's allowlist first, then the
-   city, then one run of the bridge and one of the wake's sweep without it. The
-   repository itself stays for part 10.
+7. *The drill*, in this city, on the scratch repository as a rig of it.
+   First, two proofs: the Mayor's merge of a hand's branch, which carries the
+   drill's own small plan as a real branch carries its own; and a dispatched
+   part of two chained tasks, its beads and inputs made by `derive` from that
+   plan, merged as a pull request, and then the same merge asked for again,
+   which must change nothing and leave the same head, base and commit. After
+   them, once part 8 is delivered: a hand's work through `ship`. The planning
+   store's publishing is proven with the scratch rig named under
+   `publish_stores`, which is the operator's line. Then that line goes, the rig
+   leaves the city, and one run of its sweep, its bridge and its other orders
+   passes without it. The repository itself stays for part 10.
 8. *weforge-method, issues and what else can wait.* One part of seven tasks in
    one chain, after part 4 and with part 3b's answers.
    - `review` and `reviews` on GitHub, Radicle's being built;
@@ -1307,26 +1294,12 @@ the order has changed, it says so.
     repository with the same command lines. When nothing needs the scratch
     repositories any longer the operator deletes them, since the App cannot.
 
-**What the private city's first job needs** is parts 3a and 4, then on its own
-machine the registration, what part 3b measures for it, and part 7's first two
-proofs. Everything else comes after it, and before GitHub support ships to
-anyone but the operator.
+**What the first private repository needs** is parts 3a and 4, the
+registration, what part 3b measures for it, part 7's first two proofs and the
+sender's proofs. The rest comes before GitHub support ships to anyone but the
+operator. Where a repository's rules leave the merge to the operator, the Mayor
+finishes the part once by hand (The callers).
 
-**What `first-job-clear` is asked to take in.** Its plan was written while
-Babbie was to have the first App, and the Mayor, who keeps it, amends it:
-
-- The trial and the drill run in the private city. So the operator selects two
-  repositories when they install its App, the chosen one and the scratch one,
-  and the scratch one leaves the installation when it is deleted. The
-  registration prints what the installation holds, and the hand checks it is
-  those two and no other.
-- The registration writes the settings where they are read, so its deployer
-  hands nothing over; and run again, it resumes by itself.
-- Where the chosen repository's rules leave the merge to the operator, the Mayor
-  finishes the part once by hand (The callers). Where its policy needs the city
-  to notice that merge itself, that plan already holds the job for owner-merge.
-- Any deploy its machine needs, and whether a person must run it, stay as that
-  plan has them.
 
 **What owner-merge is asked to take in.** Part 4 builds `state`'s branch and
 fetch, the leased `propose --id`, `branches`, `delete-ref` and the close's
@@ -1337,14 +1310,13 @@ change's trial has not taken them.
 
 ## Completion
 
-**Ready for the first job** when:
+**Ready for the first private repository** when:
 
 - part 4 is merged through publish, the Radicle deliveries unchanged, the
   effort of each task recorded as any part's is;
-- on the private city's machine the adapter answers as the App with the
-  minter's token, the factory's account can read neither the key nor another
-  city's token, and the App's trial is recorded, every write outside the
-  installation refused in it;
+- on Babbie the adapter answers as the App with the minter's token, the
+  factory's account cannot read the key, and the App's trial is recorded, every
+  write outside the installation refused in it;
 - there, on the delivered pack, a change of two chained tasks was slung through
   the loop and merged as the App's pull request, its commits naming the bot,
   with GitHub Actions' result read through `ci` and waited for, and a second
@@ -1359,32 +1331,26 @@ change's trial has not taken them.
   as a comment and read back;
 - the one-path test passes, no command for a patch's writes or an issue on its
   list, and the reading of the city's prompt and orders found no second path;
-- Babbie has its App under the operator's condition, or the main city has
-  moved to a machine that has one; the fine-grained token is revoked, its secret
-  removed and the stored login gone;
+- Babbie has its App under the operator's condition; the fine-grained token is
+  revoked, its secret removed and the stored login gone;
 - the bridge published a planning store to a GitHub repository, a replace of
   that ref under a lease was accepted and read back, and one under a stale
   lease was refused;
 - the operator approved one of the App's pull requests on GitHub, the drill's
   or a real one;
-- the private city delivers to GitHub in its ordinary days' work, as the
-  condition read in the decision of 2026-11-20 asks;
+- the city delivers to GitHub in its ordinary days' work, as the condition
+  read in the decision of 2026-11-20 asks;
 - the record of issues is on weforge-commons' `main` with CONTRIBUTING's words,
   this repository's record is in its series, the README's finding is closed on
   its merge, and the Hub's side of the file's shape is filed.
 
 ## What it costs the operator
 
-**Their time.** Before the first job this change asks the operator for nothing
-of its own. They register one App, for the private city, in the one setup
-request `first-job-clear` already makes, and the finished command carries it.
-The approved design asked four acts before that: register an App for Babbie,
-name a repository for the boundary test, run a recipe for a token, and approve
-a drill's pull request. It also asked for deploys that restart Babbie, and none
-is needed now. The operator's approval is taken from
-the first real pull request they review. Later, two acts remain, each asked for
-once: the main city's App with the retiring of the old credentials, and the deletion
-of the scratch repositories. An issue costs them no act at all.
+**Their time.** They register one App, in this city, in one request that
+carries the finished command and asks their yes to an App on Babbie. The first
+private repository, the stored login's leaving and the deletion of the scratch
+repositories are each their act, asked once. Their approval of a pull request
+is taken from a real one. An issue costs them no act at all.
 
 **Their money.** The adapter adds no service, no subscription and no polling:
 the minter is a timer that makes one call every thirty minutes, the wait for
@@ -1393,8 +1359,8 @@ issues on a schedule. An issue's take-up falls from three commands a session
 composes to one, and its closing from two to one. The settling time adds up to
 two minutes to a merge on GitHub, of the clock and not of tokens. Building the
 contract as it stands spares owner-merge's GitHub part three of its seven
-tasks. Ten build tasks stand before the first job, three of them smaller than
-was planned, and seven follow it.
+tasks. Ten build tasks come first, three of them smaller than was planned, and
+seven follow them.
 
 ## The outside review
 
@@ -1455,13 +1421,11 @@ of this revision made each unless it says otherwise.
    and leaves it out on GitHub, by the operator's standard that a delivered
    change follows the place's own conventions. If they want it, it is one more
    write in `take-up-issue`.
-2. **Issues are built after the private city's first job (operator's).** Their
+2. **Issues are built after the adapter's first use (operator's).** Their
    decision ties issues to the shipping of GitHub support. The design reads
-   the first job, in a city of the operator's own, as use and not shipping.
-3. **The App is first registered on the private city's machine, and Babbie's
-   waits for their condition (operator's).** The other way is their leave to
-   register Babbie's App now, for the scratch repository alone, which would
-   let the App be measured before the adapter is built.
+   the first use, on their own repository, as use and not shipping.
+3. **The App is registered on Babbie only on their knowing yes (operator's)**
+   to their condition of 2026-11-18, on the scratch repository alone at first.
 4. **The operator's approval of a pull request is taken from a real one
    (operator's).** The approved design staged it in the drill.
 5. **The boundary test's repository is proposed to them in the setup request
@@ -1470,10 +1434,9 @@ of this revision made each unless it says otherwise.
    approved design read a machine-wide file first, for an install on a person's
    own machine; no such install is built any longer (ADR 0044, proposed).
    Patch 001d8c7 keeps that file as a fallback, and this design does not.
-7. **The private city's App also holds the scratch repository (operator's)**,
-   until it is deleted. `first-job-clear` limits the App to the chosen
-   repository. The scratch one is private and holds nothing, and the other way
-   is a second App and a second registration.
+7. **The App also holds the scratch repository (operator's)**, until it is
+   deleted. The scratch one is private and holds nothing, and the other way is a
+   second App and a second registration.
 8. **The factory comments on an issue a person has already closed as completed
    (operator's)**, once, to name the change that answered it. One closed any
    other way it leaves alone.
@@ -1496,17 +1459,15 @@ of this revision made each unless it says otherwise.
 16. **No verb to converse on an issue.** Asking a reporter a question is taught
     nowhere today. If it is wanted it is a verb on both forges.
 17. **The registration resumes by being run again**, where 001d8c7 asks for an
-    explicit resume; it writes the settings where they are read, where
-    `first-job-clear` has a deployer carry them; and it takes `--name`, since
-    one owner's second factory cannot have the first's proposed name.
+    explicit resume; it writes the settings where they are read; and it takes
+    `--name`, since a proposed name may be taken.
 18. **`merge --head`, `state`'s title, description and branch, and `branches` by
     the newest creation**, with the App's own pull requests as the rule if
     `activity` does not serve.
 19. **The settling time holds back `pass` as well as `none`.**
-20. **What waits until after the first job** beyond issues: `review` and
-    `reviews` on GitHub, `ship` and the skills, the one-path test,
-    `create-repository`, the pin on GitHub, part 6, the drill's other proofs,
-    and Babbie's App.
+20. **What waits until after the adapter's first use** beyond issues: `review`
+    and `reviews` on GitHub, `ship` and the skills, the one-path test,
+    `create-repository`, the pin on GitHub, part 6 and the drill's other proofs.
 21. **Three tasks of owner-merge's GitHub part move here**, and its measures
     stay with it. The Mayor may answer otherwise.
 22. **The build is no longer planned as the arc's proof run.** The Mayor took
@@ -1543,9 +1504,6 @@ page on WeForge's site.
   registers a repository (`weforge hub add`, once `init`), the seed's services
   and the registered repositories' files. It is a change of its own, described
   under The project's file.
-- Standing up the private city, its host, its App's registration act and its
-  first job, which are `first-job-clear`'s and the hosting work's. This change
-  gives them the programs, the module and the drill's evidence.
 - owner-merge's GitHub half beyond what Parts names.
 - GitHub Enterprise or any host but github.com; merge queues; GitHub's
   Releases pages; pull requests from forks, and reviewing an outside
@@ -1650,8 +1608,7 @@ page on WeForge's site.
   and 6, which end a build at its proposal and patrol the owner's word, are
   open, as are its GitHub parts 8 and 9; and `first-job-clear`'s patch 001d8c7
   amends this spec and its plan. This design builds beside the first two and
-  takes in the third. `factory-machine` no longer stands before the private
-  city, as the liaison read the operator's decision of 2026-12-21.
+  takes in the third.
 - **The build runs on `main` as it stands at the sling**, so a brief names its
   changes to a prompt or a skill by content, and the task applies them to the
   text it finds.
@@ -1665,19 +1622,12 @@ page on WeForge's site.
 Nothing waits on an answer. Eight answers here would have been yours, and stand
 as the designer's until you say otherwise: numbers 1 to 8 of Answered from
 silence. In short: a taken-up issue on GitHub gets a comment and no label;
-issues are built after the private city's first job and before anyone else has
-GitHub support; the factory's first App is the private city's, and Babbie's
-waits until its workers can no longer become administrator; your approval of a
-factory's pull request is taken from a real one; the boundary test's repository
-is proposed to you; the App's settings are read in one place only; the private
-city's App also holds the scratch repository until you delete it; and the
+issues are built after the adapter's first use and before anyone else has
+GitHub support; Babbie's App waits for your yes to the condition on it; your
+approval of a factory's pull request is taken from a real one; the boundary
+test's repository is proposed to you; the App's settings are read in one place
+only; the App also holds the scratch repository until you delete it; and the
 factory names its change on an issue you have already closed as completed.
-
-One settled thing is worth a second look. The old GitHub token and the login
-stored on Babbie are to go once Babbie's App has passed its check, which is now
-further off. Nothing in this design reads either, so they could go at once,
-and Babbie would hold no credential of yours for GitHub meanwhile. The design
-keeps your order until you change it.
 
 ## Unverified repository claims (for the plan)
 

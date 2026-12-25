@@ -15,7 +15,7 @@ use std::path::PathBuf;
 
 use crate::clock::Utc;
 use carrier::{Carrier, CarrierError, Healthchecks, PingFileError, read_ping_file};
-use message::{Alert, Invalid, Proposal, Rendering, render, render_reminder};
+use message::{Alert, Invalid, Need, Proposal, Rendering, Window, render, render_reminder};
 use store::{Bead, Store, StoreError};
 
 use crate::settings::{self, Span};
@@ -30,6 +30,8 @@ pub const RAN_OUT: &str = "the run's time ran out";
 pub const PROPOSAL: &str = "weforge.escalation.proposal";
 pub const SENT_AT: &str = "weforge.escalation.sent_at";
 pub const WAITS: &str = "weforge.escalation.waits";
+/// When silence becomes consent. Until the proposal reaches the operator it is
+/// provisional: its delivery may run the window again ([`Handover`]).
 pub const DEADLINE: &str = "weforge.escalation.deadline";
 pub const REMIND_AT: &str = "weforge.escalation.remind_at";
 /// When the proposal reached the operator: whoever delivers sets it, and
@@ -55,6 +57,9 @@ pub const CLOSED_BY: &str = "weforge.escalation.closed_by";
 
 /// The priority of an escalation whose change has no epic.
 const DEFAULT_PRIORITY: u32 = 1;
+
+/// The least time a first delivery leaves before silence passes a proposal.
+const FLOOR_SECS: u64 = 24 * 60 * 60;
 
 /// What an answer says of the deadline where the city's settings file sets no
 /// `proposal_deadline`.
@@ -191,8 +196,9 @@ pub fn send(proposal: &Proposal, context: &Context) -> Result<Receipt, SendError
 ///    the carrier. When none runs, or the mail fails, the next step follows.
 /// 4. The carrier, unless the bead, read again just before, says it was
 ///    pinged meanwhile or is no longer open; on success the record
-///    (`pinged_at`, `delivered_by`) is set. A ping that fails leaves the bead
-///    and the receipt `queued`. With no ping file, or for a bead closed
+///    (`pinged_at`, `delivered_by`) is set, and with it what the delivery does
+///    to the clock ([`Handover`]). A ping that fails leaves the bead and the
+///    receipt `queued`. With no ping file, or for a bead closed or lapsed
 ///    meanwhile, nothing is pinged, and the receipt is `recorded`.
 ///
 /// Whoever is sent the proposal is sent the bead as it then stands: its
@@ -296,17 +302,19 @@ pub fn send_with(
         store.set_metadata(&id, &pairs)?;
     }
 
-    let receipt = |delivery| Receipt {
+    let receipt = |delivery, deadline| Receipt {
         bead: id.clone(),
         deadline,
         delivery,
         no_line: line.is_none(),
     };
+    // A bead delivered as one that waits keeps a deadline that does not run.
+    let stated = deadline.filter(|_| held.meta_bool(WAITS) != Some(true));
     if held.metadata.contains_key(PINGED_AT) {
-        return Ok(receipt(Delivery::Delivered));
+        return Ok(receipt(Delivery::Delivered, stated));
     }
     if held.metadata.contains_key(LIAISON_MAILED_AT) {
-        return Ok(receipt(Delivery::Liaison));
+        return Ok(receipt(Delivery::Liaison, stated));
     }
     // A due date that is not a time authorizes no delivery.
     if let Err(written) = held.lapse(proposal.lapses_at) {
@@ -337,7 +345,7 @@ pub fn send_with(
             let dedup = format!("weforge-channel:{}:{sent}:liaison", proposal.slug);
             if liaison::mail(&context.city, &context.env, &title, &body, &dedup).is_ok() {
                 store.set_metadata(&id, &[(LIAISON_MAILED_AT, &context.now.to_string())])?;
-                return Ok(receipt(Delivery::Liaison));
+                return Ok(receipt(Delivery::Liaison, stated));
             }
             runs = liaison_runs();
         }
@@ -347,30 +355,149 @@ pub fn send_with(
     // read the bead again, and send only what is still open and undelivered.
     let (row, count) = current()?;
     let Some(row) = row else {
-        return Ok(receipt(Delivery::Recorded));
+        return Ok(receipt(Delivery::Recorded, stated));
     };
     if row.metadata.contains_key(PINGED_AT) {
-        return Ok(receipt(Delivery::Delivered));
+        // The other delivery may have moved the clock.
+        let stated = window.and(running_deadline(&row));
+        return Ok(receipt(Delivery::Delivered, stated));
     }
-    if context.ping_file.is_none() {
-        return Ok(receipt(Delivery::Recorded));
+    let handover = handover(&row, line.as_ref(), context.now, false);
+    if context.ping_file.is_none() || handover == Handover::Lapsed {
+        return Ok(receipt(Delivery::Recorded, stated));
     }
-    let Some(message) = text_to_send(&row, line.as_ref(), count, runs) else {
-        return Ok(receipt(Delivery::Queued));
+    let message = handover
+        .applied(&row)
+        .and_then(|row| Some((text_to_send(&row, line.as_ref(), count, runs)?, row)));
+    let Some((message, row)) = message else {
+        return Ok(receipt(Delivery::Queued, stated));
     };
     match carrier.send(&message) {
         Ok(()) => {
-            store.set_metadata(
-                &id,
-                &[
-                    (PINGED_AT, &context.now.to_string()),
-                    (DELIVERED_BY, "escalate"),
-                ],
-            )?;
-            Ok(receipt(Delivery::Delivered))
+            record_delivery(&store, &id, context.now, "escalate", &handover)?;
+            let stated = window.and(running_deadline(&row));
+            Ok(receipt(Delivery::Delivered, stated))
         }
-        Err(_) => Ok(receipt(Delivery::Queued)),
+        Err(_) => Ok(receipt(Delivery::Queued, stated)),
     }
+}
+
+/// What a first delivery does to a proposal's clock. The clock runs only from
+/// a delivery, so what the bead holds until then is provisional.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Handover {
+    /// It has lapsed: nothing of it is delivered for the first time, and the
+    /// dated wake takes it.
+    Lapsed,
+    /// The bead's clock, or its wait, stands.
+    Stands,
+    /// Less than the floor was left: the window runs again from the delivery.
+    Renewed { deadline: Utc, remind_at: Utc },
+    /// No clock can run: it is delivered as one that waits for a word.
+    Waits,
+}
+
+impl Handover {
+    /// What the delivery writes of the clock, with its receipt.
+    fn stamps(&self) -> Vec<(&'static str, String)> {
+        match self {
+            Handover::Lapsed | Handover::Stands => Vec::new(),
+            Handover::Renewed {
+                deadline,
+                remind_at,
+            } => vec![
+                (DEADLINE, deadline.to_string()),
+                (REMIND_AT, remind_at.to_string()),
+            ],
+            Handover::Waits => vec![(WAITS, true.to_string())],
+        }
+    }
+
+    /// The bead as the delivery will leave its clock, to be rendered; none
+    /// where it has lapsed.
+    pub(crate) fn applied(&self, bead: &Bead) -> Option<Bead> {
+        if *self == Handover::Lapsed {
+            return None;
+        }
+        let mut bead = bead.clone();
+        for (key, value) in self.stamps() {
+            bead.metadata.insert(key.into(), value.into());
+        }
+        Some(bead)
+    }
+}
+
+/// What a delivery of `bead` at `now` does to its clock, for one that holds no
+/// `pinged_at`. `told` says that the operator has already been told of it, in
+/// conversation, with the deadline the bead holds.
+///
+/// Less than 24 hours before the deadline runs the window again from `now`,
+/// except for the minutes of the drill, which the operator chose. Where the
+/// deadline then falls after the lapse, or one that was told has gone by, the
+/// proposal waits for a word.
+pub(crate) fn handover(bead: &Bead, line: Option<&Span>, now: Utc, told: bool) -> Handover {
+    // What cannot be read is left as it is: nothing renders it.
+    let Some(proposal) = recorded(bead) else {
+        return Handover::Stands;
+    };
+    let Ok(lapse) = bead.lapse(proposal.lapses_at) else {
+        return Handover::Stands;
+    };
+    let lapsed = lapse.is_some_and(|at| at <= now);
+    let clocked = line.is_some() && !bead.meta_bool(WAITS).unwrap_or(proposal.waits);
+    let clock = bead.meta_time(DEADLINE).zip(proposal.window.secs());
+    let Some((deadline, secs)) = clock.filter(|_| clocked) else {
+        return if lapsed && !told {
+            Handover::Lapsed
+        } else {
+            Handover::Stands
+        };
+    };
+    if told && (lapsed || deadline <= now) {
+        return Handover::Waits;
+    }
+    if lapsed {
+        return Handover::Lapsed;
+    }
+    let drill = matches!(proposal.window, Window::Minutes(_) if secs < FLOOR_SECS);
+    let renewed = !drill && deadline < now.plus(FLOOR_SECS);
+    let in_force = if renewed { now.plus(secs) } else { deadline };
+    if lapse.is_some_and(|at| in_force > at) {
+        Handover::Waits
+    } else if renewed {
+        Handover::Renewed {
+            deadline: in_force,
+            remind_at: now.plus(secs * 2 / 3),
+        }
+    } else {
+        Handover::Stands
+    }
+}
+
+/// Record a delivery at `now` by `by`, and in the same write what it does to
+/// the clock.
+pub(crate) fn record_delivery(
+    store: &Store,
+    id: &str,
+    now: Utc,
+    by: &str,
+    handover: &Handover,
+) -> Result<(), StoreError> {
+    let now = now.to_string();
+    let stamps = handover.stamps();
+    let mut pairs: Vec<(&str, &str)> = stamps
+        .iter()
+        .map(|(key, value)| (*key, value.as_str()))
+        .collect();
+    pairs.push((PINGED_AT, &now));
+    pairs.push((DELIVERED_BY, by));
+    store.set_metadata(id, &pairs)
+}
+
+/// The deadline that runs on the bead: none where it waits.
+fn running_deadline(bead: &Bead) -> Option<Utc> {
+    bead.meta_time(DEADLINE)
+        .filter(|_| bead.meta_bool(WAITS) != Some(true))
 }
 
 /// What the liaison's button did.
@@ -380,11 +507,17 @@ pub enum AlertOutcome {
     /// is recorded as its deliverer.
     Delivered,
     /// The liaison's line went without the proposal, whose record cannot be
-    /// read or has no deadline; nothing was recorded.
+    /// read or has no deadline, or which has lapsed; nothing was recorded.
     LineAlone,
     /// The proposal was put to the operator in conversation; recorded, and
     /// nothing was sent.
     InConversation,
+    /// As `InConversation`, with less than 24 hours left of the deadline that
+    /// was told: the window runs again, to this deadline.
+    ConversationRenewed { deadline: Utc },
+    /// As `InConversation`, too late for the deadline that was told: the
+    /// proposal now waits for a word.
+    ConversationWaits,
     /// The proposal had been delivered already; nothing was sent.
     Already { at: String, by: String },
 }
@@ -394,11 +527,18 @@ impl fmt::Display for AlertOutcome {
         match self {
             AlertOutcome::Delivered => f.write_str("delivered"),
             AlertOutcome::LineAlone => f.write_str(
-                "sent your line alone, not the proposal: its record or due date cannot be read, or it has no deadline",
+                "sent your line alone, not the proposal: its record or due date cannot be read, it has no deadline, or it has lapsed",
             ),
             AlertOutcome::InConversation => {
                 f.write_str("recorded as put to the operator in conversation")
             }
+            AlertOutcome::ConversationRenewed { deadline } => write!(
+                f,
+                "recorded as put to the operator in conversation. Less than 24 hours were left, so the deadline is now {deadline}: tell the operator so in this turn"
+            ),
+            AlertOutcome::ConversationWaits => f.write_str(
+                "recorded as put to the operator in conversation, too late for its deadline: it now waits for their answer and silence does not pass it. Correct what you told them in this turn",
+            ),
             AlertOutcome::Already { at, by } => write!(f, "already delivered at {at} by {by}"),
         }
     }
@@ -480,10 +620,11 @@ pub fn alert(alert: &Alert, context: &Context) -> Result<AlertOutcome, AlertErro
 /// says when and by whom; one put to the operator in conversation is recorded
 /// as delivered and nothing is sent; any other is read again immediately
 /// before the carrier, sent with the line above it, and then recorded
-/// (`pinged_at`, `delivered_by = liaison`) at once. Where nothing of the bead
-/// may be sent ([`text_to_send`]), the line goes alone and nothing is
-/// recorded, so that the proposal is still delivered once its record is
-/// complete. No comment is written: the record is metadata alone.
+/// (`pinged_at`, `delivered_by = liaison`) at once. Either record carries what
+/// the delivery does to the clock ([`Handover`]). Where nothing of the bead
+/// may be sent ([`text_to_send`], or it has lapsed), the line goes alone and
+/// nothing is recorded, so that the proposal is still delivered once its
+/// record is complete. No comment is written: the record is metadata alone.
 pub fn alert_with(
     alert: &Alert,
     context: &Context,
@@ -503,9 +644,19 @@ pub fn alert_with(
     if let Some(already) = already_delivered(&bead) {
         return Ok(already);
     }
+    let line = || {
+        settings::load_or_report(&context.city)
+            .autonomy
+            .proposal_deadline
+    };
     if alert.in_conversation {
-        record(&store, &bead.id, context, "conversation")?;
-        return Ok(AlertOutcome::InConversation);
+        let handover = handover(&bead, line().as_ref(), context.now, true);
+        record_delivery(&store, &bead.id, context.now, "conversation", &handover)?;
+        return Ok(match handover {
+            Handover::Renewed { deadline, .. } => AlertOutcome::ConversationRenewed { deadline },
+            Handover::Waits => AlertOutcome::ConversationWaits,
+            Handover::Stands | Handover::Lapsed => AlertOutcome::InConversation,
+        });
     }
 
     read_ping_file(ping_file()?)?;
@@ -516,21 +667,20 @@ pub fn alert_with(
     if let Some(already) = already_delivered(&bead) {
         return Ok(already);
     }
-    let line = settings::load_or_report(&context.city)
-        .autonomy
-        .proposal_deadline;
+    let line = line();
+    let handover = handover(&bead, line.as_ref(), context.now, false);
     // The button is the liaison's alone, so the answer is too.
-    let text = text_to_send(&bead, line.as_ref(), open, true);
+    let text = handover
+        .applied(&bead)
+        .and_then(|bead| text_to_send(&bead, line.as_ref(), open, true));
     carrier
         .send(&alert.message(text.as_deref()))
         .map_err(AlertError::Carrier)?;
     if text.is_none() {
         return Ok(AlertOutcome::LineAlone);
     }
-    record(&store, &bead.id, context, "liaison").map_err(|error| match error {
-        AlertError::Store(error) => AlertError::Unrecorded(error),
-        other => other,
-    })?;
+    record_delivery(&store, &bead.id, context.now, "liaison", &handover)
+        .map_err(AlertError::Unrecorded)?;
     Ok(AlertOutcome::Delivered)
 }
 
@@ -552,15 +702,6 @@ fn already_delivered(bead: &Bead) -> Option<AlertOutcome> {
         .meta_text(DELIVERED_BY)
         .unwrap_or_else(|| "escalate or the watchdog".to_string());
     Some(AlertOutcome::Already { at, by })
-}
-
-/// Record the delivery: both keys at once.
-fn record(store: &Store, id: &str, context: &Context, by: &str) -> Result<(), AlertError> {
-    store.set_metadata(
-        id,
-        &[(PINGED_AT, &context.now.to_string()), (DELIVERED_BY, by)],
-    )?;
-    Ok(())
 }
 
 /// The open escalation row of a bead just created.
@@ -684,10 +825,17 @@ fn as_it_stands(
 ) -> Option<(Proposal, Rendering)> {
     let mut proposal = recorded(bead)?;
     let due = bead.lapse(proposal.lapses_at).ok()?;
-    proposal.waits = bead.meta_bool(WAITS).unwrap_or(proposal.waits);
+    let waits = bead.meta_bool(WAITS).unwrap_or(proposal.waits);
+    // Recorded as clocked and since set to wait: it asks for the same word,
+    // and the deadline it holds will not run.
+    let given_up = waits && !proposal.waits;
+    if given_up {
+        proposal.needs.get_or_insert(Need::Word);
+    }
+    proposal.waits = waits;
     // With the line taken out, a clocked proposal keeps its deadline on the
     // bead, and the text names it as not running.
-    let deadline = bead.meta_time(DEADLINE);
+    let deadline = bead.meta_time(DEADLINE).filter(|_| !given_up);
     if line.is_none() {
         proposal = proposal.under(None).ok()?;
     }

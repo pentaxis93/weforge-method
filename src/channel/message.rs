@@ -977,7 +977,14 @@ fn first_screen(proposal: &Proposal, rendering: &Rendering) -> String {
         deadline_section(proposal, rendering),
     ];
     if let Some(lapses) = rendering.due.or(proposal.lapses_at) {
-        lines.push(format!("Lapses: {}.", utc_text(lapses)));
+        // No silence passes one that waits, so its lapse says what being late
+        // costs.
+        let late = if proposal.waits {
+            " After that it is worth nothing."
+        } else {
+            ""
+        };
+        lines.push(format!("Lapses: {}.{late}", utc_text(lapses)));
     }
     lines.join("\n")
 }

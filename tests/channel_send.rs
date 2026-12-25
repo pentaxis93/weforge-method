@@ -1777,9 +1777,16 @@ fn a_retry_keeps_a_deadline_and_a_due_date_that_were_moved() {
     let again = fixture.send(&ask).unwrap();
 
     assert_eq!(again.bead, first.bead);
-    assert_eq!(again.deadline, Some(time(moved)));
     assert_eq!(again.delivery, Delivery::Delivered);
-    assert_eq!(fixture.only_bead().due_at, Some(Ok(time(due))));
+    // Silence would pass it after its lapse, so it is delivered waiting.
+    assert_eq!(again.deadline, None);
+    let bead = fixture.only_bead();
+    assert_eq!(bead.meta_bool("weforge.escalation.waits"), Some(true));
+    assert_eq!(
+        bead.meta_time("weforge.escalation.deadline"),
+        Some(time(moved))
+    );
+    assert_eq!(bead.due_at, Some(Ok(time(due))));
 }
 
 #[test]
@@ -1981,4 +1988,124 @@ fn what_is_sent_reads_the_due_date_and_the_count_as_they_stand() {
     assert!(sent.contains("Lapses: 2026-11-18 00:00 UTC."), "{sent}");
     assert!(sent.contains("| 2 open)"), "{sent}");
     assert!(sent.contains("Tell the liaison:"), "{sent}");
+}
+
+/// The liaison records, `hours` after the send, that it put the proposal on
+/// `bead` to the operator in conversation.
+fn told(fixture: &Fixture, bead: &str, hours: u64) -> AlertOutcome {
+    let alert = Alert {
+        line: "This needs you.".into(),
+        bead: Some(bead.into()),
+        in_conversation: true,
+    };
+    let context = Context {
+        now: now().plus(hours * 3600),
+        ..fixture.ctx()
+    };
+    alert_with(&alert, &context, &fixture.carrier()).unwrap()
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn a_resend_after_a_delay_stamps_a_whole_window_with_its_delivery() {
+    let fixture = Fixture::new();
+    fixture.stub.answer_always(500);
+    fixture.send(&merge(Some(24))).unwrap();
+    fixture.stub.answer_always(200);
+    let later = Context {
+        now: now().plus(2 * 3600),
+        ..fixture.ctx()
+    };
+
+    let receipt = send_with(&merge(Some(24)), &later, &fixture.carrier()).unwrap();
+
+    let deadline = now().plus(26 * 3600);
+    assert_eq!(receipt.delivery, Delivery::Delivered);
+    assert_eq!(receipt.deadline, Some(deadline));
+    let bead = fixture.only_bead();
+    assert_eq!(
+        bead.meta_time("weforge.escalation.deadline"),
+        Some(deadline)
+    );
+    assert_eq!(
+        bead.meta_time("weforge.escalation.remind_at"),
+        Some(now().plus(18 * 3600))
+    );
+    let sent = last_sent(&fixture);
+    assert!(sent.contains("2026-11-08 20:00 UTC"), "{sent}");
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn a_conversation_receipt_keeps_gives_back_or_gives_up_the_clock() {
+    // The hours after the send, what is answered, the deadline then on the
+    // bead and whether it now waits.
+    for (hours, outcome, deadline, waits) in [
+        (1, AlertOutcome::InConversation, 72, false),
+        (48, AlertOutcome::InConversation, 72, false),
+        (
+            60,
+            AlertOutcome::ConversationRenewed {
+                deadline: now().plus(132 * 3600),
+            },
+            132,
+            false,
+        ),
+        (72, AlertOutcome::ConversationWaits, 72, true),
+    ] {
+        let fixture = Fixture::new();
+        fixture.stub.answer_always(500);
+        let queued = fixture.send(&merge(None)).unwrap();
+
+        assert_eq!(told(&fixture, &queued.bead, hours), outcome, "{hours} h");
+
+        let bead = fixture.only_bead();
+        assert_eq!(
+            bead.meta_time("weforge.escalation.deadline"),
+            Some(now().plus(deadline * 3600)),
+            "{hours} h"
+        );
+        assert_eq!(
+            bead.meta_bool("weforge.escalation.waits"),
+            Some(waits),
+            "{hours} h"
+        );
+        assert_eq!(
+            bead.meta_time("weforge.escalation.pinged_at"),
+            Some(now().plus(hours * 3600))
+        );
+        assert_eq!(
+            bead.meta_text("weforge.escalation.delivered_by").as_deref(),
+            Some("conversation")
+        );
+    }
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn what_has_lapsed_is_not_sent_for_the_first_time() {
+    let fixture = Fixture::new();
+    fixture.stub.answer_always(500);
+    let asked = item(json!({"lapses_at": "2026-11-10T18:00:00Z"}));
+    let queued = fixture.send(&asked).unwrap();
+    fixture.stub.answer_always(200);
+    let before = fixture.stub.requests().len();
+    let later = Context {
+        now: now().plus(73 * 3600),
+        ..fixture.ctx()
+    };
+
+    let receipt = send_with(&asked, &later, &fixture.carrier()).unwrap();
+
+    assert_eq!(receipt.delivery, Delivery::Recorded);
+    assert_eq!(fixture.stub.requests().len(), before);
+    let pushed = Alert {
+        line: "This needs you.".into(),
+        bead: Some(queued.bead.clone()),
+        in_conversation: false,
+    };
+    let outcome = alert_with(&pushed, &later, &fixture.carrier()).unwrap();
+    assert_eq!(outcome, AlertOutcome::LineAlone);
+    let bead = fixture.only_bead();
+    assert!(!bead.metadata.contains_key("weforge.escalation.pinged_at"));
 }

@@ -8,6 +8,7 @@
 mod support;
 
 use std::fs;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
@@ -16,12 +17,13 @@ use serde_json::{Map, Value, json};
 use support::{Harness, RealCity, StubEndpoint, Supervisor};
 use weforge_method::channel::carrier::Healthchecks;
 use weforge_method::channel::message::{
-    Choice, CommandArgs, Proposal, Rendering, render, render_reminder,
+    Choice, CommandArgs, Proposal, Rendering, Window, render, render_reminder,
 };
 use weforge_method::channel::store::{Bead, Store};
 use weforge_method::channel::{
     ACKNOWLEDGED_AT, CLOSED_BY, Context, DEADLINE, DELIVERED_BY, Delivery, LIAISON_MAILED_AT,
-    PASSED_MAILED_AT, PINGED_AT, REMIND_AT, REMINDED_AT, REPORTED_THROUGH, SENT_AT, send_with,
+    PASSED_MAILED_AT, PINGED_AT, REMIND_AT, REMINDED_AT, REPORTED_THROUGH, SENT_AT, WAITS,
+    send_with,
 };
 use weforge_method::clock::Utc;
 
@@ -1207,6 +1209,30 @@ fn a_proposal_that_waits_is_reminded_every_72_hours_and_never_passed() {
 
 #[test]
 #[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn a_proposal_never_delivered_is_neither_reminded_nor_passed() {
+    let mut life = Life::new();
+    life.send(&proposal(SLUG, "Merge part 1b now."), 500);
+    // The carrier stays down past the reminder and the deadline.
+    life.carrier.answer_always(500);
+
+    for hours in [48, 73] {
+        life.after(hours * HOUR);
+        life.healthy();
+        let outcome = life.run();
+        let line = outcome.escalations();
+        assert!(line.contains("delivering the proposal"), "{line}");
+        assert!(!line.contains("sending the reminder"), "{line}");
+        assert_eq!(life.mails_sent(), vec![], "at {hours} h: {line}");
+    }
+
+    let bead = life.bead_for(SLUG);
+    for key in [PINGED_AT, REMINDED_AT, PASSED_MAILED_AT] {
+        assert!(!bead.metadata.contains_key(key), "{:?}", bead.metadata);
+    }
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
 fn a_sixty_minute_proposal_reminds_at_forty_and_passes_at_sixty_with_the_clock_stepped_by_five() {
     let mut life = Life::new();
     life.send(&drill(SLUG, "Drill the lifecycle.", 60), 200);
@@ -1819,4 +1845,167 @@ fn a_delivery_and_a_reminder_read_the_item_as_it_stands() {
         "{reminder}"
     );
     assert!(reminder.contains("Tell the liaison:"), "{reminder}");
+}
+
+/// A proposal of 24 hours under the city's 72.
+fn day_long(first_line: &str) -> Proposal {
+    let mut asked = proposal(SLUG, first_line);
+    asked.asked_hours = Some(24);
+    asked.window = Window::Hours(24);
+    asked.deadline_reason = Some("The next part waits on it.".into());
+    asked
+}
+
+/// A proposal that lapses `hours` after it is sent.
+fn lapsing(mut asked: Proposal, hours: u64) -> Proposal {
+    asked.lapses_at = Some(now().plus(hours * HOUR));
+    asked
+}
+
+impl Life {
+    /// A proposal sent while the carrier is down: recorded, delivered to no
+    /// one.
+    fn queued(&self, asked: &Proposal) -> Bead {
+        assert_eq!(self.send(asked, 500), Delivery::Queued);
+        self.bead_for(SLUG)
+    }
+
+    /// A healthy run `hours` after the send, with no mail expected; the
+    /// bodies of the `/fail` pings it made, which are what rang.
+    fn rung_at(&mut self, hours: u64) -> Vec<String> {
+        let before = self.carrier.requests().len();
+        self.after(hours * HOUR);
+        assert_held(&self.run_with_mails(&[], &[]));
+        self.carrier_since(before)
+            .into_iter()
+            .filter(|(path, _)| *path == fail())
+            .map(|(_, body)| body)
+            .collect()
+    }
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn a_24_hour_window_delivered_late_runs_whole_from_the_delivery() {
+    let mut life = Life::new();
+    life.queued(&day_long("Merge part 1b now."));
+
+    let rung = life.rung_at(1);
+    assert_eq!(rung.len(), 1, "{rung:?}");
+    assert!(rung[0].contains("2026-11-08 19:00 UTC"), "{}", rung[0]);
+    let bead = life.bead_for(SLUG);
+    assert_eq!(bead.meta_time(DEADLINE), Some(now().plus(25 * HOUR)));
+    assert_eq!(bead.meta_time(REMIND_AT), Some(now().plus(17 * HOUR)));
+    life.assert_delivered_by("watchdog", life.clock);
+
+    // The send-time deadline passes nothing.
+    assert!(life.rung_at(24).len() == 1, "the reminder, at 17 h of 25");
+    assert!(life.mails_sent().is_empty());
+    let passed = life.passed(&life.bead_for(SLUG), "Merge part 1b now.");
+    life.after(25 * HOUR);
+    assert_held(&life.run_with_mails(&[], &[&passed]));
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn a_first_delivery_with_24_hours_left_keeps_the_clock_and_sends_no_reminder_with_it() {
+    let mut life = Life::new();
+    life.queued(&proposal(SLUG, "Merge part 1b now."));
+
+    // The reminder is due this very sweep, which delivers and no more.
+    assert_eq!(life.rung_at(48).len(), 1);
+    let bead = life.bead_for(SLUG);
+    assert_eq!(bead.meta_time(DEADLINE), Some(now().plus(72 * HOUR)));
+    assert_eq!(bead.meta_time(REMIND_AT), Some(now().plus(48 * HOUR)));
+    assert!(bead.meta_time(REMINDED_AT).is_none());
+
+    let reminder = life.rung_at(49);
+    assert_eq!(reminder.len(), 1);
+    assert!(reminder[0].contains("23 hours left"), "{}", reminder[0]);
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn a_window_that_would_overshoot_the_lapse_is_delivered_as_one_that_waits() {
+    let mut life = Life::new();
+    life.queued(&lapsing(proposal(SLUG, "Merge part 1b now."), 80));
+
+    let rung = life.rung_at(49);
+    assert_eq!(rung.len(), 1, "{rung:?}");
+    let text = &rung[0];
+    assert!(text.contains("a word; waits for your answer"), "{text}");
+    assert!(text.contains("2026-11-11 02:00 UTC"), "{text}");
+    assert!(!text.contains("consent"), "{text}");
+    assert!(!text.contains("proposal_deadline"), "{text}");
+    assert_eq!(life.bead_for(SLUG).meta_bool(WAITS), Some(true));
+
+    // Past the send-time deadline: nothing passes, and nothing rings.
+    assert!(life.rung_at(73).is_empty());
+    assert!(life.mails_sent().is_empty());
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn what_has_lapsed_is_neither_delivered_nor_clocked() {
+    let mut life = Life::new();
+    life.queued(&lapsing(proposal(SLUG, "Merge part 1b now."), 80));
+    let before = life.carrier.requests().len();
+    life.after(81 * HOUR);
+    assert_held(&life.run_with_mails(&[], &[]));
+    life.assert_undelivered(before);
+    assert!(life.mails_sent().is_empty());
+
+    // Delivered in time, it is not reminded of after its lapse.
+    let mut life = Life::new();
+    life.send(
+        &lapsing(waiting(SLUG, "Restart the host after the deploy."), 50),
+        200,
+    );
+    assert!(life.rung_at(72).is_empty());
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn a_waiting_item_is_reminded_72_hours_after_it_reached_the_operator() {
+    let mut life = Life::new();
+    life.queued(&waiting(SLUG, "Restart the host after the deploy."));
+    assert_eq!(life.rung_at(10).len(), 1, "delivered");
+    assert!(life.rung_at(81).is_empty());
+    assert_eq!(life.rung_at(82).len(), 1, "the reminder");
+    assert!(life.rung_at(153).is_empty());
+    assert_eq!(life.rung_at(154).len(), 1, "72 hours after the reminder");
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn a_delivery_whose_stamp_fails_leaves_the_clock_gated() {
+    let mut life = Life::new();
+    life.queued(&proposal(SLUG, "Merge part 1b now."));
+    // A `bd` ahead on PATH that writes nothing.
+    let shims = life.h.root.path().join("shims");
+    fs::create_dir_all(&shims).unwrap();
+    let path = life.h.env()["PATH"].clone();
+    let found = Command::new("sh")
+        .args(["-c", "command -v bd"])
+        .env("PATH", &path)
+        .output()
+        .unwrap();
+    let bd = String::from_utf8(found.stdout).unwrap();
+    let shim = format!(
+        "#!/bin/sh\n[ \"$1\" = update ] && exit 1\nexec {} \"$@\"\n",
+        bd.trim()
+    );
+    fs::write(shims.join("bd"), shim).unwrap();
+    fs::set_permissions(shims.join("bd"), fs::Permissions::from_mode(0o755)).unwrap();
+    life.settings
+        .push(("PATH".into(), format!("{}:{path}", shims.display())));
+
+    life.after(73 * HOUR);
+    life.healthy();
+    let outcome = life.run();
+
+    let line = outcome.escalations();
+    assert!(line.contains("recording the delivery"), "{line}");
+    assert!(life.mails_sent().is_empty(), "{line}");
+    assert!(life.bead_for(SLUG).meta_time(PINGED_AT).is_none());
 }

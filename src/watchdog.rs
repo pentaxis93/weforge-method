@@ -25,8 +25,8 @@ use crate::channel::carrier::{self, Carrier, Healthchecks, read_ping_file};
 use crate::channel::message::Proposal;
 use crate::channel::store::{Bead, Comment, Store, StoreError};
 use crate::channel::{
-    self, ACKNOWLEDGED_AT, CLOSED_BY, DEADLINE, DELIVERED_BY, PASSED_MAILED_AT, PINGED_AT,
-    REMIND_AT, REMINDED_AT, REPORTED_THROUGH, SENT_AT, WAITS,
+    self, ACKNOWLEDGED_AT, CLOSED_BY, DEADLINE, PASSED_MAILED_AT, PINGED_AT, REMIND_AT,
+    REMINDED_AT, REPORTED_THROUGH, SENT_AT, WAITS,
 };
 use crate::clock::{self, Utc};
 use crate::events::{self, Cursor};
@@ -804,26 +804,27 @@ fn attend(
         // again, and send what it then holds, only when it is still open with
         // no `pinged_at`.
         let line = watch.settings.autonomy.proposal_deadline.as_ref();
-        let text = match store.open_escalations() {
+        let delivery = match store.open_escalations() {
             Ok(open) => open
                 .iter()
                 .find(|held| held.id == bead.id && !held.metadata.contains_key(PINGED_AT))
-                .and_then(|held| channel::text_to_send(held, line, open.len(), liaison.running)),
+                .and_then(|held| {
+                    let handover = channel::handover(held, line, watch.now, false);
+                    let held = handover.applied(held)?;
+                    let text = channel::text_to_send(&held, line, open.len(), liaison.running)?;
+                    Some((text, handover))
+                }),
             Err(error) => {
                 fail("reading the bead again", &error.to_string());
                 None
             }
         };
-        if let Some(text) = text {
+        if let Some((text, handover)) = delivery {
             match carrier.send(&text) {
                 Ok(()) => {
-                    if let Err(error) = store.set_metadata(
-                        &bead.id,
-                        &[
-                            (PINGED_AT, &watch.now.to_string()),
-                            (DELIVERED_BY, "watchdog"),
-                        ],
-                    ) {
+                    if let Err(error) =
+                        channel::record_delivery(store, &bead.id, watch.now, "watchdog", &handover)
+                    {
                         fail("recording the delivery", &error.to_string());
                     }
                 }
@@ -1001,11 +1002,15 @@ fn held(bead: &Bead, comments: &[Comment]) -> bool {
     })
 }
 
-/// The clock of an open proposal: nothing while it is held; for one that
-/// waits, as every one does where the city sets no `proposal_deadline`, a
-/// reminder every 72 hours; for the rest, one reminder from
-/// `remind_at` and, when the deadline has passed, one mail to the Mayor that
-/// it passed.
+/// The clock of an open proposal: nothing before it reached the operator
+/// (`pinged_at`), once it has lapsed, or while it is held; for one that waits,
+/// as every one does where the city sets no `proposal_deadline`, a reminder
+/// every 72 hours from its delivery or its last reminder; for the rest, one
+/// reminder from `remind_at` and, when the deadline has passed, one mail to
+/// the Mayor that it passed.
+///
+/// `bead` is as the sweep first read it, so a proposal this sweep delivers is
+/// neither reminded of nor passed until the next.
 #[allow(clippy::too_many_arguments)]
 fn run_clock(
     watch: &Watch,
@@ -1020,12 +1025,19 @@ fn run_clock(
     let proposal: Proposal = channel::recorded(bead)
         .ok_or(("reading the proposal", "it has no readable proposal".into()))?;
     // A due date that is not a time authorizes neither a reminder nor a pass.
-    if let Err(written) = bead.lapse(proposal.lapses_at) {
-        return Err((
+    let lapse = bead.lapse(proposal.lapses_at).map_err(|written| {
+        (
             "reading the due date",
             format!("it is not a time: {written:?}"),
-        ));
+        )
+    })?;
+    if !bead.metadata.contains_key(PINGED_AT) || lapse.is_some_and(|at| at <= watch.now) {
+        return Ok(());
     }
+    let delivered = bead.meta_time(PINGED_AT).ok_or((
+        "reading the time it was delivered",
+        "it is not a time".into(),
+    ))?;
     if held(bead, comments) {
         return Ok(());
     }
@@ -1043,8 +1055,7 @@ fn run_clock(
     if waits {
         let since = bead
             .meta_time(REMINDED_AT)
-            .or_else(|| bead.meta_time(SENT_AT))
-            .ok_or(("reading the time it was sent", "it has none".into()))?;
+            .map_or(delivered, |reminded| reminded.max(delivered));
         if watch.now.since(since) >= WAITING_REMINDER_SECS {
             remind(watch, store, carrier, bead, open, liaison, 0)?;
         }

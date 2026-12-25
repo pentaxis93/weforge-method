@@ -31,11 +31,6 @@ const HELPER: &str = "helper-1";
 const CONVOY: &str = "convoy-1";
 const PART: &str = "part-1";
 const MEMBERS: [&str; 2] = ["item-a", "item-b"];
-const BRANCH: &str = "publish-clean-close";
-/// A copy of the delivery that an older publish moved aside, and the helper
-/// root of another build whose ID begins as this one's does.
-const COPY: &str = "publish-helper-1-20261101";
-const LOOKALIKE: &str = "publish-helper-10";
 
 /// Real git in `dir`, with an identity so that commits work anywhere.
 fn git(dir: &Path, args: &[&str]) -> String {
@@ -56,15 +51,10 @@ fn git(dir: &Path, args: &[&str]) -> String {
 
 /// The build the fixture's rig repository holds.
 struct Build {
-    /// The delivery worktree on `BRANCH`, by the real path of its directory.
+    /// The delivery worktree, by the real path of its directory.
     delivery: PathBuf,
     /// The item worktrees, detached, in the convoy's order.
     items: Vec<PathBuf>,
-    /// An older assembly kept under `COPY`, worktree and branch, holding a
-    /// commit the default branch lacks; and another build's `LOOKALIKE`, which
-    /// is not this build's copy.
-    copy: PathBuf,
-    lookalike: PathBuf,
     /// The build's working directory, `weforge-build.<slug>.<n>`.
     artifact_root: PathBuf,
     /// The commit the build was tested at, and the commit the forge merged it
@@ -175,8 +165,7 @@ impl Fixture {
                 "worktree",
                 "add",
                 "-q",
-                "-b",
-                BRANCH,
+                "--detach",
                 delivery.to_str().unwrap(),
             ],
         );
@@ -197,7 +186,6 @@ impl Fixture {
                 "Merge",
             ],
         );
-        git(&f.repo, &["push", "-q", "origin", BRANCH]);
         git(
             &f.repo,
             &["push", "-q", "origin", &format!("{merged}:refs/heads/main")],
@@ -218,23 +206,6 @@ impl Fixture {
                 &f.first,
             ],
         );
-        let copy = worktrees.join(COPY);
-        let lookalike = worktrees.join(LOOKALIKE);
-        for (path, branch) in [(&copy, COPY), (&lookalike, LOOKALIKE)] {
-            git(
-                &f.repo,
-                &[
-                    "worktree",
-                    "add",
-                    "-q",
-                    "-b",
-                    branch,
-                    path.to_str().unwrap(),
-                    &f.first,
-                ],
-            );
-            f.commit_off_the_default(path);
-        }
         let artifact_root = worktrees.join("weforge-build.clean-close.1");
         fs::create_dir_all(&artifact_root).unwrap();
         fs::write(artifact_root.join("report.md"), "evidence\n").unwrap();
@@ -244,8 +215,6 @@ impl Fixture {
         f.build = Some(Build {
             delivery,
             items,
-            copy,
-            lookalike,
             artifact_root,
             tested,
             merged,
@@ -415,7 +384,6 @@ impl Fixture {
                 "weforge.publish.tested_commit": tested,
                 "weforge.publish.repository": self.repo.display().to_string(),
                 "weforge.publish.worktree": delivery,
-                "weforge.publish.branch": BRANCH,
                 "weforge.publish.part": PART,
                 "weforge.publish.convoy": CONVOY,
                 "weforge.publish.artifact_root": artifact_root,
@@ -448,10 +416,6 @@ impl Fixture {
         if !dry {
             self.gc(&["convoy", "--rig", RIG, "close", CONVOY], "", 0);
         }
-        // Another build's worktree is no one's here: the sweep asks the store
-        // whether a task names it, and finds none.
-        let lookalike = self.build().lookalike.clone();
-        self.no_task_in(&lookalike);
         let part = json!([{"id": PART, "status": "open", "metadata": {}}]).to_string();
         self.gc(&["bd", "--rig", RIG, "show", PART, "--json"], &part, 0);
         let tasks = json!([
@@ -834,9 +798,6 @@ fn a_merged_build_s_leavings_are_removed() {
             &build.merged[..12]
         ),
         format!("removed: worktree {}", build.delivery.display()),
-        format!("removed: branch {BRANCH}"),
-        format!("removed: worktree {}", build.copy.display()),
-        format!("removed: branch {COPY}"),
         format!("removed: worktree {}", build.items[0].display()),
         format!("removed: parked-ref {parked}"),
         format!("removed: worktree {}", build.items[1].display()),
@@ -857,30 +818,17 @@ fn a_merged_build_s_leavings_are_removed() {
     // but the checkout.
     for path in [
         &build.delivery,
-        &build.copy,
         &build.items[0],
         &build.items[1],
         &build.artifact_root,
     ] {
         assert!(!path.exists(), "{} remains", path.display());
     }
-    // Git lists the checkout and the other build's worktree, which the sweep
-    // leaves with the commit it holds: its name only begins as this build's
-    // copies' do.
+    // Git lists the checkout alone; the parked ref is deleted, and the checkout
+    // is level with the merged commit.
     let listed = git(&f.repo, &["worktree", "list", "--porcelain"]);
-    assert_eq!(listed.matches("worktree ").count(), 2, "{listed}");
-    assert!(build.lookalike.exists());
-    line_at(
-        &lines,
-        &format!(
-            "left: worktree {}: its head {} is not on the default branch",
-            build.lookalike.display(),
-            &git(&build.lookalike, &["rev-parse", "HEAD"])[..12]
-        ),
-    );
-    // The delivery branch, the copy's branch and the parked ref are deleted,
-    // and the checkout is level with the merged commit.
-    assert_eq!(f.branches(), ["main", LOOKALIKE]);
+    assert_eq!(listed.matches("worktree ").count(), 1, "{listed}");
+    assert_eq!(f.branches(), ["main"]);
     assert_eq!(git(&f.repo, &["for-each-ref", "refs/weforge/parked"]), "");
     assert_eq!(git(&f.repo, &["rev-parse", "HEAD"]), build.merged);
 }
@@ -1370,28 +1318,14 @@ fn a_removed_rig_s_store_processes_are_stopped_and_no_other() {
 fn a_confirmed_build_s_worktrees_under_an_open_session_or_task_are_left() {
     let mut f = Fixture::merged_build();
     let build = f.build();
-    let (delivery, copy, artifact_root) = (
-        build.delivery.clone(),
-        build.copy.clone(),
-        build.artifact_root.clone(),
-    );
+    let (delivery, artifact_root) = (build.delivery.clone(), build.artifact_root.clone());
     let (kept_item, removed_item) = (build.items[0].clone(), build.items[1].clone());
-    let below = copy.join("sub");
-    fs::create_dir(&below).unwrap();
-    // An open session works in the delivery worktree, another below the copy,
-    // a third in the build's working directory; an open task names an item
+    // An open session works in the delivery worktree, another in the build's
+    // working directory; an open task names an item
     // worktree. The confirmed merge proves the work in them, not that no one
     // is using them.
     let session = |dir: &Path| json!({"closed": false, "work_dir": dir.display().to_string()});
-    f.sessions = vec![
-        session(&delivery),
-        json!({
-            "closed": false,
-            "work_dir": f.city.display().to_string(),
-            "worker_dir": below.display().to_string(),
-        }),
-        session(&artifact_root),
-    ];
+    f.sessions = vec![session(&delivery), session(&artifact_root)];
     f.open = vec![json!({"id": "t1", "metadata": {"work_dir": kept_item.display().to_string()}})];
     f.reads();
     f.helper();
@@ -1415,12 +1349,6 @@ fn a_confirmed_build_s_worktrees_under_an_open_session_or_task_are_left() {
         "left: worktree {}: {session_names}",
         delivery.display()
     ));
-    once(format!("left: branch {BRANCH}: its worktree is left"));
-    once(format!(
-        "left: worktree {}: {session_names}",
-        copy.display()
-    ));
-    once(format!("left: branch {COPY}: its worktree is left"));
     once(format!(
         "left: worktree {}: an open task names it",
         kept_item.display()
@@ -1429,7 +1357,7 @@ fn a_confirmed_build_s_worktrees_under_an_open_session_or_task_are_left() {
         "left: working-directory {}: {session_names}",
         artifact_root.display()
     ));
-    for kept in [&delivery, &copy, &kept_item, &artifact_root] {
+    for kept in [&delivery, &kept_item, &artifact_root] {
         assert!(kept.exists(), "{} was removed", kept.display());
     }
     // The rest of the build is still closed: the other item worktree and the
@@ -1448,7 +1376,7 @@ fn a_confirmed_build_s_worktrees_under_an_open_session_or_task_are_left() {
     line_at(&lines, &format!("closed: convoy {CONVOY}"));
     line_at(&lines, &format!("closed: part {PART}"));
     assert!(!removed_item.exists());
-    assert_eq!(f.branches(), ["main", BRANCH, COPY, LOOKALIKE]);
+    assert_eq!(f.branches(), ["main"]);
 }
 
 #[test]
@@ -1682,9 +1610,6 @@ fn the_dry_run_changes_nothing() {
             &build.merged[..12]
         ),
         format!("would-remove: worktree {}", build.delivery.display()),
-        format!("would-remove: branch {BRANCH}"),
-        format!("would-remove: worktree {}", build.copy.display()),
-        format!("would-remove: branch {COPY}"),
         format!("would-remove: worktree {}", build.items[0].display()),
         format!(
             "would-remove: parked-ref refs/weforge/parked/{}/stash",
@@ -1712,14 +1637,13 @@ fn the_dry_run_changes_nothing() {
     f.assert_nothing_acted(&lines);
     for path in [
         &build.delivery,
-        &build.copy,
         &build.items[0],
         &build.items[1],
         &build.artifact_root,
     ] {
         assert!(path.exists(), "{} was removed", path.display());
     }
-    assert_eq!(f.branches(), ["main", BRANCH, COPY, LOOKALIKE]);
+    assert_eq!(f.branches(), ["main"]);
     assert_ne!(git(&f.repo, &["for-each-ref", "refs/weforge/parked"]), "");
     assert_eq!(git(&f.repo, &["rev-parse", "HEAD"]), f.first);
     assert!(
@@ -2304,7 +2228,6 @@ fn a_confirmed_build_s_worktree_a_process_works_in_is_left() {
         "{lines:#?}"
     );
     assert!(delivery.join("work.txt").exists());
-    assert!(f.branches().contains(&BRANCH.to_string()));
 }
 
 #[test]

@@ -21,10 +21,10 @@
 use std::cell::RefCell;
 use std::ffi::{OsStr, OsString};
 use std::fs;
-use std::os::fd::AsRawFd;
-use std::os::unix::process::CommandExt;
+use std::io::Write;
+use std::os::unix::process::{CommandExt, parent_id};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::ORDER_MAIL_SENDER;
@@ -34,8 +34,9 @@ use crate::litter::{self, LITTER};
 use crate::merged;
 
 use super::{
-    Change, Env, HAND_PREFIX, argv, bring_level, call, call_json, change_beyond_litter,
-    delete_branch, find_city, forge, git, is_ancestor, list_worktrees, remove_worktree, say, short,
+    Change, Env, Gc, HAND_PREFIX, argv, bring_level, call, call_json, change_beyond_litter,
+    commit_at, default_branch, delete_branch, find_city, forge, forge_branches, git, lasting_path,
+    list_worktrees, listed_worktrees, real, remove_worktree, say, short,
 };
 
 /// How long to look again for Gas City's last write, in seconds.
@@ -92,8 +93,9 @@ pub struct Args {
     pub proposal: Option<String>,
     /// Skip the proof and remove the branches at any tip.
     pub discard: bool,
-    /// This is the run a session's own close handed on.
-    pub detached: bool,
+    /// The process of the session's own close, when this is the run it handed
+    /// on.
+    pub detached: Option<u32>,
 }
 
 enum Outcome {
@@ -103,9 +105,9 @@ enum Outcome {
         failed: bool,
         left: Vec<&'static str>,
     },
-    /// This was the session being closed: the parent has printed `detached:`.
+    /// This was the session being closed: its steps are another run's.
     Detached,
-    /// This is the child it forked, which could not become the run.
+    /// This was the session being closed, and that run could not be started.
     Unstarted(Stop),
 }
 
@@ -116,6 +118,13 @@ pub fn run(mut args: Args, city: Option<PathBuf>, env: &Env) -> i32 {
     // as given.
     if let Some(repo) = args.repo.take() {
         args.repo = Some(lasting_path(repo.clone()).unwrap_or(repo));
+    }
+    // The session this run closes holds the process tree of the close that
+    // started it, so the steps wait for that close to exit.
+    if let Some(parent) = args.detached {
+        while parent_id() == parent {
+            std::thread::sleep(Duration::from_millis(100));
+        }
     }
     let ended = close(&args, city.clone(), env);
     let code = match &ended {
@@ -137,7 +146,7 @@ pub fn run(mut args: Args, city: Option<PathBuf>, env: &Env) -> i32 {
     // The run a session handed on writes to a log: how it ended, where it did
     // not finish, goes to the Mayor. The log holds the reason first, since a
     // mail may take long or never return, and the start lock is let go.
-    if (args.detached || matches!(ended, Ok(Outcome::Unstarted(_))))
+    if (args.detached.is_some() || matches!(ended, Ok(Outcome::Unstarted(_))))
         && let Some(how) = unfinished(&ended)
     {
         report(&args, city, env, &how);
@@ -290,21 +299,7 @@ fn close(args: &Args, city: Option<PathBuf>, env: &Env) -> Result<Outcome, Stop>
         .unwrap_or_else(|_| target.worktrees.clone())
         .join(format!("{HAND_PREFIX}{}", args.slug));
 
-    let answer = forge(env, &target.repo, &[OsStr::new("default-branch")])?;
-    let full = |value: &serde_json::Value| {
-        value
-            .as_str()
-            .filter(|head| head.len() == 40 && head.bytes().all(|b| b.is_ascii_hexdigit()))
-            .map(String::from)
-    };
-    let head = full(&answer["head"]).ok_or_else(|| {
-        Stop::Failed("weforge-forge default-branch gave no full head commit".into())
-    })?;
-    let branch = answer["branch"]
-        .as_str()
-        .filter(|branch| !branch.is_empty())
-        .map(String::from)
-        .ok_or_else(|| Stop::Failed("weforge-forge default-branch gave no branch".into()))?;
+    let (branch, head) = default_branch(env, &target.repo)?;
 
     let mut plan = Plan {
         args,
@@ -342,36 +337,21 @@ impl Plan<'_> {
 
     /// The local branch's tip.
     fn local_tip(&self) -> Result<Option<String>, Stop> {
-        let output = git(
-            self.env,
-            self.repo(),
-            &[
-                OsStr::new("rev-parse"),
-                OsStr::new("--verify"),
-                OsStr::new("--quiet"),
-                OsStr::new(&self.slug_ref()),
-            ],
-            &[1],
-        )?;
-        Ok((output.status == 0).then(|| output.stdout.trim().to_string()))
+        commit_at(self.env, self.repo(), &self.slug_ref())
     }
 
-    /// The forge's branch of the slug and its head.
+    /// The head of the forge's branch of the slug.
     fn forge_branch(&self) -> Result<Option<String>, Stop> {
-        let listing = forge(self.env, self.repo(), &[OsStr::new("branches")])?;
-        Ok(listing["branches"]
-            .as_array()
+        Ok(forge_branches(self.env, self.repo())?
             .into_iter()
-            .flatten()
-            .find(|entry| entry["name"].as_str() == Some(self.args.slug.as_str()))
-            .and_then(|entry| entry["head"].as_str())
-            .map(String::from))
+            .find(|(name, _)| *name == self.args.slug)
+            .map(|(_, head)| head))
     }
 
     /// Whether `tip` is merged: in the default branch's head, or in the head a
     /// proposal read merged at.
     fn merged(&self, tip: &str) -> Result<bool, Stop> {
-        if is_ancestor(self.env, self.repo(), tip, &self.head) {
+        if merged::holds(self.env, self.repo(), &self.head, tip) {
             return Ok(true);
         }
         let Some(id) = &self.args.proposal else {
@@ -379,11 +359,7 @@ impl Plan<'_> {
         };
         // `--fetch` brings the merged head into the repository, which an
         // owner's own revision is not yet in, before the proof asks `holds`.
-        let state = forge(
-            self.env,
-            self.repo(),
-            &[OsStr::new("state"), OsStr::new(id), OsStr::new("--fetch")],
-        )?;
+        let state = forge(self.env, self.repo(), &["state", id, "--fetch"])?;
         Ok(merged::merged(&state)
             .is_some_and(|merge| merged::proven(self.env, self.repo(), &merge, &self.head, tip)))
     }
@@ -414,9 +390,7 @@ impl Plan<'_> {
 
     /// Whether git lists the worktree.
     fn listed(&self) -> Result<bool, Stop> {
-        Ok(list_worktrees(self.env, self.repo())?
-            .iter()
-            .any(|listed| same_path(&listed.path, &self.worktree)))
+        Ok(listed_worktrees(self.env, self.repo())?.contains(&real(&self.worktree)))
     }
 
     /// A worktree that is still there holds no change to a tracked file and no
@@ -430,17 +404,12 @@ impl Plan<'_> {
         // edit, would be lost, so the HEAD must be the branch's tip or be
         // merged. This holds under `--discard` too: a decision about a branch
         // is no decision about a commit no branch holds.
-        let held = git(
-            self.env,
-            &self.worktree,
-            &[OsStr::new("rev-parse"), OsStr::new("HEAD")],
-            &[],
-        )?
-        .stdout
-        .trim()
-        .to_string();
+        let held = git(self.env, &self.worktree, &["rev-parse", "HEAD"], &[])?
+            .stdout
+            .trim()
+            .to_string();
         let on_branch = self.local_tip()?.as_deref() == Some(held.as_str());
-        if !on_branch && !is_ancestor(self.env, self.repo(), &held, &self.head) {
+        if !on_branch && !merged::holds(self.env, self.repo(), &self.head, &held) {
             return Err(Stop::Refused(format!(
                 "{} is at {held}, which is neither the branch {}'s tip nor held by the default branch's head {}",
                 self.worktree.display(),
@@ -485,18 +454,8 @@ impl Plan<'_> {
                 if self.is_this_session(alias, &id) {
                     return self.detach();
                 }
-                let closed = call(
-                    self.env,
-                    &self.city,
-                    "gc",
-                    &argv!["--city", &self.city, "session", "close", alias],
-                    &[],
-                );
-                match closed {
-                    Ok(_) => {
-                        say(&format!("closed: session {alias}"));
-                        closed_here = true;
-                    }
+                match self.close_session() {
+                    Ok(()) => closed_here = true,
                     Err(error) => {
                         session_closed = false;
                         fail("session", error);
@@ -552,6 +511,19 @@ impl Plan<'_> {
             failed: failed || watch_failed,
             left: self.left.take(),
         })
+    }
+
+    /// Close the session under the alias and say so.
+    fn close_session(&self) -> Result<(), Stop> {
+        let alias = &self.target.alias;
+        Gc {
+            env: self.env,
+            city: &self.city,
+            rig: None,
+        }
+        .call(&["session", "close", alias])?;
+        say(&format!("closed: session {alias}"));
+        Ok(())
     }
 
     /// Remove the alias's entry from the record of hands' kinds, if the city
@@ -661,17 +633,9 @@ impl Plan<'_> {
         let (true, Some(id)) = (self.args.discard, &self.args.proposal) else {
             return Ok(());
         };
-        let state = forge(
-            self.env,
-            self.repo(),
-            &[OsStr::new("state"), OsStr::new(id)],
-        )?;
+        let state = forge(self.env, self.repo(), &["state", id])?;
         if state["status"].as_str() == Some("open") {
-            forge(
-                self.env,
-                self.repo(),
-                &[OsStr::new("delete"), OsStr::new(id)],
-            )?;
+            forge(self.env, self.repo(), &["delete", id])?;
             say(&format!("removed: proposal {id}"));
         }
         Ok(())
@@ -687,25 +651,13 @@ impl Plan<'_> {
         is("GC_ALIAS", alias) || (!id.is_empty() && is("GC_SESSION_ID", id))
     }
 
-    /// Fork, so that the steps run outside the session's process tree and its
-    /// process group: the child makes its own session and, once its parent
-    /// has exited, becomes the same close run from the city without the
-    /// session's names. The parent prints the child's pid and returns
-    /// `Detached`; the child returns only where it could not become that run.
+    /// Start the same close, outside this session: from the city, in a
+    /// session of its own, writing to the log. It is a new program image
+    /// without the session's names, which a forked copy would keep in
+    /// `/proc/<pid>/environ`, and it proves again before it removes.
     fn detach(&self) -> Result<Outcome, Stop> {
         let program = std::env::current_exe()
             .map_err(|error| Stop::Failed(format!("the close's own program: {error}")))?;
-        let mut again = Command::new(program);
-        again
-            .args(self.again_args()?)
-            .current_dir(&self.city)
-            .env_clear()
-            .envs(
-                self.env.iter().filter(|(name, _)| {
-                    !SESSION_NAMES.iter().any(|drop| name.as_os_str() == *drop)
-                }),
-            )
-            .env("PWD", &self.city);
         let log = self.city.join(log_of(&self.args.slug));
         let failed = |path: &Path, error: std::io::Error| {
             Stop::Failed(format!("{}: {error}", path.display()))
@@ -713,86 +665,52 @@ impl Plan<'_> {
         if let Some(parent) = log.parent() {
             fs::create_dir_all(parent).map_err(|error| failed(parent, error))?;
         }
-        let file = fs::OpenOptions::new()
+        let mut file = fs::OpenOptions::new()
             .create(true)
             .append(true)
             .open(&log)
             .map_err(|error| failed(&log, error))?;
-        let null =
-            fs::File::open("/dev/null").map_err(|error| failed(Path::new("/dev/null"), error))?;
-        let parent = std::process::id() as libc::pid_t;
-        // SAFETY: `fork` is sound here because no thread but this one is
-        // running: everything before it starts its children through
-        // `process::run`, whose `Command::output` starts no thread, and
-        // nothing in `close` spawns one. The child therefore goes on to run
-        // ordinary Rust code, as a program started fresh would, with no lock
-        // held by a thread that no longer exists.
-        let pid = unsafe { libc::fork() };
-        if pid == -1 {
-            return Err(Stop::Failed(format!(
-                "fork: {}",
-                std::io::Error::last_os_error()
-            )));
+        let written = || file.try_clone().map_err(|error| failed(&log, error));
+        let mut again = Command::new(&program);
+        again
+            .args(self.again_args())
+            .current_dir(&self.city)
+            .env_clear()
+            .envs(
+                self.env.iter().filter(|(name, _)| {
+                    !SESSION_NAMES.iter().any(|drop| name.as_os_str() == *drop)
+                }),
+            )
+            .env("PWD", &self.city)
+            .stdin(Stdio::null())
+            .stdout(written()?)
+            .stderr(written()?);
+        // SAFETY: `setsid` is async-signal-safe and touches no memory.
+        unsafe {
+            again.pre_exec(|| match libc::setsid() {
+                -1 => Err(std::io::Error::last_os_error()),
+                _ => Ok(()),
+            });
         }
-        if pid > 0 {
-            say(&format!("detached: {pid}"));
-            return Ok(Outcome::Detached);
-        }
-
-        // The child. A failure from here goes up to `run`, which lets go of
-        // the start lock, prints it on standard error, which is the log once
-        // its descriptor is in place, and tells the Mayor, since the parent
-        // has already reported `detached:`.
-        Ok(Outcome::Unstarted(Self::become_run(
-            again, &file, &null, parent,
-        )))
-    }
-
-    /// In the forked child: leave the session, send what is written to `file`,
-    /// wait for `parent` to exit and become `again`. Returns only why it could
-    /// not.
-    fn become_run(
-        mut again: Command,
-        file: &fs::File,
-        null: &fs::File,
-        parent: libc::pid_t,
-    ) -> Stop {
-        let os_error =
-            |call: &str| Stop::Failed(format!("{call}: {}", std::io::Error::last_os_error()));
-        // SAFETY: `setsid` takes no argument and touches no memory; it fails
-        // only for a process-group leader, which a fresh child is not.
-        if unsafe { libc::setsid() } == -1 {
-            return os_error("setsid");
-        }
-        // Standard error first, so that a later failure reaches the log.
-        for (from, onto) in [(file, 2), (file, 1), (null, 0)] {
-            // SAFETY: both descriptors are open, `from` owned by a `File` that
-            // outlives the call, and `dup2` only copies a descriptor.
-            if unsafe { libc::dup2(from.as_raw_fd(), onto) } == -1 {
-                return os_error("dup2");
+        Ok(match again.spawn() {
+            Ok(child) => {
+                say(&format!("detached: {}", child.id()));
+                Outcome::Detached
             }
-        }
-        // Run the steps only when the parent, which is the session's own
-        // process tree, has exited.
-        while std::os::unix::process::parent_id() as libc::pid_t == parent {
-            std::thread::sleep(Duration::from_millis(100));
-        }
-        // A forked process keeps the environment its parent was started with
-        // in `/proc/<pid>/environ`, whatever it sets later, so only a new
-        // program image leaves the session's names behind. The new image
-        // proves again before it removes, as a close from the city does.
-        let error = again.exec();
-        Stop::Failed(format!(
-            "{}: {error}",
-            again.get_program().to_string_lossy()
-        ))
+            Err(error) => {
+                let error = failed(&program, error);
+                // The Mayor's mail sends its reader to the log.
+                let _ = writeln!(file, "close hand: {error}");
+                Outcome::Unstarted(error)
+            }
+        })
     }
 
     /// The close's own arguments, with every path absolute, for the run from
     /// the city. Under `--discard` the proposal is left out: the withdrawal,
     /// its only use there, is done before the close detaches, and a second
     /// read of a deleted proposal would fail the run.
-    fn again_args(&self) -> Result<Vec<OsString>, Stop> {
+    fn again_args(&self) -> Vec<OsString> {
         let args = self.args;
         let mut again = argv![
             "hand",
@@ -800,7 +718,7 @@ impl Plan<'_> {
             &args.slug,
             "--city",
             &self.city,
-            "--detached",
+            format!("--detached={}", std::process::id()),
         ]
         .to_vec();
         if let Some(repo) = &args.repo {
@@ -815,7 +733,7 @@ impl Plan<'_> {
         if args.discard {
             again.push("--discard".into());
         }
-        Ok(again)
+        again
     }
 
     /// Remove the worktree and say so. Returns whether something was removed.
@@ -927,16 +845,8 @@ impl Plan<'_> {
                         "returned: session {alias} at {}",
                         utc(SystemTime::now())
                     ));
-                    let closed = call(
-                        self.env,
-                        &self.city,
-                        "gc",
-                        &argv!["--city", &self.city, "session", "close", alias],
-                        &[],
-                    );
-                    match closed {
-                        Ok(_) => {
-                            say(&format!("closed: session {alias}"));
+                    match self.close_session() {
+                        Ok(()) => {
                             if let Err(error) = self.release_beads(released) {
                                 eprintln!("close hand: beads: {error}");
                                 failed = true;
@@ -1031,9 +941,9 @@ impl Plan<'_> {
             self.env,
             self.repo(),
             &[
-                OsStr::new("for-each-ref"),
-                OsStr::new("--format=%(refname)"),
-                OsStr::new(&format!("refs/remotes/*/{slug}")),
+                "for-each-ref",
+                "--format=%(refname)",
+                &format!("refs/remotes/*/{slug}"),
             ],
             &[],
         )?;
@@ -1046,12 +956,7 @@ impl Plan<'_> {
                 .and_then(|remote| remote.strip_suffix('/'))
                 .is_some_and(|remote| !remote.is_empty() && !remote.contains('/'));
             if tracking {
-                git(
-                    self.env,
-                    self.repo(),
-                    &[OsStr::new("update-ref"), OsStr::new("-d"), OsStr::new(name)],
-                    &[],
-                )?;
+                git(self.env, self.repo(), &["update-ref", "-d", name], &[])?;
                 say(&format!("removed: branch {name}"));
             }
         }
@@ -1068,7 +973,7 @@ impl Plan<'_> {
         };
         let merged = self.args.discard
             || self.proved.as_deref() == Some(head.as_str())
-            || is_ancestor(self.env, self.repo(), &head, &self.head);
+            || merged::holds(self.env, self.repo(), &self.head, &head);
         if !merged {
             self.leaves("forge branch");
             say(&format!(
@@ -1080,12 +985,7 @@ impl Plan<'_> {
         forge(
             self.env,
             self.repo(),
-            &[
-                OsStr::new("delete-ref"),
-                OsStr::new(&self.slug_ref()),
-                OsStr::new("--lease"),
-                OsStr::new(&head),
-            ],
+            &["delete-ref", &self.slug_ref(), "--lease", &head],
         )?;
         say(&format!("removed: forge-branch {slug}"));
         Ok(())
@@ -1099,31 +999,6 @@ impl Plan<'_> {
             .and_then(|listed| listed.into_iter().next())
             .map_or_else(|| self.repo().to_path_buf(), |main| main.path);
         bring_level(self.env, &main, &self.branch, &self.head);
-    }
-}
-
-/// A path the close was given, the city or the repository, as an absolute path
-/// that does not pass through the worktree the close removes: one with a `..`
-/// in it, such as `--city ../../..` from inside the worktree, is resolved to
-/// its real path while it still exists; any other is kept as given, made
-/// absolute.
-fn lasting_path(path: PathBuf) -> Result<PathBuf, Stop> {
-    let failed = |error: std::io::Error| Stop::Failed(format!("{}: {error}", path.display()));
-    let absolute = std::path::absolute(&path).map_err(failed)?;
-    if absolute
-        .components()
-        .any(|part| part == std::path::Component::ParentDir)
-    {
-        fs::canonicalize(&absolute).map_err(failed)
-    } else {
-        Ok(absolute)
-    }
-}
-
-fn same_path(a: &Path, b: &Path) -> bool {
-    match (fs::canonicalize(a), fs::canonicalize(b)) {
-        (Ok(a), Ok(b)) => a == b,
-        _ => a == b,
     }
 }
 

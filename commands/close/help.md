@@ -48,10 +48,10 @@ printed while the later steps still run:
    removed.
 2. Close the open session under the alias. When the session is the one running
    this command (`GC_ALIAS` is its alias or `GC_SESSION_ID` its id), the command
-   first detaches: the parent prints `detached: <pid>` and exits 0, and the
-   child makes its own session, waits for its parent to exit and then runs
-   the same command again from the city, writing to
-   `<city>/.gc/runtime/packs/weforge-method/close-hand-<slug>.log`. That run
+   first detaches: it starts the same command again from the city, in a
+   session of its own, prints `detached: <pid>` and exits 0. That run waits
+   for the first to exit and writes to
+   `<city>/.gc/runtime/packs/weforge-method/close-hand-<slug>.log`. It
    starts without `GC_SESSION_ID`, `GC_SESSION_NAME`, `GC_ALIAS`, `GC_AGENT`
    and `GC_DIR`, so that it is no session's process: Gas City's sweep of the
    process table ends a process started with a closed session's
@@ -64,12 +64,12 @@ printed while the later steps still run:
    No one reads that run's log, so where it does not finish it mails the Mayor
    (`gc mail send mayor --notify --from controller`): when it was refused or
    stopped on a failure, had a step fail, or left the hand's beads, its
-   worktree's directory, its branch or its forge branch in place; and when the
-   child could not start it. The mail names the hand, which of these it was,
+   worktree's directory, its branch or its forge branch in place. The command
+   that could not start that run mails the Mayor too, and exits 1. The mail names the hand, which of these it was,
    the log and the command that finishes the close, with its `--repo` (which
    the close makes absolute at its start, resolving it where it has a `..`),
    `--proposal` or `--discard`, quoted for a shell, and none of the run's
-   lines. A mail that cannot be sent is said in the log. A run that is killed
+   lines. A mail that cannot be sent is said on standard error. A run that is killed
    mails nothing: what it leaves is for the sweep, which the `left-behind`
    doctor check reads.
 3. Release the hand's beads, once the session is closed or gone. When the
@@ -138,8 +138,7 @@ decision about a branch.
 rig whose prefix is the root ID's). The root records the helper root, and the
 helper root records the proposal, the tested commit, the repository, the
 delivery worktree, the part, the convoy and the working directory
-(`weforge.publish.*`, and `weforge.forge.propose.id`); `weforge.publish.branch`
-is recorded only by the old publish. The work is merged when
+(`weforge.publish.*`, and `weforge.forge.propose.id`). The work is merged when
 `weforge-forge state <proposal> --fetch` reads `merged` with a full
 `merged_commit`, as the merged check reads it: whatever head the proposal
 merged at, whatever its checks did. The fetch brings the merged head into the
@@ -171,15 +170,9 @@ printed while the later steps still run:
    as `weforge.close.replaced` on the part, and prints `kept: ref
    refs/weforge/replaced/<part>`. The ref is the Mayor's to delete once the
    work in it is settled; no close or sweep deletes it. The close then records
-   the merge on the part: `weforge.close.merged_commit`, `weforge.close.merged_at`,
-   `weforge.close.merged_head` and `weforge.close.as_tested`, which is `pushed`
-   where the merged head is not the tested commit, otherwise `moved` where the
-   merge's tree is not the merged head's, `yes` where it is, and `unread` where
-   the default branch does not hold the merged commit. The merge's tree is read
-   from the oldest commit on the default branch's first-parent line that holds
-   the merged commit. A key already there is not written again.
-3. Remove the delivery worktree, and the delivery branch while its tip is the
-   tested commit (any tip under `--discard`). Any other tip is left. At a merge,
+   the merge on the part as `weforge.close.merged_commit`. A key already there
+   is not written again.
+3. Remove the delivery worktree. At a merge,
    where `state` names the proposal's `branch`, read `weforge-forge branches`:
    where it lists the branch at the merged head, delete it with `delete-ref`
    leased to that head, printing `removed: forge-branch <branch>`
@@ -205,7 +198,7 @@ printed while the later steps still run:
 A worktree or working directory that an open session works in, or that an open
 task names (`work_dir` of an open bead in the rig's store or the city's), is not
 removed: it is left with `left: <path>: an open session names it` or `an open
-task names it`, and so is its delivery branch. The session the close runs in
+task names it`. The session the close runs in
 (`GC_SESSION_ID`, or `GC_ALIAS`) and the build's own beads, its root, its helper
 root, their steps and the convoy's members, guard nothing, so that the build's
 own pointer closes what it always closed.
@@ -216,7 +209,7 @@ the root's `gc.input_convoy_id`, the part the parent of the convoy's first
 member and the repository the rig's path, and what the helper would have
 recorded is skipped as `gone:`. It skips the proof, withdraws an open proposal
 (`removed: proposal`) before anything is removed, brings the checkout level with
-the forge's head, removes the delivery branch at any tip, closes the convoy and
+the forge's head, closes the convoy and
 leaves the part and its tasks open (`left: part`), the part being the Mayor's.
 
 ## close sweep
@@ -234,9 +227,7 @@ what an earlier step handled:
 1. For every build in a rig's store whose helper root records
    `gc.build.publish_status=published` and `weforge.forge.merge.merged_commit`,
    the steps of `close build`: its item worktrees and parked refs whatever they
-   hold, the delivery worktree and its branch, the copies of it that an older
-   publish moved aside (worktrees and branches named `publish-<helper root id>`
-   and a suffix set apart by `-`, `.` or `_`), the working directory or the
+   hold, the delivery worktree, the working directory or the
    untracked reports under an artifact root inside the checkout, the convoy and
    the part. The confirmed merge is the proof of the work in them; it is not
    proof that no one is using them, so a worktree or working directory an open
@@ -248,30 +239,28 @@ what an earlier step handled:
 3. `gc convoy --rig <rig> check`, which closes the convoys whose children are
    all closed, and each open part that records a merge and has no open bead
    beneath it.
-4. A hand's worktree, `weforge-method.<slug>`, whose session is closed, whose
-   branch's tip is on the default branch and which holds that tip and no change
-   to a tracked file or untracked file but a session's litter, with the branch.
-5. Any other worktree under a worktrees directory that is clean in the same
-   sense and whose head is on the default branch.
-6. A local branch no worktree holds whose tip is on the default branch.
-7. A branch on the forge whose head is on the default branch, removed with
+4. Any worktree under a worktrees directory, a closed hand's among them, that
+   holds no change to a tracked file or untracked file but a session's litter
+   and whose head is on the default branch.
+5. A local branch no worktree holds whose tip is on the default branch.
+6. A branch on the forge whose head is on the default branch, removed with
    `weforge-forge delete-ref` leased to its head. A branch that a build's close
    has dealt with in this run is not taken up again.
-8. A directory under a worktrees directory that holds nothing but litter, or
+7. A directory under a worktrees directory that holds nothing but litter, or
    nothing at all and is the target of no repository's `worktrees` link. Any
    other directory git does not list is `left:` with its reason.
-9. The store processes of a scope that `.gc/scope-ownership.json` names and that
+8. The store processes of a scope that `.gc/scope-ownership.json` names and that
    is neither the city nor a rig: what restarts the store server (`bd
    db-proxy-child --root <root>/.beads/dolt`, `gc
    __gc-managed-dolt-scope-watchdog <root>/.gc/runtime/packs/dolt/...`) gets
    `SIGTERM` first, then the server (`dolt sql-server --config ...`). A
    process that stopped after the table was read is `gone:`. The process table
    is `/proc`, or the directory `WEFORGE_CLOSE_PROC` names.
-10. The pack cache, with `gc import prune --apply` under its own seven-day guard.
-11. Each rig's checkout, brought level with the forge's head as `close build`
+9. The pack cache, with `gc import prune --apply` under its own seven-day guard.
+10. Each rig's checkout, brought level with the forge's head as `close build`
     does, and the litter's exclusion appended once to each rig's repository and
     the city's `info/exclude`.
-12. What a closed feature keeps under the environment's scratch directory, and
+11. What a closed feature keeps under the environment's scratch directory, and
     in the publish evidence at `<city>/.gc/runtime/packs/weforge-method/evidence/`:
     each file or directory directly under either whose name is a feature's slug, or the
     slug followed by `-` or `.` and anything else, where every epic carrying
@@ -293,11 +282,11 @@ The scratch directory is the `scratch` key of the environment's workspace
 configuration, `.config/weforge/workspace.toml` under the home that the running
 account's passwd entry names (never `HOME`, which a check's or an order's
 environment replaces with the city), or the file `WEFORGE_WORKSPACE_SETTINGS`
-names, an absolute path, where it is set. With no file or no key, step 12 reads
+names, an absolute path, where it is set. With no file or no key, step 11 reads
 nothing. A file that cannot be read or breaks the format fails the sweep, with
 `close sweep: scratch: <reason>`, after every other step has run.
 
-Step 12 is the scratch rule's other half. What work writes outside its
+Step 11 is the scratch rule's other half. What work writes outside its
 worktree, a build's cache, a trial's copies or a measurement's readings, goes
 in the scratch directory under its feature's slug, in `<slug>/` or an entry
 whose name begins `<slug>-` or `<slug>.`, and nowhere at its top under another

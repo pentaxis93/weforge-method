@@ -79,9 +79,9 @@ failed step does not stop the later ones.
 
 `--discard` on `close build` and `close hand` is ADR 0011's rule given its
 command. It skips the proof of a merge, withdraws an open proposal first, and
-removes the branch whatever its tip: the local delivery branch for a build, the
-local branch and the branch on the forge, under the lease, for a hand. The
-decision is recorded on the bead the work belongs to before the command runs.
+removes what the work left whatever its tip, which for a hand includes the
+local branch and the branch on the forge, under the lease. The decision is
+recorded on the bead the work belongs to before the command runs.
 For a build it closes the convoy and leaves the part and its tasks open, because
 the decision may give the part up or plan it again and only its author knows
 which. For a hand it keeps the clean-worktree rule, since a decision about a

@@ -27,8 +27,6 @@ const CONVOY: &str = "convoy-1";
 const PART: &str = "part-1";
 const PROPOSAL: &str = "proposal-1";
 const MEMBERS: [&str; 2] = ["item-a", "item-b"];
-const BRANCH: &str = "publish-clean-close";
-const NOW: &str = "2026-11-20T08:00:00Z";
 
 /// Real git in `dir`, with an identity so that commits work anywhere.
 fn git(dir: &Path, args: &[&str]) -> String {
@@ -55,7 +53,7 @@ struct Fixture {
     city: PathBuf,
     /// The bare repository standing for the forge's storage.
     forge: PathBuf,
-    /// The delivery worktree on `BRANCH`, by the real path of its directory.
+    /// The delivery worktree, by the real path of its directory.
     delivery: PathBuf,
     /// The item worktrees, detached, in the convoy's order.
     items: Vec<PathBuf>,
@@ -71,7 +69,7 @@ struct Fixture {
 }
 
 impl Fixture {
-    /// A delivery worktree with one commit past `main` on `BRANCH`, two item
+    /// A delivery worktree with one commit past `main`, two item
     /// worktrees, a parked ref under the first, and the build's working
     /// directory holding a report; the forge's default branch has taken the
     /// delivery commit by a merge commit: a merged build.
@@ -117,8 +115,7 @@ impl Fixture {
                 "worktree",
                 "add",
                 "-q",
-                "-b",
-                BRANCH,
+                "--detach",
                 delivery.to_str().unwrap(),
             ],
         );
@@ -139,7 +136,7 @@ impl Fixture {
                 "Merge",
             ],
         );
-        git(&repo, &["push", "-q", "origin", "main", BRANCH]);
+        git(&repo, &["push", "-q", "origin", "main"]);
         git(
             &repo,
             &["push", "-q", "origin", &format!("{merged}:refs/heads/main")],
@@ -230,7 +227,6 @@ impl Fixture {
                 "weforge.publish.tested_commit": self.tested,
                 "weforge.publish.repository": self.repo.display().to_string(),
                 "weforge.publish.worktree": self.delivery.display().to_string(),
-                "weforge.publish.branch": BRANCH,
                 "weforge.publish.part": PART,
                 "weforge.publish.convoy": CONVOY,
                 "weforge.publish.artifact_root": self.artifact_root.display().to_string(),
@@ -366,7 +362,6 @@ impl Fixture {
         tasks: &[&str],
         closes: bool,
     ) {
-        self.env.insert("WEFORGE_NOW".into(), NOW.into());
         let shown = json!([{"id": PART, "status": "open", "metadata": held}]).to_string();
         self.gc(&["bd", "--rig", RIG, "show", PART, "--json"], &shown, 0);
         self.convoy("open");
@@ -393,14 +388,9 @@ impl Fixture {
             .unwrap()
     }
 
-    /// The facts of a merge as the close writes them.
-    fn merge_facts(merge: &str, head: &str, as_tested: &str) -> Vec<(&'static str, String)> {
-        vec![
-            ("weforge.close.merged_commit", merge.to_string()),
-            ("weforge.close.merged_at", NOW.to_string()),
-            ("weforge.close.merged_head", head.to_string()),
-            ("weforge.close.as_tested", as_tested.to_string()),
-        ]
+    /// The record of a merge as the close writes it.
+    fn merge_of(merge: &str) -> Vec<(&'static str, String)> {
+        vec![("weforge.close.merged_commit", merge.to_string())]
     }
 
     /// The owner pushed a commit onto the proposal before merging it: a commit
@@ -435,7 +425,7 @@ impl Fixture {
                 &format!("{merge}:refs/heads/main"),
             ],
         );
-        // The delivery branch is the build's own: it stays at the tested commit.
+        // The delivery worktree is the build's own: it stays at the tested commit.
         git(&self.delivery, &["reset", "-q", "--hard", &self.tested]);
         (owner, merge)
     }
@@ -499,28 +489,16 @@ impl Fixture {
         ]
     }
 
-    /// The record of a merge of the tested commit as the factory's merge makes
-    /// it: the merge, its time, the merged head, and `yes`.
-    fn merge_record(&self) -> Vec<(&'static str, String)> {
-        vec![
-            ("weforge.close.merged_commit", self.merged.clone()),
-            ("weforge.close.merged_at", NOW.to_string()),
-            ("weforge.close.merged_head", self.tested.clone()),
-            ("weforge.close.as_tested", "yes".to_string()),
-        ]
-    }
-
     /// Every answer of a close that finds the build merged and everything
     /// there, in the order the program asks, the part's tasks all closed.
     fn whole_close(&mut self) {
-        self.env.insert("WEFORGE_NOW".into(), NOW.into());
         self.read_records();
         self.state("merged");
         self.default_branch();
         self.show_part("open");
         self.convoy("open");
         self.nobody_works();
-        let record = self.merge_record();
+        let record = Fixture::merge_of(&self.merged);
         self.expect_record(&record);
         self.gc(&["convoy", "--rig", RIG, "close", CONVOY], "", 0);
         self.list_part(&["closed", "closed"]);
@@ -577,7 +555,7 @@ impl Fixture {
             self.gc_call(&["bd", "--rig", RIG, "show", CONVOY, "--json"]),
         ];
         calls.extend(self.guard_calls());
-        calls.push(self.record_call(&self.merge_record()));
+        calls.push(self.record_call(&Fixture::merge_of(&self.merged)));
         calls
     }
 
@@ -711,7 +689,6 @@ fn a_merged_build_leaves_nothing() {
             &f.merged[..12]
         ),
         format!("removed: worktree {}", f.delivery.display()),
-        format!("removed: branch {BRANCH}"),
         format!("removed: worktree {}", f.items[0].display()),
         format!("removed: parked-ref {parked}"),
         format!("removed: worktree {}", f.items[1].display()),
@@ -735,7 +712,7 @@ fn a_merged_build_leaves_nothing() {
     }
     let listed = git(&f.repo, &["worktree", "list", "--porcelain"]);
     assert_eq!(listed.matches("worktree ").count(), 1, "{listed}");
-    // The delivery branch and the parked ref are deleted.
+    // The parked ref is deleted.
     assert_eq!(f.branches(), ["main"]);
     assert_eq!(git(&f.repo, &["for-each-ref", "refs/weforge/parked"]), "");
     // The checkout is level with the merged commit, and the forge's storage
@@ -761,7 +738,7 @@ fn an_unmerged_build_is_refused_and_nothing_changes() {
     for path in [&f.delivery, &f.items[0], &f.items[1], &f.artifact_root] {
         assert!(path.exists(), "{} is gone", path.display());
     }
-    assert_eq!(f.branches(), ["main", BRANCH]);
+    assert_eq!(f.branches(), ["main"]);
     assert_ne!(
         git(&f.repo, &["for-each-ref", "refs/weforge/parked"]),
         "",
@@ -773,7 +750,6 @@ fn an_unmerged_build_is_refused_and_nothing_changes() {
 #[test]
 fn a_round_s_open_task_leaves_the_part_open() {
     let mut f = Fixture::merged();
-    f.env.insert("WEFORGE_NOW".into(), NOW.into());
     f.read_records();
     f.state("merged");
     f.default_branch();
@@ -781,7 +757,7 @@ fn a_round_s_open_task_leaves_the_part_open() {
     f.convoy("open");
     f.nobody_works();
     // The merge is recorded before the removals, the part still open.
-    let record = f.merge_record();
+    let record = Fixture::merge_of(&f.merged);
     f.expect_record(&record);
     f.gc(&["convoy", "--rig", RIG, "close", CONVOY], "", 0);
     f.list_part(&["closed", "open"]);
@@ -807,35 +783,6 @@ fn a_round_s_open_task_leaves_the_part_open() {
         ),
         "{calls:#?}"
     );
-}
-
-#[test]
-fn a_delivery_branch_at_another_tip_is_left() {
-    let mut f = Fixture::merged();
-    f.whole_close();
-    fs::write(f.delivery.join("later.txt"), "after the test\n").unwrap();
-    git(&f.delivery, &["add", "later.txt"]);
-    git(&f.delivery, &["commit", "-q", "-m", "Later"]);
-    let tip = git(&f.delivery, &["rev-parse", "HEAD"]);
-
-    let output = f.run(&["build", ROOT, "--rig", RIG]);
-
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    let lines = stdout(&output);
-    line_at(
-        &lines,
-        &format!(
-            "left: branch {BRANCH}: its tip {} is not the tested commit",
-            &tip[..12]
-        ),
-    );
-    line_at(
-        &lines,
-        &format!("removed: worktree {}", f.delivery.display()),
-    );
-    assert!(!f.delivery.exists());
-    assert_eq!(f.branches(), ["main", BRANCH]);
-    assert_eq!(git(&f.repo, &["rev-parse", BRANCH]), tip);
 }
 
 #[test]
@@ -900,14 +847,13 @@ fn an_item_worktree_with_uncommitted_files_is_removed() {
 #[test]
 fn a_failed_step_does_not_stop_the_rest() {
     let mut f = Fixture::merged();
-    f.env.insert("WEFORGE_NOW".into(), NOW.into());
     f.read_records();
     f.state("merged");
     f.default_branch();
     f.show_part("open");
     f.convoy("open");
     f.nobody_works();
-    let record = f.merge_record();
+    let record = Fixture::merge_of(&f.merged);
     f.expect_record(&record);
     // The convoy cannot be closed.
     f.gc(&["convoy", "--rig", RIG, "close", CONVOY], "", 1);
@@ -939,21 +885,15 @@ fn a_failed_step_does_not_stop_the_rest() {
 #[test]
 fn a_failed_default_branch_read_fails_the_checkout_step_alone() {
     let mut f = Fixture::merged();
-    f.env.insert("WEFORGE_NOW".into(), NOW.into());
     f.read_records();
     f.state("merged");
     f.forge(&["default-branch"], "", 1);
     f.show_part("open");
     f.convoy("open");
     f.nobody_works();
-    // The default branch cannot be read: the merge is recorded as unread and
-    // the factory's merge of the tested commit is still the proposal's own.
-    f.expect_record(&[
-        ("weforge.close.merged_commit", f.merged.clone()),
-        ("weforge.close.merged_at", NOW.to_string()),
-        ("weforge.close.merged_head", f.tested.clone()),
-        ("weforge.close.as_tested", "unread".to_string()),
-    ]);
+    // The default branch cannot be read: the merge is still recorded, and the
+    // factory's merge of the tested commit is still the proposal's own.
+    f.expect_record(&Fixture::merge_of(&f.merged));
     f.gc(&["convoy", "--rig", RIG, "close", CONVOY], "", 0);
     f.list_part(&["closed", "closed"]);
     let reason = format!("Merged as {}", f.merged);
@@ -995,7 +935,7 @@ fn a_second_run_reports_the_rest_as_gone() {
     f.state("merged");
     f.default_branch();
     // The part is closed and holds the record the first run wrote.
-    let record = f.merge_record();
+    let record = Fixture::merge_of(&f.merged);
     let held: Map<String, Value> = record
         .iter()
         .map(|(key, value)| (key.to_string(), json!(value)))
@@ -1011,7 +951,6 @@ fn a_second_run_reports_the_rest_as_gone() {
     let lines = stdout(&output);
     for wanted in [
         format!("gone: worktree {}", f.delivery.display()),
-        format!("gone: branch {BRANCH}"),
         format!("gone: worktree {}", f.items[0].display()),
         format!("gone: worktree {}", f.items[1].display()),
         format!("gone: working-directory {}", f.artifact_root.display()),
@@ -1039,7 +978,7 @@ fn convoy_unread(f: &mut Fixture, convoy: Value, listed: Value) {
     f.read_records();
     f.state("merged");
     f.default_branch();
-    let record = f.merge_record();
+    let record = Fixture::merge_of(&f.merged);
     let held: Map<String, Value> = record
         .iter()
         .map(|(key, value)| (key.to_string(), json!(value)))
@@ -1127,7 +1066,7 @@ fn discard_withdraws_the_proposal_and_leaves_the_part() {
     f.default_branch();
     f.convoy("open");
     f.gc(&["convoy", "--rig", RIG, "close", CONVOY], "", 0);
-    // The delivery branch is at a tip that is not the tested commit.
+    // The delivery worktree holds a commit past the tested one.
     fs::write(f.delivery.join("later.txt"), "unmerged\n").unwrap();
     git(&f.delivery, &["add", "later.txt"]);
     git(&f.delivery, &["commit", "-q", "-m", "Later"]);
@@ -1141,7 +1080,6 @@ fn discard_withdraws_the_proposal_and_leaves_the_part() {
         &lines,
         &format!("removed: worktree {}", f.delivery.display()),
     );
-    line_at(&lines, &format!("removed: branch {BRANCH}"));
     line_at(&lines, &format!("closed: convoy {CONVOY}"));
     line_at(
         &lines,
@@ -1249,9 +1187,8 @@ fn a_checkout_with_a_tracked_change_is_left() {
 }
 
 #[test]
-fn a_merge_at_an_owner_commit_records_pushed() {
+fn a_merge_at_an_owner_commit_is_recorded_before_the_part_closes() {
     let mut f = Fixture::merged();
-    f.env.insert("WEFORGE_NOW".into(), NOW.into());
     let (owner, merge) = f.owner_pushed();
     f.read_records();
     // The forge says the proposal merged at the owner's commit, which holds the
@@ -1272,12 +1209,7 @@ fn a_merge_at_an_owner_commit_records_pushed() {
     f.nobody_works();
     f.gc(&["convoy", "--rig", RIG, "close", CONVOY], "", 0);
     f.list_part(&["closed", "closed"]);
-    let record = [
-        ("weforge.close.merged_commit", merge.clone()),
-        ("weforge.close.merged_at", NOW.to_string()),
-        ("weforge.close.merged_head", owner.clone()),
-        ("weforge.close.as_tested", "pushed".to_string()),
-    ];
+    let record = Fixture::merge_of(&merge);
     f.expect_record(&record);
     let reason = format!("Merged as {merge}");
     f.gc(
@@ -1322,7 +1254,7 @@ fn an_owner_s_pushed_head_is_fetched_and_proves_the_tested_commit() {
     let (owner, merge) = f.owner_pushed();
     f.read_records();
     f.merged_as(&owner, &merge, &merge);
-    let record = Fixture::merge_facts(&merge, &owner, "pushed");
+    let record = Fixture::merge_of(&merge);
     f.rest_of_close(json!({}), &record, &["closed", "closed"], true);
 
     let output = f.run(&["build", ROOT, "--rig", RIG]);
@@ -1395,7 +1327,6 @@ fn a_merge_of_the_tested_commit_closes_as_today() {
                 &f.merged[..12]
             ),
             format!("removed: worktree {}", f.delivery.display()),
-            format!("removed: branch {BRANCH}"),
             format!("removed: worktree {}", f.items[0].display()),
             format!("removed: parked-ref {parked}"),
             format!("removed: worktree {}", f.items[1].display()),
@@ -1406,7 +1337,7 @@ fn a_merge_of_the_tested_commit_closes_as_today() {
     );
     let calls = f.calls();
     assert!(
-        calls.contains(&f.record_call(&f.merge_record())),
+        calls.contains(&f.record_call(&Fixture::merge_of(&f.merged))),
         "{calls:#?}"
     );
 }
@@ -1420,7 +1351,7 @@ fn a_squash_of_the_tested_commit_is_proven_by_the_head() {
     f.read_records();
     let tested = f.tested.clone();
     f.merged_as(&tested, &squash, &squash);
-    let record = Fixture::merge_facts(&squash, &tested, "yes");
+    let record = Fixture::merge_of(&squash);
     f.rest_of_close(json!({}), &record, &["closed", "closed"], true);
 
     let output = f.run(&["build", ROOT, "--rig", RIG]);
@@ -1437,61 +1368,12 @@ fn a_squash_of_the_tested_commit_is_proven_by_the_head() {
 }
 
 #[test]
-fn a_merge_after_the_target_moved_records_moved() {
-    let mut f = Fixture::merged();
-    // `main` moved while the proposal waited: the merge's tree holds a file the
-    // tested commit lacks.
-    let other = f.commit_on(&f.tested.clone(), "elsewhere.txt");
-    let merge = f.land(&other, &[&f.first.clone(), &f.tested.clone()]);
-    f.read_records();
-    let tested = f.tested.clone();
-    f.merged_as(&tested, &merge, &merge);
-    let record = Fixture::merge_facts(&merge, &tested, "moved");
-    f.rest_of_close(json!({}), &record, &["closed", "closed"], true);
-
-    let output = f.run(&["build", ROOT, "--rig", RIG]);
-
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    line_at(&stdout(&output), &format!("closed: part {PART}"));
-}
-
-#[test]
-fn a_radicle_merge_commit_is_found_on_the_default_branch() {
-    let mut f = Fixture::merged();
-    // On Radicle the merged commit is the revision's, and the default branch
-    // took it by a merge commit; later commits sit above that.
-    let tested = f.tested.clone();
-    let merge = f.land(&tested, &[&f.first.clone(), &tested]);
-    let later = f.commit_on(&merge, "later.txt");
-    git(
-        &f.repo,
-        &[
-            "push",
-            "-q",
-            "-f",
-            "origin",
-            &format!("{later}:refs/heads/main"),
-        ],
-    );
-    f.read_records();
-    f.merged_as(&tested, &tested, &later);
-    // The tree read is the merge commit's, not the default branch's head's.
-    let record = Fixture::merge_facts(&tested, &tested, "yes");
-    f.rest_of_close(json!({}), &record, &["closed", "closed"], true);
-
-    let output = f.run(&["build", ROOT, "--rig", RIG]);
-
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    line_at(&stdout(&output), &format!("closed: part {PART}"));
-}
-
-#[test]
-fn a_default_branch_that_lacks_the_merge_records_unread() {
+fn a_default_branch_that_lacks_the_merge_leaves_the_checkout() {
     let mut f = Fixture::merged();
     f.read_records();
     let (tested, merged, first) = (f.tested.clone(), f.merged.clone(), f.first.clone());
     f.merged_as(&tested, &merged, &first);
-    let record = Fixture::merge_facts(&merged, &tested, "unread");
+    let record = Fixture::merge_of(&merged);
     f.rest_of_close(json!({}), &record, &["closed", "closed"], true);
 
     let output = f.run(&["build", ROOT, "--rig", RIG]);
@@ -1499,33 +1381,17 @@ fn a_default_branch_that_lacks_the_merge_records_unread() {
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     let lines = stdout(&output);
     line_at(&lines, &format!("closed: part {PART}"));
-    // The tested commit is the merged head, so the work is proven and kept by
-    // no ref.
-    assert!(
-        !lines.iter().any(|line| line.starts_with("kept:")),
-        "{lines:#?}"
-    );
-}
-
-#[test]
-fn a_default_branch_that_lacks_the_merge_leaves_the_checkout() {
-    let mut f = Fixture::merged();
-    f.read_records();
-    let (tested, merged, first) = (f.tested.clone(), f.merged.clone(), f.first.clone());
-    f.merged_as(&tested, &merged, &first);
-    let record = Fixture::merge_facts(&merged, &tested, "unread");
-    f.rest_of_close(json!({}), &record, &["closed", "closed"], true);
-
-    let output = f.run(&["build", ROOT, "--rig", RIG]);
-
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    let lines = stdout(&output);
     line_at(
         &lines,
         &format!(
             "left: checkout {}: the default branch does not hold the merge",
             f.repo.display()
         ),
+    );
+    // The tested commit is the merged head, so it is kept by no ref.
+    assert!(
+        !lines.iter().any(|line| line.starts_with("kept:")),
+        "{lines:#?}"
     );
     assert!(
         !lines.iter().any(|line| line.starts_with("moved:")),
@@ -1541,7 +1407,7 @@ fn the_checkout_is_levelled_with_the_merged_commit_as_today() {
     f.read_records();
     let first = f.first.clone();
     f.merged_as(&owner, &merge, &merge);
-    let record = Fixture::merge_facts(&merge, &owner, "pushed");
+    let record = Fixture::merge_of(&merge);
     f.rest_of_close(json!({}), &record, &["closed", "closed"], true);
 
     let output = f.run(&["build", ROOT, "--rig", RIG]);
@@ -1571,7 +1437,7 @@ fn replaced_history_is_kept_by_a_ref_before_anything_is_removed() {
     f.merged_as(&theirs, &merge, &merge);
     let name = format!("refs/weforge/replaced/{PART}");
     let mut record = vec![("weforge.close.replaced", name.clone())];
-    record.extend(Fixture::merge_facts(&merge, &theirs, "pushed"));
+    record.extend(Fixture::merge_of(&merge));
     f.rest_of_close(json!({}), &record, &["closed", "closed"], true);
 
     let output = f.run(&["build", ROOT, "--rig", RIG]);
@@ -1585,15 +1451,13 @@ fn replaced_history_is_kept_by_a_ref_before_anything_is_removed() {
         .unwrap();
     assert!(kept < first_removal, "{lines:#?}");
     line_at(&lines, &format!("closed: part {PART}"));
-    // The ref holds the tested commit, which the delivery branch's removal
-    // would otherwise have lost.
+    // The ref holds the tested commit, which the delivery worktree's removal
+    // would otherwise have left to nothing.
     assert_eq!(git(&f.repo, &["rev-parse", &name]), tested);
-    assert!(!f.branches().contains(&BRANCH.to_string()));
 }
 
 /// A close of the merged build that finds `sessions` and `beads` at work.
 fn guarded(f: &mut Fixture, sessions: Value, beads: Value) {
-    f.env.insert("WEFORGE_NOW".into(), NOW.into());
     f.read_records();
     f.state("merged");
     f.default_branch();
@@ -1632,7 +1496,7 @@ fn guarded(f: &mut Fixture, sessions: Value, beads: Value) {
         "[]",
         0,
     );
-    let record = f.merge_record();
+    let record = Fixture::merge_of(&f.merged);
     f.expect_record(&record);
     f.gc(&["convoy", "--rig", RIG, "close", CONVOY], "", 0);
     f.list_part(&["closed", "closed"]);
@@ -1663,12 +1527,7 @@ fn a_worktree_an_open_session_names_is_left() {
             f.delivery.display()
         ),
     );
-    line_at(
-        &lines,
-        &format!("left: branch {BRANCH}: its worktree is left"),
-    );
     assert!(f.delivery.exists());
-    assert!(f.branches().contains(&BRANCH.to_string()));
     // What nobody names is removed.
     assert!(!f.items[0].exists() && !f.items[1].exists());
 }
@@ -1808,7 +1667,6 @@ fn close_naming_a_branch(
     listing: Value,
     delete: Option<(Value, i64)>,
 ) -> Vec<String> {
-    f.env.insert("WEFORGE_NOW".into(), NOW.into());
     f.read_records();
     let mut state: Value = serde_json::from_str(&f.state_answer("merged")).unwrap();
     state["branch"] = json!("clean-close");
@@ -1817,7 +1675,7 @@ fn close_naming_a_branch(
     f.show_part("open");
     f.convoy("open");
     f.nobody_works();
-    let record = f.merge_record();
+    let record = Fixture::merge_of(&f.merged);
     f.expect_record(&record);
     f.gc(&["convoy", "--rig", RIG, "close", CONVOY], "", 0);
     f.list_part(&["closed", "closed"]);

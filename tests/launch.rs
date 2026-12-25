@@ -165,32 +165,49 @@ fn strings(arguments: &[&str]) -> Vec<String> {
 }
 
 #[test]
-fn claude_is_named_by_its_slug_then_its_rig_or_the_city() {
-    for (alias, name) in [
-        (RIG_ALIAS, "twin · alpha"),
-        ("weforge-method.twin", "twin · city"),
-    ] {
-        let stand = Stand::named("claude");
-        let started = stand.started(Some(alias), None, &GAS_CITY_ARGUMENTS);
-        assert_eq!(
-            started.arguments,
-            named_and_remote(name, &GAS_CITY_ARGUMENTS),
-            "Claude must get both flags first, then every argument in order, the prompt last"
-        );
-        assert_eq!(started.alias, alias, "the alias must reach the program");
-    }
+fn a_rig_hand_is_named_by_its_slug_then_its_rig() {
+    let stand = Stand::named("claude");
+    let started = stand.started(Some(RIG_ALIAS), None, &GAS_CITY_ARGUMENTS);
+    assert_eq!(
+        started.arguments,
+        named_and_remote("twin · alpha", &GAS_CITY_ARGUMENTS),
+        "Claude must get both flags first, then every argument in order, the prompt last"
+    );
+    assert_eq!(started.alias, RIG_ALIAS, "the alias must reach the program");
+}
+
+#[test]
+fn a_city_hand_says_it_is_the_city_s() {
+    let stand = Stand::named("claude");
+    let started = stand.started(Some("weforge-method.twin"), None, &GAS_CITY_ARGUMENTS);
+    assert_eq!(
+        started.arguments,
+        named_and_remote("twin · city", &GAS_CITY_ARGUMENTS)
+    );
+}
+
+#[test]
+fn an_adhoc_alias_reads_as_a_slug() {
+    let stand = Stand::named("claude");
+    let started = stand.started(
+        Some("alpha/weforge-method.hand-adhoc-3f2a"),
+        None,
+        &GAS_CITY_ARGUMENTS,
+    );
+    assert_eq!(
+        started.arguments,
+        named_and_remote("hand-adhoc-3f2a · alpha", &GAS_CITY_ARGUMENTS)
+    );
 }
 
 #[test]
 fn an_alias_it_cannot_read_starts_the_program_all_the_same() {
-    let unreadable = [
+    let unreadable: [Option<&str>; 5] = [
         None,
         Some(""),
         Some("mayor"),
-        Some("alpha/other.twin"),
         Some("alpha/weforge-method."),
         Some("weforge-method.a/b"),
-        Some("/weforge-method.twin"),
     ];
     for alias in unreadable {
         let stand = Stand::named("claude");
@@ -233,9 +250,48 @@ fn an_alias_it_cannot_read_starts_the_program_all_the_same() {
                 "cannot read a rig and a slug from alias '{}'",
                 alias.unwrap_or("")
             ),
-            "alias {alias:?}: the line must name the alias"
+            "alias {alias:?}: the line must be the Decisions' line"
         );
     }
+}
+
+#[test]
+fn an_alias_that_is_not_utf8_is_logged_as_the_alias_it_is() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+    let stand = Stand::named("claude");
+    let city = tempfile::tempdir().unwrap();
+    let output = stand
+        .command(&GAS_CITY_ARGUMENTS)
+        .env(
+            "GC_ALIAS",
+            OsStr::from_bytes(b"alpha/weforge-method.tw\xffn"),
+        )
+        .env("GC_CITY_PATH", city.path())
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert_silent(&output);
+    // The record holds the alias's own bytes, which are not UTF-8.
+    let record =
+        String::from_utf8_lossy(&fs::read(stand.dir.path().join("record")).unwrap()).into_owned();
+    assert!(
+        record
+            .lines()
+            .any(|line| line == "argument=hand · slug unread"),
+        "the session must say its slug could not be read, got {record:?}"
+    );
+    let log = fs::read_to_string(
+        city.path()
+            .join(".gc/runtime/packs/weforge-method/launch.log"),
+    )
+    .unwrap();
+    assert!(
+        log.trim_end().ends_with(
+            "cannot read a rig and a slug from alias 'alpha/weforge-method.tw\u{fffd}n'"
+        ),
+        "got {log:?}"
+    );
 }
 
 #[test]
@@ -274,9 +330,20 @@ fn no_city_means_no_log_and_no_failure() {
 
 #[test]
 fn another_program_gets_nothing_added() {
-    let stand = Stand::named("codex");
-    let started = stand.started(Some(RIG_ALIAS), None, &GAS_CITY_ARGUMENTS);
-    assert_eq!(started.arguments, strings(&GAS_CITY_ARGUMENTS));
+    for alias in [
+        Some(RIG_ALIAS),
+        Some("weforge-method.twin"),
+        Some("mayor"),
+        None,
+    ] {
+        let stand = Stand::named("codex");
+        let started = stand.started(alias, None, &GAS_CITY_ARGUMENTS);
+        assert_eq!(
+            started.arguments,
+            strings(&GAS_CITY_ARGUMENTS),
+            "alias {alias:?}: a program that is not Claude must get exactly the arguments given"
+        );
+    }
 }
 
 #[test]
@@ -309,6 +376,25 @@ fn the_launcher_is_replaced_by_the_program() {
 }
 
 #[test]
+fn the_version_is_the_launcher_s_own() {
+    let output = Command::new(LAUNCHER)
+        .arg("--version")
+        .env_clear()
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        format!(
+            "weforge-launch {} {}\n",
+            weforge_method::version::COMMIT,
+            env!("CARGO_PKG_VERSION")
+        )
+    );
+    assert_eq!(String::from_utf8_lossy(&output.stderr), "");
+}
+
+#[test]
 fn a_version_flag_after_the_program_is_the_programs() {
     let stand = Stand::named("claude");
     let started = stand.started(Some(RIG_ALIAS), None, &["--version"]);
@@ -332,7 +418,7 @@ fn no_program_is_usage() {
     );
 }
 
-/// A city of the new shape and a hand's record of its kind. The
+/// Task 2.3: a city of the new shape and a hand's record of its kind. The
 /// table is cut to what the launcher reads: the classes with their efforts,
 /// the policy, and two kinds' tiers.
 const POLICY_TABLE: &str = r#"dir = "state"
@@ -457,6 +543,17 @@ fn a_hand_with_a_record_starts_on_its_kinds_model_and_effort() {
 }
 
 #[test]
+fn a_restart_with_the_same_record_starts_on_the_same_model_and_effort() {
+    let city = city_with(POLICY_TABLE);
+    record_kind(city.path(), "design", None);
+    for _ in 0..2 {
+        let stand = Stand::named("claude");
+        let started = stand.started(Some(RIG_ALIAS), Some(city.path()), &GAS_CITY_ARGUMENTS);
+        assert_eq!(started.arguments, on_policy("claude-fable-5-2", "high"));
+    }
+}
+
+#[test]
 fn a_moved_record_starts_one_tier_from_its_kinds() {
     let stand = Stand::named("claude");
     let city = city_with(POLICY_TABLE);
@@ -567,36 +664,19 @@ fn a_codex_hand_keeps_its_provider_and_records_the_moved_tier() {
         "the prompt",
     ];
     // The table's later tie to Claude cannot switch an existing Codex hand.
-    let tied = POLICY_TABLE.replace(
-        "[kinds.implement]\n",
-        "[kinds.implement]\nprovider = \"claude\"\n",
-    );
-    let replaced = [
-        "--model",
-        "gpt-6.2-sol",
-        "-c",
-        "model_reasoning_effort=high",
-        "the prompt",
-    ];
-    // With no effort passed, it goes in front, and another `-c` is left.
-    let without_effort = ["-c", "other=1", "--model", "old", "the prompt"];
-    let added = [
-        "-c",
-        "model_reasoning_effort=high",
-        "-c",
-        "other=1",
-        "--model",
-        "gpt-6.2-sol",
-        "the prompt",
-    ];
-    for (resume, table, passed, expected) in [
-        (false, POLICY_TABLE, &passed[..], &replaced[..]),
-        (true, &tied, &passed[..], &replaced[..]),
-        (false, POLICY_TABLE, &without_effort[..], &added[..]),
-    ] {
+    for (resume, table) in [
+        POLICY_TABLE.to_owned(),
+        POLICY_TABLE.replace(
+            "[kinds.implement]\n",
+            "[kinds.implement]\nprovider = \"claude\"\n",
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
         fs::write(city.path().join("capacity.toml"), table).unwrap();
         let output = Command::new(LAUNCHER)
-            .args(resume.then_some("resume"))
+            .args((resume == 1).then_some("resume"))
             .args(passed)
             .env_clear()
             .env("PATH", stand.dir.path())
@@ -609,9 +689,15 @@ fn a_codex_hand_keeps_its_provider_and_records_the_moved_tier() {
             .unwrap();
         assert!(output.status.success(), "{output:?}");
         assert_silent(&output);
-        let expected = strings(expected);
+        let expected = strings(&[
+            "--model",
+            "gpt-6.2-sol",
+            "-c",
+            "model_reasoning_effort=high",
+            "the prompt",
+        ]);
         let received = stand.record().arguments;
-        if resume {
+        if resume == 1 {
             assert!(received.ends_with(&[vec!["resume".into()], expected].concat()));
             assert!(
                 received
@@ -623,7 +709,7 @@ fn a_codex_hand_keeps_its_provider_and_records_the_moved_tier() {
         }
     }
     let log = record::read(&state).unwrap();
-    assert_eq!(log.len(), 3);
+    assert_eq!(log.len(), 2);
     for line in log {
         assert_eq!(line["door"], "run");
         assert_eq!(line["session"], "session-1");

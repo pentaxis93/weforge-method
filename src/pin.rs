@@ -201,7 +201,6 @@ impl Ctx<'_> {
         Gc {
             env: self.env,
             city: &self.city,
-            here: &self.city,
             rig: None,
         }
     }
@@ -1013,7 +1012,7 @@ fn fast_forward(env: &Env, repo: &Path, branch: &str, commit: &str) -> Result<()
     let Some(current) = crate::close::can_fast_forward(env, repo, branch, commit)? else {
         return Ok(());
     };
-    if crate::close::is_ancestor(env, repo, commit, &current) {
+    if crate::merged::holds(env, repo, &current, commit) {
         return Err(format!("it has commits past {}", short(commit)));
     }
     crate::close::merge_ff_only(env, repo, commit)
@@ -1023,7 +1022,7 @@ fn fast_forward(env: &Env, repo: &Path, branch: &str, commit: &str) -> Result<()
 /// already holds `commit`, pulled past it, is there: failing it would fail
 /// every later run.
 fn bring_level(ctx: &Ctx, branch: &str, commit: &str) -> Result<(), Stop> {
-    if crate::close::is_ancestor(ctx.env, &ctx.city, commit, "HEAD") {
+    if crate::merged::holds(ctx.env, &ctx.city, "HEAD", commit) {
         return Ok(());
     }
     fast_forward(ctx.env, &ctx.city, branch, commit).map_err(|reason| {

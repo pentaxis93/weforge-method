@@ -6,15 +6,26 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ffi::{OsStr, OsString};
+use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-use crate::close::find_city;
 use crate::hand::Stop;
 use crate::process;
 use crate::wait::{self, Entry, Scopes};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FormError(pub String);
+
+impl fmt::Display for FormError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for FormError {}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Part {
@@ -163,7 +174,7 @@ fn backticked(text: &str, marker: &str) -> Option<String> {
 /// requirements, with the lines that continue it: `nothing`, or
 /// `[<slug>] Part <n> merged|closed`, separated by commas. `own` is the plan's
 /// slug.
-fn waits_on(head: &str, own: &str) -> Result<Option<Vec<PartWait>>, Stop> {
+fn waits_on(head: &str, own: &str) -> Result<Option<Vec<PartWait>>, FormError> {
     const MARKER: &str = "**Waits on:**";
     let head = lines(head).into_iter().filter(|line| !line.code);
     let head: Vec<_> = head.map(|line| line.text).collect();
@@ -172,7 +183,7 @@ fn waits_on(head: &str, own: &str) -> Result<Option<Vec<PartWait>>, Stop> {
         return Ok(None);
     };
     if at.next().is_some() {
-        return Err(Stop::Refused(format!("a part has more than one {MARKER}")));
+        return Err(FormError(format!("a part has more than one {MARKER}")));
     }
     let mut value = head[first][MARKER.len()..].trim().to_owned();
     for text in &head[first + 1..] {
@@ -206,7 +217,7 @@ fn waits_on(head: &str, own: &str) -> Result<Option<Vec<PartWait>>, Stop> {
         .split(',')
         .map(|item| {
             wait(item).ok_or_else(|| {
-                Stop::Refused(format!(
+                FormError(format!(
                     "{MARKER} has {:?}, not nothing or `Part <n> merged` or `closed`",
                     item.trim()
                 ))
@@ -217,7 +228,7 @@ fn waits_on(head: &str, own: &str) -> Result<Option<Vec<PartWait>>, Stop> {
 }
 
 /// Read exactly the named part, refusing missing fields and broken task chains.
-pub fn read_part(plan: &str, n: u32) -> Result<Part, Stop> {
+pub fn read_part(plan: &str, n: u32) -> Result<Part, FormError> {
     let all_headings = headings(plan);
     let prefix = format!("Part {n}:");
     let matches: Vec<_> = all_headings
@@ -225,15 +236,15 @@ pub fn read_part(plan: &str, n: u32) -> Result<Part, Stop> {
         .filter(|h| h.level == 3 && h.text.starts_with(&prefix))
         .collect();
     let heading = match matches.as_slice() {
-        [] => return Err(Stop::Refused(format!("no part {n}"))),
+        [] => return Err(FormError(format!("no part {n}"))),
         [heading] => *heading,
-        _ => return Err(Stop::Refused(format!("plan has more than one part {n}"))),
+        _ => return Err(FormError(format!("plan has more than one part {n}"))),
     };
     let (repository, title) = heading.text[prefix.len()..]
         .trim_start()
         .split_once(", ")
         .filter(|(repository, title)| !repository.is_empty() && !title.is_empty())
-        .ok_or_else(|| Stop::Refused(format!("part {n} has no repository and title")))?;
+        .ok_or_else(|| FormError(format!("part {n} has no repository and title")))?;
     let end = all_headings
         .iter()
         .find(|h| h.start > heading.start && h.level <= 3)
@@ -249,7 +260,7 @@ pub fn read_part(plan: &str, n: u32) -> Result<Part, Stop> {
         .find(|line| {
             !line.code && line.text == "**Requirements**" && heading.end + line.start < list_end
         })
-        .ok_or_else(|| Stop::Refused(format!("part {n} has no **Requirements** list")))?;
+        .ok_or_else(|| FormError(format!("part {n} has no **Requirements** list")))?;
     let requirements = &plan[heading.end + requirements_line.end..list_end];
     let mut requirement_numbers = BTreeSet::new();
     for line in lines(requirements).into_iter().filter(|line| !line.code) {
@@ -257,23 +268,21 @@ pub fn read_part(plan: &str, n: u32) -> Result<Part, Stop> {
             && !number.is_empty()
             && number.bytes().all(|byte| byte.is_ascii_digit())
         {
-            let number: u32 = number.parse().map_err(|_| {
-                Stop::Refused(format!("part {n} has an invalid requirement number"))
-            })?;
+            let number: u32 = number
+                .parse()
+                .map_err(|_| FormError(format!("part {n} has an invalid requirement number")))?;
             if number == 0 || text.is_empty() || !requirement_numbers.insert(number) {
-                return Err(Stop::Refused(format!(
+                return Err(FormError(format!(
                     "part {n} has an invalid **Requirements** list"
                 )));
             }
         }
     }
     if requirement_numbers.is_empty() {
-        return Err(Stop::Refused(format!(
-            "part {n} has no **Requirements** list"
-        )));
+        return Err(FormError(format!("part {n} has no **Requirements** list")));
     }
     if task_headings.is_empty() {
-        return Err(Stop::Refused(format!("part {n} has no tasks")));
+        return Err(FormError(format!("part {n} has no tasks")));
     }
     let mut tasks = Vec::new();
     for (index, task_heading) in task_headings.iter().enumerate() {
@@ -282,9 +291,7 @@ pub fn read_part(plan: &str, n: u32) -> Result<Part, Stop> {
             .text
             .strip_prefix(&format!("Task {number}: "))
             .filter(|s| !s.is_empty())
-            .ok_or_else(|| {
-                Stop::Refused(format!("task numbers are not {n}.1, {n}.2, … in order"))
-            })?;
+            .ok_or_else(|| FormError(format!("task numbers are not {n}.1, {n}.2, … in order")))?;
         let task_end = task_headings.get(index + 1).map_or(end, |h| h.start);
         let section = &plan[task_heading.start..task_end];
         let task_lines = lines(section);
@@ -294,23 +301,24 @@ pub fn read_part(plan: &str, n: u32) -> Result<Part, Stop> {
             .collect();
         let covers_text = match covers_lines.as_slice() {
             [line] => line.text.strip_prefix("**Covers:**").unwrap().trim(),
-            [] => return Err(Stop::Refused(format!("task {number} names no **Covers:**"))),
+            [] => return Err(FormError(format!("task {number} names no **Covers:**"))),
             _ => {
-                return Err(Stop::Refused(format!(
+                return Err(FormError(format!(
                     "task {number} has more than one **Covers:**"
                 )));
             }
         };
         if covers_text.is_empty() {
-            return Err(Stop::Refused(format!("task {number} names no **Covers:**")));
+            return Err(FormError(format!("task {number} names no **Covers:**")));
         }
         let mut covers = Vec::new();
         for token in covers_text.split(',') {
-            let covered: u32 = token.trim().parse().map_err(|_| {
-                Stop::Refused(format!("task {number} has invalid **Covers:** numbers"))
-            })?;
+            let covered: u32 = token
+                .trim()
+                .parse()
+                .map_err(|_| FormError(format!("task {number} has invalid **Covers:** numbers")))?;
             if !requirement_numbers.contains(&covered) {
-                return Err(Stop::Refused(format!(
+                return Err(FormError(format!(
                     "task {number} covers {covered}, which the part does not list"
                 )));
             }
@@ -319,7 +327,7 @@ pub fn read_part(plan: &str, n: u32) -> Result<Part, Stop> {
         let verify_start = task_lines
             .iter()
             .position(|line| !line.code && line.text.starts_with("Verify:"))
-            .ok_or_else(|| Stop::Refused(format!("task {number} has no Verify: paragraph")))?;
+            .ok_or_else(|| FormError(format!("task {number} has no Verify: paragraph")))?;
         let verify_end = task_lines
             .iter()
             .skip(verify_start + 1)
@@ -347,9 +355,9 @@ pub fn read_part(plan: &str, n: u32) -> Result<Part, Stop> {
         .map_or(plan.len(), |h| h.start);
     let header = &plan[..header_end];
     let slug =
-        backticked(header, "Slug:").ok_or_else(|| Stop::Refused("plan names no Slug:".into()))?;
+        backticked(header, "Slug:").ok_or_else(|| FormError("plan names no Slug:".into()))?;
     let spec_path = backticked(header, "**Spec:**")
-        .ok_or_else(|| Stop::Refused("plan names no **Spec:** path".into()))?;
+        .ok_or_else(|| FormError("plan names no **Spec:** path".into()))?;
     let waits_on = waits_on(&body[..requirements_line.start], &slug)?;
     Ok(Part {
         number: n,
@@ -365,18 +373,18 @@ pub fn read_part(plan: &str, n: u32) -> Result<Part, Stop> {
 }
 
 /// Read the spec's Intent and Non-goals sections without rewriting their text.
-pub fn read_spec(spec: &str) -> Result<Spec, Stop> {
-    fn section(spec: &str, title: &str) -> Result<String, Stop> {
+pub fn read_spec(spec: &str) -> Result<Spec, FormError> {
+    fn section(spec: &str, title: &str) -> Result<String, FormError> {
         let all = headings(spec);
         let matches: Vec<_> = all
             .iter()
             .filter(|h| h.level == 2 && h.text == title)
             .collect();
         let h = match matches.as_slice() {
-            [] => return Err(Stop::Refused(format!("spec has no ## {title} section"))),
+            [] => return Err(FormError(format!("spec has no ## {title} section"))),
             [h] => *h,
             _ => {
-                return Err(Stop::Refused(format!(
+                return Err(FormError(format!(
                     "spec has more than one ## {title} section"
                 )));
             }
@@ -425,8 +433,26 @@ fn section(output: &mut String, title: &str, text: &str) {
     }
 }
 
-/// Render the three files upstream's build reads, from absolute paths.
+/// Render the Decisions' three-file layout with no filesystem or process access.
+///
+/// All paths in `context` must already be absolute. The caller resolves them;
+/// rendering must not guess a working directory from the process environment.
+///
+/// # Panics
+///
+/// Panics if any context path is relative.
 pub fn render(part: &Part, spec: &Spec, context: &Context) -> Files {
+    for path in [
+        &context.rig_root,
+        &context.work_dir,
+        &context.spec_path,
+        &context.plan_path,
+    ] {
+        assert!(
+            path.is_absolute(),
+            "derive render requires absolute context paths"
+        );
+    }
     let mut requirements_md = front_matter(context, "requirements", &[]);
     requirements_md.push_str(&format!("\n# Requirements: {}\n\n", part.title));
     section(&mut requirements_md, "Problem Statement", &spec.intent);
@@ -558,8 +584,36 @@ pub struct Args {
 
 type Env = HashMap<OsString, OsString>;
 
-fn failed(error: impl std::fmt::Display) -> Stop {
-    Stop::Failed(error.to_string())
+enum Error {
+    Refused(String),
+    Failed(String),
+}
+
+impl From<FormError> for Error {
+    fn from(error: FormError) -> Self {
+        Self::Refused(error.to_string())
+    }
+}
+
+impl From<std::io::Error> for Error {
+    fn from(error: std::io::Error) -> Self {
+        Self::Failed(error.to_string())
+    }
+}
+
+impl From<Stop> for Error {
+    fn from(stop: Stop) -> Self {
+        match stop {
+            Stop::Refused(message) => Self::Refused(message),
+            Stop::Failed(message) => Self::Failed(message),
+        }
+    }
+}
+
+impl From<process::CommandError> for Error {
+    fn from(error: process::CommandError) -> Self {
+        Self::Failed(error.to_string())
+    }
 }
 
 /// Execute derive, returning 0 on success, 1 for a failed child or write, and 2
@@ -570,12 +624,13 @@ pub fn run(args: Args, env: &Env) -> i32 {
             print!("{output}");
             0
         }
-        Err(stop) => {
-            eprintln!("derive: {stop}");
-            match stop {
-                Stop::Refused(_) => 2,
-                Stop::Failed(_) => 1,
-            }
+        Err(Error::Refused(message)) => {
+            eprintln!("derive: {message}");
+            2
+        }
+        Err(Error::Failed(message)) => {
+            eprintln!("derive: {message}");
+            1
         }
     }
 }
@@ -588,31 +643,32 @@ struct DeriveGc<'a> {
 }
 
 impl DeriveGc<'_> {
-    fn call(&self, rest: &[&str]) -> Result<String, Stop> {
+    fn call(&self, rest: &[&str]) -> Result<String, Error> {
         let mut args = vec![OsString::from("--city"), self.city.into()];
         args.extend(rest.iter().map(OsString::from));
         Ok(process::run(OsStr::new("gc"), &args, self.here, self.env, &[])?.stdout)
     }
 
-    fn json(&self, rest: &[&str]) -> Result<Value, Stop> {
+    fn json(&self, rest: &[&str]) -> Result<Value, Error> {
         serde_json::from_str(&self.call(rest)?)
-            .map_err(|error| Stop::Failed(format!("gc {}: {error}", rest.join(" "))))
+            .map_err(|error| Error::Failed(format!("gc {}: {error}", rest.join(" "))))
     }
 
-    fn bd(&self, rest: &[&str]) -> Result<String, Stop> {
+    fn bd(&self, rest: &[&str]) -> Result<String, Error> {
         let mut args = vec!["bd", "--rig", self.rig];
         args.extend(rest);
         self.call(&args)
     }
 
-    fn show(&self, id: &str) -> Result<Value, Stop> {
-        let value = self.json(&["bd", "--rig", self.rig, "show", id, "--json"])?;
+    fn show(&self, id: &str) -> Result<Value, Error> {
+        let value: Value = serde_json::from_str(&self.bd(&["show", id, "--json"])?)
+            .map_err(|error| Error::Failed(format!("gc bd show {id}: {error}")))?;
         if value.is_object() {
             return Ok(value);
         }
         match value.as_array().map(Vec::as_slice) {
             Some([bead]) => Ok(bead.clone()),
-            _ => Err(Stop::Refused(format!("expected one task for {id}"))),
+            _ => Err(Error::Refused(format!("expected one task for {id}"))),
         }
     }
 }
@@ -629,7 +685,7 @@ fn is_part(bead: &Value, part: u32) -> bool {
 
 /// The bead of the part `wait` names: the one of any scope with its feature's
 /// slug and its number.
-fn waited(gc: &DeriveGc, rigs: &[Value], wait: &PartWait) -> Result<Entry, Stop> {
+fn waited(gc: &DeriveGc, rigs: &[Value], wait: &PartWait) -> Result<Entry, Error> {
     let mut found = Vec::new();
     let scopes = rigs
         .iter()
@@ -649,7 +705,7 @@ fn waited(gc: &DeriveGc, rigs: &[Value], wait: &PartWait) -> Result<Entry, Stop>
             bead: bead.clone(),
             merged: wait.merged,
         }),
-        found => Err(Stop::Refused(format!(
+        found => Err(Error::Refused(format!(
             "it waits on {} part {}, which {} beads are: make that part first",
             wait.slug,
             wait.part,
@@ -658,31 +714,31 @@ fn waited(gc: &DeriveGc, rigs: &[Value], wait: &PartWait) -> Result<Entry, Stop>
     }
 }
 
-fn read_input(path: &Path) -> Result<String, Stop> {
+fn read_input(path: &Path) -> Result<String, Error> {
     fs::read_to_string(path)
-        .map_err(|error| Stop::Refused(format!("cannot read {}: {error}", path.display())))
+        .map_err(|error| Error::Refused(format!("cannot read {}: {error}", path.display())))
 }
 
-fn absolute_input(path: &Path) -> Result<PathBuf, Stop> {
+fn absolute_input(path: &Path) -> Result<PathBuf, Error> {
     path.canonicalize()
-        .map_err(|error| Stop::Refused(format!("cannot resolve {}: {error}", path.display())))
+        .map_err(|error| Error::Refused(format!("cannot resolve {}: {error}", path.display())))
 }
 
-fn rows(value: &Value) -> Result<&[Value], Stop> {
+fn rows(value: &Value) -> Result<&[Value], Error> {
     value
         .as_array()
         .map(Vec::as_slice)
-        .ok_or_else(|| Stop::Failed("expected a JSON list".into()))
+        .ok_or_else(|| Error::Failed("expected a JSON list".into()))
 }
 
 fn field<'a>(value: &'a Value, name: &str) -> &'a str {
     value[name].as_str().unwrap_or("")
 }
 
-fn id_of(value: &Value) -> Result<&str, Stop> {
+fn id_of(value: &Value) -> Result<&str, Error> {
     let id = field(value, "id");
     if id.is_empty() {
-        Err(Stop::Refused("a bead has no ID".into()))
+        Err(Error::Refused("a bead has no ID".into()))
     } else {
         Ok(id)
     }
@@ -724,14 +780,22 @@ impl Created {
                 .find(|next| next.start > h.start && next.level <= 2)
                 .map_or(text.len(), |next| next.start);
             record.section = text[h.start..end].to_owned();
-            // A row is `| Key | convoy or bead | Bead ID | Title |`.
-            for line in record.section.lines() {
-                let cells: Vec<_> = line.split('|').map(str::trim).collect();
-                if let ["", key, "convoy" | "bead", id, ..] = cells[..]
-                    && !key.is_empty()
-                    && !id.is_empty()
+            for line in record.section.lines().filter(|line| line.starts_with('|')) {
+                let cells: Vec<_> = line
+                    .trim()
+                    .trim_matches('|')
+                    .split('|')
+                    .map(str::trim)
+                    .collect();
+                if cells.len() < 2
+                    || cells[0] == "Key"
+                    || cells[0].bytes().all(|b| b == b'-' || b == b':')
                 {
-                    record.ids.insert(key.to_owned(), id.to_owned());
+                    continue;
+                }
+                let id = if cells.len() >= 4 { cells[2] } else { cells[1] };
+                if !cells[0].is_empty() && !id.is_empty() {
+                    record.ids.insert(cells[0].to_owned(), id.to_owned());
                 }
             }
         }
@@ -760,16 +824,28 @@ impl Created {
     }
 }
 
-fn derive(args: &Args, env: &Env) -> Result<String, Stop> {
-    let city = absolute_input(&find_city(args.city.clone(), env)?)?;
+fn derive(args: &Args, env: &Env) -> Result<String, Error> {
+    let city = args
+        .city
+        .clone()
+        .or_else(|| {
+            env.get(OsStr::new("GC_CITY"))
+                .filter(|s| !s.is_empty())
+                .map(PathBuf::from)
+        })
+        .ok_or_else(|| Error::Refused("pass --city or set GC_CITY".into()))?;
+    let city = absolute_input(&city)?;
     let plan_path = absolute_input(&args.plan)?;
     let part = read_part(&read_input(&plan_path)?, args.part)?;
-    if !part
-        .slug
-        .bytes()
-        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+    if part.slug.is_empty()
+        || !part
+            .slug
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+        || part.slug == "."
+        || part.slug == ".."
     {
-        return Err(Stop::Refused(
+        return Err(Error::Refused(
             "the plan's slug is not a directory name".into(),
         ));
     }
@@ -783,7 +859,7 @@ fn derive(args: &Args, env: &Env) -> Result<String, Stop> {
     let repository = absolute_input(Path::new(root.stdout.trim()))?;
     let spec_path = absolute_input(&repository.join(&part.spec_path))?;
     let spec = read_spec(&read_input(&spec_path)?)?;
-    let gc = DeriveGc {
+    let mut gc = DeriveGc {
         city: &city,
         here: &repository,
         rig: &part.repository,
@@ -791,15 +867,25 @@ fn derive(args: &Args, env: &Env) -> Result<String, Stop> {
     };
     let listing = crate::rigs::listing_or(gc.city, || gc.json(&["rig", "list", "--json"]))?;
     let rigs = rows(listing.get("rigs").unwrap_or(&listing))?;
-    let rig = rigs
+    let matches: Vec<_> = rigs
         .iter()
-        .find(|rig| rig["hq"] != true && field(rig, "name") == part.repository)
-        .ok_or_else(|| {
-            Stop::Refused(format!(
+        .filter(|rig| field(rig, "name") == part.repository)
+        .collect();
+    let rig = match matches.as_slice() {
+        [rig] => *rig,
+        [] => {
+            return Err(Error::Refused(format!(
                 "{} is not a rig; upstream's script makes beads in a rig's scope alone",
                 part.repository
-            ))
-        })?;
+            )));
+        }
+        _ => {
+            return Err(Error::Refused(format!(
+                "several rigs are named {}",
+                part.repository
+            )));
+        }
+    };
     let epics = gc.json(&[
         "bd",
         "list",
@@ -813,7 +899,7 @@ fn derive(args: &Args, env: &Env) -> Result<String, Stop> {
     let epic = match rows(&epics)? {
         [epic] => epic,
         _ => {
-            return Err(Stop::Refused(format!(
+            return Err(Error::Refused(format!(
                 "expected exactly one feature epic for {}",
                 part.slug
             )));
@@ -822,23 +908,14 @@ fn derive(args: &Args, env: &Env) -> Result<String, Stop> {
     let priority = epic["priority"]
         .as_u64()
         .filter(|p| *p <= 4)
-        .ok_or_else(|| Stop::Refused("feature epic has no valid priority".into()))?
+        .ok_or_else(|| Error::Refused("feature epic has no valid priority".into()))?
         as u8;
     let member = format!("member:{}", part.repository);
-    let parts = gc.json(&[
-        "bd",
-        "--rig",
-        &part.repository,
-        "list",
-        "--label",
-        &part.slug,
-        "--label",
-        &member,
-        "-t",
-        "epic",
-        "--all",
-        "--json",
-    ])?;
+    let parts: Value = serde_json::from_str(&gc.bd(&[
+        "list", "--label", &part.slug, "--label", &member, "-t", "epic", "--all", "--json",
+    ])?)
+    .map_err(|error| Error::Failed(format!("part list: {error}")))?;
+    let number = part.number.to_string();
     let matches: Vec<_> = rows(&parts)?
         .iter()
         .filter(|bead| is_part(bead, part.number))
@@ -861,7 +938,7 @@ fn derive(args: &Args, env: &Env) -> Result<String, Stop> {
         // A superseded part can still have a Created Beads table on disk.
         // Reusing its keys would assign the amended plan to closed tasks.
         [bead] if bead["status"] == "closed" => {
-            return Err(Stop::Refused(format!(
+            return Err(Error::Refused(format!(
                 "part {} is closed and its tasks cannot be reused",
                 part.number
             )));
@@ -870,7 +947,7 @@ fn derive(args: &Args, env: &Env) -> Result<String, Stop> {
         [] if args.dry_run => None,
         [] => {
             let title = format!("{}: {} ({})", part.repository, part.title, part.slug);
-            let metadata = json!({"weforge.plan.part": part.number.to_string()}).to_string();
+            let metadata = json!({"weforge.plan.part": number}).to_string();
             let id = gc.bd(&[
                 "create",
                 &title,
@@ -890,12 +967,12 @@ fn derive(args: &Args, env: &Env) -> Result<String, Stop> {
             ])?;
             let id = id.trim();
             if id.is_empty() {
-                return Err(Stop::Failed("part create returned no ID".into()));
+                return Err(Error::Failed("part create returned no ID".into()));
             }
             Some(id.to_owned())
         }
         _ => {
-            return Err(Stop::Refused(format!(
+            return Err(Error::Refused(format!(
                 "several epics match part {}",
                 part.number
             )));
@@ -907,17 +984,22 @@ fn derive(args: &Args, env: &Env) -> Result<String, Stop> {
     let rig_root = absolute_input(Path::new(field(rig, "path")))?;
     let worktrees = absolute_input(&rig_root.join("worktrees"))?;
     if !worktrees.is_dir() {
-        return Err(Stop::Refused("the rig has no worktrees directory".into()));
+        return Err(Error::Refused("the rig has no worktrees directory".into()));
     }
     let work = worktrees.join(format!("weforge-build.{}.{}", part.slug, part.number));
     if !args.dry_run {
-        fs::create_dir_all(&work).map_err(failed)?;
+        fs::create_dir_all(&work)?;
     }
+    let work = if work.exists() {
+        absolute_input(&work)?
+    } else {
+        work
+    };
     let tasks_path = work.join("tasks.md");
     let before = match fs::read_to_string(&tasks_path) {
         Ok(text) => Created::read(&text),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Created::default(),
-        Err(error) => return Err(failed(error)),
+        Err(error) => return Err(error.into()),
     };
     let after = if args.dry_run {
         before.clone()
@@ -933,24 +1015,23 @@ fn derive(args: &Args, env: &Env) -> Result<String, Stop> {
                 spec_path,
                 plan_path,
                 priority,
-                time: crate::clock::now(env).map_err(failed)?.to_string(),
+                time: crate::clock::now(env)
+                    .map_err(|error| Error::Failed(error.to_string()))?
+                    .to_string(),
             },
         );
-        for (path, text) in [
-            (work.join("requirements.md"), files.requirements_md),
-            (
-                work.join("implementation-plan.md"),
-                files.implementation_plan_md,
-            ),
-            (tasks_path.clone(), before.carry(files.tasks_md)),
-        ] {
-            fs::write(path, text).map_err(failed)?;
-        }
+        fs::write(work.join("requirements.md"), files.requirements_md)?;
+        fs::write(
+            work.join("implementation-plan.md"),
+            files.implementation_plan_md,
+        )?;
+        fs::write(&tasks_path, before.carry(files.tasks_md))?;
         let formula = gc.json(&["formula", "show", "build-from-convoy", "--json"])?;
         let script = formula["search_paths"].as_array().into_iter().flatten().filter_map(Value::as_str)
             .map(|path| Path::new(path).join("../assets/scripts/create_beads_from_tasks.py"))
-            .find(|path| path.is_file()).ok_or_else(|| Stop::Refused("upstream's create_beads_from_tasks.py script cannot be found in formula search_paths".into()))?;
+            .find(|path| path.is_file()).ok_or_else(|| Error::Refused("upstream's create_beads_from_tasks.py script cannot be found in formula search_paths".into()))?;
         let script = absolute_input(&script)?;
+        gc.here = &work;
         for dry in [true, false] {
             let mut script_args = vec![
                 script.clone().into_os_string(),
@@ -978,7 +1059,7 @@ fn derive(args: &Args, env: &Env) -> Result<String, Stop> {
         .get(&convoy_key)
         .map(String::as_str)
         .or(args.dry_run.then_some("would be made"))
-        .ok_or_else(|| Stop::Refused("upstream's Created Beads table names no convoy".into()))?;
+        .ok_or_else(|| Error::Refused("upstream's Created Beads table names no convoy".into()))?;
     let mut output = format!(
         "part: {}\nconvoy: {convoy}\n",
         part_id.as_deref().unwrap_or("would be made")
@@ -989,7 +1070,7 @@ fn derive(args: &Args, env: &Env) -> Result<String, Stop> {
                 output.push_str(&format!("made: {} would be made\n", task.number));
                 continue;
             }
-            return Err(Stop::Refused(format!(
+            return Err(Error::Refused(format!(
                 "Created Beads table names no task {}",
                 task.number
             )));

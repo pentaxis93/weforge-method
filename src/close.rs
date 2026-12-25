@@ -31,7 +31,7 @@ use serde_json::Value;
 
 use crate::hand::Stop;
 use crate::litter::LITTER;
-use crate::process;
+use crate::{merged, process};
 
 pub type Env = HashMap<OsString, OsString>;
 
@@ -39,39 +39,6 @@ macro_rules! argv {
     ($($arg:expr),* $(,)?) => { [$(::std::ffi::OsString::from($arg)),*] };
 }
 pub(crate) use argv;
-
-/// The entry the command was asked for.
-pub enum Entry {
-    Build {
-        build_root: String,
-        rig: Option<String>,
-        discard: bool,
-    },
-    Hand(hand::Args),
-    Sweep {
-        dry_run: bool,
-    },
-}
-
-/// What the command was asked for.
-pub struct Args {
-    /// The city, when `GC_CITY` does not name it.
-    pub city: Option<PathBuf>,
-    pub entry: Entry,
-}
-
-/// Run the command; the status is its exit code.
-pub fn run(args: Args, env: &Env) -> i32 {
-    match args.entry {
-        Entry::Hand(hand_args) => hand::run(hand_args, args.city, env),
-        Entry::Build {
-            build_root,
-            rig,
-            discard,
-        } => build::run(build_root, rig, discard, args.city, env),
-        Entry::Sweep { dry_run } => sweep::run(dry_run, args.city, env),
-    }
-}
 
 /// What the steps of one run have already removed, or in a dry run would
 /// remove, so that a later step does not list it again.
@@ -233,6 +200,23 @@ pub fn say(line: &str) {
     let _ = std::io::stdout().flush();
 }
 
+/// A path a close was given, the city or the repository, as an absolute path
+/// that does not pass through a directory the close removes: one with a `..`
+/// in it, such as `--city ../../..` from inside a worktree, is resolved to its
+/// real path while it still exists; any other is kept as given, made absolute.
+pub fn lasting_path(path: PathBuf) -> Result<PathBuf, Stop> {
+    let failed = |error: std::io::Error| Stop::Failed(format!("{}: {error}", path.display()));
+    let absolute = std::path::absolute(&path).map_err(failed)?;
+    if absolute
+        .components()
+        .any(|part| part == std::path::Component::ParentDir)
+    {
+        fs::canonicalize(&absolute).map_err(failed)
+    } else {
+        Ok(absolute)
+    }
+}
+
 /// The city: `--city`, else `GC_CITY`.
 pub fn find_city(city: Option<PathBuf>, env: &Env) -> Result<PathBuf, Stop> {
     city.or_else(|| {
@@ -262,39 +246,51 @@ pub fn call_json(env: &Env, cwd: &Path, program: &str, args: &[OsString]) -> Res
 }
 
 /// `weforge-forge --repo <repo> <rest...>`.
-pub fn forge(env: &Env, repo: &Path, rest: &[&OsStr]) -> Result<Value, Stop> {
+pub fn forge<S: AsRef<OsStr>>(env: &Env, repo: &Path, rest: &[S]) -> Result<Value, Stop> {
     let mut args = argv!["--repo", repo].to_vec();
-    args.extend(rest.iter().map(|arg| arg.to_os_string()));
+    args.extend(rest.iter().map(|arg| arg.as_ref().to_os_string()));
     call_json(env, repo, "weforge-forge", &args)
 }
 
+/// The default branch of `repo` on its forge, and its head, a full commit.
+pub fn default_branch(env: &Env, repo: &Path) -> Result<(String, String), Stop> {
+    let answer = forge(env, repo, &["default-branch"])?;
+    let gave_no = |what: &str| Stop::Failed(format!("weforge-forge default-branch gave no {what}"));
+    let head = text(&answer, "head")
+        .filter(|head| head.len() == 40 && head.bytes().all(|byte| byte.is_ascii_hexdigit()))
+        .ok_or_else(|| gave_no("full head commit"))?;
+    let branch = text(&answer, "branch").ok_or_else(|| gave_no("branch"))?;
+    Ok((branch.to_string(), head.to_string()))
+}
+
+/// The branches of `repo` on its forge, each with its head.
+pub fn forge_branches(env: &Env, repo: &Path) -> Result<Vec<(String, String)>, Stop> {
+    let answer = forge(env, repo, &["branches"])?;
+    Ok(answer["branches"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|branch| Some((text(branch, "name")?, text(branch, "head")?)))
+        .map(|(name, head)| (name.to_string(), head.to_string()))
+        .collect())
+}
+
 /// Git in `repo`; the output of a command that exited 0 or one of `allowed`.
-pub fn git(
+pub fn git<S: AsRef<OsStr>>(
     env: &Env,
     repo: &Path,
-    rest: &[&OsStr],
+    rest: &[S],
     allowed: &[i32],
 ) -> Result<process::Output, Stop> {
     let mut args = argv!["-C", repo].to_vec();
-    args.extend(rest.iter().map(|arg| arg.to_os_string()));
+    args.extend(rest.iter().map(|arg| arg.as_ref().to_os_string()));
     call(env, repo, "git", &args, allowed)
 }
 
-/// Whether `ancestor` is an ancestor of, or the same as, `descendant` in
-/// `repo`. A commit the repository lacks is no ancestor.
-pub fn is_ancestor(env: &Env, repo: &Path, ancestor: &str, descendant: &str) -> bool {
-    git(
-        env,
-        repo,
-        &[
-            OsStr::new("merge-base"),
-            OsStr::new("--is-ancestor"),
-            OsStr::new(ancestor),
-            OsStr::new(descendant),
-        ],
-        &(1..=255).collect::<Vec<_>>(),
-    )
-    .is_ok_and(|output| output.status == 0)
+/// The commit `name` resolves to in `repo`, `None` where it names none.
+pub fn commit_at(env: &Env, repo: &Path, name: &str) -> Result<Option<String>, Stop> {
+    let output = git(env, repo, &["rev-parse", "--verify", "--quiet", name], &[1])?;
+    Ok(Some(output.stdout.trim().to_string()).filter(|commit| !commit.is_empty()))
 }
 
 /// Remove a worktree git lists, and what remains of its directory.
@@ -328,16 +324,7 @@ pub struct ListedWorktree {
 
 /// The worktrees git lists for `repo`, the main checkout first.
 pub fn list_worktrees(env: &Env, repo: &Path) -> Result<Vec<ListedWorktree>, Stop> {
-    let listing = git(
-        env,
-        repo,
-        &[
-            OsStr::new("worktree"),
-            OsStr::new("list"),
-            OsStr::new("--porcelain"),
-        ],
-        &[],
-    )?;
+    let listing = git(env, repo, &["worktree", "list", "--porcelain"], &[])?;
     Ok(listing
         .stdout
         .split("\n\n")
@@ -380,17 +367,31 @@ pub fn text<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
     value[key].as_str().filter(|text| !text.is_empty())
 }
 
+/// The bead's parent, from its `parent` field or its parent-child dependency.
+pub fn parent_of(bead: &Value) -> Option<String> {
+    text(bead, "parent")
+        .or_else(|| {
+            bead["dependencies"]
+                .as_array()?
+                .iter()
+                .find(|dependency| dependency["dependency_type"].as_str() == Some("parent-child"))?
+                ["id"]
+                .as_str()
+                .filter(|id| !id.is_empty())
+        })
+        .map(String::from)
+}
+
 /// The text of a bead's metadata field.
 pub fn meta<'a>(bead: &'a Value, key: &str) -> Option<&'a str> {
     text(&bead["metadata"], key)
 }
 
-/// `gc --city <city> ...`, for the store of one rig or, with no rig, of the
-/// city.
+/// `gc --city <city> ...`, run from the city, which no close removes, for the
+/// store of one rig or, with no rig, of the city. `city` is absolute.
 pub struct Gc<'a> {
     pub env: &'a Env,
     pub city: &'a Path,
-    pub here: &'a Path,
     pub rig: Option<&'a str>,
 }
 
@@ -398,7 +399,7 @@ impl Gc<'_> {
     pub fn call(&self, rest: &[&str]) -> Result<process::Output, Stop> {
         let mut args = argv!["--city", self.city].to_vec();
         args.extend(rest.iter().map(OsString::from));
-        call(self.env, self.here, "gc", &args, &[])
+        call(self.env, self.city, "gc", &args, &[])
     }
 
     pub fn json(&self, rest: &[&str]) -> Result<Value, Stop> {
@@ -452,11 +453,7 @@ pub fn remove_parked_refs(env: &Env, repo: &Path, task: &str, dry: bool) -> Resu
     let listing = git(
         env,
         repo,
-        &[
-            OsStr::new("for-each-ref"),
-            OsStr::new("--format=%(refname)"),
-            OsStr::new(&prefix),
-        ],
+        &["for-each-ref", "--format=%(refname)", &prefix],
         &[],
     )?;
     for name in listing.stdout.lines().filter(|name| !name.is_empty()) {
@@ -464,12 +461,7 @@ pub fn remove_parked_refs(env: &Env, repo: &Path, task: &str, dry: bool) -> Resu
             say(&format!("would-remove: parked-ref {name}"));
             continue;
         }
-        git(
-            env,
-            repo,
-            &[OsStr::new("update-ref"), OsStr::new("-d"), OsStr::new(name)],
-            &[],
-        )?;
+        git(env, repo, &["update-ref", "-d", name], &[])?;
         say(&format!("removed: parked-ref {name}"));
     }
     Ok(())
@@ -491,12 +483,7 @@ pub fn delete_branch(
         say(&format!("would-remove: branch {branch}"));
         return Ok(());
     }
-    git(
-        env,
-        repo,
-        &[OsStr::new("branch"), OsStr::new("-D"), OsStr::new(branch)],
-        &[],
-    )?;
+    git(env, repo, &["branch", "-D", branch], &[])?;
     say(&format!("removed: branch {branch}"));
     Ok(())
 }
@@ -516,12 +503,7 @@ pub fn change_beyond_litter(env: &Env, worktree: &Path) -> Result<Option<Change>
     let status = git(
         env,
         worktree,
-        &[
-            OsStr::new("status"),
-            OsStr::new("--porcelain"),
-            OsStr::new("-z"),
-            OsStr::new("--untracked-files=all"),
-        ],
+        &["status", "--porcelain", "-z", "--untracked-files=all"],
         &[],
     )?;
     let mut untracked = None;
@@ -655,7 +637,7 @@ pub fn level_check(
     let Some(current) = can_fast_forward(env, checkout, branch, commit)? else {
         return Ok(None);
     };
-    if is_ancestor(env, checkout, commit, &current) {
+    if merged::holds(env, checkout, &current, commit) {
         return match level {
             Level::Merged => Ok(None),
             Level::Head => Err(format!("it has commits past {}", short(commit))),
@@ -675,8 +657,7 @@ pub fn can_fast_forward(
     commit: &str,
 ) -> Result<Option<String>, String> {
     let run = |rest: &[&str], allowed: &[i32]| {
-        let rest: Vec<&OsStr> = rest.iter().map(OsStr::new).collect();
-        git(env, checkout, &rest, allowed).map_err(|error| error.to_string())
+        git(env, checkout, rest, allowed).map_err(|error| error.to_string())
     };
     let current = run(&["rev-parse", "HEAD"], &[])?.stdout.trim().to_string();
     if current == commit {
@@ -702,23 +683,14 @@ pub fn can_fast_forward(
 /// `git merge --ff-only` to `commit`; the reason is the first line of git's
 /// refusal.
 pub fn merge_ff_only(env: &Env, checkout: &Path, commit: &str) -> Result<(), String> {
-    git(
-        env,
-        checkout,
-        &[
-            OsStr::new("merge"),
-            OsStr::new("--ff-only"),
-            OsStr::new(commit),
-        ],
-        &[],
-    )
-    .map(|_| ())
-    .map_err(|error| {
-        error
-            .to_string()
-            .lines()
-            .next()
-            .unwrap_or("the merge was refused")
-            .to_string()
-    })
+    git(env, checkout, &["merge", "--ff-only", commit], &[])
+        .map(|_| ())
+        .map_err(|error| {
+            error
+                .to_string()
+                .lines()
+                .next()
+                .unwrap_or("the merge was refused")
+                .to_string()
+        })
 }

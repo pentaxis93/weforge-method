@@ -386,11 +386,17 @@ fn it_makes_the_part_runs_the_script_twice_and_reparents() {
     );
     assert!(f.work.join("requirements.md").is_file());
     assert!(f.work.join("implementation-plan.md").is_file());
-    let expected = format!(
-        "part: part-epic\nconvoy: part-convoy\nmade: 8.1 task-one\nmade: 8.2 task-two\nrig: weforge-commons\nvar: artifact_root={0}/\nvar: requirements_path={0}/requirements.md\nvar: plan_path={0}/implementation-plan.md\nvar: decomposition_path={0}/tasks.md\nvar: interaction_mode=autonomous\nvar: push=true\nvar: open_pr=true\n",
-        f.work.display()
+    let stdout = String::from_utf8(result.stdout).unwrap();
+    assert!(
+        stdout.starts_with("part: part-epic\nconvoy: part-convoy\n"),
+        "{stdout}"
     );
-    assert_eq!(String::from_utf8(result.stdout).unwrap(), expected);
+    assert!(stdout.contains("made: 8.1 task-one\n"), "{stdout}");
+    assert!(stdout.contains("made: 8.2 task-two\n"), "{stdout}");
+    assert!(
+        stdout.contains(&format!("var: artifact_root={}/\n", f.work.display())),
+        "{stdout}"
+    );
 }
 
 #[test]
@@ -423,6 +429,42 @@ fn a_rerun_reuses_the_part_and_makes_only_the_new() {
 }
 
 #[test]
+fn two_parts_of_one_rig_are_told_apart_by_their_number() {
+    let mut f = CommandFixture::new();
+    f.creation_answers(FIXTURE_PLAN, "part-epic");
+    f.replace_gc(
+        &[
+            "bd",
+            "--rig",
+            "weforge-commons",
+            "list",
+            "--label",
+            "loop-in-city",
+            "--label",
+            "member:weforge-commons",
+            "-t",
+            "epic",
+            "--all",
+            "--json",
+        ],
+        json!([
+            {"id": "different-part", "metadata": {"weforge.plan.part": "7"}},
+            {"id": "legacy-part", "metadata": {}},
+            {"id": "part-epic", "metadata": {"weforge.plan.part": "8"}}
+        ]),
+    );
+    let stdout = f.success(&[]);
+    assert!(stdout.starts_with("part: part-epic\n"));
+    assert!(!f.h.calls().iter().any(|call| {
+        call["argv"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|s| s == "create")
+    }));
+}
+
+#[test]
 fn a_part_number_stored_as_a_number_is_found() {
     // bd keeps `--set-metadata weforge.plan.part=8` as the number 8, so a part
     // made by hand at a plan's approval carries no string.
@@ -444,8 +486,7 @@ fn a_part_number_stored_as_a_number_is_found() {
             "--json",
         ],
         json!([
-            {"id": "different-part", "metadata": {"weforge.plan.part": "7"}},
-            {"id": "unnumbered-part", "metadata": {}},
+            {"id": "different-part", "metadata": {"weforge.plan.part": 7}},
             {"id": "part-epic", "metadata": {"weforge.plan.part": 8}}
         ]),
     );
@@ -650,6 +691,18 @@ fn the_checkout_gains_no_file() {
 }
 
 #[test]
+fn it_prints_the_part_the_convoy_and_the_sling() {
+    let mut f = CommandFixture::new();
+    f.creation_answers(FIXTURE_PLAN, "part-epic");
+    let stdout = f.success(&[]);
+    let expected = format!(
+        "part: part-epic\nconvoy: part-convoy\nmade: 8.1 task-one\nmade: 8.2 task-two\nrig: weforge-commons\nvar: artifact_root={0}/\nvar: requirements_path={0}/requirements.md\nvar: plan_path={0}/implementation-plan.md\nvar: decomposition_path={0}/tasks.md\nvar: interaction_mode=autonomous\nvar: push=true\nvar: open_pr=true\n",
+        f.work.display()
+    );
+    assert_eq!(stdout, expected);
+}
+
+#[test]
 fn a_failing_script_exits_1() {
     let mut f = CommandFixture::new();
     f.creation_answers(FIXTURE_PLAN, "part-epic");
@@ -819,6 +872,16 @@ fn fixture_files() -> weforge_method::derive::Files {
     )
 }
 
+#[test]
+fn the_plan_header_supplies_the_slug_and_spec_path() {
+    let part = read_part(FIXTURE_PLAN, 8).unwrap();
+    assert_eq!(part.slug, "loop-in-city");
+    assert_eq!(
+        part.spec_path,
+        PathBuf::from("tests/fixtures/derive/spec.md")
+    );
+}
+
 fn payload(tasks_md: &str) -> Value {
     serde_json::from_str(
         tasks_md
@@ -868,6 +931,43 @@ fn a_brief_is_carried_verbatim() {
         brief(&format!("#### Task 8.2:{last}"))
     );
     assert_eq!(payload["convoys"][0]["beads"].as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn the_requirements_file_is_the_specs_and_the_parts_text() {
+    let files = fixture_files();
+    assert_eq!(
+        between(
+            &files.requirements_md,
+            "## Problem Statement\n",
+            "## Solution\n"
+        ),
+        between(FIXTURE_SPEC, "## Intent\n", "## Non-goals\n")
+    );
+    assert_eq!(
+        between(&files.requirements_md, "## Solution\n", "## User Stories\n"),
+        between(
+            FIXTURE_PLAN,
+            "### Part 8: weforge-commons, carry the plan's text\n",
+            "**Requirements**\n"
+        )
+    );
+    assert_eq!(
+        between(
+            &files.requirements_md,
+            "## User Stories\n",
+            "## Out Of Scope\n"
+        ),
+        between(FIXTURE_PLAN, "**Requirements**\n", "#### Task 8.1:")
+    );
+    assert_eq!(
+        between(
+            &files.requirements_md,
+            "## Out Of Scope\n",
+            "## Other Notes\n"
+        ),
+        between(FIXTURE_SPEC, "## Non-goals\n", "## Later\n")
+    );
 }
 
 #[test]

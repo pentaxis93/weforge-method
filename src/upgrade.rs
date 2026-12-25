@@ -648,7 +648,6 @@ impl Account {
         Gc {
             env,
             city: &city.path,
-            here: &city.path,
             rig: None,
         }
         .call(rest)
@@ -970,7 +969,6 @@ impl Account {
             let gc = Gc {
                 env: &env,
                 city: &city.path,
-                here: &city.path,
                 rig: None,
             };
             let listing = gc.json(&["rig", "list", "--json"])?;

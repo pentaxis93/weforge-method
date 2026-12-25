@@ -54,16 +54,18 @@ use serde_json::Value;
 use super::build::{self, Confirmed};
 use super::{
     Busy, Change, Env, Gc, HAND_PREFIX, Handled, Level, ListedWorktree, bring_level_mode,
-    change_beyond_litter, delete_branch, find_city, forge, git, is_ancestor, level_check,
-    list_worktrees, listed_worktrees, meta, real, remove_linked_worktree, remove_parked_refs, say,
-    short, text,
+    change_beyond_litter, commit_at, default_branch, delete_branch, find_city, forge,
+    forge_branches, git, lasting_path, level_check, list_worktrees, listed_worktrees, meta,
+    parent_of, real, remove_linked_worktree, remove_parked_refs, say, short, text,
 };
 use crate::capacity::routes;
 use crate::capacity::table::{self, Shape};
 use crate::hand::Stop;
 use crate::litter::{LITTER, only_litter};
+use crate::merged;
 use crate::policy::hands;
 use crate::state;
+use crate::wait::MERGED_COMMIT;
 use crate::workspace;
 
 /// The process table a sweep reads, `/proc` unless `WEFORGE_CLOSE_PROC` names
@@ -120,7 +122,6 @@ struct OpenPart {
 struct Sweep<'a> {
     env: &'a Env,
     city: PathBuf,
-    here: PathBuf,
     dry: bool,
     handled: Handled,
     failed: Cell<bool>,
@@ -153,8 +154,7 @@ struct Sweep<'a> {
 }
 
 fn sweep(dry: bool, city: Option<PathBuf>, env: &Env) -> Result<bool, Stop> {
-    let here = std::env::current_dir().map_err(|error| Stop::Failed(error.to_string()))?;
-    let city = find_city(city, env)?;
+    let city = lasting_path(find_city(city, env)?)?;
     // Only under a policy does the hand command take the lock.
     let records = table::load(&city)
         .ok()
@@ -163,7 +163,6 @@ fn sweep(dry: bool, city: Option<PathBuf>, env: &Env) -> Result<bool, Stop> {
     let mut s = Sweep {
         env,
         city,
-        here,
         dry,
         handled: Handled::default(),
         failed: Cell::new(false),
@@ -224,10 +223,6 @@ fn sweep(dry: bool, city: Option<PathBuf>, env: &Env) -> Result<bool, Stop> {
     Ok(s.failed.get())
 }
 
-fn full_commit(text: &str) -> bool {
-    text.len() == 40 && text.bytes().all(|byte| byte.is_ascii_hexdigit())
-}
-
 impl Sweep<'_> {
     /// Where the sweep is bounded, say on standard error what it reads next,
     /// so that a caller that kills it at its time knows where it was; and
@@ -264,7 +259,6 @@ impl Sweep<'_> {
         Gc {
             env: self.env,
             city: &self.city,
-            here: &self.here,
             rig,
         }
     }
@@ -330,11 +324,9 @@ impl Sweep<'_> {
                 self.add_changes(&epics);
             }
             for bead in beads.as_array().into_iter().flatten() {
-                if let (Some(rig), Some(id), Some(commit)) = (
-                    rig.as_deref(),
-                    text(bead, "id"),
-                    meta(bead, "weforge.close.merged_commit"),
-                ) {
+                if let (Some(rig), Some(id), Some(commit)) =
+                    (rig.as_deref(), text(bead, "id"), meta(bead, MERGED_COMMIT))
+                {
                     self.open_parts.push(OpenPart {
                         rig: rig.to_string(),
                         id: id.to_string(),
@@ -346,9 +338,9 @@ impl Sweep<'_> {
 
         for index in 0..self.repos.len() {
             let path = self.repos[index].path.clone();
-            let read = self.forge_head(&path);
+            let read = default_branch(self.env, &path).map_err(|error| error.to_string());
             let branches = if self.repos[index].owned {
-                self.forge_branch_list(&path)
+                forge_branches(self.env, &path).map_err(|error| error.to_string())
             } else {
                 Ok(Vec::new())
             };
@@ -450,29 +442,6 @@ impl Sweep<'_> {
                     .push(Repo::new(None, &repo.to_string_lossy(), false));
             }
         }
-    }
-
-    fn forge_head(&self, repo: &Path) -> Result<(String, String), String> {
-        let answer = forge(self.env, repo, &[OsStr::new("default-branch")])
-            .map_err(|error| error.to_string())?;
-        let branch =
-            text(&answer, "branch").ok_or("weforge-forge default-branch gave no branch")?;
-        let head = text(&answer, "head")
-            .filter(|head| full_commit(head))
-            .ok_or("weforge-forge default-branch gave no full head commit")?;
-        Ok((branch.to_string(), head.to_string()))
-    }
-
-    fn forge_branch_list(&self, repo: &Path) -> Result<Vec<(String, String)>, String> {
-        let answer =
-            forge(self.env, repo, &[OsStr::new("branches")]).map_err(|error| error.to_string())?;
-        Ok(answer["branches"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|branch| Some((text(branch, "name")?, text(branch, "head")?)))
-            .map(|(name, head)| (name.to_string(), head.to_string()))
-            .collect())
     }
 
     /// The linked worktrees git lists for `repo` that lie under a worktrees
@@ -728,11 +697,9 @@ impl Sweep<'_> {
                 let failed = build::close_confirmed(&Confirmed {
                     env: self.env,
                     city: &self.city,
-                    here: &self.here,
                     rig,
                     repo: path,
                     helper: &helper,
-                    helper_id,
                     merged,
                     default_branch,
                     dry: self.dry,
@@ -816,7 +783,7 @@ impl Sweep<'_> {
                 continue;
             };
             let part = self.store(Some(rig)).show(&parent)?;
-            let merged = meta(&part, "weforge.close.merged_commit").is_some()
+            let merged = meta(&part, MERGED_COMMIT).is_some()
                 || text(&part, "close_reason")
                     .is_some_and(|reason| reason.starts_with("Merged as "));
             if merged {
@@ -913,19 +880,17 @@ impl Sweep<'_> {
                 {
                     continue;
                 }
-                let tip = self.branch_tip(&repo.path, branch);
+                let reference = format!("refs/heads/{branch}");
+                let tip = || commit_at(self.env, &repo.path, &reference);
                 // Merged by `close hand`'s rule: the branch's tip is on the
                 // default branch, and the worktree holds that tip and no change.
-                let merged = tip.as_deref().is_some_and(|tip| {
-                    tip == worktree.head && is_ancestor(self.env, &repo.path, tip, head)
-                });
+                let merged = tip().is_ok_and(|tip| tip.as_deref() == Some(&worktree.head))
+                    && merged::holds(self.env, &repo.path, head, &worktree.head);
                 if !merged || !matches!(self.unchanged(&worktree.path), Ok(true)) {
                     continue;
                 }
-                let still = || {
-                    let tip = self.commit_at(&repo.path, &format!("refs/heads/{branch}"))?;
-                    Ok(tip.as_deref() == Some(&worktree.head) && self.as_listed(&worktree)?)
-                };
+                let still =
+                    || Ok(tip()?.as_deref() == Some(&worktree.head) && self.as_listed(&worktree)?);
                 let Some(_held) =
                     self.clear("worktree", repo.rig.as_deref(), &worktree.path, &still)
                 else {
@@ -944,28 +909,6 @@ impl Sweep<'_> {
                 }
             }
         }
-    }
-
-    fn branch_tip(&self, repo: &Path, branch: &str) -> Option<String> {
-        self.commit_at(repo, &format!("refs/heads/{branch}"))
-            .ok()
-            .flatten()
-    }
-
-    /// The commit `name` resolves to in `repo`, `None` where it names none.
-    fn commit_at(&self, repo: &Path, name: &str) -> Result<Option<String>, Stop> {
-        let output = git(
-            self.env,
-            repo,
-            &[
-                OsStr::new("rev-parse"),
-                OsStr::new("--verify"),
-                OsStr::new("--quiet"),
-                OsStr::new(name),
-            ],
-            &[1],
-        )?;
-        Ok(Some(output.stdout.trim().to_string()).filter(|commit| !commit.is_empty()))
     }
 
     fn remove_branch(&self, repo: &Path, branch: &str) -> Result<(), Stop> {
@@ -994,7 +937,7 @@ impl Sweep<'_> {
     /// Whether `worktree` still holds the head it was listed with and no
     /// change.
     fn as_listed(&self, worktree: &ListedWorktree) -> Result<bool, Stop> {
-        let head = self.commit_at(&worktree.path, "HEAD")?;
+        let head = commit_at(self.env, &worktree.path, "HEAD")?;
         Ok(head.as_deref() == Some(&worktree.head) && self.unchanged(&worktree.path)?)
     }
 
@@ -1037,7 +980,7 @@ impl Sweep<'_> {
                         continue;
                     }
                 }
-                if !is_ancestor(self.env, &repo.path, &worktree.head, head) {
+                if !merged::holds(self.env, &repo.path, head, &worktree.head) {
                     say(&format!(
                         "left: worktree {path}: its head {} is not on the default branch",
                         short(&worktree.head)
@@ -1082,12 +1025,7 @@ impl Sweep<'_> {
         let main = git(
             self.env,
             &repo.path,
-            &[
-                OsStr::new("symbolic-ref"),
-                OsStr::new("--short"),
-                OsStr::new("--quiet"),
-                OsStr::new("HEAD"),
-            ],
+            &["symbolic-ref", "--short", "--quiet", "HEAD"],
             &[1],
         )?;
         if !main.stdout.trim().is_empty() {
@@ -1105,9 +1043,9 @@ impl Sweep<'_> {
             self.env,
             &repo.path,
             &[
-                OsStr::new("for-each-ref"),
-                OsStr::new("--format=%(refname) %(objectname)"),
-                OsStr::new("refs/heads"),
+                "for-each-ref",
+                "--format=%(refname) %(objectname)",
+                "refs/heads",
             ],
             &[],
         )?;
@@ -1124,7 +1062,7 @@ impl Sweep<'_> {
             {
                 continue;
             }
-            if !is_ancestor(self.env, &repo.path, tip, head) {
+            if !merged::holds(self.env, &repo.path, head, tip) {
                 say(&format!(
                     "left: branch {branch}: its tip {} is not on the default branch",
                     short(tip)
@@ -1151,7 +1089,7 @@ impl Sweep<'_> {
                 if self.handled.has_forge_branch(&repo.path, name) {
                     continue;
                 }
-                if !is_ancestor(self.env, &repo.path, tip, head) {
+                if !merged::holds(self.env, &repo.path, head, tip) {
                     say(&format!(
                         "left: forge-branch {name}: its head {} is not on the default branch",
                         short(tip)
@@ -1166,12 +1104,7 @@ impl Sweep<'_> {
                 let removed = forge(
                     self.env,
                     &repo.path,
-                    &[
-                        OsStr::new("delete-ref"),
-                        OsStr::new(&reference),
-                        OsStr::new("--lease"),
-                        OsStr::new(tip),
-                    ],
+                    &["delete-ref", &reference, "--lease", tip],
                 );
                 match removed {
                     Ok(_) => say(&format!("removed: forge-branch {name}")),
@@ -1273,7 +1206,12 @@ impl Sweep<'_> {
         if roots.is_empty() {
             return;
         }
-        let table = self.process_table();
+        let mut table: Vec<(i32, Vec<String>)> = self
+            .processes()
+            .into_iter()
+            .map(|(pid, entry)| (pid, arguments(&entry)))
+            .collect();
+        table.sort_by_key(|(pid, _)| *pid);
         for root in &roots {
             let root = root.to_string_lossy().trim_end_matches('/').to_string();
             let mut restarters = Vec::new();
@@ -1335,34 +1273,19 @@ impl Sweep<'_> {
         roots
     }
 
-    /// Each process's ID and arguments, from the process table.
-    fn process_table(&self) -> Vec<(i32, Vec<String>)> {
+    /// Each process's ID and its directory in the process table.
+    fn processes(&self) -> Vec<(i32, PathBuf)> {
         let proc = self
             .env
             .get(OsStr::new(PROC))
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from("/proc"));
-        let mut table = Vec::new();
-        for entry in children(&proc) {
-            let Some(pid) = entry
-                .file_name()
-                .and_then(OsStr::to_str)
-                .and_then(|name| name.parse::<i32>().ok())
-            else {
-                continue;
-            };
-            let Ok(bytes) = fs::read(entry.join("cmdline")) else {
-                continue;
-            };
-            let argv = bytes
-                .split(|byte| *byte == 0)
-                .filter(|arg| !arg.is_empty())
-                .map(|arg| String::from_utf8_lossy(arg).into_owned())
-                .collect();
-            table.push((pid, argv));
-        }
-        table.sort_by_key(|(pid, _)| *pid);
-        table
+            .map_or_else(|| PathBuf::from("/proc"), PathBuf::from);
+        children(&proc)
+            .into_iter()
+            .filter_map(|entry| {
+                let pid = entry.file_name()?.to_str()?.parse().ok()?;
+                Some((pid, entry))
+            })
+            .collect()
     }
 
     // 10. The pack cache.
@@ -1428,12 +1351,7 @@ impl Sweep<'_> {
 
     /// Append the litter's exclusion to the repository's own ignore file, once.
     fn write_exclusion(&self, repo: &Path) -> Result<(), Stop> {
-        let common = git(
-            self.env,
-            repo,
-            &[OsStr::new("rev-parse"), OsStr::new("--git-common-dir")],
-            &[],
-        )?;
+        let common = git(self.env, repo, &["rev-parse", "--git-common-dir"], &[])?;
         let common = PathBuf::from(common.stdout.trim());
         let common = if common.is_absolute() {
             common
@@ -1468,12 +1386,7 @@ impl Sweep<'_> {
         let status = git(
             self.env,
             &repo.path,
-            &[
-                OsStr::new("status"),
-                OsStr::new("--porcelain"),
-                OsStr::new("-z"),
-                OsStr::new("--untracked-files=all"),
-            ],
+            &["status", "--porcelain", "-z", "--untracked-files=all"],
             &[],
         )?;
         for entry in status.stdout.split('\0') {
@@ -1561,21 +1474,8 @@ impl Sweep<'_> {
     /// resolves, from the process table. A process whose links cannot be read
     /// is not this account's, and is not counted.
     fn paths_in_use(&self) -> Vec<PathBuf> {
-        let proc = self
-            .env
-            .get(OsStr::new(PROC))
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from("/proc"));
         let mut paths = Vec::new();
-        for entry in children(&proc) {
-            if entry
-                .file_name()
-                .and_then(OsStr::to_str)
-                .and_then(|name| name.parse::<i32>().ok())
-                .is_none()
-            {
-                continue;
-            }
+        for (_, entry) in self.processes() {
             let links = ["cwd", "exe"].map(|name| entry.join(name));
             paths.extend(
                 links
@@ -1583,24 +1483,32 @@ impl Sweep<'_> {
                     .chain(children(&entry.join("fd")))
                     .filter_map(|link| fs::read_link(link).ok()),
             );
-            if let Ok(bytes) = fs::read(entry.join("cmdline")) {
-                paths.extend(
-                    bytes
-                        .split(|byte| *byte == 0)
-                        .map(String::from_utf8_lossy)
-                        .flat_map(|arg| {
-                            let value = arg.split_once('=').map(|(_, value)| value.to_string());
-                            [Some(arg.into_owned()), value]
-                        })
-                        .flatten()
-                        .map(PathBuf::from)
-                        .filter(|arg| arg.is_absolute())
-                        .flat_map(|arg| [real(&arg), arg]),
-                );
-            }
+            paths.extend(
+                arguments(&entry)
+                    .into_iter()
+                    .flat_map(|arg| {
+                        let value = arg.split_once('=').map(|(_, value)| value.to_string());
+                        [Some(arg), value]
+                    })
+                    .flatten()
+                    .map(PathBuf::from)
+                    .filter(|arg| arg.is_absolute())
+                    .flat_map(|arg| [real(&arg), arg]),
+            );
         }
         paths
     }
+}
+
+/// The arguments of the process whose directory in the process table is
+/// `entry`; none when they cannot be read.
+fn arguments(entry: &Path) -> Vec<String> {
+    fs::read(entry.join("cmdline"))
+        .unwrap_or_default()
+        .split(|byte| *byte == 0)
+        .filter(|arg| !arg.is_empty())
+        .map(|arg| String::from_utf8_lossy(arg).into_owned())
+        .collect()
 }
 
 impl Repo {
@@ -1679,20 +1587,6 @@ fn children(dir: &Path) -> Vec<PathBuf> {
         .collect();
     found.sort();
     found
-}
-
-/// The bead's parent, from its `parent` field or its parent-child dependency.
-fn parent_of(bead: &Value) -> Option<String> {
-    text(bead, "parent")
-        .or_else(|| {
-            bead["dependencies"]
-                .as_array()?
-                .iter()
-                .find(|dependency| dependency["dependency_type"].as_str() == Some("parent-child"))?
-                ["id"]
-                .as_str()
-        })
-        .map(String::from)
 }
 
 /// Whether the process is what restarts the store server of the scope at

@@ -22,7 +22,7 @@ struct Cli {
     /// The city, when GC_CITY does not name it.
     #[arg(long, value_name = "PATH")]
     city: Option<PathBuf>,
-    /// Show what a run would make, and write nothing.
+    /// Render the inputs and preview store changes through upstream's dry run.
     #[arg(long)]
     dry_run: bool,
 }

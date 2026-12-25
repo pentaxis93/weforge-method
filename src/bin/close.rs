@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use weforge_method::close::{Args, Entry, hand, run};
+use weforge_method::close::{build, hand, sweep};
 
 #[derive(Parser)]
 #[command(
@@ -49,9 +49,9 @@ enum Command {
         /// Remove the branches at any tip, on a recorded decision.
         #[arg(long)]
         discard: bool,
-        /// The run a session's own close handed on, which mails the Mayor if it does not finish.
-        #[arg(long, hide = true)]
-        detached: bool,
+        /// The process of a session's own close, which handed it on to this run.
+        #[arg(long, hide = true, value_name = "PID")]
+        detached: Option<u32>,
     },
     /// Remove what no entry names.
     Sweep {
@@ -64,16 +64,12 @@ enum Command {
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let env = std::env::vars_os().collect::<HashMap<_, _>>();
-    let entry = match cli.entry {
+    let status = match cli.entry {
         Command::Build {
             build_root,
             rig,
             discard,
-        } => Entry::Build {
-            build_root,
-            rig,
-            discard,
-        },
+        } => build::run(build_root, rig, discard, cli.city, &env),
         Command::Hand {
             target,
             slug,
@@ -81,22 +77,19 @@ fn main() -> ExitCode {
             proposal,
             discard,
             detached,
-        } => Entry::Hand(hand::Args {
-            target,
-            slug,
-            repo,
-            proposal,
-            discard,
-            detached,
-        }),
-        Command::Sweep { dry_run } => Entry::Sweep { dry_run },
+        } => hand::run(
+            hand::Args {
+                target,
+                slug,
+                repo,
+                proposal,
+                discard,
+                detached,
+            },
+            cli.city,
+            &env,
+        ),
+        Command::Sweep { dry_run } => sweep::run(dry_run, cli.city, &env),
     };
-    let status = run(
-        Args {
-            city: cli.city,
-            entry,
-        },
-        &env,
-    );
     ExitCode::from(status as u8)
 }

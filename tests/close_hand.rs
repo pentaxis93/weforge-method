@@ -2409,24 +2409,22 @@ fn a_run_that_cannot_start_mails_without_the_start_lock() {
             thread::sleep(Duration::from_millis(20));
         }
         fs::remove_file(&program).unwrap();
+        let start = Instant::now();
+        while f.mails().is_empty() {
+            assert!(start.elapsed() < Duration::from_secs(20), "no mail");
+            thread::sleep(Duration::from_millis(50));
+        }
+
+        // While the mail is under way, the lock is free.
+        let file = fs::File::open(&lock).unwrap();
+        // SAFETY: the file owns the descriptor for the call.
+        let taken = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
+        assert_eq!(taken, 0, "the start lock is held while the mail is sent");
         close.join().unwrap()
     });
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    let lines = stdout(&output);
-    let child = lines.last().unwrap().strip_prefix("detached: ").unwrap();
-    let start = Instant::now();
-    while f.mails().is_empty() {
-        assert!(start.elapsed() < Duration::from_secs(20), "no mail");
-        thread::sleep(Duration::from_millis(50));
-    }
-
-    // While the mail is under way, the lock is free.
-    let file = fs::File::open(&lock).unwrap();
-    // SAFETY: the file owns the descriptor for the call.
-    let taken = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
-    assert_eq!(taken, 0, "the start lock is held while the mail is sent");
-    drop(file);
-    wait_for_end(child);
+    // The session is there to read why, and nothing says it detached.
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert_eq!(stdout(&output), Vec::<String>::new());
     assert_eq!(
         f.mails(),
         [report("could not start the run that does its steps")]

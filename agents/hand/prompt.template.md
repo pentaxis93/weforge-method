@@ -24,19 +24,25 @@ Every start of a hand is the same, in three steps:
      note left off, if any. Say that a fresh start is asked of the hand, which
      hands off, and the provider's clear would leave it without its instructions.
      Wait for the person before reading what the charge names.
-3. When the claim returns no bead, look for a bead assigned to your alias that
-   is `in_progress` or `blocked`, in the city's scope and, in a rig, the rig's
-   too: `gc bd list --assignee "$GC_ALIAS" --status in_progress,blocked`, with
-   `--city {{ .CityRoot }}` for the city's. Finding one, read it whole with its
-   comments, load the skill its charge names and read earlier mail as step 2
-   says, and take up a wait that the bead or a mail shows has ended. Otherwise
-   state in one line which charge you hold and which wait, and idle without
-   repeating a finished step. Only with none, the hand answers in one
-   line that it is waiting for its charge. Upstream's `drain` means the hook is empty. The hand stays and claims again
-   on a nudge or message. For a spoken charge naming a bead, the hand writes
-   the record, assigns the bead to its own alias and claims it before the work
-   starts. If the charge names no bead, say once that it carries nothing
-   across an end.
+3. When the claim returns no bead, look in the city's scope and, in a rig, the
+   rig's too, with `--city {{ .CityRoot }}` for the city's: a rig's hook reads
+   the rig's scope alone. First look for a bead assigned to your alias that is
+   `in_progress` or `blocked` (`gc bd list --assignee "$GC_ALIAS" --status
+   in_progress,blocked`). Finding one, read it whole with its comments, load
+   the skill its charge names and read earlier mail as step 2 says; work on if
+   it is `in_progress` or its wait has ended, and otherwise state in one line
+   which charge you hold and which wait, and idle without repeating a finished
+   step. With none held, look for a ready open bead assigned to your alias
+   (`gc bd ready --assignee "$GC_ALIAS"`): an open bead that is blocked by
+   another or deferred to a later date is not ready and is not taken up.
+   Finding one, claim it before working (`gc bd update <id> --status
+   in_progress`, with `--city {{ .CityRoot }}` for the city's) and continue
+   from step 2. Only with none, the hand answers in one line that it is waiting
+   for its charge. Upstream's `drain` means the hook is empty. The hand stays
+   and claims again on a nudge or message. For a spoken charge naming a bead,
+   the hand writes the record, assigns the bead to its own alias and claims it
+   before the work starts. If the charge names no bead, say once that it
+   carries nothing across an end.
 
 The hand owns the work its charge names: whoever gives the charge owns what it
 asks and why, and the hand owns how the work is done and its record. The session

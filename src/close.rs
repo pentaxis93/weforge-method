@@ -144,9 +144,9 @@ pub struct Busy {
 }
 
 impl Busy {
-    /// The statuses of a bead that is an open task, as `bd list --status` takes
-    /// them.
-    pub const OPEN_TASKS: &'static str = "open,in_progress,blocked";
+    /// The statuses of a bead that is an open task, deferred among them, as
+    /// `bd list --status` takes them.
+    pub const OPEN_TASKS: &'static str = "open,in_progress,blocked,deferred";
 
     /// Add where the open sessions of `list` (`gc session list --json`) work,
     /// except a closed session and one `skip` names. `work_dir` is stamped at

@@ -141,9 +141,9 @@ struct Sweep<'a> {
     scopes: Vec<PathBuf>,
     /// Where open sessions and open beads work.
     busy: Busy,
-    /// Open (open, in_progress, blocked) bead IDs and parents in each rig, read
-    /// once in `read()` and reused to pass over builds whose convoy and part
-    /// are no longer open and to attribute parked refs of open tasks.
+    /// Open (open, in_progress, blocked, deferred) bead IDs and parents in each
+    /// rig, read once in `read()` and reused to pass over builds whose convoy
+    /// and part are no longer open and to attribute parked refs of open tasks.
     open_beads: HashMap<String, HashMap<String, Option<String>>>,
     /// `(rig, part)` of every confirmed merged build seen in step 1, so step 2
     /// still removes any leftover item worktree whose build was passed over.

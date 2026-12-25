@@ -196,7 +196,8 @@ printed while the later steps still run:
    weforge.close.merged_commit`.
 
 A worktree or working directory that an open session works in, or that an open
-task names (`work_dir` of an open bead in the rig's store or the city's), is not
+task names (`work_dir` of an open, in-progress, blocked or deferred bead in the
+rig's store or the city's), is not
 removed: it is left with `left: <path>: an open session names it` or `an open
 task names it`. The session the close runs in
 (`GC_SESSION_ID`, or `GC_ALIAS`) and the build's own beads, its root, its helper
@@ -279,7 +280,7 @@ what an earlier step handled:
     environment's own directory on scratch takes a one-word name. The slug is
     live, and owns its entries without removing them, while any bead of any
     type that carries it, or records it as `weforge.publish.slug` as a publish
-    under way does, is open, in progress or blocked, and while a hand session
+    under way does, is open, in progress, blocked or deferred, and while a hand session
     open under `weforge-method.<slug>` names it. The longest slug that matches
     owns the entry, so `old-feature-two-notes` is `old-feature-two`'s and not
     `old-feature`'s. An entry no slug owns, or whose slug is live, is not the
@@ -305,8 +306,9 @@ wake's doctor run mails the Mayor when it is 70 percent full.
 
 It never removes a worktree or a feature's scratch that an open session names
 (`gc session list`: its `work_dir` or its `worker_dir`, the directory its
-process works in) or an open bead names by `work_dir`, or by `gc.work_dir` where
-a session claimed it, or that a running process works in, or anything holding a
+process works in) or an open, in-progress, blocked or deferred bead names by
+`work_dir`, or by `gc.work_dir` where a session claimed it, or that a running
+process works in, or anything holding a
 commit the default branch lacks, and says so with `left:`. A session or bead
 names a worktree when its directory is the worktree or lies inside it.
 A process works in a path when its working directory, its program, a file it

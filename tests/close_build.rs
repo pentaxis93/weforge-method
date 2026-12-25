@@ -456,7 +456,7 @@ impl Fixture {
                 "-n",
                 "0",
                 "--status",
-                "open,in_progress,blocked",
+                "open,in_progress,blocked,deferred",
             ]);
             self.gc(&args, "[]", 0);
         }
@@ -475,7 +475,7 @@ impl Fixture {
                 "-n",
                 "0",
                 "--status",
-                "open,in_progress,blocked",
+                "open,in_progress,blocked,deferred",
             ]),
             self.gc_call(&[
                 "bd",
@@ -484,7 +484,7 @@ impl Fixture {
                 "-n",
                 "0",
                 "--status",
-                "open,in_progress,blocked",
+                "open,in_progress,blocked,deferred",
             ]),
         ]
     }
@@ -1504,7 +1504,7 @@ fn guarded(f: &mut Fixture, sessions: Value, beads: Value) {
             "-n",
             "0",
             "--status",
-            "open,in_progress,blocked",
+            "open,in_progress,blocked,deferred",
         ],
         &beads.to_string(),
         0,
@@ -1517,7 +1517,7 @@ fn guarded(f: &mut Fixture, sessions: Value, beads: Value) {
             "-n",
             "0",
             "--status",
-            "open,in_progress,blocked",
+            "open,in_progress,blocked,deferred",
         ],
         "[]",
         0,
@@ -1580,6 +1580,40 @@ fn a_worktree_an_open_task_names_is_left() {
     );
     assert!(f.items[1].exists());
     assert!(!f.items[0].exists() && !f.delivery.exists());
+}
+
+#[test]
+fn a_worktree_a_deferred_task_names_is_left() {
+    let mut f = Fixture::merged();
+    let beads = json!([
+        {"id": "later-task", "status": "deferred",
+         "metadata": {"work_dir": f.items[1].display().to_string()}},
+    ]);
+    guarded(&mut f, json!([]), beads);
+
+    let output = f.run(&["build", ROOT, "--rig", RIG]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    line_at(
+        &lines,
+        &format!(
+            "left: worktree {}: an open task names it",
+            f.items[1].display()
+        ),
+    );
+    assert!(f.items[1].exists());
+    assert!(!f.items[0].exists() && !f.delivery.exists());
+    assert!(
+        f.calls().iter().any(|(tool, args)| {
+            tool == "gc"
+                && args
+                    .windows(2)
+                    .any(|pair| pair == ["--status", "open,in_progress,blocked,deferred"])
+        }),
+        "close build did not ask for deferred beads: {:#?}",
+        f.calls()
+    );
 }
 
 #[test]

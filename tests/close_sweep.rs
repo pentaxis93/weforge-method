@@ -341,7 +341,7 @@ impl Fixture {
             "-n",
             "0",
             "--status",
-            "open,in_progress,blocked",
+            "open,in_progress,blocked,deferred",
         ];
         let rig_list: Vec<&str> = ["bd", "--rig", RIG].into_iter().chain(list).collect();
         let city_list: Vec<&str> = ["bd"].into_iter().chain(list).collect();
@@ -3644,4 +3644,45 @@ fn work_dir_listing_matches_paths_exactly() {
         ),
     );
     assert!(item.exists());
+}
+
+#[test]
+fn a_deferred_hand_s_worktree_and_branch_are_left() {
+    let mut f = Fixture::base();
+    let hand = f.hand("set-down");
+    f.open = vec![json!({
+        "id": "t-def",
+        "status": "deferred",
+        "metadata": {"gc.work_dir": hand.display().to_string()},
+    })];
+    f.no_task_in(&hand);
+    f.reads();
+    let dry = f.dry_run();
+    line_at(
+        &dry,
+        &format!("left: worktree {}: an open task names it", hand.display()),
+    );
+    assert!(hand.exists());
+    assert!(f.branches().contains(&"set-down".to_string()));
+
+    f.reads();
+    f.closing_calls();
+    let output = f.run(&["sweep"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    line_at(
+        &stdout(&output),
+        &format!("left: worktree {}: an open task names it", hand.display()),
+    );
+    assert!(hand.exists());
+    assert!(f.branches().contains(&"set-down".to_string()));
+    assert!(
+        f.calls().iter().any(|(tool, args)| {
+            tool == "gc"
+                && args
+                    .windows(2)
+                    .any(|pair| pair == ["--status", "open,in_progress,blocked,deferred"])
+        }),
+        "sweep did not ask for deferred beads: {:#?}",
+        f.calls()
+    );
 }

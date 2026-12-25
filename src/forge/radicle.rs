@@ -449,8 +449,13 @@ impl Adapter for Radicle {
             push.extend(&options);
             push.extend(["rad", &refspec]);
             self.push(&push)?;
+            // Attach each value so clap never reads a paragraph beginning with `-` as an option.
+            let edited: Vec<String> = messages
+                .iter()
+                .map(|message| format!("--message={message}"))
+                .collect();
             let mut edit = vec!["patch", "edit", id];
-            edit.extend(messages.iter().flat_map(|m| ["-m", m.as_str()]));
+            edit.extend(edited.iter().map(String::as_str));
             self.read("rad", &edit)?;
             id.to_string()
         } else {

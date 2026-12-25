@@ -915,12 +915,9 @@ fn update_answers(
             "patch",
             "edit",
             PATCH,
-            "-m",
-            "gascity-pilot: Forge",
-            "-m",
-            "First paragraph with a wrapped line.",
-            "-m",
-            "Second $(literal) `paragraph`."
+            "--message=gascity-pilot: Forge",
+            "--message=First paragraph with a wrapped line.",
+            "--message=Second $(literal) `paragraph`."
         ],
         "",
     );
@@ -943,12 +940,9 @@ fn assert_updated(f: &Forge, result: &Output, payload: &Value, push: &[String]) 
             "patch",
             "edit",
             PATCH,
-            "-m",
-            "gascity-pilot: Forge",
-            "-m",
-            "First paragraph with a wrapped line.",
-            "-m",
-            "Second $(literal) `paragraph`."
+            "--message=gascity-pilot: Forge",
+            "--message=First paragraph with a wrapped line.",
+            "--message=Second $(literal) `paragraph`."
         ])
     );
 }
@@ -973,6 +967,88 @@ fn a_head_that_descends_is_pushed_with_no_lease() {
     let args = f.propose_args(&["--id", PATCH]);
     let (result, payload) = go(&mut f, &args, &[], Repo::Default);
     assert_updated(&f, &result, &payload, &push);
+}
+
+#[test]
+fn propose_attaches_messages_so_a_leading_hyphen_is_no_option() {
+    let body = "Summary paragraph.\n\n- first bullet\n- second bullet\n\n--verbose paragraph.\n";
+    let expected_messages = [
+        "gascity-pilot: Forge",
+        "Summary paragraph.",
+        "- first bullet - second bullet",
+        "--verbose paragraph.",
+    ];
+
+    // Opening a patch attaches every paragraph to `patch.message=`.
+    let mut open = Forge::new();
+    fs::write(&open.body, body).unwrap();
+    open.answer(
+        "git",
+        &v!["rev-parse", "--verify", format!("{BASE}^{{commit}}")],
+        &format!("{BASE}\n"),
+    );
+    let open_push = [
+        vv!["push", "-o", "no-sync", "-o", format!("patch.base={BASE}")],
+        expected_messages
+            .iter()
+            .flat_map(|m| vv!["-o", format!("patch.message={m}")])
+            .collect(),
+        vv!["rad", format!("{HEAD}:refs/patches")],
+    ]
+    .concat();
+    open.answer_full("git", &open_push, "", &format!("Patch {PATCH} opened\n"), 0);
+    open.answer("rad", &v!["patch", "set", PATCH], "");
+    open.announce_answer(0);
+    let open_args = open.propose_args(&[]);
+    let (result, _) = go(&mut open, &open_args, &[], Repo::Default);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    assert_eq!(open.git_calls().last().unwrap(), &json!(open_push));
+
+    // Updating a patch attaches every paragraph to `--message=`, so clap
+    // never reads a paragraph beginning with `- ` or `--` as an option.
+    let mut edit = Forge::new();
+    fs::write(&edit.body, body).unwrap();
+    let mut obj = patch_object();
+    obj["revisions"] = json!({PATCH: revision_by(PATCH, AUTHOR, OLD)});
+    obj["timeline"] = json!([PATCH]);
+    edit.object_answer(Some(obj));
+    own_answer(&mut edit, Some(OLD));
+    edit.answer_full(
+        "git",
+        &v!["merge-base", "--is-ancestor", OLD, HEAD],
+        "",
+        "",
+        0,
+    );
+    let edit_push = [
+        vv!["push", "-o", "no-sync"],
+        expected_messages
+            .iter()
+            .flat_map(|m| vv!["-o", format!("patch.message={m}")])
+            .collect(),
+        vv!["rad", format!("{HEAD}:refs/heads/patches/{PATCH}")],
+    ]
+    .concat();
+    edit.answer("git", &edit_push, "");
+    let edit_call = [
+        vv!["patch", "edit", PATCH],
+        expected_messages
+            .iter()
+            .map(|m| format!("--message={m}"))
+            .collect(),
+    ]
+    .concat();
+    edit.answer("rad", &edit_call, "");
+    edit.announce_answer(0);
+    let edit_args = edit.propose_args(&["--id", PATCH]);
+    let (result, payload) = go(&mut edit, &edit_args, &[], Repo::Default);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    assert_eq!(
+        payload,
+        json!({"id": PATCH, "revision": HEAD, "announced": true})
+    );
+    let calls = edit.calls();
+    assert_eq!(calls[calls.len() - 2]["argv"], json!(edit_call));
 }
 
 #[test]

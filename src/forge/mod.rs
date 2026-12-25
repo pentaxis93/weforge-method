@@ -229,6 +229,12 @@ pub trait Adapter {
     fn branches(&self) -> Result<Value>;
     fn review(&self, id: &str, review: &Review) -> Result<Value>;
     fn reviews(&self, id: &str) -> Result<Value>;
+    /// Record that a program made the proposal's change at `head`, moving a pin
+    /// to `to`, and that no session read it. A forge whose merge asks for no
+    /// review records nothing.
+    fn unread(&self, _id: &str, _head: &str, _to: &str) -> Result<Value> {
+        Ok(serde_json::json!({"recorded": false}))
+    }
 }
 
 /// The longest a waiting `state` sleeps between two readings.

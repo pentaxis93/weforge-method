@@ -157,6 +157,13 @@ moved meanwhile is refused `head-moved` and not merged:
 weforge-forge --repo <worktree> merge "$PATCH" --head "$HEAD"
 ```
 
+It merges only work that a review accepted. Where no accepting review by the
+running identity or a delegate is on a revision that makes the same change as the
+merge would bring, or one of them rejects such a revision, it refuses
+`unreviewed` and names the command that records a review. A clean rebase leaves
+the change the same and asks for no new review. Record only a review that
+happened.
+
 It merges only where the city's `weforge.toml` sets `[autonomy]`
 `merge = "factory"`. A refusal `operator-merge` ends the run at the proposal:
 report it as waiting for the operator's merge, and try no other way to merge

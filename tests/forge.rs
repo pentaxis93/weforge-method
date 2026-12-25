@@ -65,6 +65,49 @@ fn merged_object() -> Value {
     obj
 }
 
+/// The repository's storage under `rad_home`.
+fn storage_at(rad_home: &str) -> String {
+    format!("{rad_home}/storage/z2LuffJQq988nTwt4xePkdaD8kpYE")
+}
+
+/// A diff of one changed line, at the given blobs and line.
+fn diff_of(blobs: &str, line: u32, added: &str) -> String {
+    format!(
+        "diff --git a/f b/f\nindex {blobs} 100644\n--- a/f\n+++ b/f\n@@ -{line} +{line} @@\n-old\n+{added}\n"
+    )
+}
+
+/// A diff of the storage, as a merge's review check asks for it.
+fn diff_args(range: &[&str]) -> Vec<String> {
+    diff_args_in(STORAGE, range)
+}
+
+fn diff_args_in(storage: &str, range: &[&str]) -> Vec<String> {
+    let mut args = vv![
+        "--git-dir",
+        storage,
+        "diff",
+        "-U0",
+        "--no-color",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--binary"
+    ];
+    args.extend(range.iter().map(|part| part.to_string()));
+    args
+}
+
+fn review_by(did: &str, verdict: &str) -> Value {
+    json!({"author": {"id": did}, "verdict": verdict, "summary": "", "comments": {}, "timestamp": 1})
+}
+
+/// The patch with an accepting review of the factory's on its head's revision.
+fn accepted_object() -> Value {
+    let mut obj = patch_object();
+    obj["revisions"][REVISION]["reviews"] = json!({"factory": review_by(AUTHOR, "accept")});
+    obj
+}
+
 fn passwd_home() -> String {
     let mut buffer = vec![0 as libc::c_char; 16384];
     let mut entry: libc::passwd = unsafe { std::mem::zeroed() };
@@ -170,6 +213,47 @@ impl Forge {
 
     fn object_answer(&mut self, obj: Option<Value>) {
         self.object_answer_as(obj, AUTHOR);
+    }
+
+    /// What a merge reads to hold its review, besides the patch: whose reviews
+    /// count, the storage, and the work the merge would bring.
+    fn check_answers(&mut self) {
+        self.check_answers_at("/rad-home");
+    }
+
+    fn check_answers_at(&mut self, rad_home: &str) {
+        self.env.insert("RAD_HOME".into(), rad_home.into());
+        self.answer("rad", &v!["self", "--did"], &format!("{AUTHOR}\n"));
+        self.answer(
+            "rad",
+            &v!["inspect", "--delegates"],
+            &format!("{OWNER} (alias)\n"),
+        );
+        self.answer(
+            "git",
+            &v!["config", "--get", "remote.rad.pushurl"],
+            &format!("rad://z2LuffJQq988nTwt4xePkdaD8kpYE/{NID}\n"),
+        );
+        self.answer(
+            "git",
+            &diff_args_in(
+                &storage_at(rad_home),
+                &[&format!("refs/heads/main...{HEAD}")],
+            ),
+            &diff_of("111..222", 1, "new"),
+        );
+    }
+
+    /// An open patch the factory's review accepts, and what a merge reads of it.
+    fn accepted_answers(&mut self) {
+        self.accepted_answers_at("/rad-home");
+    }
+
+    fn accepted_answers_at(&mut self, rad_home: &str) {
+        self.object_answer(Some(accepted_object()));
+        self.check_answers_at(rad_home);
+        let args = diff_args_in(&storage_at(rad_home), &[BASE, HEAD]);
+        self.answer("git", &args, &diff_of("111..222", 1, "new"));
     }
 
     /// The patch's object, read by a node whose identity is `factory`.
@@ -669,7 +753,7 @@ fn propose_rejects_a_local_branch_as_its_base() {
 #[test]
 fn adapter_restores_passwd_home_and_nix_tools_under_check_whitelist() {
     let mut f = Forge::new();
-    f.object_answer(None);
+    f.accepted_answers_at(&format!("{}/.radicle", passwd_home()));
     f.identity_answer();
     f.answer(
         "git",
@@ -1668,7 +1752,7 @@ fn main_push() -> Vec<String> {
 #[test]
 fn merge_fast_forwards_the_base_without_force() {
     let mut f = Forge::new();
-    f.object_answer(None);
+    f.accepted_answers();
     f.identity_answer();
     let push = main_push();
     f.answer("git", &push, "");
@@ -1693,7 +1777,7 @@ fn merge_fast_forwards_the_base_without_force() {
 #[test]
 fn merge_fetch_first_refusal_does_not_retry() {
     let mut f = Forge::new();
-    f.object_answer(None);
+    f.accepted_answers();
     f.identity_answer();
     f.answer_full(
         "git",
@@ -1714,7 +1798,7 @@ fn push_case(f: &mut Forge, operation: &str) -> (Vec<String>, Vec<String>) {
     let _ = fs::remove_file(&f.h.log);
     match operation {
         "merge" => {
-            f.object_answer(None);
+            f.accepted_answers();
             f.identity_answer();
             (vv!["merge", PATCH], main_push())
         }
@@ -1900,7 +1984,7 @@ fn push_execution_failures_remain_errors_without_retry() {
 #[test]
 fn merge_reads_back_before_reporting_success() {
     let mut f = Forge::new();
-    f.object_answer(None);
+    f.accepted_answers();
     f.identity_answer();
     f.answer("git", &main_push(), "");
     f.object_answer(None);
@@ -1980,7 +2064,7 @@ fn a_failed_announcement_leaves_the_write_standing() {
     let (result, payload) = run_args(&mut f, &["push-ref", "refs/dolt/data"]);
     assert_eq!(result.status, 0, "{}", result.stderr);
     assert_eq!(payload, json!({"announced": false}));
-    f.object_answer(None);
+    f.accepted_answers();
     f.identity_answer();
     f.answer("git", &main_push(), "");
     f.object_answer(Some(merged_object()));
@@ -2686,11 +2770,120 @@ const MERGE_LINE: &str = "[autonomy]\nmerge = \"factory\"\n";
 
 /// The merge's prerequisites, so that only the city's line can stop it.
 fn mergeable(f: &mut Forge) {
-    f.object_answer(None);
+    f.accepted_answers();
     f.identity_answer();
     f.answer("git", &main_push(), "");
     f.object_answer(Some(merged_object()));
     f.announce_answer(0);
+}
+
+/// The patch with `reviews` on its earlier revision, at `OLD`, and the diff
+/// that revision makes. Its head's revision has none, as after a rebase.
+fn reviewed_earlier(f: &mut Forge, reviews: Value, diff: &str) {
+    let mut obj = patch_object();
+    obj["revisions"][PATCH]["reviews"] = reviews;
+    f.object_answer(Some(obj));
+    f.identity_answer();
+    f.check_answers();
+    f.answer("git", &diff_args(&[BASE, OLD]), diff);
+}
+
+#[test]
+fn a_review_of_the_same_work_stands_through_a_rebase() {
+    // The reviewed revision has another head, other blobs and other line
+    // numbers, and the same lines: it is the same work.
+    for reviewer in [AUTHOR, OWNER] {
+        let mut f = Forge::new();
+        reviewed_earlier(
+            &mut f,
+            json!({"r": review_by(reviewer, "accept")}),
+            &diff_of("333..444", 9, "new"),
+        );
+        f.answer("git", &main_push(), "");
+        f.object_answer(Some(merged_object()));
+        f.announce_answer(0);
+        let (result, payload) = run_args(&mut f, &["merge", PATCH]);
+        assert_eq!(result.status, 0, "{reviewer}: {payload} {}", result.stderr);
+        assert_eq!(payload["merged_commit"], HEAD);
+    }
+}
+
+#[test]
+fn merge_refuses_work_no_review_accepts() {
+    let same = diff_of("111..222", 1, "new");
+    let other = diff_of("111..555", 1, "something else");
+    for (why, reviews, diff) in [
+        ("no review", json!({}), &same),
+        (
+            "a stranger's accept",
+            json!({"r": review_by(STRANGER, "accept")}),
+            &same,
+        ),
+        (
+            "an accept of other work",
+            json!({"r": review_by(AUTHOR, "accept")}),
+            &other,
+        ),
+        (
+            "a counting rejection beside an accept",
+            json!({"a": review_by(AUTHOR, "accept"), "r": review_by(OWNER, "reject")}),
+            &same,
+        ),
+    ] {
+        let mut f = Forge::new();
+        reviewed_earlier(&mut f, reviews, diff);
+        let (result, payload) = run_args(&mut f, &["merge", PATCH]);
+        assert_eq!(result.status, 3, "{why}: {payload} {}", result.stderr);
+        assert_eq!(payload["refused"], "unreviewed", "{why}");
+        let message = payload["message"].as_str().unwrap();
+        let command = format!("review {PATCH} --head {HEAD} --verdict accept");
+        assert!(message.contains(&command), "{why}: {message}");
+        assert!(f.pushes().is_empty(), "{why}");
+    }
+}
+
+/// `unread <PATCH> --head <head> --to <BASE>`.
+fn unread_args(head: &str) -> Vec<String> {
+    vv!["unread", PATCH, "--head", head, "--to", BASE]
+}
+
+#[test]
+fn unread_records_that_a_program_made_the_change() {
+    let mut f = Forge::new();
+    f.object_answer(None);
+    let record = format!(
+        "No review. A program made this change, which moves a pin to {BASE}, and no session read it."
+    );
+    let write = v![
+        "patch",
+        "review",
+        PATCH,
+        "--revision",
+        REVISION,
+        "--accept",
+        "-m",
+        record
+    ];
+    f.answer("rad", &write, "");
+    f.announce_answer(0);
+    let (result, payload) = run_owned(&mut f, unread_args(HEAD));
+    assert_eq!(result.status, 0, "{payload} {}", result.stderr);
+    assert_eq!(payload, json!({"announced": true}));
+    assert_eq!(writes(&f)[0], json!(write));
+}
+
+#[test]
+fn unread_writes_only_on_the_head() {
+    let mut f = Forge::new();
+    f.object_answer(None);
+    let (result, payload) = run_owned(&mut f, unread_args(OLD));
+    assert_eq!(
+        payload,
+        json!({"refused": "head-moved"}),
+        "{}",
+        result.stderr
+    );
+    assert!(writes(&f).is_empty());
 }
 
 fn assert_refused(result: &Output, payload: &Value, why: &str) {

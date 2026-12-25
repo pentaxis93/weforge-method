@@ -768,7 +768,7 @@ fn resume(ctx: &Ctx, mut progress: Progress) -> Result<(), Stop> {
         }
     }
     if progress.step == "proposed" {
-        progress.merged_commit = match merge(ctx, &progress) {
+        progress.merged_commit = match merge(ctx, &ctx.city, &progress) {
             Ok(commit) => commit,
             Err(unmerged) => match settle(ctx, &progress, unmerged.refused.as_deref())? {
                 Settled::Merged(commit) => commit,
@@ -795,44 +795,56 @@ fn resume(ctx: &Ctx, mut progress: Progress) -> Result<(), Stop> {
     Ok(())
 }
 
-/// Why `weforge-forge merge` gave no merged commit.
+/// Why the recorded proposal gave no merged commit.
 struct Unmerged {
     /// The forge's refusal, when it was one.
     refused: Option<String>,
     error: Stop,
 }
 
-/// Merge the recorded proposal, at the commit this program proposed and no
-/// other, and read the merged commit.
-fn merge(ctx: &Ctx, progress: &Progress) -> Result<String, Unmerged> {
-    let failed = |error| Unmerged {
-        refused: None,
-        error,
-    };
-    // A run by hand may have no `GC_CITY`, so the merge is told its city.
-    let args = argv![
-        "--repo",
-        &ctx.city,
-        "merge",
-        &progress.proposal,
-        "--head",
-        &progress.city_commit,
-        "--city",
-        &ctx.city
-    ];
-    // Exit 3 is the forge's refusal, with its reason.
-    let output = call(ctx.env, &ctx.city, "weforge-forge", &args, &[3]).map_err(failed)?;
-    let answer: Value = serde_json::from_str(&output.stdout)
-        .map_err(|error| failed(Stop::Failed(format!("weforge-forge: {error}"))))?;
-    if output.status == 3 {
-        return Err(Unmerged {
-            refused: text(&answer, "refused").map(str::to_string),
-            error: Stop::Failed(format!("weforge-forge exited 3: {}", output.stdout.trim())),
-        });
+impl Unmerged {
+    fn failed(error: Stop) -> Unmerged {
+        Unmerged {
+            refused: None,
+            error,
+        }
     }
+}
+
+/// Merge the recorded proposal, at the commit this program proposed and no
+/// other, and read the merged commit. The forge merges only reviewed work, so
+/// it is first told what is true of this change: a program made it and no
+/// session read it.
+fn merge(ctx: &Ctx, repo: &Path, progress: &Progress) -> Result<String, Unmerged> {
+    let ask = |verb: &str, option: &str, value: &OsStr| {
+        let args = argv![
+            "--repo",
+            repo,
+            verb,
+            &progress.proposal,
+            "--head",
+            &progress.city_commit,
+            option,
+            value
+        ];
+        // Exit 3 is the forge's refusal, with its reason.
+        let output = call(ctx.env, repo, "weforge-forge", &args, &[3]).map_err(Unmerged::failed)?;
+        let answer: Value = serde_json::from_str(&output.stdout)
+            .map_err(|error| Unmerged::failed(Stop::Failed(format!("weforge-forge: {error}"))))?;
+        if output.status == 3 {
+            return Err(Unmerged {
+                refused: text(&answer, "refused").map(str::to_string),
+                error: Stop::Failed(format!("weforge-forge exited 3: {}", output.stdout.trim())),
+            });
+        }
+        Ok(answer)
+    };
+    ask("unread", "--to", OsStr::new(&progress.head))?;
+    // A run by hand may have no `GC_CITY`, so the merge is told its city.
+    let answer = ask("merge", "--city", ctx.city.as_os_str())?;
     text(&answer, "merged_commit")
         .map(str::to_string)
-        .ok_or_else(|| failed(Stop::Failed("the forge named no merged commit".into())))
+        .ok_or_else(|| Unmerged::failed(Stop::Failed("the forge named no merged commit".into())))
 }
 
 /// What a recorded proposal that did not merge calls for.
@@ -1308,25 +1320,8 @@ fn in_copy(
             error,
         )
     })?;
-    let merge = [
-        OsStr::new("merge"),
-        OsStr::new(&proposal),
-        OsStr::new("--head"),
-        OsStr::new(&commit),
-        OsStr::new("--city"),
-        ctx.city.as_os_str(),
-    ];
-    let merged = forge(ctx.env, copy, &merge)
-        .map_err(|error| done("the commit and the proposal", resumes, error))?;
-    progress.merged_commit = text(&merged, "merged_commit")
-        .ok_or_else(|| {
-            done(
-                "the proposal",
-                resumes,
-                Stop::Failed("the forge named no merged commit".into()),
-            )
-        })?
-        .to_string();
+    progress.merged_commit = merge(ctx, copy, &progress)
+        .map_err(|unmerged| done("the commit and the proposal", resumes, unmerged.error))?;
     progress.step = "merged".into();
     write_progress(ctx, &progress)?;
     move_running(ctx, &progress).map_err(|error| done("the merge", resumes, error))?;

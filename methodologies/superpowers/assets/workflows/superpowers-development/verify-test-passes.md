@@ -1,6 +1,8 @@
 Verify the Superpowers task change.
 
-Run the focused command from the failing-test step and confirm it passes. Then
+Run the focused command from the failing-test step and confirm it passes, when
+the approved plan prescribes a test; when the plan makes this task text-only
+with no test, note that in the summary. Then
 run the smallest relevant broader verification command from the approved plan or
 repository conventions. If either command fails, return to the implementation
 change in this same task context until the task evidence is clean.

@@ -134,6 +134,12 @@ pack ships.
   the script its gate runs, the `gc.check_path` on the validation loop's control
   bead, as the only change; its copy of `superpowers-development/implement.md`
   names the same script, beside the root-record wording.
+- **The plan's test contract.** The approved plan decides what a task's test
+  is: `superpowers-development/verify-test-fails.md` accepts a missing module
+  or symbol that the task creates as a prescribed failure, and
+  `write-failing-test.md`, `verify-test-fails.md`, and `verify-test-passes.md`
+  let a task the plan makes text-only with no test record that and pass rather
+  than failing the convoy at its end.
 - **Each task commits its own work.** Both the next worktree and publish
   require a commit from each item. `superpowers-development/verify-test-passes.md`
   commits the task's changes once verification passes, never deferring a commit

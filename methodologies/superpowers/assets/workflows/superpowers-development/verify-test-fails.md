@@ -1,8 +1,15 @@
 Verify the new Superpowers task test fails for the expected reason.
 
-Run the focused command recorded by the failing-test step from the task
-worktree. Confirm the test fails because the required behavior is missing, not
-because of syntax errors, missing imports, an invalid fixture, or a bad command.
+The approved plan has the last word on what a task's test is. When the plan
+makes this task text-only with no test, record in the task summary that there
+is no test by the plan and close this step with `gc.outcome=pass`, since a
+failing step fails the whole convoy at its end.
+
+Otherwise, run the focused command recorded by the failing-test step from the
+task worktree. Confirm the test fails for the reason the plan prescribes:
+because the required behavior is missing, or because a module or symbol this
+task creates does not exist yet, not because of syntax errors, an unrelated
+missing import, an invalid fixture, or a bad command.
 
 If the failure is wrong, fix only the test and run it again until it fails for
 the intended reason. Record the command, relevant output, and corrected failure

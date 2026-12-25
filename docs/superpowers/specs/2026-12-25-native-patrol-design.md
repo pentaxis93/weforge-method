@@ -323,7 +323,10 @@ servers on such a city.
 
 ### The ledger's text
 
-Five rows join the table of `docs/upstream/departures.md`:
+Five rows join the table of `docs/upstream/departures.md`. Each lives in the
+pack and in WeForge's city, so a setting is changed in both places, and the
+ledger's "Where it lives" takes that value beside its three, as does its form
+test:
 
 | What departs | Where it lives | Reason | What retires it |
 | --- | --- | --- | --- |

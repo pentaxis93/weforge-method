@@ -372,13 +372,26 @@ pub fn read_part(plan: &str, n: u32) -> Result<Part, FormError> {
     })
 }
 
+fn spec_heading(text: &str) -> &str {
+    let text = text.trim();
+    match text.split_once(". ") {
+        Some((number, rest))
+            if number.bytes().all(|byte| byte.is_ascii_digit())
+                && number.parse::<u32>().is_ok_and(|n| n > 0) =>
+        {
+            rest.trim_start()
+        }
+        _ => text,
+    }
+}
+
 /// Read the spec's Intent and Non-goals sections without rewriting their text.
 pub fn read_spec(spec: &str) -> Result<Spec, FormError> {
     fn section(spec: &str, title: &str) -> Result<String, FormError> {
         let all = headings(spec);
         let matches: Vec<_> = all
             .iter()
-            .filter(|h| h.level == 2 && h.text == title)
+            .filter(|h| h.level == 2 && spec_heading(h.text) == title)
             .collect();
         let h = match matches.as_slice() {
             [] => return Err(FormError(format!("spec has no ## {title} section"))),

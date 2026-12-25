@@ -1103,6 +1103,37 @@ fn a_missing_part_is_named() {
 }
 
 #[test]
+fn a_spec_with_numbered_headings_reads_as_a_plain_one_does() {
+    let numbered = FIXTURE_SPEC
+        .replace("## Intent\n", "## 1. Intent\n")
+        .replace("## Non-goals\n", "## 9. Non-goals\n");
+    assert_eq!(
+        read_spec(&numbered).unwrap(),
+        read_spec(FIXTURE_SPEC).unwrap()
+    );
+
+    let shifted = FIXTURE_SPEC
+        .replace("## Intent\n", "## 1. Intent\n")
+        .replace("## Non-goals\n", "## 10. Non-goals\n");
+    assert_eq!(
+        read_spec(&shifted).unwrap(),
+        read_spec(FIXTURE_SPEC).unwrap()
+    );
+
+    let duplicate = format!("{FIXTURE_SPEC}\n## 1. Intent\n\nSecond intent.\n");
+    assert_eq!(
+        read_spec(&duplicate).unwrap_err().to_string(),
+        "spec has more than one ## Intent section"
+    );
+
+    let non_matching = FIXTURE_SPEC.replace("## Intent\n", "## 0. Intent\n");
+    assert_eq!(
+        read_spec(&non_matching).unwrap_err().to_string(),
+        "spec has no ## Intent section"
+    );
+}
+
+#[test]
 fn a_missing_requirements_list_is_named() {
     assert_eq!(
         read_part(INVALID_PLAN, 8).unwrap_err().to_string(),

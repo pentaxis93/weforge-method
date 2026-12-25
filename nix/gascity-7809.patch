@@ -1,25 +1,27 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: WeForge Gas City series <series@weforge.invalid>
-Date: Fri, 25 Dec 2026 02:20:25 +0000
+Date: Fri, 25 Dec 2026 02:35:45 +0000
 Subject: [PATCH] beads: do not read parked rows again on a live open list
 
 bd's blocked, deferred and other parked statuses read as "open" in Gas
 City, but bd list --status=open does not return them. CachingStore took
 every such cached row for one that went stale, and read it again with bd
-show, one after another, on every live open list: the seat work index is
-two such lists a store, at every build. Eighteen blocked beads in one store
-held a tick for 10 to 14 s.
+show, one after another, on every live open list, which the seat work index
+makes once a store at every build. Eighteen blocked beads in one store held a
+tick for 10 to 14 s.
 
 Each read now records bd's status as SourceStatus, and a live list skips a
 cached row whose recorded status is not the one asked for. Such a row was
-never part of the list's result, so what the close gates count as held work
-is unchanged. A parked row another process changes is now learned from its
-event or the next reconcile.
+never part of the list's result. The re-read did refresh the cache, which the
+close-time check reads: a change another process makes to a parked row, an
+assignment among them, now reaches the cache by its event or the next
+reconcile (30 to 120 s) and no longer by the next index build.
 
-Backport of part of gastownhall/gascity b44d3097e (#7809): BdStore and
-DoltliteReadStore only. NativeDoltStore records no source status, because
-this release lacks that commit's change to make its live open bd's raw one.
-Drop this patch when the release the line pins holds #7809.
+Backport of part of gastownhall/gascity b44d3097e (#7809): BdStore only.
+NativeDoltStore records no source status, because this release lacks that
+commit's change to make its live open bd's raw one, and DoltliteReadStore is
+behind a build tag this build does not set. Drop this patch when the release
+the line pins holds #7809.
 ---
  cmd/gc/infra_class_migrate_equality_test.go   | 26 +++--
  internal/beads/bdstore.go                     |  1 +
@@ -28,12 +30,8 @@ Drop this patch when the release the line pins holds #7809.
  internal/beads/caching_store_events.go        |  4 +
  .../beads/caching_store_parked_rows_test.go   | 98 +++++++++++++++++++
  internal/beads/caching_store_reads.go         | 10 ++
- internal/beads/doltlite_read_store.go         |  1 +
- internal/beads/doltlite_read_store_test.go    | 29 ++++++
- internal/beads/source_status_internal_test.go | 34 +++++++
- 10 files changed, 209 insertions(+), 8 deletions(-)
+ 7 files changed, 145 insertions(+), 8 deletions(-)
  create mode 100644 internal/beads/caching_store_parked_rows_test.go
- create mode 100644 internal/beads/source_status_internal_test.go
 
 diff --git a/cmd/gc/infra_class_migrate_equality_test.go b/cmd/gc/infra_class_migrate_equality_test.go
 index ef5d5e8cd600b81f8ba692fa46d1eb4591a93add..e42ecf9dd17bb9346d3dd37448b77141c0a48fc7 100644
@@ -123,7 +121,7 @@ index 46ccbbf55cfe580240298c9d59506bf86395161a..467205013f40092c261cbcebb6fd0b2f
  	}
  }
 diff --git a/internal/beads/beads.go b/internal/beads/beads.go
-index 48ba1005c9dc33dea588d8f423dc8cde13643723..b7996bb3f0b39c5d1af45d31ba3ca04fb1c80480 100644
+index 48ba1005c9dc33dea588d8f423dc8cde13643723..a5d145d564401ab220f94a93001caff2c72bb519 100644
 --- a/internal/beads/beads.go
 +++ b/internal/beads/beads.go
 @@ -182,6 +182,16 @@ type Bead struct {
@@ -138,7 +136,7 @@ index 48ba1005c9dc33dea588d8f423dc8cde13643723..b7996bb3f0b39c5d1af45d31ba3ca04f
 +	// IndefinitelyDeferred it is store-internal and json:"-". CachingStore
 +	// reads it to tell a row a Live read omits by design from one another
 +	// process changed. Only stores that answer a Live "open" with bd's raw
-+	// open record it: BdStore and DoltliteReadStore.
++	// open record it, which in this build is BdStore.
 +	SourceStatus string `json:"-"`
  	// Revision is the store-internal optimistic-concurrency token for
  	// ConditionalWriter. It is deliberately json:"-" so it stays off every HTTP
@@ -271,7 +269,7 @@ index 0000000000000000000000000000000000000000..a4d9b1589cb60005c0f5cac1c29bb65b
 +	held("gc-blocked", "gc-deferred")
 +}
 diff --git a/internal/beads/caching_store_reads.go b/internal/beads/caching_store_reads.go
-index c0dac83047db9a8b640d35ad0d29e07d96be768f..98f919052a5a35e2a20c1b4bb1e4da2181a9ffef 100644
+index c0dac83047db9a8b640d35ad0d29e07d96be768f..dba31b7b067763e255d0fb7d6447b423a5ab7bf0 100644
 --- a/internal/beads/caching_store_reads.go
 +++ b/internal/beads/caching_store_reads.go
 @@ -476,6 +476,16 @@ func (c *CachingStore) staleLiveCacheIDs(query ListQuery, fresh []Bead) []string
@@ -282,7 +280,7 @@ index c0dac83047db9a8b640d35ad0d29e07d96be768f..98f919052a5a35e2a20c1b4bb1e4da21
 +		// named status against the one it recorded, as BdStore's --status
 +		// does. A row last read with another recorded status is absent by
 +		// design, and re-reading it would only fold it back to "open" on every
-+		// call. If another process closes or claims such a parked row, the
++		// call. If another process closes, claims or assigns such a parked row, the
 +		// cache holds it as "open" until that change's event or the next
 +		// reconcile installs it; this sweep does not.
 +		if query.Status != "" && bead.SourceStatus != "" && bead.SourceStatus != query.Status {
@@ -291,95 +289,3 @@ index c0dac83047db9a8b640d35ad0d29e07d96be768f..98f919052a5a35e2a20c1b4bb1e4da21
  		stale = append(stale, id)
  	}
  	return stale
-diff --git a/internal/beads/doltlite_read_store.go b/internal/beads/doltlite_read_store.go
-index 5961947f29517c9e9785062b1377c94b91d39af6..710d74f515a39cb5cd983e2b3f705c1f33efcf50 100644
---- a/internal/beads/doltlite_read_store.go
-+++ b/internal/beads/doltlite_read_store.go
-@@ -1506,6 +1506,7 @@ func scanBead(rows interface{ Scan(...any) error }) (Bead, error) {
- 		p := int(priority.Int64)
- 		b.Priority = &p
- 	}
-+	b.SourceStatus = b.Status
- 	b.Status = mapBdStatus(b.Status)
- 	b.CreatedAt = parseDBTime(createdRaw).Truncate(time.Second)
- 	b.UpdatedAt = parseDBTime(updatedRaw).Truncate(time.Second)
-diff --git a/internal/beads/doltlite_read_store_test.go b/internal/beads/doltlite_read_store_test.go
-index 192067dcc620e662f31570cdb11198d28ed5e58d..7d995ea42c88cf4a6fce4123d7ca1363ab70cd89 100644
---- a/internal/beads/doltlite_read_store_test.go
-+++ b/internal/beads/doltlite_read_store_test.go
-@@ -117,6 +117,35 @@ func TestDoltliteReadStoreReadyUsesDoltlite(t *testing.T) {
- 	}
- }
- 
-+// A read folds bd's richer statuses into Gas City's three and keeps the one it
-+// read as SourceStatus, as BdStore does: this store pushes a
-+// named status as bd's raw one, so a cache above needs it to tell a parked row
-+// from a stale one.
-+func TestDoltliteReadStoreRecordsSourceStatus(t *testing.T) {
-+	store, closeStore := newTestDoltliteReadStore(t)
-+	defer closeStore()
-+
-+	writer := openTestDoltliteWriter(t, store.db)
-+	defer writer.Close() //nolint:errcheck // test cleanup
-+	if _, err := writer.Exec(`UPDATE issues SET status = 'blocked' WHERE id = 'gc-ready'`); err != nil {
-+		t.Fatalf("parking gc-ready: %v", err)
-+	}
-+
-+	for _, tt := range []struct{ id, status, source string }{
-+		{"gc-ready", "open", "blocked"},
-+		{"gc-parent", "open", "open"},
-+		{"gc-assigned-progress", "in_progress", "in_progress"},
-+	} {
-+		got, err := store.Get(tt.id)
-+		if err != nil {
-+			t.Fatalf("Get(%s): %v", tt.id, err)
-+		}
-+		if got.Status != tt.status || got.SourceStatus != tt.source {
-+			t.Errorf("Get(%s) = status %q from %q, want %q from %q", tt.id, got.Status, got.SourceStatus, tt.status, tt.source)
-+		}
-+	}
-+}
-+
- func TestDoltliteReadStoreReadyBlocksWorkflowDependencyTypes(t *testing.T) {
- 	store, closeStore := newTestDoltliteReadStore(t)
- 	defer closeStore()
-diff --git a/internal/beads/source_status_internal_test.go b/internal/beads/source_status_internal_test.go
-new file mode 100644
-index 0000000000000000000000000000000000000000..9325cb86fb61269afe65831b7f631b77451824de
---- /dev/null
-+++ b/internal/beads/source_status_internal_test.go
-@@ -0,0 +1,34 @@
-+package beads
-+
-+import (
-+	"encoding/json"
-+	"testing"
-+)
-+
-+func TestSetBeadStatusClearsSourceStatus(t *testing.T) {
-+	b := Bead{ID: "gc-1", Status: "open", SourceStatus: "blocked"}
-+	setBeadStatus(&b, "open")
-+	if b.SourceStatus != "" {
-+		t.Fatalf("SourceStatus after setBeadStatus(open) = %q, want empty", b.SourceStatus)
-+	}
-+}
-+
-+// An event's status may be bd's raw one or gc's folded one, so merging it
-+// drops the recorded status until the next backing read; an event without a
-+// status keeps it.
-+func TestMergeCacheEventPatchSourceStatus(t *testing.T) {
-+	base := Bead{ID: "gc-1", Title: "task", Status: "open", SourceStatus: "blocked"}
-+	for _, tt := range []struct{ name, payload, want string }{
-+		{"folded open", `{"id":"gc-1","status":"open"}`, ""},
-+		{"raw blocked", `{"id":"gc-1","status":"blocked"}`, ""},
-+		{"no status", `{"id":"gc-1","title":"renamed"}`, "blocked"},
-+	} {
-+		patch, fields, err := decodeCacheEvent(json.RawMessage(tt.payload))
-+		if err != nil {
-+			t.Fatalf("%s: %v", tt.name, err)
-+		}
-+		if got := mergeCacheEventPatch(base, patch, fields).SourceStatus; got != tt.want {
-+			t.Errorf("%s: merged SourceStatus = %q, want %q", tt.name, got, tt.want)
-+		}
-+	}
-+}

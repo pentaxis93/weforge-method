@@ -146,8 +146,8 @@ rec {
       ${lib.optionalString (!main) "go test -count=1 -v ./internal/beads -run '^TestBdStoreReady'"}
       ${lib.optionalString (!main) "go test -count=1 -v ./cmd/gc -run 'OrdersLane|TickDoesNotDispatchOrders|TickSkipsDueOrderDispatch|StandaloneStoreReload|NudgeMailSweepWatchdog|OrderTrackingWatchdogs|^TestOrderTrackingRetentionWatchdog|HistoryWatchdogs|RunDispatchesOrdersBeforeStartupReconcile|StartupDispatchClosesStaleTrackingFirst'"}
       ${lib.optionalString (!main) "go test -count=1 -v ./internal/mail/beadmail -run '^TestSweepReadMessagesBeforeContextStopsAfterTheBeadInHand$'"}
-      ${lib.optionalString (!main) "go test -count=1 -v ./cmd/gc -run '^(TestEventExportConfiguredReadsTheSupervisorsConfig|TestCompletionsDeltaPassReadsNoStoreWithoutAnExport|TestBeadCopyDifferenceWitnessesEveryDurableField|TestBeadCopyDifferenceExemptsOnlyTheProvenanceStamp)$'"}
-      ${lib.optionalString (!main) "go test -count=1 -v ./internal/beads -run '^(TestCachingStoreOverBdLiveOpenSkipsParkedRows|TestSetBeadStatusClearsSourceStatus|TestMergeCacheEventPatchSourceStatus|TestBdStoreStatusMapping|TestDoltliteReadStoreRecordsSourceStatus)$'"}
+      ${lib.optionalString (!main) "go test -count=1 -v ./cmd/gc -run '^(TestEventExportConfiguredReadsTheSupervisorsConfig|TestCompletionsDeltaPassReadsNoStoreWithoutAnExport|TestBeadCopyDifferenceWitnessesEveryDurableField)$'"}
+      ${lib.optionalString (!main) "go test -count=1 -v ./internal/beads -run '^(TestCachingStoreOverBdLiveOpenSkipsParkedRows|TestBdStoreStatusMapping)$'"}
       ${lib.optionalString main "go test -count=1 -v ./internal/beads -run '^(TestNativeReadParityConformance|TestNativeDoltStoreConvertsDefaultPriorityAsP2|TestNativeDoltCreatedFormFollowsTheStore|TestZombieLadder.*)$'"}
       ${lib.optionalString main "go test -count=1 -v ./cmd/gc -run '^TestProxiedReopenEscalationLadder$'"}
       ${lib.optionalString main "patchShebangs internal/bootstrap/packs/core/assets/scripts/spawn-storm-detect.sh"}

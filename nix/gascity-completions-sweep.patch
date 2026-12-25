@@ -1,12 +1,12 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: WeForge Gas City series <series@weforge.invalid>
-Date: Wed, 23 Dec 2026 19:21:59 +0000
+Date: Fri, 25 Dec 2026 02:35:45 +0000
 Subject: [PATCH] cmd/gc: repair completion facts only where events are
  exported
 
 The completions sweep and the tick's delta pass repair
 execution.step_completed facts that a crash dropped, and only the event
-export reads them.
+export reads them inside gc.
 
 The sweep lists the steps of every graph.v2 root, two bd reads each, one of
 which fetches every ephemeral row: on a city with several hundred roots it
@@ -18,7 +18,9 @@ the whole store and filters in Go: 14 to 24 s of a tick on a city of seven
 stores, to find nothing for a root that lives in a rig's store.
 
 Both now run only where supervisor.toml names an export. Elsewhere a dropped
-fact stays missing until gc events reemit-execution writes it again.
+fact stays missing; a city that configures an export later repairs it with the
+sweep at its start. A forwarder that takes these facts off the supervisor's
+stream with no [events.export] gets no repairs.
 ---
  cmd/gc/api_state.go         |  6 ++++--
  cmd/gc/event_export.go      |  8 ++++++++

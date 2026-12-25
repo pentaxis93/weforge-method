@@ -433,9 +433,10 @@ nothing is mailed. The bead must be ready, since a hand's hook takes ready work
 only, and must carry no route, since the controller releases a routed bead
 whose assignee has no session it knows, one not yet started or closed. A hand
 already running is given a further bead only of the kind it started with, since
-its record keeps that kind; its feature's next phase is started as below. A
-running hand with an empty hook is nudged once it is given such a bead. A
-further bead for a hand a person works in is theirs to start: mail the liaison
+its record keeps that kind; its feature's next phase is started as below. Do
+not nudge a running hand after assigning it a further bead: the assignment
+restarts the hand to take it, and a nudge landing during that restart closes
+the hand. A further bead for a hand a person works in is theirs to start: mail the liaison
 to queue it for them as an act of their hand, or put it in your briefing where
 none runs, and they start the hand afresh to take it. It is left to them
 because a second bead, after a first has closed, restarts the hand, which would

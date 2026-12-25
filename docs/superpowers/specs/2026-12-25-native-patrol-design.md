@@ -14,7 +14,9 @@ approvable after revision; revised to the triage the same day. Returned by the
 liaison the same day with four corrections, three on the clearing of the
 tracking rows and one on whose decision the orders' pace is, and revised to
 them. Approved by the liaison on 2026-12-25 at
-5a1a1a27ea6b61c6a34d267bf266955f48801677.
+5a1a1a27ea6b61c6a34d267bf266955f48801677. Corrected in the build the same day,
+on the Mayor's word: the sweep's interval override leaves with the skip and
+returns with it.
 
 Sources read: weforge-method at c39e5462 (including
 `skills/derivation/SKILL.md`, the method followed here); weforge-commons at
@@ -239,7 +241,10 @@ ways to clear them:
 The second is taken. The controller is near its limit, so a slow way that can
 be stopped is better than half a day of a load whose effect is not known, and
 one day shows whether it works. `order-tracking-sweep` joins `[orders] skip` in
-the same change that sets `6h`. Nothing else is lost meanwhile: the order's
+the same change that sets `6h`, and the city's override of its interval comes
+out with it: Gas City 1.5.1 scans no skipped order, so an override that names
+one matches nothing, and it then applies none of the overrides after it.
+Nothing else is lost meanwhile: the order's
 other work, closing the row of a run that died, the controller also does by
 itself, for rows 2 minutes old where the order waits 10.
 
@@ -385,11 +390,13 @@ The return, when it comes, amends ADR 0020.
    "What the return will meet". The Mayor files it when the bead on the
    bridge's push closes with this design's answer. Whoever next takes a Gas
    City release checks whether it carries #7866.
-4. **The city's repository, again:** `order-tracking-sweep` out of the skip. It
-   waits on the rows being cleared, eight days after part 2 at best.
+4. **The city's repository, again:** `order-tracking-sweep` out of the skip and,
+   in the same change, its 5-minute override back, without which it would run
+   every minute. It waits on the rows being cleared, eight days after part 2 at
+   best.
 
 Parts 1 and 2 are small enough for one worker and need no further split. Part 4
-is one line, and has a bead of its own, due first a day after part 2 for the
+is as small, and has a bead of its own, due first a day after part 2 for the
 reading of the prune's pace.
 
 ## Completion
@@ -474,7 +481,7 @@ all taken:
 5. **Six hours stays the age for tracking rows, and the city returns to it with
    `order-tracking-sweep` skipped until the rows are cleared.** The hand's, on
    the review's finding, weighed again on the liaison's: the store is spared
-   half a day or more of unbroken deleting, for one line added and later
+   half a day or more of unbroken deleting, for a skip added and later
    removed.
 6. **The four orders that do nothing here stay on.** The hand's: a skip would be
    a departure that hides upstream's own repair.

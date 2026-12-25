@@ -161,6 +161,27 @@ fn an_order_failure_is_read_by_name() {
         ["wake-crashed", "other"]
     );
 }
+
+#[test]
+fn a_doubled_order_failure_is_counted_once() {
+    let dated_slightly_later = json!({
+        "MESSAGE": "2026/12/25 07:09:06 gc: order exec jsonl-export failed: context canceled",
+        "__REALTIME_TIMESTAMP": "1795253401000000"
+    });
+    let j = parse(&[
+        record("2026/12/25 07:09:06 gc: order exec jsonl-export failed: context canceled"),
+        record("gc: order exec jsonl-export failed: context canceled"),
+        record("gc: order exec jsonl-export failed: context canceled"),
+        dated_slightly_later,
+    ]);
+    assert_eq!(
+        j.order_failures
+            .iter()
+            .map(|(_, n)| n.as_str())
+            .collect::<Vec<_>>(),
+        ["jsonl-export", "jsonl-export"]
+    );
+}
 #[test]
 fn a_signal_exit_is_counted_and_other_process_fatals_are_not_attached() {
     let mut fatal = record("fatal error: other process");

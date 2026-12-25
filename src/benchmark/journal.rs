@@ -86,7 +86,7 @@ pub fn parse(text: &str, unit: &str) -> Result<Journal, String> {
             || message.contains("Main process exited")
             || message.contains("proxied_native_head_moved")
             || message.contains("proxied_native_post_open_unobserved")
-            || message.contains("gc: order exec ");
+            || message.starts_with("gc: order exec ");
         if !relevant {
             continue;
         }
@@ -154,7 +154,9 @@ pub fn parse(text: &str, unit: &str) -> Result<Journal, String> {
         {
             journal.fallbacks.push(at);
         }
-        if let Some(rest) = message.split("gc: order exec ").nth(1)
+        // The supervisor writes each order failure twice, once with Go's log
+        // date in front; count only the bare record.
+        if let Some(rest) = message.strip_prefix("gc: order exec ")
             && let Some((name, _)) = rest.split_once(" failed")
             && !name.is_empty()
             && !name.contains(char::is_whitespace)

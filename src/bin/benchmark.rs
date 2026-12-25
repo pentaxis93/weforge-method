@@ -123,8 +123,9 @@ enum Verb {
     /// - metrics-spooled: a file modified since the last run under
     ///   ~/.gc/product-usage/queue or inflight, or an unreadable spool.
     ///
-    /// - journal-unreadable: the gascity.service user journal cannot be read;
-    ///   this is a breach, never evidence that journal-based rules cleared.
+    /// - journal-unreadable: the supervisor's user journal cannot be read
+    ///   (`GC_SUPERVISOR_SYSTEMD_UNIT`, defaulting to `gascity`); this is a
+    ///   breach, never evidence that journal-based rules cleared.
     ///
     /// Each stop mails on entry and clear, independently of a performance breach.
     /// Read the trace, event tail, journal, spool and one minute of /proc; gc

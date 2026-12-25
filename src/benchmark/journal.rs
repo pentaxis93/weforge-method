@@ -38,11 +38,20 @@ pub struct Journal {
     pub incomplete_since: Option<Utc>,
 }
 
+fn unit(env: &Env) -> &str {
+    env.get(OsStr::new("GC_SUPERVISOR_SYSTEMD_UNIT"))
+        .and_then(|value| value.to_str())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or("gascity")
+}
+
 pub fn read(env: &Env, since: Utc) -> Result<Journal, String> {
+    let unit = unit(env);
     let args = [
         "--user",
         "-u",
-        "gascity",
+        unit,
         "-o",
         "json",
         "--since",
@@ -54,12 +63,17 @@ pub fn read(env: &Env, since: Utc) -> Result<Journal, String> {
     .map(Into::into);
     let output = process::run(OsStr::new("journalctl"), &args, Path::new("."), env, &[])
         .map_err(|error| error.to_string())?;
-    parse(&output.stdout)
+    parse(&output.stdout, unit)
 }
 
-/// Parse complete journalctl JSON records. A changed record is an error so it
-/// cannot silently turn a broken observation into an empty healthy journal.
-pub fn parse(text: &str) -> Result<Journal, String> {
+/// Parse complete journalctl JSON records for `unit`. A changed record is an
+/// error so it cannot silently turn a broken observation into an empty healthy
+/// journal.
+pub fn parse(text: &str, unit: &str) -> Result<Journal, String> {
+    let exited = format!(
+        "{}.service: Main process exited",
+        unit.strip_suffix(".service").unwrap_or(unit)
+    );
     let mut journal = Journal::default();
     let mut fatals = HashMap::new();
     for line in text.lines().filter(|line| !line.trim().is_empty()) {
@@ -96,7 +110,7 @@ pub fn parse(text: &str) -> Result<Journal, String> {
         if let Some(pos) = message.find("fatal error:") {
             fatals.insert(identity.clone(), (at, message[pos..].to_string()));
         }
-        if message.contains("gascity.service: Main process exited") {
+        if message.contains(&exited) {
             let fatal = fatals.remove(&identity).or_else(|| {
                 // Manager records on older systemd lack the application's pid.
                 // Only one candidate can be correlated without an identity.

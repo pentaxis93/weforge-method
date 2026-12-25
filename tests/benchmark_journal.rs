@@ -109,6 +109,7 @@ fn record(message: &str) -> serde_json::Value {
 fn parse(records: &[serde_json::Value]) -> weforge_method::benchmark::journal::Journal {
     weforge_method::benchmark::journal::parse(
         &records.iter().map(|r| format!("{r}\n")).collect::<String>(),
+        "gascity",
     )
     .unwrap()
 }
@@ -194,11 +195,15 @@ fn a_user_manager_exit_takes_its_own_fatal_from_multiple_invocations() {
 #[test]
 fn a_changed_journal_is_an_error() {
     use weforge_method::benchmark::journal;
-    assert!(journal::parse("not json\n").is_err());
+    assert!(journal::parse("not json\n", "gascity").is_err());
     assert!(
-        journal::parse(&json!({"MESSAGE":"WARN proxied_native_head_moved"}).to_string()).is_err()
+        journal::parse(
+            &json!({"MESSAGE":"WARN proxied_native_head_moved"}).to_string(),
+            "gascity"
+        )
+        .is_err()
     );
-    assert!(journal::parse("{\"MESSAGE\":3}\n").is_err());
+    assert!(journal::parse("{\"MESSAGE\":3}\n", "gascity").is_err());
 }
 
 #[test]
@@ -220,4 +225,117 @@ fn a_systemd_manager_pid_is_not_the_exited_process_pid() {
         j.exits[0].fatal.as_deref(),
         Some("fatal error: found pointer to free object")
     );
+}
+
+#[test]
+fn a_host_with_another_supervisor_unit_has_its_journal_read() {
+    for unit in ["weforge-factory.service", "weforge-factory"] {
+        let h = Harness::new();
+        h.link("journalctl");
+        h.link("gc");
+        h.link("bd");
+        let since = Utc::parse("2026-11-14T10:00:00Z").unwrap();
+        let at = Utc::parse("2026-11-21T09:30:00Z").unwrap();
+        let key = json!([
+            "journalctl",
+            [
+                "--user",
+                "-u",
+                unit,
+                "-o",
+                "json",
+                "--since",
+                since.to_string(),
+                "--no-pager",
+                "--all"
+            ]
+        ])
+        .to_string();
+        let own_exit = json!({
+            "__REALTIME_TIMESTAMP": (at.0 * 1_000_000).to_string(),
+            "MESSAGE": "weforge-factory.service: Main process exited, code=exited, status=2/INVALIDARGUMENT"
+        });
+        let other_exit = json!({
+            "__REALTIME_TIMESTAMP": (at.0 * 1_000_000).to_string(),
+            "MESSAGE": "gascity.service: Main process exited, code=exited, status=2/INVALIDARGUMENT"
+        });
+        let fallback = json!({
+            "__REALTIME_TIMESTAMP": (at.0 * 1_000_000).to_string(),
+            "MESSAGE": "WARN proxied_native_head_moved site=open"
+        });
+        let order_failure = json!({
+            "__REALTIME_TIMESTAMP": (at.0 * 1_000_000).to_string(),
+            "MESSAGE": "gc: order exec wake-crashed failed: timeout"
+        });
+        let stdout = format!("{own_exit}\n{other_exit}\n{fallback}\n{order_failure}\n");
+        let fixture = h.root.path().join("answers.json");
+        fs::write(
+            &fixture,
+            json!({key: [{"stdout": stdout}, {"stdout": stdout}]}).to_string(),
+        )
+        .unwrap();
+        let city = h.root.path().join("city");
+        let gc = city.join(".gc");
+        let segment =
+            gc.join("runtime/session-reconciler-trace/segments/2026/11/21/segment-000001.jsonl");
+        fs::create_dir_all(segment.parent().unwrap()).unwrap();
+        fs::write(
+            &segment,
+            format!(
+                "{}\n",
+                json!({
+                    "record_type": "cycle_result", "ts": "2026-11-21T09:59:50Z",
+                    "duration_ms": 10_000, "fields": {"phase": "tick", "trigger": "patrol"}
+                })
+            ),
+        )
+        .unwrap();
+        fs::write(gc.join("events.jsonl"), "").unwrap();
+        let mut env = h.env();
+        env.insert("GC_SUPERVISOR_SYSTEMD_UNIT".into(), unit.into());
+        env.insert(
+            "WEFORGE_BENCHMARK_PROC".into(),
+            h.root.path().display().to_string(),
+        );
+        env.insert(
+            "WEFORGE_BENCHMARK_WATCH_SAMPLE_SECONDS".into(),
+            "0.001".into(),
+        );
+        env.insert("GC_CITY".into(), city.display().to_string());
+        env.insert("HOME".into(), h.root.path().display().to_string());
+        env.insert("WEFORGE_NOW".into(), "2026-11-21T10:00:00Z".into());
+        env.insert("STUB_FIXTURE".into(), fixture.display().to_string());
+        env.insert("STUB_LOG".into(), h.log.display().to_string());
+
+        let _output = Command::new(env!("CARGO_BIN_EXE_weforge-benchmark"))
+            .arg("watch")
+            .env_clear()
+            .envs(&env)
+            .current_dir(h.root.path())
+            .output()
+            .unwrap();
+        let state: serde_json::Value = serde_json::from_slice(
+            &fs::read(state::city_dir(&city).join("benchmark/watch.json")).unwrap(),
+        )
+        .unwrap();
+        let exits = state["exits"].as_array().cloned().unwrap_or_default();
+        assert_eq!(
+            exits.len(),
+            1,
+            "{unit}: only the configured unit's exit counts: {exits:?}"
+        );
+        assert_eq!(exits[0]["status"], "2/INVALIDARGUMENT");
+        assert_eq!(state["fallbacks"].as_array().unwrap().len(), 1, "{unit}");
+
+        let os_env: std::collections::HashMap<std::ffi::OsString, std::ffi::OsString> =
+            env.into_iter().map(|(k, v)| (k.into(), v.into())).collect();
+        let journal = weforge_method::benchmark::journal::read(&os_env, since).unwrap();
+        assert_eq!(journal.exits.len(), 1, "{unit}");
+        assert_eq!(journal.fallbacks.len(), 1, "{unit}");
+        assert_eq!(
+            journal.order_failures,
+            [(at, "wake-crashed".into())],
+            "{unit}"
+        );
+    }
 }

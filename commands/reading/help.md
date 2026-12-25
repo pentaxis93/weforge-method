@@ -65,7 +65,8 @@ releases the lock. With no reading running, `--stop` succeeds and does nothing.
    leaves the run not judged with the note `the deploy side changed during
    the run`. The reading's trigger asks for the side again after a supervisor
    restart, so a lane change can start a reading of the new side.
-   From the supervisor's `gascity.service` user journal, the result records
+   From the supervisor's user journal (`GC_SUPERVISOR_SYSTEMD_UNIT`,
+   defaulting to `gascity`), the result records
    failed orders by name in `order_failures`, with `wake-crashed` and
    `wake-closed` failures also in `wake_order_failures`. These count failed
    orders, including timeouts, rather than their successful runs. An

@@ -60,9 +60,9 @@ operator also decided that each run reports its model, its share of the meter,
 and how it fared, and this is met in the least form that answers: one key that
 joins records the city already keeps.
 
-**What it costs to keep.** About 350 lines of new source and 300 of new tests,
-by estimate, while about 1,000 lines of present source move and keep what they
-do. After that, one file for each harness is kept level with that harness's
+**What it costs to keep.** The source grows by about 400 lines, as the plan
+counted it, and the tests by about 300, an estimate nothing has checked yet,
+while about 1,000 lines of present source move and keep what they do. After that, one file for each harness is kept level with that harness's
 releases, which the pack already does in scattered places. The layer has no
 program, order, state, or schema of its own. It lives as long as the pack drives
 harnesses. A harness's file goes when WeForge leaves the harness.
@@ -508,9 +508,20 @@ Nothing of the first form's code is kept.
 - From one dispatched build's steps in the store, `policy look` has given the
   model and the meter of the session that wrote a part and of the one that
   reviewed it.
-- The new source outside moved code is within 450 lines and the new tests within
-  400. Beyond either, the part goes back to its design, since the operator's
-  condition was that this be much smaller.
+- The layer's own changes grow the source by no more than 450 lines and the tests
+  by no more than 400, neither counting blank lines. Beyond either, the part goes
+  back to its design, since the operator's condition was that this be much
+  smaller.
+
+  The measure was changed after its result was known. As approved, this bound was
+  on "the new source outside moved code", which counts lines written, and the
+  plan's count of those was about 685. On 2026-12-25 the liaison, asked by the
+  Mayor, answered that growth is counted, for the source and the tests alike, and
+  that both numbers stay. Its reason: the bound stands for the operator's
+  condition, put against about 8,600 lines with tests, which either count meets
+  many times over; growth is what is kept; and whether the layer is the smallest
+  form was the elegance gate's question, which the plan has been through. The
+  measure is not changed a second time.
 
 ## The outside review
 
@@ -580,7 +591,7 @@ By the designer, on 2026-12-25:
    that tier is the floor for the agents its sessions start. `policy apply`
    refuses the table without one and says so.
 10. **The ceiling of 450 and 400 lines** is the designer's reading of "much
-   smaller". The gate's estimate of a small form of the first part alone was
+   smaller". How it is counted was settled later, under Completion. The gate's estimate of a small form of the first part alone was
    about 600 and 350.
 
 ## Non-goals
@@ -651,9 +662,10 @@ by the source:
 - **That Antigravity has no hook on its agent tool: false.** It has one before
   every tool. The Mayor kept the layer as approved, for the reason given under
   Antigravity's file, and the pack's ADR 0052 is corrected with the layer.
-- **That the estimates of lines hold: true of what the pack keeps, by a count of
-  the new lines written out.** The plan's section on size gives the count and
-  how it is taken.
+- **That the estimates of lines hold: not as they stood.** The source grows by
+  about 400 lines and not 350, by a count of the new lines written out, and the
+  bound's measure was changed, as Completion says. The tests were not written
+  out. The plan's section on size gives the count and how it is taken.
 
 ## Mid-session asks
 

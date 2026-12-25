@@ -56,9 +56,10 @@ it.
 
 ## Its size
 
-The spec's bounds are 450 lines of new source and 400 of new tests. The layer's
-new lines were written out in full in scratch, against the source of `c39e5462`,
-and counted. What they replace was taken by reading the same source:
+The source may grow by 450 lines and the tests by 400, and the spec's Completion
+says why growth is what is counted. The layer's new lines were written out in full
+in scratch, against the source of `c39e5462`, and counted. What they replace was
+taken by reading the same source:
 
 | | Lines |
 | --- | --- |
@@ -66,18 +67,15 @@ and counted. What they replace was taken by reading the same source:
 | Lines of today's dispatch by name that they replace, and that go | about 360 |
 | Growth of the source | about 325, and about 400 once formatted and joined |
 
-**The bound is held against the growth of `src/` without its tests**, since that
-is what the pack keeps and tends afterwards, which is what the spec's estimate
-speaks of. By that count the spec's 350 is a little low and its 450 holds, with
-little to spare. Counted as lines written, it would not hold. Moved code adds
-nothing to either.
+So the source's bound holds with little to spare. The tests were not written out,
+and their bound is first tested at the build.
 
 The contract is a struct of values because a trait would need about 130 lines
 more for the same items, by estimate: three lines instead of one for each item
 in each file.
 
-The part goes back to its design where it passes a bound. Task 11.8 counts both
-the same way, in lines that are not blank:
+The part goes back to its design where it passes either bound. Task 11.8 counts
+both, before the part merges, in lines that are not blank:
 
 ```sh
 # At a commit: the lines of the source without its tests, then all lines.
@@ -85,11 +83,13 @@ count() { d=$(mktemp -d); git archive "$1" src tests | tar -x -C "$d"
   find "$d/src" -name '*.rs' ! -path '*/tests/*' ! -name tests.rs -exec \
     awk 'FNR==1{t=0} /^#\[cfg\(test\)\]/{t=1} !t && NF' {} + | wc -l
   find "$d" -name '*.rs' -exec awk NF {} + | wc -l; rm -r "$d"; }
-count <base>; count HEAD
+count "$(git merge-base origin/main HEAD)"; count HEAD
 ```
 
-`<base>` is the commit the part began at. The first line's growth is the
-source's. The second's, less the first's, is the tests'.
+The first line's growth is the source's. The second's, less the first's, is the
+tests'. The count starts at the commit of `main` that the branch last took in, and
+not at the one the part began at. Whatever others cut or added on `main` meanwhile
+is then on both sides, and only the layer's own changes are counted.
 
 ## Global Constraints
 

@@ -11,6 +11,8 @@ Status: derived in the city on 2026-12-25 by the feature's hand, on Claude Opus
 of 2026-12-25. The operator was not in the session. Reviewed twice on 2026-12-25
 by Gemini 4 Neon (`gemini-4-neon-high`) and revised to its findings the same
 day.
+Approved by the liaison on 2026-12-25 at
+`6b8733f68b861e8817d575d82d5f1234500dbe44`.
 
 Sources read: weforge-method at `c39e5462`; weforge-commons at `b412daea`; Gas
 City 1.5.1 at `4f698fe2`; the first form's code at `ed68c7c2`, which never

@@ -42,8 +42,11 @@ message = 'Context {{.UsedK}}/{{.WindowK}} (~{{printf "%.0f" .Pct}}%): the fresh
 # 1.5.1 the nudge, typed into that running turn, is queued by Claude Code, and
 # the hint it then shows reads to the nudge's input check as text left in the
 # input box, which fails the start. Upstream's #8597 fixes the check; remove
-# this line once the factory's gc carries it.
+# the nudge line once the factory's gc carries it.
+# The dog's escalations go to the Mayor, as the orders' do: mol-dog-stale-db
+# runs in this agent, which an order's override does not reach.
 [[patches.agent]]
 name = "bd.dog"
 nudge = ""
+env = { GC_ESCALATION_RECIPIENT = "mayor" }
 option_defaults = { model = "claude-sonnet-5-6[1m]", effort = "high" }

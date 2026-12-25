@@ -18,8 +18,8 @@ template = "weforge-method.liaison"
 mode = "always"
 
 [orders]
-# Would push each scope's database to its Dolt remote, a rig's being its
-# repository's forge; the pack's bridge syncs every scope instead, and
+# On a proxied store Gas City 1.5.1's dolt-remotes-patrol pushes nothing and
+# reports success, so the pack's bridge pushes each scope's store, and
 # publishes a scope only where the city's weforge.toml names it.
 skip = ["dolt-remotes-patrol"]
 # Eight clock-driven orders a tick, not Gas City's 4, so that a 60 s patrol
@@ -32,7 +32,6 @@ max_dispatches_per_tick = 8
 name = "jsonl-export"
 [orders.overrides.env]
 GC_ESCALATION_RECIPIENT = "mayor"
-GC_JSONL_SPIKE_THRESHOLD = "100"
 
 [[orders.overrides]]
 name = "notify-on-human-gate-creation"
@@ -78,9 +77,10 @@ name = "spawn-storm-detect"
 [orders.overrides.env]
 GC_ESCALATION_TARGET = "mayor"
 
-# Three of Gas City's health orders every 2 minutes, not 30 s: under a budget
-# of four orders a tick they ran every 2 to 3 minutes already, and each run
-# writes a tracking row.
+# Three of Gas City's orders every 2 minutes, not 30 s, for the cost it saves
+# with no problem found missed: each run writes a tracking row that the store
+# creates, closes and deletes. dolt-health does nothing on a proxied store at
+# 1.5.1.
 [[orders.overrides]]
 name = "dolt-health"
 interval = "2m"
@@ -93,11 +93,10 @@ interval = "2m"
 name = "gate-sweep"
 interval = "2m"
 
-# Gas City's order-tracking sweep every 5 minutes, not every minute: each run
-# lists each order store whole and reads its tracking rows' dependencies. It
-# closes tracking rows stale for 10 minutes and prunes those past the 6 hours
-# below, so a crashed order's single-flight hold lasts up to 15 minutes, not
-# 11, and a pruned row goes up to 5 minutes later.
+# Gas City's order-tracking sweep every 5 minutes, not every minute, for the
+# cost it saves: each run lists each order store whole and reads its tracking
+# rows' dependencies. The controller closes a dead run's row by itself, and a
+# row past the 6 hours below goes up to 5 minutes later.
 [[orders.overrides]]
 name = "order-tracking-sweep"
 interval = "5m"

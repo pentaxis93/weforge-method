@@ -16,6 +16,9 @@ option_defaults = { model = "gpt-6.2-sol", effort = "high" }
 name = "weforge-method.liaison"
 option_defaults = { model = "gpt-6.2-sol", effort = "high" }
 
+# The dog's escalations go to the Mayor, as the orders' do: mol-dog-stale-db
+# runs in this agent, which an order's override does not reach.
 [[patches.agent]]
 name = "bd.dog"
+env = { GC_ESCALATION_RECIPIENT = "mayor" }
 option_defaults = { model = "gpt-6.1-terra", effort = "high" }

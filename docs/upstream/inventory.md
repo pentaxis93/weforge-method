@@ -331,7 +331,7 @@ does. It ships no role: its one agent is the control dispatcher.
 | `nudge-on-route` | `bead.updated` | Nudges the agent a bead was just routed to. | The target, by nudge |
 | `cascade-nudge-on-blocker-close` | `bead.closed` | Nudges the assignee of each bead a closed bead was blocking. | The assignee, by nudge |
 | `nudge-mail-sweep` | every 5 min | Closes delivered nudges and read mail past their time. | No one |
-| `order-tracking-sweep` | every minute | Closes tracking records of orders that never finished. | No one |
+| `order-tracking-sweep` | every minute | Closes tracking records of orders that never finished, and deletes every closed one past its age, without a limit. | No one |
 | `jsonl-export` | every 15 min | Exports each scope to a git archive; halts when the count of records jumps. | `escalate.sh` on a jump or three failed pushes |
 | `prune-branches` | every 6 h | Deletes merged `gc/*` branches in each rig. | No one |
 
@@ -342,8 +342,10 @@ formulas (`mol-do-work`, `mol-polecat-base`, `mol-polecat-commit`,
 hook overlays for eleven providers, `escalate.sh`, and a doctor check for the
 programs it needs. Its formulas mail `human` when a worker is blocked.
 
-WeForge's city runs all fifteen orders, with the gate sweep at 2 minutes and
-the recipients of its escalations set to the Mayor.
+WeForge's city sets the recipients of their escalations to the Mayor, and
+changes the intervals of `beads-health`, `gate-sweep` and
+`order-tracking-sweep` and the reaper's age for issues as
+[the ledger of departures](departures.md) says.
 
 ### The bd and dolt packs
 
@@ -355,13 +357,18 @@ its one formula order, and these orders:
 
 | Order | Trigger | What it does | Whom it tells |
 | --- | --- | --- | --- |
-| `dolt-health` | every 30 s | Fails when the store's data plane is in a critical state. | No one |
-| `dolt-remotes-patrol` | every 15 min | Pushes each database to its configured remotes. | No one |
+| `dolt-health` | every 30 s | Fails when the store's data plane is in a critical state. WeForge's city runs it every 2 minutes ([the ledger](departures.md)). | No one |
+| `dolt-remotes-patrol` | every 15 min | Pushes each database to its configured remotes; a proxied store's only with [#7866](https://github.com/gastownhall/gascity/pull/7866), which is on `main` and in no release up to `v1.5.3`. | No one |
 | `mol-dog-backup` | every 6 h | Backs up each scope and copies the backup offsite. | `escalate.sh` |
 | `mol-dog-compactor` | every 2 h | Flattens the store's history. | Mails `mayor` when a database is quarantined |
 | `mol-dog-doctor` | every 5 min | Probes the server: connections, latency, disk, orphan databases, the backup's age. | `escalate.sh`, critical when the server is unreachable |
 | `mol-dog-phantom-db` | every hour | Finds database directories that cannot be served. | `escalate.sh` |
 | `mol-dog-stale-db` | cron, every 4 h | A dog removes orphaned test databases, within a limit. | Mails the escalation recipient |
+
+At `v1.5.1`, on a city whose Dolt servers `bd` runs (`dolt_mode`
+`proxied-server`, as in WeForge's), `dolt-health`, `dolt-remotes-patrol`,
+`mol-dog-compactor`, `mol-dog-doctor` and `mol-dog-phantom-db` do nothing and
+exit 0.
 
 ### The examples
 

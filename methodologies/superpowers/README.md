@@ -134,11 +134,16 @@ pack ships.
   the script its gate runs, the `gc.check_path` on the validation loop's control
   bead, as the only change; its copy of `superpowers-development/implement.md`
   names the same script, beside the root-record wording.
-- **Tasks with no repository changes.** Both the next worktree and publish
-  require a commit from each item. For an item the plan explicitly confines
-  to scratch, `superpowers-development/verify-test-passes.md` records the
-  verified work with an empty commit on a clean base. This leaves the same
-  ancestry check in force for every item, including the last.
+- **Each task commits its own work.** Both the next worktree and publish
+  require a commit from each item. `superpowers-development/verify-test-passes.md`
+  commits the task's changes once verification passes, never deferring a commit
+  to a later task, and records an empty commit on a clean base only when the
+  plan explicitly confines the task to scratch. The task review's
+  `{target}.apply-spec-compliance-findings.md` commits its fixes, and
+  `{target}.apply-code-quality-findings.md` commits any remaining work of the
+  task and sets `done` only when the worktree is committed ahead of its base.
+  This leaves the same ancestry check in force for every item, including the
+  last.
 - **The elegance gate.** Upstream's reviews ask what is wrong or missing. The
   copies of the convoy review's three prompts also hold
   [the gate](../../skills/loop/SKILL.md#the-elegance-gate): the reviewer names

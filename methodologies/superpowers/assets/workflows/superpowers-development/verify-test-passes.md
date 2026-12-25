@@ -5,16 +5,20 @@ run the smallest relevant broader verification command from the approved plan or
 repository conventions. If either command fails, return to the implementation
 change in this same task context until the task evidence is clean.
 
-In a stacked convoy each item needs its own commit. Make an empty commit
-only after verification passes and only if the approved task explicitly
-requires no repository changes, for example when it writes only to scratch.
-In the item's worktree, check that HEAD equals the source anchor's recorded
+In a stacked convoy each task commits its own work, because the next task's
+worktree starts from that commit. Once verification passes, commit this
+task's changes in its worktree with a concise subject that names the change
+and carries no store ID, leaving HEAD ahead of the source anchor's recorded
 `weforge.worktree.base` and `git status --porcelain --untracked-files=all`
-prints nothing. Only then run `git commit --allow-empty -m "<what the task verified>"`
-with no store ID in the subject. Record the hash in the summary.
-If HEAD already holds the task's commit, reuse it. Never use an empty commit
-for a missing or deferred change, a dirty tree or an unclear brief. Leave
-scratch files out of the repository.
+empty; if HEAD already holds the task's commit and the tree is clean, reuse
+it. Never defer a task's commit to a later task. Make an empty commit only
+after verification passes and only if the approved task explicitly requires
+no repository changes, for example when it writes only to scratch: when HEAD
+equals `weforge.worktree.base` and `git status --porcelain --untracked-files=all`
+prints nothing, run `git commit --allow-empty -m "<what the task verified>"`
+with no store ID in the subject. Never use an empty commit for a missing or
+deferred change, a dirty tree or an unclear brief. Leave scratch files out of
+the repository, and record the commit hash in the summary.
 
 In the task summary, record each command, its result and any remaining risk. Do
 not claim verification from memory or from an unrecorded command.

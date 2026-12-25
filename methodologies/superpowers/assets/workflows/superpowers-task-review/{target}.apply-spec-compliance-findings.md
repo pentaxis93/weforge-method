@@ -4,7 +4,8 @@ Use implementation target {{implementation_target}} for code changes. Read the
 spec compliance report from `code_review.spec_report_path`. If it approves,
 write a no-op apply summary. If it requires changes, make the smallest code or
 test updates needed to satisfy the approved task scope and rerun focused
-verification.
+verification, then commit those changes in the task's worktree with no store ID
+in the subject so the next task's worktree starts from a committed HEAD.
 
 Write the spec-fix summary under the task artifact directory with resolved
 finding ids, changed files, tests run, and any blocker. Close with

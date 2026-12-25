@@ -46,8 +46,11 @@ repository is in that rig's scope; any other part is in the city's scope,
 beneath the feature's epic.
 
 A part builds in one stacked worktree, so its tasks form one chain, each
-blocked by the one before. Work that can run in parallel goes in separate
-parts.
+blocked by the one before, and each task commits its own work because the
+next task's worktree starts from that commit. Never defer a task's commit
+to a later task; fold commits together with `weforge-method.reshape` when
+the history should have fewer. Work that can run in parallel goes in
+separate parts.
 
 ## Intent: the feature is opened
 

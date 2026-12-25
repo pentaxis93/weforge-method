@@ -3,8 +3,8 @@
 This is the one place that lists every departure from upstream that the city
 keeps, and, below the table, what the city adds where upstream has nothing and
 the optional layer of upstream's that the city does not take. Each entry of the
-table says what departs, where it lives (the pack, WeForge's city, both, or the
-host's configuration), the reason, and what would retire it. A departure is kept only with its
+table says what departs, where it lives (the pack, WeForge's city, the pack and
+WeForge's city, or the host's configuration), the reason, and what would retire it. A departure is kept only with its
 reason here ([ADR 0033](../adr/0033-a-session-s-continuity-is-gas-city-s-and-the-city-lists-each-departure-from-upstream-with-its-reason.md)),
 and it often leaves when upstream takes the matching request, which is why the file
 sits beside [the contributions prepared for upstream](README.md).

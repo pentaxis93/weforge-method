@@ -15,8 +15,8 @@ liaison the same day with four corrections, three on the clearing of the
 tracking rows and one on whose decision the orders' pace is, and revised to
 them. Approved by the liaison on 2026-12-25 at
 5a1a1a27ea6b61c6a34d267bf266955f48801677. Corrected in the build the same day,
-on the Mayor's word: the sweep's interval override leaves with the skip and
-returns with it.
+on the Mayor's word: the sweep's interval override is removed when the skip is
+added, and restored when the skip is removed.
 
 Sources read: weforge-method at c39e5462 (including
 `skills/derivation/SKILL.md`, the method followed here); weforge-commons at

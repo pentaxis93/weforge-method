@@ -9,7 +9,8 @@ Home: weforge-method
 Status: derived alone, on the in-city route, on 2026-12-25, by a hand of the
 weforge-method rig on Claude Opus 5.6 (`claude-opus-5-6`), from the change's
 brief on its epic and the Mayor's charge of the same day. The operator was not
-in the session. Not yet reviewed.
+in the session. Reviewed on 2026-12-25 by Gemini Neon (`gemini-4-neon-high`),
+approvable after revision; revised to the triage the same day.
 
 Sources read: weforge-method at c39e5462 (including
 `skills/derivation/SKILL.md`, the method followed here); weforge-commons at
@@ -38,7 +39,8 @@ the settings, some rows in the ledger, and one record of what waits for
 upstream. This design is that change and adds no machinery.
 
 It finds that two settings return now, one order returns when upstream releases
-a fix it has already merged, and the rest stay with their reasons.
+a fix it has already merged, and the rest stay with their reasons. One of the
+two returns needs a second, later change, since rows have gathered behind it.
 
 This grounding takes for granted that a setting upstream offers, such as an
 order's interval, is a departure when it differs from upstream's default
@@ -83,9 +85,12 @@ None. The operator was not in the session.
 2. The JSONL export's alert threshold returns to upstream's now, in the city
    and in the factory's defaults.
 3. The city keeps closed order-tracking rows for 6 hours again, the factory's
-   default, in place of the temporary 72.
+   default, in place of the temporary 72. `order-tracking-sweep` is skipped
+   while the rows gathered since are cleared, and then runs again.
 4. The longer intervals, the 6 hours, and the reaper's age stay, each with a
    row in the ledger.
+5. The Dolt pack's agent `dog` sends its escalations to the Mayor, as every
+   other upkeep order of the city does.
 
 ## Design
 
@@ -138,8 +143,14 @@ plan of it:
   written.
 - The mirror records the Dolt commit it published beside the hub's git commit.
   Once another program pushes, a push can fall between those two reads.
-- Upstream's sync works through the scopes one after another and calls `gc bd`
-  several times for each.
+- Upstream's sync works through the scopes one after another, calls `gc bd`
+  several times for each, and calls `gc rig list --json` on every run, which
+  WeForge's recurring programs avoid because it is slow.
+- Upstream's order sets no timeout, so the controller ends it after 300 seconds,
+  whatever the script allows a push. The bridge has 20 minutes. Of its 160 runs
+  in the event log read here, six took longer than 300 seconds and the longest
+  621, with its other work in that time. The order needs a `timeout` in the
+  city's override.
 - `gc dolt sync --dry-run` classifies each scope without pushing, so upstream's
   reading can be compared with the bridge's results before the push changes
   hands, with one of the two pushing at any time (library record, 2).
@@ -171,11 +182,34 @@ pass and not inside it. The `gc` the city runs is that build: its version names
 reason has ended and the setting returns to `6h`, which the factory's defaults
 already have.
 
-The prune deletes at most 100 rows every 15 minutes, which is 9,600 a day. The
-city fired 7,121 orders on 2026-12-24, and each run leaves a row, so the rows of
-the last two days clear over several days and not at once. The rate is
-upstream's own bound, and with 72 hours the same prune would run at the city's
-daily rate in any case.
+Two programs delete those rows. The controller's own prune takes at most 100
+every 15 minutes. `order-tracking-sweep` also deletes every row past the age
+each time it runs, one at a time and with no limit, since upstream's order
+passes `--confirm`. About 300 rows an hour have gathered since the change, so
+the return makes up to 20,000 old enough at once. The order would then delete
+for its whole 5 minutes, be cut off, and start again, with the store under that
+load for as long as it lasts. In November's trial on a copy of the city, 13 of
+its runs in a row ended at that timeout, and a backlog is the likely cause.
+In ordinary running the order has been seen to delete next to nothing, for a
+reason not found, which is no ground to count on it here.
+
+So `order-tracking-sweep` joins `[orders] skip` in the same change that sets
+`6h`, and the controller's prune clears the rows alone. Nothing else is lost
+meanwhile: the order's other work, closing the row of a run that died, the
+controller also does by itself, for rows 2 minutes old where the order waits
+10. At its limit the prune takes 9,600 rows a day against the 7,121 the city
+wrote on 2026-12-24, so 20,000 rows take eight days or more. They are cleared
+when the controller's journal shows prunes of fewer than 100 rows, with no error
+and no prune passed over. The skip then comes out again. If two weeks do not bring that, the prune is
+not keeping up with the city's own rate, and the worker takes it to the Mayor.
+A new city starts at 6 hours and needs none of this.
+
+**The dog's escalations.** `mol-dog-stale-db` still does its work in this city,
+and it runs in an agent, `bd.dog`, whose environment an order's override does
+not reach. Its escalations therefore still go to `human`, though the comment in
+the settings says that every order's go to the Mayor. The agent's patch gains
+`env = { GC_ESCALATION_RECIPIENT = "mayor" }`: in the city's settings, and in
+the dog's row of `factory/defaults/claude.toml` and `codex.toml`.
 
 ### What stays, with its reason
 
@@ -189,8 +223,8 @@ minute, about 3,300 more runs a day on the 7,121 fired on 2026-12-24. Each run
 writes a tracking row that the store creates, closes, and deletes, and
 `order-tracking-sweep` alone takes a median of 23 seconds. The controller's
 tick is at its bound. What the city gives up is up to a minute and a half in
-noticing a store that fails, and up to four minutes in closing a dead run's
-row.
+noticing a store that fails. It gives up nothing in closing a dead run's row,
+which the controller does by itself.
 
 **Six hours for order-tracking rows**, where upstream keeps them 7 days. At the
 rate above, 7 days would hold about 50,000 rows that nothing reads: upstream
@@ -208,9 +242,11 @@ until upstream can leave the step out.
 At 1.5.1 four of the Dolt pack's orders, `dolt-health`, `mol-dog-compactor`,
 `mol-dog-doctor` and `mol-dog-phantom-db`, end at the same line as
 `dolt-remotes-patrol` and do nothing in this city. They ran 1,369 times in the
-42 hours read, at a median of a second or less. Skipping them would save that
-and add four departures, each hiding the day upstream makes one of them work
-here. They stay on. The inventory says what they do on this transport, so that
+42 hours read, at a median of a second or less, and 779 times on 2026-12-24,
+which is 11 percent of that day's tracking rows. Skipping them would save those
+rows and add three departures, `dolt-health` being one already by its interval,
+and each skip would hide the day upstream makes the order work here. They stay
+on. The inventory says what they do on this transport, so that
 nobody counts on them.
 
 `mol-dog-stale-db` is not one of them: its cleanup still ends orphaned test
@@ -227,25 +263,35 @@ Four rows join the table of `docs/upstream/departures.md`:
 | Closed order-tracking rows are kept 6 hours, where upstream keeps them 7 days. | the pack's factory defaults and WeForge's city | A busy city writes about 7,000 a day, nothing reads an order's history past its last run, and upstream keeps each order's last ten runs whatever their age. | The same as the row above. |
 | The reaper closes no issue for its age: `GC_REAPER_STALE_ISSUE_AGE` is a century, where upstream closes an issue of the city's scope after 30 days without an update. | the pack's factory defaults and WeForge's city | On 2026-12-16 the step closed eighteen findings and standing records. In a city whose records are beads, age does not say that work is finished. | An upstream setting that leaves the step out. |
 
-Two rows join `What the city adds where upstream has nothing`:
+Six rows join `What the city adds where upstream has nothing`, so that every
+order of the pack's and of the city's own settings is found there:
 
 | Addition | What would retire it |
 | --- | --- |
 | The bridge's mirror of a named scope's store to its forge, and its making and upkeep of the hubs ([ADR 0020](../../adr/0020-the-bridge-mirrors-a-scope-s-hub-to-its-forge.md)). | Dolt pushing to the forge itself. Dolt's git client rejects Radicle's URLs. |
 | The backup of the liaison's item store, which is no scope of the city's and so is outside upstream's backup. | The item store's own retirement, in the row on it above. |
+| The benchmark, which reads the city's pace against its bounds and tells the Mayor a breach and its end. | Upstream holding a city to such bounds and telling someone. |
+| The daily mail that has the liaison rewrite its card ([ADR 0051](../../adr/0051-the-liaison-s-notebook-may-have-a-private-home-that-every-save-reaches-and-holds-the-operator-s-card.md)). | The card's own retirement. |
+| The mail to the Mayor that a GitHub mirror is behind. | The mirrors' own retirement. |
+| `pin`, which keeps this city's pin of the pack level with the programs installed on its host. | This city's move to WeForge's hosting. |
 
-In the ledger the links are relative to its own directory.
+In the ledger the links are relative to its own directory. The city also runs
+orders of a private pack, which a public ledger does not list.
 
 ### The other texts
 
 - `docs/upstream/inventory.md`: the Dolt pack's table says which orders do
   nothing on a proxied city at 1.5.1, and `dolt-remotes-patrol`'s row names
-  #7866. The paragraph on the core pack's orders gives the four intervals and
-  the reaper's age by a link to the ledger.
+  #7866 and `dolt-health`'s its interval. The paragraph on the core pack's
+  orders gives its three intervals and the reaper's age by a link to the ledger.
+  The row on `order-tracking-sweep` adds that it also deletes closed rows past
+  their age, without a limit.
 - `factory/defaults/city.toml` and the city's own settings: the comments on the
   skip and on the intervals give today's reason in a sentence each. The present
   comment rests the intervals on a budget of four orders a tick, which is now
-  eight.
+  eight, and says that a dead run holds its order until the sweep comes. The
+  city's comment on `delete_after_close`, which explains the 72 hours, goes back
+  to explaining 6.
 
 ## Tests
 
@@ -263,31 +309,71 @@ The return, when it comes, amends ADR 0020.
 
 ## The parts, in order
 
-1. **weforge-method:** the ledger, the inventory, and the factory's defaults, in
-   one patch.
+1. **weforge-method:** the ledger, the inventory, and the factory's defaults,
+   the dog's rows among them, in one patch.
 2. **The city's repository:** the threshold's removal, `delete_after_close =
-   "6h"`, and the comments, in one change taken up by a reload. It waits on
-   nothing.
+   "6h"` with `order-tracking-sweep` skipped, the dog's recipient, and the
+   comments, in one change taken up by a reload. It waits on nothing. The
+   comment on the skip says what ends it.
 3. **The planning store:** a bead for the bridge's return, in the city's scope,
    labeled `gc-release` as the release's own work is, holding the facts under
    "What the return will meet". The Mayor files it when the bead on the
    bridge's push closes with this design's answer. Whoever next takes a Gas
    City release checks whether it carries #7866.
+4. **The city's repository, again:** `order-tracking-sweep` out of the skip. It
+   waits on the rows being cleared, eight days or more after part 2.
 
-Parts 1 and 2 are small enough for one worker and need no further split.
+Parts 1 and 2 are small enough for one worker and need no further split. Part 4
+is one line, and has a bead of its own with a date to look.
 
 ## Completion
 
-- `gc config show` in the city shows `delete_after_close` at `6h` and no
-  `GC_JSONL_SPIKE_THRESHOLD`.
+- `gc config show` in the city shows `delete_after_close` at `6h`, no
+  `GC_JSONL_SPIKE_THRESHOLD`, and the Mayor as `bd.dog`'s recipient.
 - For a day after the reload, no run of `bridge` or `jsonl-export` is recorded
   as failed, or as skipped or partial, without its cause found, and each scope's
   hub holds what the store last pushed.
-- Over that day the orders keep their pace: `beads-health` fires no more rarely
-  than in the 42 hours read here, 871 times, about once in 2.9 minutes. The
-  benchmark reports no breach of the tick that began with the reload.
+- Over that day the orders keep their pace: `beads-health` fires at least 400
+  times, where it fired 492 times on 2026-12-24. The benchmark reports no breach
+  of the tick that began with the reload.
+- The rows are cleared, `order-tracking-sweep` is out of the skip, and its next
+  day of runs has none cut off at its timeout.
 - The bead for the bridge's return exists, and the ledger names what retires
   each departure.
+
+## The outside review
+
+Gemini Neon (`gemini-4-neon-high`, as the run's record shows) reviewed the spec
+at a551a4a7 on 2026-12-25, against weforge-method at that commit,
+weforge-commons at b412dae, the city's repository at e29083c, Gas City 1.5.1's
+source, and private repositories of the host's. Its verdict was approvable after
+revision, with one blocking finding, four that should be fixed, and four minor.
+It named nothing for the elegance gate to cut. It could not check #7866's number
+and dates or the dry run of 2026-12-25, which the hand had read from GitHub and
+run in the city.
+
+1. **Blocking: the return to 6 hours would set off an unlimited prune in
+   `order-tracking-sweep`.** Taken. The order is skipped while the controller's
+   limited prune clears the rows. The spec had said that the prune was limited,
+   which is true of the controller's alone.
+2. **Should fix: `mol-dog-stale-db` still escalates to `human`.** Taken, by the
+   agent's patch.
+3. **Should fix: the return's facts lacked the order's 300-second timeout and
+   its call of `gc rig list --json`.** Taken.
+4. **Should fix: the stores' present places were laid to weforge-commons'
+   ADR 0012 alone.** Taken. Constraints cites its CONTRIBUTING.md too.
+5. **Should fix: four public orders were in no row of the ledger.** Taken, as
+   four rows and a sentence on the private pack's.
+6. **Minor: one of the four intervals is the Dolt pack's, and the comment on the
+   72 hours was not listed.** Taken.
+7. **Minor: the four orders that do nothing cost tracking rows too.** Taken. The
+   decision stands with the cost stated.
+8. **Minor: the completion's count for `beads-health` left no room for
+   chance.** Taken, at 400 a day.
+9. **Minor: a British spelling.** Taken.
+
+In checking the first, the hand found that the controller closes a dead run's
+row by itself, and corrected what the longer interval was said to give up.
 
 ## Answered from silence
 
@@ -300,15 +386,22 @@ Parts 1 and 2 are small enough for one worker and need no further split.
    nuisance, and the raise removed the check on loss.
 4. **The four intervals, the patrol, and the 8 orders a tick stay.** The hand's,
    from the brief's bound on the tick and the runs counted.
-5. **Six hours stays the age for tracking rows, in one step from 72.** The
-   hand's: upstream's prune is bounded, so a staged return would add steps and
-   not lower its rate.
+5. **Six hours stays the age for tracking rows, and the city returns to it with
+   `order-tracking-sweep` skipped until the rows are cleared.** The hand's, on
+   the review's finding: the store is spared hours of deleting, for one line
+   added and later removed.
 6. **The four orders that do nothing here stay on.** The hand's: a skip would be
    a departure that hides upstream's own repair.
 7. **An escalation's recipient is a setting and not a departure.** The hand's.
 8. **The return of the push is a bead and not a part of this change.** The
    hand's: its moment is upstream's release, and this change would stay open
    until then.
+9. **`bd.dog`'s recipient is the Mayor.** The hand's, on the review's finding,
+   as the city's other orders already have it.
+10. **The ledger lists the pack's and the city's own orders that upstream lacks,
+    and not a private pack's.** The hand's, on the review's finding.
+11. **Two weeks is the longest the rows may take to clear before the Mayor is
+    told.** The hand's: about twice the eight days counted.
 
 None of these was judged the operator's. The first bears on a decision of
 theirs and is under For the operator.
@@ -331,8 +424,10 @@ theirs and is under For the operator.
 - No age closes this city's work.
 - The controller's tick stays inside its bound. Nothing here adds an order or
   shortens an interval.
-- Where a repository's planning store lives is weforge-commons' decision
-  (its ADR 0012) and does not change.
+- Where a repository's planning store lives is weforge-commons' to decide and
+  does not change. Its ADR 0012 decided one public store, and its
+  CONTRIBUTING.md, "Reading the planning store", describes the city's and the
+  rigs' scopes as they are since 2 November 2026.
 
 ## Library
 
@@ -343,7 +438,7 @@ Conforming to a supplier's model is sound where the model is good enough for the
 need (library record, 1). Here that sets the bridge's moment: upstream's order
 meets the need from the release that carries its fix and not before. The
 change-over's comparison before the push changes hands rests on (library record,
-2). The record lists no corrections to the catalogue.
+2). The record lists no corrections to the catalog.
 
 ## For the operator
 

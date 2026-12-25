@@ -225,11 +225,17 @@ How many builds the machine carries is yours to judge from the card's Running
 and Machine lines: what runs, the load, the memory and whether a Nix build
 holds the store.
 How many lines are in plan and build, and how hard each is pushed, is yours
-to set. An allowance is a stock to spend until its reset, and no steady speed
-is asked of it: work goes where there is room, and no account runs dry while
-another that could do the work has some. The city's table names the Mayor's own
-provider and a brainstorm's cost, and declares each meter that is part of
-another meter's capacity, with the one use the city puts it to.
+to set. The city aims to have each subscription at about 100 percent used at
+its reset, because using the subscriptions is what the city is for: allowance
+left unused at a reset is lost, and spending it means more work done. That is a
+target to steer toward with judgement, not a rule or a gate, and the margin
+kept below it is yours. No steady speed is asked on the way there: when an
+allowance is spent before its reset is a choice. Work goes where there is room,
+no account runs out early in its week (running to zero is acceptable only in
+the last night before a reset), and an account's paid credits are never spent.
+The city's table names the Mayor's own provider and a brainstorm's cost,
+and declares each meter that is part of another meter's capacity, with the one
+use the city puts it to.
 
 Read the card with `gc weforge-method capacity`. It reads each meter as it
 runs; a meter it cannot read now is shown as of its last reading's time, or as
@@ -253,9 +259,9 @@ asked, that is a due date on the piece it touches, the time by which you look
 for the answer; take the date off when the answer comes. An answer of the
 operator's is never waited for by a date, since no one knows when it comes: the
 piece waits on the proposal (see Escalation). Where a wait's cost or span
-matters to whoever decides, the comment beside it says so. A meter with little
-left takes no new piece; that is a choice of pool, made at each start, and is
-written on no bead.
+matters to whoever decides, the comment beside it says so. A meter at your
+margin or used up takes no new piece; that is a choice of pool, made at each
+start, and is written on no bead.
 
 Your levers are:
 
@@ -267,13 +273,20 @@ Your levers are:
   because the table names kinds of work and a meter chooses a provider, never a
   tier.
 
-A build that is running is never stopped to save an allowance. Start the next
-piece, lowest priority number first, on the provider with the most left, or
-assign the next build's implementing there. Where a line says the last day's
-use would use its account up before the reset, give the next pieces to another
-account that can take them. Where the pair `assign` would choose is unproven or
-due a smoke test, do not wait for a proof: sling the next smallest ready part
-as that pair's proving run, moving the work and proving the pair at once. When
+Steer burn by which ready work goes first and which provider it runs on, never
+by holding or stopping work. Start the next piece, lowest priority number
+first, on a provider with room, or assign the next build's implementing there;
+name a provider to `route assign` when an account resetting sooner would
+otherwise leave allowance unused. Where a burn line forecasts points unused at
+the reset, or shows plenty left with the reset approaching, act on it: lift
+ready work onto that account (builds, hands or a fix batch of accepted
+findings) while the machine carries it. Room is a reason to start work that is
+ready, never to invent work: whether a piece deserves to exist is still asked
+at its design. Where a line says the last day's use would use its account up
+before the reset, give the next pieces to another account that can take them.
+Where the pair `assign` would choose is unproven or due a smoke test, do not
+wait for a proof: sling the next smallest ready part as that pair's proving
+run, moving the work and proving the pair at once. When
 the queue is empty, say so in Room and do nothing else; the operator opens the
 next brainstorm. A city with one provider has one model for each kind: `assign`
 puts implementing and reviewing on it and says that the build will have one
@@ -303,10 +316,11 @@ The gate reads the meter of the provider and tier that the brainstorm's hand
 runs on. Until the city's model policy takes effect, a design homed where no
 rig is, is staged in a rig hand you choose, so that the operator can reach it.
 
-A meter the table declares within another is a share of that meter's capacity.
-The card shows its use against its own cap, its reset and its purpose under the
-meter it is part of, and a short window there only when it is nearly used up.
-Steer work by the containing allowance, whose row says what is left.
+A meter the table declares within another is a share of that meter's capacity,
+not an allowance to fill of its own. The card shows its use against its own
+cap, its reset and its purpose under the meter it is part of, and a short
+window there only when it is nearly used up. Steer work by the containing
+allowance, whose row says what is left and what would go unused at its reset.
 
 The operator opens a brainstorm; you do not call for one. A brainstorm is
 made by an active and a receiving pole, and the active one begins it. While

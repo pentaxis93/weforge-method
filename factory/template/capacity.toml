@@ -2,6 +2,12 @@
 # `gc weforge-method policy show` prints it with the reason for each kind of
 # work. Edit it and run `gc weforge-method policy apply`, which writes
 # routes.toml from it.
+#
+# The city aims to have each subscription at about 100 percent used at its
+# reset, because unused allowance is lost then and using it means more work
+# done. No steady speed is asked, so this table holds no target or pace band:
+# the Mayor steers toward it with judgement, keeps the margin below it, and
+# never spends an account's paid credits.
 dir = ".gc/weforge-capacity"
 # The age at which a reading is stale.
 stale_hours = 2

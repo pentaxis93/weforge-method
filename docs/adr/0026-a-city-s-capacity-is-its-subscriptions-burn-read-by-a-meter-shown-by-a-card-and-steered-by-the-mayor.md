@@ -12,6 +12,8 @@ Amended 2026-12-22 by [ADR 0055](0055-ready-means-startable-and-no-open-change-i
 
 Amended 2026-12-24: an allowance is a stock to spend until its reset, so the card says what is left and measures no pace.
 
+Amended 2026-12-25: the city still aims to have each subscription at about 100 percent used at its reset, steered by the Mayor's judgement with no steady speed asked; the card's forecast of what would go unused at reset is the distance to that target.
+
 ## Context
 
 A count of slots does not say how much work a city can carry. Its providers
@@ -48,6 +50,15 @@ steady speed of an allowance (2026-12-24): work goes where there is room, no
 account runs dry while another that could do the work has some, and none of it
 hangs on somebody reading a card. So the line, its bands and its words are gone,
 and a program answers which provider has room.
+
+Removing the pace on 2026-12-24 also dropped the target from the pack, and the
+next day an account sat nearly unused with days left before its reset while
+nothing in the text called that a matter to act on. The operator never ended
+the target (2026-12-25): using the subscriptions is what the city is for,
+allowance unused at a reset is lost, and spending it means more work done. The
+target returns to the pack's text alone: the pace, its bands and its words stay
+gone, and the card already forecasts what would be left unused at reset, which
+is the distance to the target.
 
 The card first showed each meter's newest reading in the meter's record, which
 the meter takes hourly, and marked one old only after the table's freshness
@@ -130,7 +141,8 @@ reset whatever its reading's age, since use does not fall before then and an
 account nobody runs on reports nothing. A read that fails or runs past its bound shows its kind beside
 the record's last reading. The card makes one forecast, since it is a fact to
 plan by: where the last day's use leads if it went on, the hour the meter would
-be used up or what it would leave at its reset. The record's readings supply
+be used up or what it would leave unused at its reset, which is the distance to
+the target. The record's readings supply
 that use, drawn across twelve hours at least so that a reading's own error of
 about a point moves it little, and counted from a reset pressed inside the
 window where the readings fall. They never supply a meter's present. Beside what is running it reports the
@@ -190,6 +202,18 @@ The Mayor opens a brainstorm when its provider has the table's brainstorm cost
 left, and looks more closely first when that account would be used up before its
 reset or the meter within it for design is near its cap. It starts no new work
 on its own provider once that is used up.
+
+The city aims to have each subscription at about 100 percent used at its reset
+(2026-12-25): allowance left unused at a reset is lost, and spending it means
+more work done. That is a target to steer toward with the Mayor's judgement,
+not a rule or a gate, and the margin kept below it is the Mayor's. No steady
+speed is asked on the way there; when an allowance is spent before its reset is
+a choice, and no pace, band, table key or reader returns. No account runs out
+early in its week (running to zero is acceptable only in the last night before
+a reset), and an account's paid credits are never spent. Room is a reason to
+start ready work, not to invent work: whether a piece deserves to exist is
+still asked at its design. Burn is steered by which ready work goes first and
+which provider it runs on, never by holding or stopping work.
 
 The `models-current` doctor check warns when a provider offers a newer model
 in a family, the resolved configuration names a model outside the table, or

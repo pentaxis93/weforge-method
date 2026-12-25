@@ -581,8 +581,11 @@ reads the sessions by itself. `policy moves` lists the moves the Mayor and the
 hands have made and how the work of each ended.
 
 The `models-current` check warns of newer models, unknown configured models and a
-stale model list. The program reports facts;
-the Mayor decides what to lift or swap
+stale model list. The program reports facts; the Mayor steers each subscription
+toward about 100 percent used at its reset, since allowance left unused then is
+lost, with judgement and no steady speed asked, choosing which ready work goes
+first and which provider it runs on, never holding or stopping work and never
+spending paid credits
 ([ADR 0026](adr/0026-a-city-s-capacity-is-its-subscriptions-burn-read-by-a-meter-shown-by-a-card-and-steered-by-the-mayor.md)).
 A route's proof belongs to a group on a model at its effort and is kept ready
 through the city's standing set

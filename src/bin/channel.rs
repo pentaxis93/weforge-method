@@ -98,6 +98,21 @@ struct Escalate {
     /// The proposal waits for an act only a hand outside the city can do: no deadline.
     #[arg(long)]
     waits: bool,
+    /// What it needs of the operator; a hand requires --waits. Without it, a hand where it waits, else a word.
+    #[arg(long, value_name = "word|hand")]
+    needs: Option<String>,
+    /// About how many minutes of the operator's it takes, 1 or more.
+    #[arg(long, value_name = "MINUTES", allow_negative_numbers = true)]
+    takes_minutes: Option<i64>,
+    /// Why it comes to the operator, as a kebab-case tag.
+    #[arg(long, value_name = "TAG")]
+    cause: Option<String>,
+    /// When the act is worth nothing any more, YYYY-MM-DDTHH:MM:SSZ; the bead's due date.
+    #[arg(long, value_name = "UTC TIME")]
+    lapses_at: Option<String>,
+    /// One line: what the operator must paste back, and why the city cannot read it.
+    #[arg(long, value_name = "TEXT")]
+    send_back: Option<String>,
     /// The city, when GC_CITY (which gc sets for a pack command) does not name it.
     #[arg(long, value_name = "PATH")]
     city: Option<PathBuf>,
@@ -168,6 +183,11 @@ fn escalate(args: Escalate, env: HashMap<OsString, OsString>) -> u8 {
         deadline_minutes: args.deadline_minutes.filter(|_| !unclocked),
         deadline_reason: args.deadline_reason.filter(|_| !unclocked),
         waits: args.waits,
+        needs: args.needs,
+        takes_minutes: args.takes_minutes,
+        cause: args.cause,
+        lapses_at: args.lapses_at,
+        send_back: args.send_back,
     }) {
         Ok(proposal) => proposal,
         Err(invalid) => return fail(2, format!("invalid proposal: {invalid}")),

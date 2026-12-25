@@ -648,6 +648,7 @@ impl Sending {
                 "mayor-channel",
                 1,
                 &format!("[mayor-channel] {title} (by 2026-11-10T18:00:00Z | 1 open)\n\n{BODY}"),
+                None,
             )
             .unwrap()
     }
@@ -1151,4 +1152,33 @@ fn the_schema_holds_the_floor_only_with_the_line() {
     let mut env = base_env(Some("mayor"));
     env.insert("GC_CITY".into(), bare.path().display().to_string());
     assert_eq!(floor(&env), Value::Null);
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn the_tool_takes_the_item_fields_and_refuses_a_relative_day() {
+    let sending = Sending::new();
+    let mut server = Server::start(&sending.env);
+
+    let mut dated = proposal();
+    dated["proposal"] = json!("Merge part 1a this evening.");
+    let answer = server.call("escalate", dated);
+    assert_eq!(answer["result"]["isError"], true, "{answer}");
+    assert!(text_of(&answer).contains("UTC date"), "{answer}");
+    assert!(sending.store().open_escalations().unwrap().is_empty());
+
+    let mut item = proposal();
+    item["needs"] = json!("word");
+    item["lapses_at"] = json!("2026-11-20T09:30:00Z");
+    let answer = server.call("escalate", item);
+    assert_eq!(answer["result"]["isError"], false, "{answer}");
+    let beads = sending.store().open_escalations().unwrap();
+    assert!(beads[0].due_at.is_some());
+    assert!(
+        beads[0]
+            .meta_text("weforge.escalation.proposal")
+            .unwrap()
+            .contains(r#""needs":"word""#)
+    );
+    server.finish();
 }

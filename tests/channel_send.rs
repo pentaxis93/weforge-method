@@ -81,6 +81,11 @@ fn sixty_minutes() -> Proposal {
         deadline_minutes: Some(60),
         deadline_reason: Some("the drill".into()),
         waits: false,
+        needs: None,
+        takes_minutes: None,
+        cause: None,
+        lapses_at: None,
+        send_back: None,
     })
     .unwrap()
 }
@@ -899,7 +904,7 @@ fn a_bead_left_without_its_metadata_is_completed_not_duplicated() {
     let store = fixture.store();
     // As if the process died between the bead's creation and its metadata.
     let id = store
-        .create(&proposal().title(), "mayor-channel", 1, "partial")
+        .create(&proposal().title(), "mayor-channel", 1, "partial", None)
         .unwrap();
 
     let receipt = fixture.send(&proposal()).unwrap();
@@ -1411,7 +1416,7 @@ fn between_two_deadlines_the_line_no_longer_keeps_none_is_guessed() {
     // A bead an interrupted send left with no record hides neither.
     fixture
         .store()
-        .create(&merge(None).title(), "mayor-channel", 1, "partial")
+        .create(&merge(None).title(), "mayor-channel", 1, "partial", None)
         .unwrap();
     fs::remove_file(fixture.city.path.join("weforge.toml")).unwrap();
 
@@ -1489,7 +1494,7 @@ fn a_proposal_with_no_record_or_no_deadline_stays_pending() {
     let stored = "Without an answer it passes by lazy consensus.";
     let half = fixture
         .store()
-        .create(&asked.title(), "mayor-channel", 1, stored)
+        .create(&asked.title(), "mayor-channel", 1, stored, None)
         .unwrap();
     alone(&half);
 
@@ -1580,4 +1585,283 @@ fn a_variable_naming_a_deadline_changes_nothing() {
     let receipt = send(&proposal(), &context).unwrap();
     assert_eq!(receipt.deadline, None);
     assert!(receipt.no_line);
+}
+
+// The item's fields: the lapse, the retries of a recorded item and the day
+// words.
+
+/// [`proposal`]'s ask on one line, with `fields` over it.
+fn item(fields: serde_json::Value) -> Proposal {
+    let mut arguments = json!({
+        "slug": "mayor-channel",
+        "position": "Part 1a is built; Part 1b waits on its merge.",
+        "proposal": "Merge part 1a now.",
+        "options": [
+            {"label": "Merge now", "tradeoff": "Unblocks 1b."},
+            {"label": "Wait a day", "tradeoff": "Costs a day."},
+        ],
+        "reason": "The review found nothing open.",
+    });
+    for (key, value) in fields.as_object().unwrap() {
+        arguments[key] = value.clone();
+    }
+    Proposal::from_tool(&arguments).unwrap()
+}
+
+fn time(text: &str) -> Utc {
+    Utc::parse(text).unwrap()
+}
+
+const LAPSE: &str = "2026-11-20T09:30:00Z";
+const AFTER_THE_LAPSE: &str = "2026-11-25T00:00:00Z";
+
+impl Fixture {
+    fn send_at(&self, proposal: &Proposal, now: Utc) -> Result<Receipt, SendError> {
+        let context = Context { now, ..self.ctx() };
+        send_with(proposal, &context, &self.carrier())
+    }
+
+    /// An open bead that records `record` as it was written, as an earlier
+    /// send left it.
+    fn recorded_bead(&self, ask: &Proposal, record: &str) -> String {
+        let store = self.store();
+        let id = store
+            .create(&ask.title(), "mayor-channel", 1, "recorded", None)
+            .unwrap();
+        store
+            .set_metadata(&id, &[("weforge.escalation.proposal", record)])
+            .unwrap();
+        id
+    }
+}
+
+fn refused_field(error: SendError) -> String {
+    match error {
+        SendError::Invalid(invalid) => invalid.field,
+        other => panic!("not a refusal: {other}"),
+    }
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn the_lapse_is_the_bead_s_due_date_and_the_fields_are_in_its_record() {
+    let fixture = Fixture::new();
+    let ask = item(json!({
+        "needs": "word",
+        "takes_minutes": 5,
+        "cause": "decision",
+        "lapses_at": LAPSE,
+        "send_back": "The code: the city cannot read your phone.",
+    }));
+
+    let receipt = fixture.send(&ask).unwrap();
+
+    assert_eq!(receipt.deadline, Some(now().plus(72 * 3600)));
+    let bead = fixture.only_bead();
+    assert_eq!(bead.due_at, Some(Ok(time(LAPSE))));
+    assert_eq!(
+        bead.meta_time("weforge.escalation.deadline"),
+        receipt.deadline
+    );
+    let record: Proposal =
+        serde_json::from_str(&bead.meta_text("weforge.escalation.proposal").unwrap()).unwrap();
+    assert_eq!(
+        record,
+        Proposal {
+            asked_hours: None,
+            window: Window::Hours(72),
+            ..ask
+        }
+    );
+    let mut labels = bead.labels.clone();
+    labels.sort();
+    assert_eq!(labels, ["escalation", "mayor-channel"]);
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn a_new_item_whose_lapse_is_past_or_before_its_deadline_creates_nothing() {
+    let fixture = Fixture::new();
+    for fields in [
+        // The clock is at 2026-11-07T18:00:00Z, the deadline 72 hours on.
+        json!({"lapses_at": "2026-11-07T18:00:00Z"}),
+        json!({"lapses_at": "2026-11-10T17:59:59Z"}),
+        json!({"lapses_at": "2026-11-06T00:00:00Z", "waits": true}),
+    ] {
+        let error = fixture.send(&item(fields.clone())).unwrap_err();
+        assert_eq!(refused_field(error), "lapses_at", "{fields}");
+    }
+    assert!(fixture.store().open_escalations().unwrap().is_empty());
+    assert!(fixture.stub.requests().is_empty());
+
+    // A lapse at the deadline is not later than it, and one that waits has no
+    // deadline to pass the lapse.
+    fixture
+        .send(&item(json!({"lapses_at": "2026-11-10T18:00:00Z"})))
+        .unwrap();
+    fixture
+        .send(&item(
+            json!({"lapses_at": "2026-11-08T00:00:00Z", "waits": true}),
+        ))
+        .unwrap();
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn with_no_line_a_lapse_inside_the_window_asked_for_is_no_refusal() {
+    let fixture = Fixture::new();
+    fs::remove_file(fixture.city.path.join("weforge.toml")).unwrap();
+    let receipt = fixture
+        .send(&item(json!({"lapses_at": "2026-11-08T00:00:00Z"})))
+        .unwrap();
+    assert_eq!(receipt.deadline, None);
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn a_retry_after_the_lapse_returns_the_item_and_sends_nothing() {
+    let fixture = Fixture::new();
+    let ask = item(json!({"lapses_at": LAPSE, "cause": "decision"}));
+    let first = fixture.send(&ask).unwrap();
+    let sent = fixture.stub.requests().len();
+
+    let again = fixture.send_at(&ask, time(AFTER_THE_LAPSE)).unwrap();
+
+    assert_eq!(again, first);
+    assert_eq!(fixture.stub.requests().len(), sent);
+    fixture.only_bead();
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn a_retry_keeps_a_deadline_and_a_due_date_that_were_moved() {
+    let fixture = Fixture::new();
+    fixture.stub.answer_always(500);
+    let ask = item(json!({"lapses_at": LAPSE}));
+    let first = fixture.send(&ask).unwrap();
+    assert_eq!(first.delivery, Delivery::Queued);
+    // The operator moves both, the lapse to before the deadline.
+    let moved = "2026-11-12T00:00:00Z";
+    let due = "2026-11-11T00:00:00Z";
+    fixture
+        .store()
+        .set_metadata(&first.bead, &[("weforge.escalation.deadline", moved)])
+        .unwrap();
+    fixture
+        .city
+        .bd_as("channel-test", &["update", &first.bead, "--due", due]);
+    fixture.stub.answer_always(200);
+
+    let again = fixture.send(&ask).unwrap();
+
+    assert_eq!(again.bead, first.bead);
+    assert_eq!(again.deadline, Some(time(moved)));
+    assert_eq!(again.delivery, Delivery::Delivered);
+    assert_eq!(fixture.only_bead().due_at, Some(Ok(time(due))));
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn an_interrupted_create_is_completed_with_its_due_date() {
+    let fixture = Fixture::new();
+    let ask = item(json!({"lapses_at": LAPSE}));
+    let id = fixture
+        .store()
+        .create(
+            &ask.title(),
+            "mayor-channel",
+            1,
+            "partial",
+            Some(time(LAPSE)),
+        )
+        .unwrap();
+
+    let receipt = fixture.send(&ask).unwrap();
+
+    assert_eq!(receipt.bead, id);
+    let bead = fixture.only_bead();
+    assert_eq!(bead.due_at, Some(Ok(time(LAPSE))));
+    assert!(bead.meta_text("weforge.escalation.proposal").is_some());
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn a_record_that_says_unclocked_is_the_same_item_and_is_not_rewritten() {
+    let fixture = Fixture::new();
+    let ask = item(json!({}));
+    let old = serde_json::to_string(&ask.under(None).unwrap())
+        .unwrap()
+        .replace(r#""needs":"word""#, r#""unclocked":true"#);
+    let id = fixture.recorded_bead(&ask, &old);
+    fixture
+        .store()
+        .set_metadata(
+            &id,
+            &[("weforge.escalation.pinged_at", "2026-11-07T17:00:00Z")],
+        )
+        .unwrap();
+
+    // With the line set, and with none.
+    for lined in [true, false] {
+        if !lined {
+            fs::remove_file(fixture.city.path.join("weforge.toml")).unwrap();
+        }
+        let receipt = fixture.send(&ask).unwrap();
+        assert_eq!(receipt.bead, id, "line: {lined}");
+        assert_eq!(receipt.delivery, Delivery::Delivered);
+        assert_eq!(receipt.deadline, None);
+    }
+    assert!(fixture.stub.requests().is_empty());
+    let bead = fixture.only_bead();
+    assert_eq!(
+        bead.meta_text("weforge.escalation.proposal").as_deref(),
+        Some(old.as_str())
+    );
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn a_word_asked_to_wait_is_not_the_clocked_item_of_the_same_text() {
+    let fixture = Fixture::new();
+    let clocked = fixture.send(&item(json!({}))).unwrap();
+    let ask = item(json!({"needs": "word", "waits": true}));
+
+    let waiting = fixture.send(&ask).unwrap();
+
+    assert_ne!(waiting.bead, clocked.bead);
+    assert_eq!(waiting.deadline, None);
+    assert_eq!(fixture.send(&ask).unwrap().bead, waiting.bead);
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn a_new_ask_that_names_a_relative_day_is_refused_and_creates_nothing() {
+    let fixture = Fixture::new();
+    let error = fixture
+        .send(&item(json!({"proposal": "Merge part 1a today."})))
+        .unwrap_err();
+
+    assert!(error.to_string().contains("UTC date"), "{error}");
+    assert_eq!(refused_field(error), "proposal");
+    assert!(fixture.store().open_escalations().unwrap().is_empty());
+    assert!(fixture.stub.requests().is_empty());
+
+    // A position may name one.
+    fixture
+        .send(&item(json!({"position": "Part 1a is built today."})))
+        .unwrap();
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn a_recorded_ask_that_names_a_relative_day_is_sent_again_as_it_stands() {
+    let fixture = Fixture::new();
+    let ask = item(json!({"proposal": "Merge part 1a today."}));
+    let id = fixture.recorded_bead(&ask, &serde_json::to_string(&ask).unwrap());
+
+    let receipt = fixture.send(&ask).unwrap();
+
+    assert_eq!(receipt.bead, id);
+    assert_eq!(receipt.delivery, Delivery::Delivered);
+    assert!(last_sent(&fixture).contains("Merge part 1a today."));
 }

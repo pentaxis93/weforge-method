@@ -1014,6 +1014,13 @@ fn run_clock(
 ) -> Result<(), (&'static str, String)> {
     let proposal: Proposal = channel::recorded(bead)
         .ok_or(("reading the proposal", "it has no readable proposal".into()))?;
+    // A due date that is not a time authorizes neither a reminder nor a pass.
+    if let Err(written) = bead.lapse(proposal.lapses_at) {
+        return Err((
+            "reading the due date",
+            format!("it is not a time: {written:?}"),
+        ));
+    }
     if held(bead, comments) {
         return Ok(());
     }
@@ -1035,7 +1042,7 @@ fn run_clock(
             .ok_or(("reading the time it was sent", "it has none".into()))?;
         if watch.now.since(since) >= WAITING_REMINDER_SECS {
             // A deadline kept from before the line was taken out is named.
-            let kept = deadline.filter(|_| proposal.unclocked);
+            let kept = deadline.filter(|_| proposal.waits_for_word());
             remind(watch, store, carrier, bead, &proposal, kept, open, 0)?;
         }
         return Ok(());

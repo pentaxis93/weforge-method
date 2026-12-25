@@ -16,6 +16,7 @@ use std::process::{Command, Output};
 use support::{RealCity, StubEndpoint};
 use tempfile::TempDir;
 use weforge_method::channel::store::Store;
+use weforge_method::clock::Utc;
 
 const SECRET: &str = "s3cr3t-ping-key";
 const PING: &str = "WEFORGE_CHANNEL_ESCALATION_PING";
@@ -678,4 +679,60 @@ fn without_the_line_a_deadline_asked_for_is_dropped_and_refuses_nothing() {
             "{asked:?}"
         );
     }
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn the_item_flags_are_recorded_and_the_lapse_is_the_due_date() {
+    let sending = Sending::new();
+
+    let output = sending.caller.run(&plus(
+        &proposal(),
+        &[
+            "--needs",
+            "word",
+            "--takes-minutes",
+            "5",
+            "--cause",
+            "decision",
+            "--lapses-at",
+            "2026-11-20T09:30:00Z",
+            "--send-back",
+            "The code: the city cannot read your phone.",
+        ],
+    ));
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(stdout(&output).len(), 3, "the receipt keeps its shape");
+    let bead = &sending.store().open_escalations().unwrap()[0];
+    assert_eq!(
+        bead.due_at,
+        Some(Ok(Utc::parse("2026-11-20T09:30:00Z").unwrap()))
+    );
+    let record: serde_json::Value =
+        serde_json::from_str(&bead.meta_text("weforge.escalation.proposal").unwrap()).unwrap();
+    assert_eq!(record["needs"], "word");
+    assert_eq!(record["takes_minutes"], 5);
+    assert_eq!(record["cause"], "decision");
+    assert_eq!(record["lapses_at"], "2026-11-20T09:30:00Z");
+    assert_eq!(
+        record["send_back"],
+        "The code: the city cannot read your phone."
+    );
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn an_ask_that_names_a_relative_day_exits_2_and_creates_nothing() {
+    let sending = Sending::new();
+    let mut args = without(&proposal(), "--proposal");
+    args.extend(["--proposal", "Run the drill tonight."]);
+
+    let output = sending.caller.run(&args);
+
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert!(stderr(&output).contains("proposal"), "{}", stderr(&output));
+    assert!(stderr(&output).contains("UTC date"), "{}", stderr(&output));
+    assert!(sending.store().open_escalations().unwrap().is_empty());
+    assert!(sending.stub.requests().is_empty());
 }

@@ -180,10 +180,11 @@ pub fn send(proposal: &Proposal, context: &Context) -> Result<Receipt, SendError
 ///    creates nothing.
 /// 2. The bead: the open escalation of this proposal is reused, whether or not
 ///    the city's `proposal_deadline` was set when it was recorded, else one is
-///    created, and the metadata not yet set is set. One recorded with no line
-///    goes on waiting when the city sets one. Where the line was taken out and
-///    open proposals differ only in the deadlines they recorded, which is
-///    meant cannot be told, and the send fails naming them.
+///    created, due at its lapse, and the metadata not yet set is set. Only a
+///    proposal with no bead is held to [`Proposal::check_new`]. One recorded
+///    with no line goes on waiting when the city sets one. Where the line was
+///    taken out and open proposals differ only in the deadlines they recorded,
+///    which is meant cannot be told, and the send fails naming them.
 /// 3. The liaison, unless the bead says it was pinged or already mailed: when
 ///    a liaison runs, the proposal is mailed to it, the mail is recorded
 ///    (`liaison_mailed_at`) and the receipt is `liaison`, with nothing sent to
@@ -201,7 +202,8 @@ pub fn send_with(
     let line = settings::load_or_report(&context.city)
         .autonomy
         .proposal_deadline;
-    let proposal = proposal.under(line.as_ref()).map_err(SendError::Invalid)?;
+    let asked = proposal;
+    let proposal = asked.under(line.as_ref()).map_err(SendError::Invalid)?;
     if let Some(file) = &context.ping_file {
         read_ping_file(file)?;
     }
@@ -211,15 +213,20 @@ pub fn send_with(
     let json = serde_json::to_string(&proposal).expect("a proposal is JSON");
 
     let open = store.open_escalations()?;
-    let existing = open_bead_of(&open, &proposal, &title, &json)?.cloned();
+    let existing = open_bead_of(&open, asked, line.is_some(), &title, &json)?.cloned();
     // A proposal recorded with no line waits for the operator's answer, and
     // the watchdog holds it to that when the city sets one.
     let proposal = &existing
         .as_ref()
         .and_then(recorded)
-        .filter(|record| record.unclocked)
+        .filter(Proposal::waits_for_word)
         .unwrap_or(proposal);
     let created = existing.is_none();
+    if created {
+        proposal
+            .check_new(context.now)
+            .map_err(SendError::Invalid)?;
+    }
     let (id, held) = match existing {
         Some(bead) => (bead.id.clone(), bead),
         None => {
@@ -234,8 +241,20 @@ pub fn send_with(
             let priority = store
                 .epic_priority(&proposal.slug)?
                 .unwrap_or(DEFAULT_PRIORITY);
-            let id = store.create(&title, &proposal.slug, priority, &rendering)?;
-            (id.clone(), blank(id))
+            let id = store.create(
+                &title,
+                &proposal.slug,
+                priority,
+                &rendering,
+                proposal.lapses_at,
+            )?;
+            // A due date is gone by as the store holds it, so the new row is
+            // read back.
+            let row = match proposal.lapses_at {
+                Some(_) => open_row(&store, &id)?,
+                None => blank(id.clone()),
+            };
+            (id, row)
         }
     };
 
@@ -277,9 +296,18 @@ pub fn send_with(
     if held.metadata.contains_key(LIAISON_MAILED_AT) {
         return Ok(receipt(Delivery::Liaison));
     }
+    // A due date that is not a time authorizes no delivery.
+    if let Err(written) = held.lapse(proposal.lapses_at) {
+        return Err(StoreError::Unreadable(format!(
+            "the due date of {id} is not a time: {written:?}"
+        ))
+        .into());
+    }
     // With the line taken out, a clocked proposal keeps its deadline on the
     // bead, and the text names it as not running.
-    let kept = held.meta_time(DEADLINE).filter(|_| proposal.unclocked);
+    let kept = held
+        .meta_time(DEADLINE)
+        .filter(|_| proposal.waits_for_word());
     let message = render(
         proposal,
         &Rendering {
@@ -349,7 +377,7 @@ impl fmt::Display for AlertOutcome {
         match self {
             AlertOutcome::Delivered => f.write_str("delivered"),
             AlertOutcome::LineAlone => f.write_str(
-                "sent your line alone, not the proposal: its record cannot be read, or has no deadline",
+                "sent your line alone, not the proposal: its record or due date cannot be read, or it has no deadline",
             ),
             AlertOutcome::InConversation => {
                 f.write_str("recorded as put to the operator in conversation")
@@ -517,6 +545,15 @@ fn record(store: &Store, id: &str, context: &Context, by: &str) -> Result<(), Al
     Ok(())
 }
 
+/// The open escalation row of a bead just created.
+fn open_row(store: &Store, id: &str) -> Result<Bead, StoreError> {
+    store
+        .open_escalations()?
+        .into_iter()
+        .find(|bead| bead.id == id)
+        .ok_or_else(|| StoreError::Unreadable(format!("the new escalation {id} is not listed")))
+}
+
 /// A bead that was created in this call: it holds nothing yet.
 fn blank(id: String) -> Bead {
     Bead {
@@ -528,6 +565,7 @@ fn blank(id: String) -> Bead {
         description: String::new(),
         closed_at: None,
         close_reason: None,
+        due_at: None,
     }
 }
 
@@ -537,28 +575,35 @@ fn blank(id: String) -> Bead {
 /// no record yet. An error when those of the other setting differ, since which
 /// is meant cannot be told: with no line, neither face passes on the deadline
 /// that would say.
+///
+/// `asked` is the proposal as the caller gave it, `lined` whether the city
+/// sets the line, and `json` the record it would be given now.
 fn open_bead_of<'a>(
     open: &'a [Bead],
-    proposal: &Proposal,
+    asked: &Proposal,
+    lined: bool,
     title: &str,
     json: &str,
 ) -> Result<Option<&'a Bead>, SendError> {
     let titled = || {
         open.iter()
-            .filter(|bead| bead.title == title && bead.labels.contains(&proposal.slug))
+            .filter(|bead| bead.title == title && bead.labels.contains(&asked.slug))
     };
-    let same = titled().find(|bead| bead.meta_text(PROPOSAL).as_deref() == Some(json));
+    let same = titled().find(|bead| {
+        bead.meta_text(PROPOSAL)
+            .is_some_and(|record| records(&record, json))
+    });
     if same.is_some() {
         return Ok(same);
     }
     let across: Vec<&Bead> = titled()
         .filter(|bead| {
-            recorded(bead).is_some_and(|record| proposal.is_across_the_line_from(&record))
+            recorded(bead).is_some_and(|record| asked.is_across_the_line_from(&record, lined))
         })
         .collect();
     if across
         .windows(2)
-        .any(|pair| pair[0].meta_text(PROPOSAL) != pair[1].meta_text(PROPOSAL))
+        .any(|pair| recorded(pair[0]) != recorded(pair[1]))
     {
         let beads = across.iter().map(|bead| bead.id.clone()).collect();
         return Err(SendError::Ambiguous(beads));
@@ -569,6 +614,19 @@ fn open_bead_of<'a>(
         .or_else(|| titled().find(|bead| bead.meta_text(PROPOSAL).is_none())))
 }
 
+/// Whether the recorded text is the record `json`: exactly, or in the older
+/// form that says `unclocked`, once read and written again.
+fn records(record: &str, json: &str) -> bool {
+    if record == json {
+        return true;
+    }
+    serde_json::from_str::<serde_json::Value>(record)
+        .is_ok_and(|value| value.get("unclocked").is_some())
+        && serde_json::from_str::<Proposal>(record)
+            .and_then(|proposal| serde_json::to_string(&proposal))
+            .is_ok_and(|written| written == json)
+}
+
 /// The proposal the bead records; none where it has none that reads.
 pub(crate) fn recorded(bead: &Bead) -> Option<Proposal> {
     serde_json::from_str(&bead.meta_text(PROPOSAL)?).ok()
@@ -576,8 +634,8 @@ pub(crate) fn recorded(bead: &Bead) -> Option<Proposal> {
 
 /// What an open proposal's bead is sent as now: its record under the city's
 /// setting, with its deadline as it stands. Nothing where there is no record
-/// that reads, or no deadline by which the watchdog could pass it; the watchdog
-/// fails its condition on such a bead.
+/// that reads, a due date that is not a time, or no deadline by which the
+/// watchdog could pass it; the watchdog fails its condition on such a bead.
 pub(crate) fn text_to_send(
     bead: &Bead,
     line: Option<&Span>,
@@ -585,6 +643,7 @@ pub(crate) fn text_to_send(
     city: &Path,
 ) -> Option<String> {
     let mut proposal = recorded(bead)?;
+    bead.lapse(proposal.lapses_at).ok()?;
     proposal.waits = bead.meta_bool(WAITS).unwrap_or(proposal.waits);
     let deadline = bead.meta_time(DEADLINE);
     if line.is_none() {

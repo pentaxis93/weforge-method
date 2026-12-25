@@ -13,7 +13,10 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use support::RealCity;
+use weforge_method::channel::carrier::{Carrier, CarrierError};
+use weforge_method::channel::message::{Alert, Proposal};
 use weforge_method::channel::store::{Bead, Comment, Store, StoreError};
+use weforge_method::channel::{AlertOutcome, Context, alert_with, send_with};
 use weforge_method::clock::Utc;
 use weforge_method::process::run_bounded;
 
@@ -262,6 +265,45 @@ fn a_bead_without_metadata_labels_or_description_is_still_a_bead() {
 }
 
 #[test]
+fn a_due_date_is_the_lapse_and_one_that_is_not_a_time_is_kept_as_written() {
+    let row = |due: Value| {
+        let mut row = json!({"id": "wf-1", "title": "t", "status": "open"});
+        if !due.is_null() {
+            row["due_at"] = due;
+        }
+        Bead::from_json(&row).unwrap()
+    };
+    let recorded = Some(Utc::parse("2026-11-20T00:00:00Z").unwrap());
+    let moved = Utc::parse("2026-11-22T00:00:00Z").unwrap();
+
+    assert_eq!(row(Value::Null).lapse(recorded), Ok(recorded));
+    assert_eq!(row(Value::Null).lapse(None), Ok(None));
+    assert_eq!(
+        row(json!("2026-11-22T00:00:00Z")).lapse(recorded),
+        Ok(Some(moved))
+    );
+    assert_eq!(row(json!("soon")).lapse(recorded), Err("soon"));
+    assert_eq!(row(json!(7)).lapse(recorded), Err("7"));
+}
+
+#[test]
+fn create_gives_a_due_date_in_the_same_call() {
+    let stub = Stub::new(&json!({"id": "wf-9", "title": "t"}));
+    let due = Utc::parse("2026-11-20T09:30:00Z").unwrap();
+    stub.store()
+        .create("t", "mayor-channel", 1, "text", Some(due))
+        .unwrap();
+    let calls = stub.calls();
+    assert_eq!(calls.len(), 1);
+    assert!(
+        calls[0]
+            .windows(2)
+            .any(|pair| pair == ["--due", "2026-11-20T09:30:00Z"]),
+        "{calls:?}"
+    );
+}
+
+#[test]
 fn a_row_that_is_not_a_bead_is_an_error() {
     for row in [
         json!({"title": "t", "status": "open"}),
@@ -443,7 +485,13 @@ fn create_makes_a_task_with_the_labels_priority_and_description() {
     let stub = Stub::new(&json!({"id": "wf-9", "title": "t"}));
     let id = stub
         .store()
-        .create("-odd title", "mayor-channel", 1, "[mayor-channel] text")
+        .create(
+            "-odd title",
+            "mayor-channel",
+            1,
+            "[mayor-channel] text",
+            None,
+        )
         .unwrap();
     assert_eq!(id, "wf-9");
     assert_eq!(
@@ -592,7 +640,7 @@ fn store_of(city: &RealCity) -> Store {
 }
 
 fn created(store: &Store, title: &str, slug: &str) -> String {
-    store.create(title, slug, 1, "the rendering").unwrap()
+    store.create(title, slug, 1, "the rendering", None).unwrap()
 }
 
 #[test]
@@ -658,7 +706,9 @@ fn a_closed_bead_is_not_found_and_an_in_progress_one_is() {
 fn the_bead_is_created_at_the_given_priority() {
     let city = RealCity::new();
     let store = store_of(&city);
-    let id = store.create(TITLE, "mayor-channel", 0, "text").unwrap();
+    let id = store
+        .create(TITLE, "mayor-channel", 0, "text", None)
+        .unwrap();
     let rows = city.bd_as("channel-test", &["show", &id]);
     assert_eq!(rows[0]["priority"], 0);
     assert_eq!(rows[0]["issue_type"], "task");
@@ -866,4 +916,77 @@ fn the_store_uses_the_citys_beads_directory_whatever_the_caller_set() {
     let store = Store::new(&city.path, &env);
     let id = created(&store, TITLE, "mayor-channel");
     assert!(id.starts_with("wf-"), "{id}");
+}
+
+// A due date that is not a time, which only a stub can list.
+
+#[derive(Default)]
+struct Recorder(std::sync::Mutex<Vec<String>>);
+
+impl Carrier for Recorder {
+    fn send(&self, message: &str) -> Result<(), CarrierError> {
+        self.0.lock().unwrap().push(message.to_string());
+        Ok(())
+    }
+
+    fn clear(&self) -> Result<(), CarrierError> {
+        Ok(())
+    }
+}
+
+#[test]
+fn a_due_date_that_is_not_a_time_is_reported_and_delivers_nothing() {
+    let ask = Proposal::from_tool(&json!({
+        "slug": "s",
+        "position": "Built.",
+        "proposal": "Sign in at the account's site.",
+        "waits": true,
+    }))
+    .unwrap();
+    let stub = Stub::new(&json!([{
+        "id": "wf-1",
+        "title": ask.title(),
+        "status": "open",
+        "labels": ["escalation", "s"],
+        "due_at": "soon",
+        "metadata": {
+            "weforge.escalation.proposal": serde_json::to_string(&ask).unwrap(),
+        },
+    }]));
+    let ping_file = stub.city.join("ping");
+    fs::write(&ping_file, "http://hc.invalid/ping/abc\n").unwrap();
+    let context = Context {
+        city: stub.city.clone(),
+        ping_file: Some(ping_file),
+        env: stub.env.clone(),
+        now: Utc::parse("2026-11-07T18:00:00Z").unwrap(),
+    };
+    let carrier = Recorder::default();
+
+    let error = send_with(&ask, &context, &carrier).unwrap_err();
+    let said = error.to_string();
+    assert!(said.contains("wf-1") && said.contains("\"soon\""), "{said}");
+
+    let button = Alert {
+        line: "This needs you.".into(),
+        bead: Some("wf-1".into()),
+        in_conversation: false,
+    };
+    assert_eq!(
+        alert_with(&button, &context, &carrier).unwrap(),
+        AlertOutcome::LineAlone
+    );
+    assert_eq!(
+        *carrier.0.lock().unwrap(),
+        ["From the liaison: This needs you."]
+    );
+    assert!(
+        !stub
+            .calls()
+            .iter()
+            .flatten()
+            .any(|argument| argument.contains("pinged_at")),
+        "{:?}",
+        stub.calls()
+    );
 }

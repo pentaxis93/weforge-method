@@ -65,6 +65,9 @@ pub struct Bead {
     pub description: String,
     pub closed_at: Option<Utc>,
     pub close_reason: Option<String>,
+    /// The bead's due date; `Err` holds one that is not a time, which is no
+    /// ground to refuse the row.
+    pub due_at: Option<Result<Utc, String>>,
 }
 
 impl Bead {
@@ -93,6 +96,11 @@ impl Bead {
             }
             None => None,
         };
+        let due_at = row.get("due_at").filter(|due| !due.is_null()).map(|due| {
+            due.as_str()
+                .and_then(|time| Utc::parse(time).ok())
+                .ok_or_else(|| due.as_str().map_or_else(|| due.to_string(), str::to_string))
+        });
         Ok(Bead {
             id: required("id")?,
             title: required("title")?,
@@ -106,7 +114,19 @@ impl Bead {
             description: text("description").unwrap_or_default().to_string(),
             closed_at,
             close_reason: text("close_reason").map(str::to_string),
+            due_at,
         })
+    }
+
+    /// When the bead's proposal lapses: its due date, which may have been
+    /// moved since it was made, else the record's `lapses_at`. `Err` holds a
+    /// due date that is not a time: there is then no lapse to go by.
+    pub fn lapse(&self, recorded: Option<Utc>) -> Result<Option<Utc>, &str> {
+        match &self.due_at {
+            None => Ok(recorded),
+            Some(Ok(due)) => Ok(Some(*due)),
+            Some(Err(written)) => Err(written),
+        }
     }
 
     /// A metadata value as text: a string as it is, and a boolean or a number
@@ -254,16 +274,18 @@ impl Store {
     }
 
     /// Create the escalation bead and return its ID: a task labelled
-    /// `escalation` and the slug, at `priority`.
+    /// `escalation` and the slug, at `priority`, due at `due` where given.
     pub fn create(
         &self,
         title: &str,
         slug: &str,
         priority: u32,
         description: &str,
+        due: Option<Utc>,
     ) -> Result<String, StoreError> {
         let priority = priority.to_string();
-        let created = self.bd(&[
+        let due = due.map(|due| due.to_string());
+        let mut args = vec![
             "create",
             "--title",
             title,
@@ -277,7 +299,11 @@ impl Store {
             &priority,
             "--description",
             description,
-        ])?;
+        ];
+        if let Some(due) = &due {
+            args.extend(["--due", due]);
+        }
+        let created = self.bd(&args)?;
         let row = match &created {
             Value::Array(rows) => rows.first().unwrap_or(&Value::Null),
             other => other,

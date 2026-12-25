@@ -865,6 +865,11 @@ fn drill(slug: &str, first_line: &str, minutes: i64) -> Proposal {
         deadline_minutes: Some(minutes),
         deadline_reason: Some("The operator's drill.".into()),
         waits: false,
+        needs: None,
+        takes_minutes: None,
+        cause: None,
+        lapses_at: None,
+        send_back: None,
     })
     .unwrap()
 }
@@ -1286,6 +1291,7 @@ fn a_bead_without_a_readable_proposal_fails_the_condition_naming_its_slug() {
             "odd-change",
             1,
             "text",
+            None,
         )
         .unwrap();
     life.store()
@@ -1476,7 +1482,7 @@ fn a_half_made_bead_is_never_delivered_promising_silence() {
         },
     );
     life.store()
-        .create(&asked.title(), SLUG, 1, &stored)
+        .create(&asked.title(), SLUG, 1, &stored, None)
         .unwrap();
 
     // With no record nothing can keep that promise: nothing is sent, with the
@@ -1727,4 +1733,45 @@ fn the_watchdog_passes_none_without_the_line() {
     life.after(30 * 24 * 3600 + 72 * 3600);
     life.run_with_mails(&[], &[]);
     assert_eq!(life.carrier_since(delivered).len(), 4);
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn a_due_date_that_is_not_a_time_is_reported_and_neither_delivered_nor_passed() {
+    let mut life = Life::new();
+    let ask = Proposal::from_tool(&json!({
+        "slug": SLUG,
+        "position": "Built.",
+        "proposal": "Merge part 1b now.",
+        "options": [
+            {"label": "Merge", "tradeoff": "Unblocks."},
+            {"label": "Wait", "tradeoff": "Costs a day."},
+        ],
+        "reason": "Nothing is open.",
+        "lapses_at": "2026-12-20T00:00:00Z",
+    }))
+    .unwrap();
+    assert_eq!(life.send(&ask, 500), Delivery::Queued);
+    let before = life.carrier.requests().len();
+    // The real `bd`, but every due date it lists reads as a word.
+    let real = std::env::split_paths(&std::env::var_os("PATH").unwrap())
+        .map(|dir| dir.join("bd"))
+        .find(|bd| bd.is_file())
+        .expect("bd on PATH");
+    support::stand_in(
+        &life.h.bin.join("bd"),
+        &format!(
+            "#!/bin/sh\nout=$('{}' \"$@\") || exit $?\nprintf '%s\\n' \"$out\" | sed 's/\"due_at\": *\"[^\"]*\"/\"due_at\": \"soon\"/g'\n",
+            real.display()
+        ),
+    );
+
+    life.after(73 * HOUR);
+    let outcome = life.run_expecting(&[]);
+
+    let line = outcome.escalations();
+    assert!(line.contains("reading the due date"), "{line}");
+    assert!(life.mails_sent().is_empty(), "{:?}", life.mails_sent());
+    life.assert_undelivered(before);
+    assert!(life.bead_for(SLUG).meta_time(PASSED_MAILED_AT).is_none());
 }

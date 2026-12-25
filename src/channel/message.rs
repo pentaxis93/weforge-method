@@ -5,8 +5,10 @@
 
 use std::fmt;
 use std::path::Path;
+use std::sync::LazyLock;
 
-use serde::{Deserialize, Serialize};
+use regex::Regex;
+use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 use serde_json::{Map, Value, json};
 
 use crate::clock::Utc;
@@ -15,6 +17,9 @@ use crate::settings::Span;
 /// The sentence of a rendering by which silence passes its proposal.
 const CONSENT: &str = "Silence by then is consent: the Mayor proceeds with the proposal.";
 
+/// The rule an ask breaks when it names a relative day.
+const NAMES_A_DAY: &str =
+    "names a day from when it is read, such as today or this evening: write the UTC date";
 /// The most a preview line shows whole, in characters.
 const PREVIEW_LIMIT: usize = 140;
 const DEFAULT_HOURS: i64 = 72;
@@ -23,7 +28,7 @@ const MIN_HOURS: i64 = 24;
 /// The fields by which a caller asks for a deadline.
 pub const DEADLINE_FIELDS: [&str; 3] = ["deadline_hours", "deadline_minutes", "deadline_reason"];
 
-const FIELDS: [&str; 8] = [
+const FIELDS: [&str; 13] = [
     "slug",
     "position",
     "proposal",
@@ -32,6 +37,11 @@ const FIELDS: [&str; 8] = [
     "deadline_hours",
     "deadline_reason",
     "waits",
+    "needs",
+    "takes_minutes",
+    "cause",
+    "lapses_at",
+    "send_back",
 ];
 
 /// An argument that breaks a rule: the field and the rule, for the caller.
@@ -87,8 +97,37 @@ impl Window {
     }
 }
 
+/// What an item needs of the operator.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Need {
+    Word,
+    Hand,
+}
+
+/// A record's time, which is written as its text.
+mod recorded_time {
+    use super::{Deserialize, Deserializer, Serialize, Serializer, Utc, de};
+
+    pub fn serialize<S: Serializer>(time: &Option<Utc>, to: S) -> Result<S::Ok, S::Error> {
+        time.map(|time| time.to_string()).serialize(to)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Utc>, D::Error> {
+        Option::<String>::deserialize(from)?
+            .map(|text| Utc::parse(&text).map_err(de::Error::custom))
+            .transpose()
+    }
+}
+
 /// What the Mayor intends to do, the alternatives and the time to object.
+///
+/// Serialized, it is the record on the escalation bead. A field that is not
+/// given is not written, so that an older record keeps its bytes.
+// `remote` makes the derived reading and writing inherent methods, which the
+// implementations below call; reading has the one older form to take as well.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(remote = "Self")]
 pub struct Proposal {
     pub slug: String,
     pub position: String,
@@ -102,10 +141,46 @@ pub struct Proposal {
     /// the record.
     #[serde(skip)]
     pub asked_hours: Option<u32>,
-    /// It waits for the operator's answer because the city sets no
-    /// `proposal_deadline`, not for an act of a hand.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub unclocked: bool,
+    /// As given; [`Proposal::need`] reads one that was not.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub needs: Option<Need>,
+    /// The Mayor's estimate of the operator's minutes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub takes_minutes: Option<u32>,
+    /// Why the item comes to the operator, as a short kebab-case tag.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cause: Option<String>,
+    /// When the act is worth nothing any more: the world's time, apart from
+    /// the deadline.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "recorded_time"
+    )]
+    pub lapses_at: Option<Utc>,
+    /// What the operator must paste back, and why the city cannot read it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub send_back: Option<String>,
+}
+
+impl Serialize for Proposal {
+    fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        Proposal::serialize(self, to)
+    }
+}
+
+impl<'de> Deserialize<'de> for Proposal {
+    /// A record that says `unclocked` and no `needs` is one that waited for a
+    /// word because the city set no `proposal_deadline`.
+    fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Proposal, D::Error> {
+        let record = Value::deserialize(from)?;
+        let unclocked = record.get("unclocked") == Some(&Value::Bool(true));
+        let mut proposal = Proposal::deserialize(record).map_err(de::Error::custom)?;
+        if unclocked {
+            proposal.needs.get_or_insert(Need::Word);
+        }
+        Ok(proposal)
+    }
 }
 
 /// The command's arguments, which are the tool's fields plus
@@ -121,6 +196,11 @@ pub struct CommandArgs {
     pub deadline_minutes: Option<i64>,
     pub deadline_reason: Option<String>,
     pub waits: bool,
+    pub needs: Option<String>,
+    pub takes_minutes: Option<i64>,
+    pub cause: Option<String>,
+    pub lapses_at: Option<String>,
+    pub send_back: Option<String>,
 }
 
 /// What the rendering needs from outside the proposal.
@@ -165,6 +245,19 @@ impl Proposal {
         if let Some(reason) = &args.deadline_reason {
             object.insert("deadline_reason".into(), json!(reason));
         }
+        if let Some(minutes) = args.takes_minutes {
+            object.insert("takes_minutes".into(), json!(minutes));
+        }
+        for (field, text) in [
+            ("needs", &args.needs),
+            ("cause", &args.cause),
+            ("lapses_at", &args.lapses_at),
+            ("send_back", &args.send_back),
+        ] {
+            if let Some(text) = text {
+                object.insert(field.into(), json!(text));
+            }
+        }
         build(&object, args.deadline_minutes)
     }
 
@@ -174,7 +267,11 @@ impl Proposal {
     pub fn under(&self, line: Option<&Span>) -> Result<Proposal, Invalid> {
         let mut held = self.clone();
         let Some(line) = line else {
-            held.unclocked = self.unclocked || !self.waits;
+            // A clocked ask is a question for a word, which its waiting would
+            // otherwise read as an act of a hand.
+            if !self.waits {
+                held.needs.get_or_insert(Need::Word);
+            }
             held.waits = true;
             held.window = Window::None;
             held.deadline_reason = None;
@@ -213,19 +310,61 @@ impl Proposal {
         Ok(held)
     }
 
-    /// Whether `record` is this proposal recorded under the other setting of
-    /// the city's `proposal_deadline`: one of the two waits only because the
-    /// city had no line, the other was clocked, and they agree in all that a
-    /// city with no line keeps of them.
-    pub fn is_across_the_line_from(&self, record: &Proposal) -> bool {
-        let crossed = (self.unclocked && !record.waits) || (record.unclocked && !self.waits);
-        // Compared as recorded, so that what was asked and is not part of the
-        // record counts for nothing.
+    /// What the item needs: as given, else a hand where it waits and a word
+    /// where it does not.
+    pub fn need(&self) -> Need {
+        self.needs
+            .unwrap_or(if self.waits { Need::Hand } else { Need::Word })
+    }
+
+    /// Whether it waits for the operator's answer, and not for an act.
+    pub fn waits_for_word(&self) -> bool {
+        self.waits && self.need() == Need::Word
+    }
+
+    /// Whether `record` is this proposal, as it was asked, recorded under the
+    /// other setting of the city's `proposal_deadline`. With the line set now
+    /// (`lined`), the record waited for a word because there was none; with
+    /// none now, the record was clocked. A proposal asked to wait is never
+    /// matched so: a clocked record could pass it by silence.
+    pub fn is_across_the_line_from(&self, record: &Proposal, lined: bool) -> bool {
+        let crossed = !self.waits
+            && if lined {
+                record.waits_for_word()
+            } else {
+                !record.waits
+            };
+        // Compared as recorded with no line, so that what was asked and is not
+        // part of the record counts for nothing.
         let kept = |proposal: &Proposal| {
             let held = proposal.under(None).ok()?;
             serde_json::to_value(held).ok()
         };
         crossed && kept(self) == kept(record)
+    }
+
+    /// What only a proposal that is not yet recorded is held to, at `now`: its
+    /// ask names no relative day, and its lapse is ahead and not before its
+    /// deadline. A recorded one is found first and sent as it stands.
+    pub fn check_new(&self, now: Utc) -> Result<(), Invalid> {
+        if names_a_relative_day(&self.proposal) {
+            return Err(Invalid::new("proposal", NAMES_A_DAY));
+        }
+        let Some(lapses) = self.lapses_at else {
+            return Ok(());
+        };
+        if lapses <= now {
+            return Err(Invalid::new("lapses_at", "must be in the future"));
+        }
+        match self.window.secs().map(|secs| now.plus(secs)) {
+            Some(deadline) if deadline > lapses => Err(Invalid::new(
+                "lapses_at",
+                format!(
+                    "is before the deadline, {deadline}: silence cannot pass what has lapsed; shorten the deadline or set waits"
+                ),
+            )),
+            _ => Ok(()),
+        }
     }
 
     /// The escalation bead's title, which also names a repeated call as the
@@ -293,6 +432,30 @@ pub fn input_schema() -> Value {
                 "default": false,
                 "description": "True for an act only a hand outside the city can do: a physical act at a device, restarting the host the city runs on, a credential or an unlock only the operator receives, a payment, or a decision that is the operator's alone. Such a proposal never passes by silence and has no deadline; options and reason are optional for it.",
             },
+            "needs": {
+                "type": "string",
+                "enum": ["word", "hand"],
+                "description": "What the item needs of the operator: a word, or an act of their hand, which requires waits. Without it, a proposal that waits needs a hand and any other a word.",
+            },
+            "takes_minutes": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "About how many minutes of the operator's it takes.",
+            },
+            "cause": {
+                "type": "string",
+                "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+                "description": "Why it comes to the operator, as a short tag in kebab case.",
+            },
+            "lapses_at": {
+                "type": "string",
+                "description": "The UTC time, YYYY-MM-DDTHH:MM:SSZ, after which the act is worth nothing: a fact of the world, not a time to act by. It is the bead's due date too, and no deadline may be later.",
+            },
+            "send_back": {
+                "type": "string",
+                "minLength": 1,
+                "description": "One line: what the operator must paste back, and why the city cannot read it.",
+            },
         },
     })
 }
@@ -337,6 +500,9 @@ impl Alert {
         }
         let bead = optional_text(object, "bead")?;
         let in_conversation = optional_bool(object, "in_conversation")?;
+        if bead.is_none() && names_a_relative_day(&line) {
+            return Err(Invalid::new("line", NAMES_A_DAY));
+        }
         if in_conversation && bead.is_none() {
             return Err(Invalid::new(
                 "in_conversation",
@@ -397,7 +563,7 @@ pub fn render(proposal: &Proposal, rendering: &Rendering<'_>) -> String {
 /// The same message for a reminder, whose preview says the time `left_secs`
 /// left, or that a proposal that waits still waits.
 pub fn render_reminder(proposal: &Proposal, rendering: &Rendering<'_>, left_secs: u64) -> String {
-    let line = if proposal.unclocked {
+    let line = if proposal.waits_for_word() {
         preview(proposal, "still waiting for your answer: ", "")
     } else if proposal.waits {
         preview(proposal, "still waiting on a hand: ", "")
@@ -424,6 +590,45 @@ fn build(object: &Map<String, Value>, minutes: Option<i64>) -> Result<Proposal, 
     let options = options(object)?;
     let hours = optional_integer(object, "deadline_hours")?;
     let deadline_reason = optional_text(object, "deadline_reason")?;
+    let needs = match given_text(object, "needs")?.as_deref() {
+        None => None,
+        Some("word") => Some(Need::Word),
+        Some("hand") if waits => Some(Need::Hand),
+        Some("hand") => {
+            return Err(Invalid::new(
+                "needs",
+                "is hand only with waits: silence never passes an act of a hand",
+            ));
+        }
+        Some(_) => return Err(Invalid::new("needs", "must be word or hand")),
+    };
+    let takes_minutes = optional_integer(object, "takes_minutes")?
+        .map(|minutes| {
+            u32::try_from(minutes)
+                .ok()
+                .filter(|minutes| *minutes >= 1)
+                .ok_or_else(|| {
+                    Invalid::new("takes_minutes", "must be 1 or more, and fit in 32 bits")
+                })
+        })
+        .transpose()?;
+    let cause = given_text(object, "cause")?;
+    if let Some(cause) = &cause {
+        check_cause(cause)?;
+    }
+    let lapses_at = given_text(object, "lapses_at")?
+        .map(|text| {
+            Utc::parse(&text)
+                .map_err(|_| Invalid::new("lapses_at", "must be a UTC time, YYYY-MM-DDTHH:MM:SSZ"))
+        })
+        .transpose()?;
+    let send_back = given_text(object, "send_back")?;
+    if send_back
+        .as_ref()
+        .is_some_and(|text| text.contains(['\n', '\r']))
+    {
+        return Err(Invalid::new("send_back", "must be one line"));
+    }
 
     let window = if waits {
         if hours.is_some() {
@@ -504,7 +709,11 @@ fn build(object: &Map<String, Value>, minutes: Option<i64>) -> Result<Proposal, 
         deadline_reason,
         waits,
         asked_hours: hours.and_then(|hours| u32::try_from(hours).ok()),
-        unclocked: false,
+        needs,
+        takes_minutes,
+        cause,
+        lapses_at,
+        send_back,
     })
 }
 
@@ -524,6 +733,43 @@ fn check_slug(slug: &str) -> Result<(), Invalid> {
         Ok(())
     } else {
         Err(Invalid::new("slug", rule))
+    }
+}
+
+fn check_cause(cause: &str) -> Result<(), Invalid> {
+    let segment = |segment: &str| {
+        !segment.is_empty()
+            && segment
+                .bytes()
+                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
+    };
+    if cause.split('-').all(segment) {
+        Ok(())
+    } else {
+        Err(Invalid::new(
+            "cause",
+            "must be kebab case: lowercase letters and digits in segments joined by '-'",
+        ))
+    }
+}
+
+/// Whether `text` names a day, or a part of one, from the day it is read: on
+/// another day it is wrong.
+pub fn names_a_relative_day(text: &str) -> bool {
+    static DAY: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(
+            r"(?i)\b(today|tonight|tomorrow|yesterday|this[^\S\r\n]+(morning|afternoon|evening))\b",
+        )
+        .expect("the pattern of a relative day")
+    });
+    DAY.is_match(text)
+}
+
+/// Absent and null are "not given"; a text that is given must not be blank.
+fn given_text(object: &Map<String, Value>, field: &str) -> Result<Option<String>, Invalid> {
+    match object.get(field) {
+        None | Some(Value::Null) => Ok(None),
+        Some(_) => required_text(object, field).map(Some),
     }
 }
 
@@ -642,7 +888,7 @@ fn time_left(left_secs: u64) -> String {
 
 /// The preview's end: the deadline and the count.
 fn tail(proposal: &Proposal, rendering: &Rendering<'_>) -> String {
-    let when = if proposal.unclocked {
+    let when = if proposal.waits_for_word() {
         "waits for your answer".to_string()
     } else if proposal.waits {
         "waits on a hand".to_string()
@@ -708,7 +954,7 @@ fn assemble(line: &str, proposal: &Proposal, rendering: &Rendering<'_>) -> Strin
 fn deadline_section(proposal: &Proposal, rendering: &Rendering<'_>) -> String {
     let mut lines = vec!["Deadline:".to_string()];
     if proposal.waits {
-        match rendering.deadline.filter(|_| proposal.unclocked) {
+        match rendering.deadline.filter(|_| proposal.need() == Need::Word) {
             // The watchdog passes it by the kept deadline once a line is set.
             Some(kept) => lines.push(format!(
                 "None while this city sets no proposal_deadline: this waits for the operator, and silence does not pass it.\nSet again, the line brings back the recorded deadline, {}: the watchdog passes it on a run from that time on, unless an answer waits for the Mayor.",

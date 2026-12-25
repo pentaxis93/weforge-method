@@ -1,25 +1,57 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: WeForge Gas City series <series@weforge.invalid>
 Date: Wed, 23 Dec 2026 19:21:59 +0000
-Subject: [PATCH] cmd/gc: run the completions sweep only where events are
+Subject: [PATCH] cmd/gc: repair completion facts only where events are
  exported
 
-The sweep repairs execution.step_completed facts that a crash dropped, and
-only the event export reads them. It lists the steps of every graph.v2 root,
-two bd reads each, one of which fetches every ephemeral row: on a city with
-several hundred roots it ran for over an hour after a start and was the largest
-user of the stores.
+The completions sweep and the tick's delta pass repair
+execution.step_completed facts that a crash dropped, and only the event
+export reads them.
 
-It now runs only where supervisor.toml names an export. Elsewhere a dropped
+The sweep lists the steps of every graph.v2 root, two bd reads each, one of
+which fetches every ephemeral row: on a city with several hundred roots it
+ran for over an hour after a start and was the largest user of the stores.
+
+The delta pass runs on the tick and asks the city store for the roots the
+journal named by ListQuery.IDs. bd list has no ID filter, so BdStore lists
+the whole store and filters in Go: 14 to 24 s of a tick on a city of seven
+stores, to find nothing for a root that lives in a rig's store.
+
+Both now run only where supervisor.toml names an export. Elsewhere a dropped
 fact stays missing until gc events reemit-execution writes it again.
 ---
+ cmd/gc/api_state.go         |  6 ++++--
  cmd/gc/event_export.go      |  8 ++++++++
- cmd/gc/event_export_test.go | 19 +++++++++++++++++++
+ cmd/gc/event_export_test.go | 38 +++++++++++++++++++++++++++++++++++++
  cmd/gc/route_recovery.go    |  4 +++-
- 3 files changed, 30 insertions(+), 1 deletion(-)
+ 4 files changed, 53 insertions(+), 3 deletions(-)
 
+diff --git a/cmd/gc/api_state.go b/cmd/gc/api_state.go
+index 0f2842ec89f48a68520874d46817753d8e66b113..6d5776af5dc7a2c6ad7d9b7937326fee332d2523 100644
+--- a/cmd/gc/api_state.go
++++ b/cmd/gc/api_state.go
+@@ -579,7 +579,9 @@ func (cs *controllerState) reconcileExecutionCompletions() {
+ 
+ // reconcileExecutionCompletionsDelta repairs completion facts for the roots the
+ // journal named since the last pass. With no named roots it reads nothing at
+-// all — neither the graph stores nor the journal — which is the steady tick.
++// all — neither the graph stores nor the journal — which is the steady tick. It
++// reads nothing either where no event export is configured, since nothing else
++// reads the facts it repairs.
+ //
+ // The idempotency record is kept WARM across ticks. Rebuilding it per pass was
+ // a full O(retained-history) journal read on every tick that named a root, which
+@@ -587,7 +589,7 @@ func (cs *controllerState) reconcileExecutionCompletions() {
+ // set that had not changed (ga-l7jdg). The index is owned by this method — the
+ // tick goroutine is its only caller, and the off-tick sweep holds its own.
+ func (cs *controllerState) reconcileExecutionCompletionsDelta(rootIDs []string) int {
+-	if len(rootIDs) == 0 {
++	if len(rootIDs) == 0 || !eventExportConfigured() {
+ 		return 0
+ 	}
+ 	ep, graphStores := cs.completionReconcileInputs(runtimePlane)
 diff --git a/cmd/gc/event_export.go b/cmd/gc/event_export.go
-index 82a69620bafd57d8227ea03ada5a7b94cabc13a0..0153d6c0d8b47f3ef037b8ed324c78ce0262af6c 100644
+index 82a69620bafd57d8227ea03ada5a7b94cabc13a0..41923b9590e7c6db585a053f5b1c7dec76fc76d5 100644
 --- a/cmd/gc/event_export.go
 +++ b/cmd/gc/event_export.go
 @@ -51,6 +51,14 @@ func armSupervisorTranscriptMetaFromEnv(stderr io.Writer) {
@@ -27,8 +59,8 @@ index 82a69620bafd57d8227ea03ada5a7b94cabc13a0..0153d6c0d8b47f3ef037b8ed324c78ce
  }
  
 +// eventExportConfigured reports whether the supervisor ships events, the only
-+// use of the completion facts the completions sweep repairs. A configuration
-+// that cannot be read counts as one that does.
++// use of the completion facts that the completions sweep and the tick's delta
++// pass repair. A configuration that cannot be read counts as one that does.
 +func eventExportConfigured() bool {
 +	cfg, err := supervisorLoadConfig(supervisor.ConfigPath())
 +	return err != nil || cfg.Events.Export.Enabled()
@@ -38,10 +70,18 @@ index 82a69620bafd57d8227ea03ada5a7b94cabc13a0..0153d6c0d8b47f3ef037b8ed324c78ce
  // configured. It is opt-in: with no endpoint the supervisor ships nothing.
  //
 diff --git a/cmd/gc/event_export_test.go b/cmd/gc/event_export_test.go
-index 9c52228d6580224ec350f1f5a705178922f9c15e..8c7f9258300f18d0ff5c07e4a7fa03469e8e50de 100644
+index 9c52228d6580224ec350f1f5a705178922f9c15e..48d679ddf3f9d6bee8c8587a74c42e98c8f978b9 100644
 --- a/cmd/gc/event_export_test.go
 +++ b/cmd/gc/event_export_test.go
-@@ -327,3 +327,22 @@ func TestArmSupervisorTranscriptMetaFromEnvRejectsInvalidValue(t *testing.T) {
+@@ -10,6 +10,7 @@ import (
+ 	"strings"
+ 	"testing"
+ 
++	"github.com/gastownhall/gascity/internal/config"
+ 	"github.com/gastownhall/gascity/internal/events"
+ 	"github.com/gastownhall/gascity/internal/supervisor"
+ 	"github.com/gastownhall/gascity/internal/transcriptmeta"
+@@ -327,3 +328,40 @@ func TestArmSupervisorTranscriptMetaFromEnvRejectsInvalidValue(t *testing.T) {
  		t.Fatalf("warning = %q, want the invalid gate name", stderr.String())
  	}
  }
@@ -62,6 +102,24 @@ index 9c52228d6580224ec350f1f5a705178922f9c15e..8c7f9258300f18d0ff5c07e4a7fa0346
 +		if got := eventExportConfigured(); got != want {
 +			t.Errorf("%q: got %t, want %t", text, got, want)
 +		}
++	}
++}
++
++func TestCompletionsDeltaPassReadsNoStoreWithoutAnExport(t *testing.T) {
++	t.Setenv("GC_HOME", t.TempDir())
++	store, recorder, rootIDs := budgetCompletionsCorpus(t)
++	cs := &controllerState{cfg: &config.City{}, cityBeadStore: store, eventProv: recorder}
++
++	if emitted := cs.reconcileExecutionCompletionsDelta(rootIDs); emitted != 0 || store.roundTrips != 0 {
++		t.Fatalf("no export: emitted %d fact(s) in %d store read(s), want none", emitted, store.roundTrips)
++	}
++
++	exporting := []byte("[events.export]\nendpoint = \"https://example.test/in\"\n")
++	if err := os.WriteFile(supervisor.ConfigPath(), exporting, 0o600); err != nil {
++		t.Fatal(err)
++	}
++	if emitted := cs.reconcileExecutionCompletionsDelta(rootIDs); emitted == 0 {
++		t.Fatalf("export configured: emitted no fact in %d store read(s), want the repair", store.roundTrips)
 +	}
 +}
 diff --git a/cmd/gc/route_recovery.go b/cmd/gc/route_recovery.go

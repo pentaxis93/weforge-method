@@ -122,7 +122,9 @@ rec {
     # the `Demand` selection. The orders-lane patch's cases (the lane's own, the
     # tick that no longer dispatches, the standalone store reload, the
     # retention watchdog) run by name, with the upstream cases that patch
-    # changed (the FS-pressure skip and the two watchdogs).
+    # changed (the FS-pressure skip and the two watchdogs). The release line's
+    # completions-sweep and 7809 patches' cases run by name, with the upstream
+    # test 7809 changed that holds every Bead field to be compared or exempt.
     # Release's two skipped tests match the selection by name and resolve a provider
     # through /bin/echo. Main adds StagesUninstalledMergeableCodexHook with
     # the same provider fixture, so its skip also names that test.
@@ -144,7 +146,8 @@ rec {
       ${lib.optionalString (!main) "go test -count=1 -v ./internal/beads -run '^TestBdStoreReady'"}
       ${lib.optionalString (!main) "go test -count=1 -v ./cmd/gc -run 'OrdersLane|TickDoesNotDispatchOrders|TickSkipsDueOrderDispatch|StandaloneStoreReload|NudgeMailSweepWatchdog|OrderTrackingWatchdogs|^TestOrderTrackingRetentionWatchdog|HistoryWatchdogs|RunDispatchesOrdersBeforeStartupReconcile|StartupDispatchClosesStaleTrackingFirst'"}
       ${lib.optionalString (!main) "go test -count=1 -v ./internal/mail/beadmail -run '^TestSweepReadMessagesBeforeContextStopsAfterTheBeadInHand$'"}
-      ${lib.optionalString (!main) "go test -count=1 -v ./cmd/gc -run '^TestEventExportConfiguredReadsTheSupervisorsConfig$'"}
+      ${lib.optionalString (!main) "go test -count=1 -v ./cmd/gc -run '^(TestEventExportConfiguredReadsTheSupervisorsConfig|TestCompletionsDeltaPassReadsNoStoreWithoutAnExport|TestBeadCopyDifferenceWitnessesEveryDurableField|TestBeadCopyDifferenceExemptsOnlyTheProvenanceStamp)$'"}
+      ${lib.optionalString (!main) "go test -count=1 -v ./internal/beads -run '^(TestCachingStoreOverBdLiveOpenSkipsParkedRows|TestSetBeadStatusClearsSourceStatus|TestMergeCacheEventPatchSourceStatus|TestBdStoreStatusMapping|TestDoltliteReadStoreRecordsSourceStatus)$'"}
       ${lib.optionalString main "go test -count=1 -v ./internal/beads -run '^(TestNativeReadParityConformance|TestNativeDoltStoreConvertsDefaultPriorityAsP2|TestNativeDoltCreatedFormFollowsTheStore|TestZombieLadder.*)$'"}
       ${lib.optionalString main "go test -count=1 -v ./cmd/gc -run '^TestProxiedReopenEscalationLadder$'"}
       ${lib.optionalString main "patchShebangs internal/bootstrap/packs/core/assets/scripts/spawn-storm-detect.sh"}

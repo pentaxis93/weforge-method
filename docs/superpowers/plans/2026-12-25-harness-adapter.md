@@ -44,7 +44,9 @@ names what that part leaves by that part's own plan.
 - **Task 6.1** becomes `agents/hand-antigravity/`, `[providers.hand-antigravity]`
   in `pack.toml`, and the `hand` field of `src/harness/antigravity.rs`, with
   their tests. It touches no other source: the launcher, the fragment and the
-  templates ask that field.
+  templates ask that field. The provider follows `hand-codex` and has no `args`,
+  since `args = ["agy"]` would replace the builtin's own; the field says
+  `program_given: false`. `tests/pack.rs` and `tests/hand.rs` list the hands.
 - **Task 6.2** folds into 6.1 as its tests in `tests/hand_command.rs` and the
   line of the hand's help. `src/hand.rs` needs no change.
 - **Task 1.1** closes. Task 11.1 here makes its fix and its tests.
@@ -74,25 +76,20 @@ The contract is a struct of values because a trait would need about 130 lines
 more for the same items, by estimate: three lines instead of one for each item
 in each file.
 
-Each task has its share, and says in its report what it used:
-
-| Task | 11.1 | 11.2 | 11.3 | 11.4 | 11.5 | 11.6 | 11.7 | Whole |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Growth of source | 85 | 40 | 65 | 95 | 70 | 65 | 25 | 445 |
-| New tests | 30 | 0 | 0 | 130 | 90 | 75 | 60 | 385 |
-
-A task that passes its share by more than ten lines is looked at for what it
-wrote beyond its brief before it is reviewed. The part goes back to its design
-where the whole passes a bound.
+The part goes back to its design where it passes a bound. Task 11.8 counts both
+the same way, in lines that are not blank:
 
 ```sh
-# The growth of the source since the part began at <base>.
-size() { d=$(mktemp -d); git archive "$1" src | tar -x -C "$d"
+# At a commit: the lines of the source without its tests, then all lines.
+count() { d=$(mktemp -d); git archive "$1" src tests | tar -x -C "$d"
   find "$d/src" -name '*.rs' ! -path '*/tests/*' ! -name tests.rs -exec \
-    awk 'FNR==1{t=0} /^#\[cfg\(test\)\]/{t=1} !t && NF' {} + | wc -l; rm -r "$d"; }
-echo $(( $(size HEAD) - $(size <base>) ))
-git diff --numstat <base> HEAD -- tests ':!tests/fixtures'
+    awk 'FNR==1{t=0} /^#\[cfg\(test\)\]/{t=1} !t && NF' {} + | wc -l
+  find "$d" -name '*.rs' -exec awk NF {} + | wc -l; rm -r "$d"; }
+count <base>; count HEAD
 ```
+
+`<base>` is the commit the part began at. The first line's growth is the
+source's. The second's, less the first's, is the tests'.
 
 ## Global Constraints
 
@@ -164,7 +161,7 @@ bounds hold.
 
 **Files:**
 - Create: `src/harness/mod.rs`, `src/harness/claude.rs`, `src/harness/codex.rs`, `src/harness/antigravity.rs`
-- Modify: `src/lib.rs`, `src/litter.rs`, `src/close.rs`, `src/close/hand.rs`, `src/close/sweep.rs`, `src/capacity/readers.rs`, `src/capacity/models.rs`, `src/capacity/table.rs`, `src/capacity/card.rs`, `src/capacity/harness.rs`, `src/capacity/routes.rs`, `src/policy/room.rs`, `tests/capacity_harness.rs`, `tests/product_free.rs`
+- Modify: `src/lib.rs`, `src/litter.rs`, `src/close.rs`, `src/close/hand.rs`, `src/close/sweep.rs`, `src/capacity/readers.rs`, `src/capacity/models.rs`, `src/capacity/table.rs`, `src/capacity/card.rs`, `src/capacity/harness.rs`, `src/capacity/routes.rs`, `src/policy/room.rs`, `src/policy/run.rs`, `src/hand.rs`, `tests/capacity_harness.rs`, `tests/product_free.rs`
 
 **Brief:** **Read first:** the Global Constraints of
 `docs/superpowers/plans/2026-12-25-harness-adapter.md`, and "The contract" in its
@@ -252,14 +249,16 @@ What moves, with its private helpers:
 
 What asks instead of naming:
 
-- `src/litter.rs`: `LITTER` becomes `is_litter(name: &str) -> bool`, true of `.gc`
-  and of every harness's `leaves`. Its users in the three closes call it.
+- `src/litter.rs`: `LITTER` becomes `names() -> BTreeSet<&'static str>`, `.gc` and
+  every harness's `leaves`, each once. `only_litter` and the three closes ask it:
+  `close.rs` tests a path's first part, and `close/sweep.rs` also writes the names
+  into `.git/info/exclude`.
 - `src/capacity/card.rs`: `, and a run would be paid` is said where the meter's
   provider has `paid`.
 - `src/policy/room.rs`: `codex_allows(env)` becomes `allows(env, provider)`, which
   goes on where the harness has no `paid` or it answers none, and `room` asks the
   same of each provider. The messages keep their words with the provider's name
-  in them.
+  in them. `run.rs` and `src/hand.rs` call it by its new name.
 - `src/capacity/harness.rs`, `command`: the name after `builtin:`, or the
   provider's own, is looked up with `named` and its `program` taken; a name with
   no file stands as it is, and a `command` in `city.toml` still wins.
@@ -286,7 +285,7 @@ only moved bodies and the callers' lines.
 **Covers:** 2
 
 **Files:**
-- Modify: `src/harness/mod.rs`, `src/harness/claude.rs`, `src/harness/codex.rs`, `src/policy/mod.rs`, `src/policy/run.rs`, `src/policy/shell.rs`, `src/policy/fragment.rs`, `src/policy/hands.rs`, `src/policy/program.rs`, `src/capacity/table.rs`, `src/launch.rs`, `src/hand.rs`
+- Modify: `src/harness/mod.rs`, `src/harness/claude.rs`, `src/harness/codex.rs`, `src/policy/mod.rs`, `src/policy/run.rs`, `src/policy/shell.rs`, `src/policy/fragment.rs`, `src/policy/hands.rs`, `src/policy/program.rs`, `src/policy/admit.rs`, `src/policy/look.rs`, `src/capacity/table.rs`, `src/benchmark/reading.rs`, `src/wake/sweep.rs`, `src/launch.rs`, `src/hand.rs`
 
 **Brief:** **Read first:** the Global Constraints of
 `docs/superpowers/plans/2026-12-25-harness-adapter.md`. This task moves code and
@@ -318,7 +317,7 @@ pub struct Hand {
     pub with_model: fn(&[OsString], &str, &str) -> Vec<OsString>,
 }
 
-// In `Harness`, and in `NONE` as none, false of nothing, and true of `starts_session`:
+// In `Harness`, and in `NONE` as none, and as false of `starts_session`:
     /// What every start on a provider carries, to hold the agents its sessions
     /// start to the research tier.
     pub floor: Option<fn(&Table, &str, &Resolved) -> Floor>,
@@ -337,6 +336,7 @@ and `hand_of(template: &str) -> Option<(&'static Harness, &'static Hand)>`, whic
 matches a template's last part with `matches_role`, and two helpers the files
 share: `flagged(args, flags)`, the first argument that is one of `flags` alone or
 before an `=`, and `asks_only(args)`, a help or version query in first place.
+`policy::quote` becomes `pub(crate)` for Codex's file.
 
 | | Claude Code | Codex |
 | --- | --- | --- |
@@ -350,25 +350,34 @@ before an `=`, and `asks_only(args)`, a help or version query in first place.
 The callers:
 
 - `run.rs` looks the harness up once and names none. The floor's environment and
-  arguments go before the start's, as Codex's do now.
-- `shell.rs`, `harness(command)` returns the harness, by `named(program)` and
-  `starts_session`.
+  arguments go before the start's, as Codex's do now. The research tier is
+  resolved only where the harness has a `floor`: a provider on another may have no
+  model there, and its run must not fail for it.
+- `shell.rs`, `harness(command)` returns the harness whose `program` the command
+  runs, where `starts_session` says yes, and `admit.rs` takes its `name`.
+  Antigravity's commands pass, as now, until task 11.5 gives it that item.
 - `fragment.rs`, `sections` writes for each harness with a `floor` the provider
   of its name: the section, `[providers.<name>.env]` where the environment is not
   empty, and the patch where the arguments are not. `DECLARED` becomes
   `declarable()`, the harnesses with a `floor`, in the list's order. `route_of`
   takes the hand's provider from `Hand::agent`.
-- `launch.rs` finds a hand by `hand_of(GC_TEMPLATE)` and, where `program_given` is
-  false, starts the harness's program with every argument. The provider it hands
-  to `hands::for_launch` is the harness's name. It puts the floor's arguments
-  back where the first argument is `resume`'s, resolving the floor only then. A
-  hand that is not `defaults` is refused without a record.
+- `launch.rs` asks `hand_of(GC_TEMPLATE)` for two things. Where that hand's
+  `program_given` is false, it starts the harness's program with every argument.
+  Where its `defaults` is false, it refuses a start without a record, in today's
+  words with the harness's name. Everything else, `policy_for`, `with_policy` and
+  `arguments`, asks `named(program_name(program))`, since a start may have no
+  `GC_TEMPLATE`, as in `tests/launch.rs`. `hands::for_launch` is given that
+  harness's `name`, or the program's where no file has it. The floor's arguments
+  go back where the first argument is `resume`'s, and the floor is resolved only
+  then.
 - `hands.rs` passes a stale record over where the hand starts on `defaults`.
-- `is_hand_template` and `hand_base` go: `hand_of` answers both. `HAND` stays as
-  the agent a city with no table starts.
+- `is_hand_template` and `hand_base` go: `hand_of` answers both, in
+  `benchmark/reading.rs`, `wake/sweep.rs`, `look.rs`, `program.rs` and `table.rs`
+  too. `HAND` stays as the agent a city with no table starts.
 
 `src/hand.rs` still chooses `claude` for a person, which task 11.7 changes; here
-it takes the template from `Hand::agent` and refuses a provider with no hand.
+it takes the template from `Hand::agent`, with `weforge-method.` before it, and
+refuses a provider with no hand.
 
 Verify: `cargo test`, clippy and fmt.
 
@@ -383,7 +392,8 @@ Verify: `cargo test`, clippy and fmt.
 
 **Brief:** **Read first:** the Global Constraints of
 `docs/superpowers/plans/2026-12-25-harness-adapter.md`. This task moves code and
-changes no behavior. `src/harness/mod.rs` gains:
+changes no behavior but the words of one refusal, given below.
+`src/harness/mod.rs` gains:
 
 ```rust
 /// What a message of a harness's hook tells the admission hook.
@@ -439,11 +449,17 @@ and `shared_act(event)`, for the two messages Claude Code and Codex send alike:
   the agent's own file (`codex_agent`).
 
 `admit.rs` takes the first harness of the list whose `act` answers, and matches
-on the act. Every line keeps its fields. `admit` puts what `fixed` gives into the
+on the act. Every line keeps its fields. `Start`'s line takes `session` and
+`model` from the act, and its provider from `GC_PROVIDER` as now, never from the
+harness that answered: Claude Code and Codex send that message alike, so the
+first of them answers for both. `workflow` is given the harness that answered, for
+its efforts, its short names and the provider where the environment names none.
+`admit` puts what `fixed` gives into the
 call before it judges it, for a type that is no kind of the pack's, as Codex's
 file is put there today; a model it gave may be an id where a call may only use a
-short name. A refusal of such a model says that the type's own model is too high
-and names the `weforge-method-<kind>` types, for a fork and a file alike.
+short name. A refusal of such a model now has the same words for a fork and a
+file: the type's own model is too high, and the `weforge-method-<kind>` types are
+named.
 
 `records.rs` keeps the shapes and the readers both files share (`lines`,
 `listing`, `text`, `time`, `plain`), as `pub(crate)`. `claude` and `codex` move,
@@ -462,7 +478,7 @@ Verify: `cargo test`, clippy and fmt.
 **Covers:** 4
 
 **Files:**
-- Modify: `src/capacity/table.rs`, `src/capacity/burn.rs`, `src/capacity/assign.rs`, `src/capacity/routes.rs`, `src/policy/mod.rs`, `src/policy/room.rs`, `src/policy/resolve.rs`, `src/policy/fragment.rs`, `src/policy/run.rs`, `src/policy/admit.rs`, `src/policy/look.rs`, `src/policy/program.rs`, `src/policy/check.rs`, `tests/policy_fragment.rs`, `tests/policy_launch.rs`, `tests/policy_run.rs`, `tests/policy_admit.rs`, `tests/policy_room.rs`
+- Modify: `src/capacity/table.rs`, `src/capacity/burn.rs`, `src/capacity/assign.rs`, `src/capacity/routes.rs`, `src/policy/mod.rs`, `src/policy/room.rs`, `src/policy/resolve.rs`, `src/policy/fragment.rs`, `src/policy/run.rs`, `src/policy/admit.rs`, `src/policy/look.rs`, `src/policy/program.rs`, `src/policy/check.rs`, `tests/policy_fragment.rs`, `tests/policy_launch.rs`, `tests/policy_run.rs`, `tests/policy_admit.rs`, `tests/policy_look.rs`, `tests/policy_room.rs`
 
 **Brief:** **Read first:** the Global Constraints of
 `docs/superpowers/plans/2026-12-25-harness-adapter.md`, and "The two keys" in its
@@ -471,11 +487,14 @@ spec, which says what follows from them and why.
 **The keys.** `Provider` in `table.rs` gains `harness: Option<String>` and
 `allowance: Option<String>`. `Table` gains `harness_of(provider) -> &str` and
 `allowance(provider) -> &str`, each the provider's own name without its key, and
-`runs_on(provider) -> Option<&'static Harness>`. `burn::account` goes, and its
-callers in `room.rs`, `assign.rs` and `burn::room` ask `allowance`. Everywhere
-the source now calls `harness::named` with a provider of the table, it calls
-`runs_on`; a hand is the exception, since it runs only on the provider that is the
-harness itself.
+`runs_on(provider) -> Option<&'static Harness>`. `burn::account` goes:
+`burn::room(rows, allowance, now)` is given the allowance, and `room.rs` and
+`assign.rs` ask the table for it. Everywhere the source now calls
+`harness::named` with a provider of the table, it calls `runs_on`, with three
+exceptions. A hand, and the newer models with `line_key`, ask only the provider
+that is the harness itself. Whether a run is paid for is asked of
+`named(allowance)`, since another company's provider inside Codex spends none of
+Codex's credits.
 
 **The name a session is given.** Gas City gives a session its harness's family as
 `GC_PROVIDER`. `policy::PROVIDER_ENV`, `WEFORGE_POLICY_PROVIDER`, carries the
@@ -483,10 +502,13 @@ provider's own name, and `policy::provider_in(env)` reads it first and
 `GC_PROVIDER` where it is absent. `admit.rs` and `make_move` in `program.rs` read
 the provider so. For an agent's or a workflow's call, the provider is the one the
 environment names where it runs on the harness whose hook this is, else the
-harness itself.
+harness itself. The line of an agent that ran has the same provider, and
+`children_of` in `look.rs` keeps the lines of the session's own provider in place
+of Codex's.
 
-**The fragment.** For each provider of the table whose `harness` is another name,
-`sections` writes, after the others:
+**The fragment.** For each provider of the table whose `harness` is another name
+and which the configuration has (`providers.names`), `sections` writes, after the
+others, what is below. Gas City refuses a patch of a provider it does not have.
 
 ```toml
 [[patches.providers]]
@@ -498,15 +520,16 @@ WEFORGE_POLICY_PROVIDER = "example"
 
 with the floor's environment beside the name, and `args_append` only where the
 floor has arguments. The floor is at the provider's own research tier, and a
-table with no model there is refused with the provider's name. The city's own
+table with no model there is refused with the provider's name. A harness with no
+`floor` or no file gets the patch with the name alone, and no tier is resolved. The city's own
 arguments come first because Gas City lets a patch's `args_append` replace the
 provider's list, while it merges the environment. They are
 `[providers.<name>] args_append` in the city's own files, read without the
 fragment: `resolve::city_start(city, fragment, provider)`, built on `city_files`,
 returns that section's `command`, `args`, `args_append` and `env`. `Providers`
-carries them to `render` in a field that `Providers::new` leaves empty and
-`program.rs`, `check.rs` and `routes.rs` fill. A harness with no file gets the
-patch with the name alone.
+carries the `args_append` alone to `render`, as a `BTreeMap<String, Vec<String>>`
+by provider, which `Providers::new` leaves empty and `program.rs`, `check.rs` and
+`routes.rs` fill.
 
 **`mismatches`** passes an agent where any provider that lists its model has, by
 `harness_of`, the harness the configuration gives the agent.
@@ -530,12 +553,14 @@ its own in `city.toml`, and `sample` on Codex that appends an argument:
   variable, and `sample` keeps its argument; a run of `codex` from `example`'s
   session is given Codex's name; a provider on a harness with no file is refused.
 - `policy_admit`: an agent that `example`'s session starts is admitted at
-  `example`'s research tier.
+  `example`'s research tier. In `policy_look`, a session on `sample` finds the
+  agent it started.
 - `policy_room` and the unit test in `burn.rs` name `allowance = "gemini"`, and
   Antigravity's room is then Gemini's as before.
 - A table that routes a kind to a provider on a harness with no file is applied,
-  and the card and the policy check say no more of it than of a provider with no
-  reader.
+  and the card, the meter and the policy check say no more of it than of a
+  provider with no reader. A look at a session on it says that its harness keeps
+  no record the look reads.
 
 Verify: `cargo test`, clippy and fmt.
 
@@ -548,7 +573,7 @@ Verify: `cargo test`, clippy and fmt.
 
 **Files:**
 - Create: `overlay/per-provider/antigravity/.agents/hooks.json`, `tests/fixtures/antigravity/transcript-single.jsonl`, `tests/fixtures/antigravity/transcript-recipe.jsonl`
-- Modify: `src/harness/antigravity.rs`, `src/policy/mod.rs`, `tests/policy_run.rs`, `tests/policy_admit.rs`, `tests/policy_look.rs`
+- Modify: `src/harness/antigravity.rs`, `src/policy/mod.rs`, `src/policy/resolve.rs`, `src/policy/fragment.rs`, `src/capacity/table.rs`, `tests/policy_run.rs`, `tests/policy_admit.rs`, `tests/policy_look.rs`
 
 **Brief:** **Read first:** the Global Constraints of
 `docs/superpowers/plans/2026-12-25-harness-adapter.md`, "Antigravity's file" in
@@ -558,7 +583,7 @@ its spec, and `skills/harnesses/agy.md`. The value in
 - **`start`**: `--model <id>`, and `--effort <effort>` only where the id does not
   name its own effort, since agy given both can take another model without
   complaint. `policy::carries_effort` becomes `effort_in(model) -> Option<&str>`,
-  which gives the effort the id ends in.
+  which gives the effort the id ends in, and its four callers ask `is_some()`.
 - **`overrides`**: `--model`, `--effort` and `--settings`, whose value can name a
   model.
 - **`starts_session`**: with a prompt flag (`-p`, `--print`, `--prompt`, `-i`,
@@ -572,17 +597,17 @@ its spec, and `skills/harnesses/agy.md`. The value in
   The hook runs once when a conversation begins and not when it is resumed. It
   runs for a subagent's conversation too, under the parent's environment, and
   there `lastUserInput` is empty: that one answers none, or a look by alias would
-  find the subagent. A comment says that Antigravity has a hook before each tool
-  and why it is not used here: an agent's call names no model, and the agent runs
-  on its parent's.
+  find the subagent. A comment names ADR 0052 for why its hook before each tool is
+  not used.
 - **`record`**: the turns of
   `~/.gemini/antigravity-cli/brain/<id>/.system_generated/logs/transcript_full.jsonl`.
   Each line with a `model` is a turn, at `created_at`, with `effort_in` that model.
   No agents are given, since they run on their parent's model and no line admits
   them. A key that is no plain file name, and a missing file, is no record.
 
-The hook file, whose group name is the pack's own because Gas City merges the
-file with its own by those names; agy takes a hook's silence for an error:
+The hook file. Its group name is the pack's own, because Gas City merges the file
+with its own by those names. The `echo` is there because agy asks a hook for a
+JSON object on its standard output:
 
 ```json
 {
@@ -632,8 +657,9 @@ reports" in its spec.
   `allowance`, take the last at or before the first turn and the first at or
   after the last turn, agents' turns included. The line is
   `meter: at most <n> points of <allowance>'s week, from <a>% at <time> to <b>% at <time>`.
-  Where one of the two is missing, where the first has no `resets_at`, or where
-  that reset is not after the second reading, the line is
+  `<n>` is never below 0, since a reading can fall by a point. Where no turn has a
+  time, where one of the two is missing, where the first has no `resets_at`, or
+  where that reset is not after the second reading, the line is
   `meter: unread: <why>`. "At most", because runs side by side draw on one meter.
 - **A run that left no line.** `look <id> --provider <provider>` reads that
   provider's record of `<id>` itself, and gives `session:`, each `ran:` and the
@@ -665,19 +691,23 @@ A hand runs on the provider that is a harness itself:
 `harness::hand_on(provider) -> Option<&'static Hand>` answers only for a provider
 that is a harness's `name`. In `src/hand.rs`:
 
-- `plan_start` resolves the kind on its own provider. Where the hand is not
-  `Works: alone` and that provider has no reachable hand, it resolves on the
-  first provider of the table that has models and a reachable one: the launch
-  provider, then the others by name. Where there is none, the hand starts on the
-  kind's own, and the command prints that it can be reached only from a terminal.
+- `reachable(table) -> Option<&str>` is the first provider of the table that has
+  models and a reachable hand: the launch provider, then the others by name.
+- `plan_start` chooses the provider before it resolves the kind, since `--move`
+  must be judged on the provider the hand will have. That is the kind's own, its
+  tie or else the city's. Where the hand is not `Works: alone` and that one has no
+  reachable hand, it is `reachable`'s. Where that is none too, it stays the kind's
+  own, `Started` carries `terminal_only`, and `start` prints that the hand can be
+  reached only from a terminal, once the session has started.
 - A provider with no hand is refused by name, as now.
 - `check_recorded_kind` refuses an open hand whose charge now says
-  `Works: with a person` where its own provider has no reachable hand and the
-  table has one that does. The message names the hand's provider and not Claude.
+  `Works: with a person` where its own provider has no reachable hand and
+  `reachable` has one. The message names the hand's provider and not Claude.
 
 Tests in `tests/hand_command.rs`: with a table that has only Codex, a hand for a
 person starts on it and says how it is reached, and an open one whose charge
-comes to name a person is not refused; the present cases stand.
+comes to name a person is not refused; a kind on a provider whose harness has no
+file is refused by that provider's name; the present cases stand.
 
 **The names test**, in `tests/product_free.rs`, over what `shipped::files()`
 gives: for each file under `src/` but `src/harness/`, no `name` or `program` in
@@ -722,8 +752,8 @@ move costs afterwards" in its spec, and `skills/documentation/SKILL.md`.
   --output-format json --print-timeout 40m -p "$PROMPT" </dev/null`, and the model
   that ran is read by `policy look <conversation id> --provider antigravity`, in
   place of the ways of its own the skill gives now. `agy.md` records, for 1.5.20,
-  `SessionStart` and when it runs, and the hook before each tool with why the pack
-  does not use it.
+  `SessionStart` and when it runs, and the hook before each tool, which the pack
+  does not use, with the reason in one sentence and ADR 0052 named for the rest.
 - **The help** of `policy` has the city's session id, the meter's line and
   `--provider` for the look, and says that `policy run` passes a provider's
   variables as `city.toml` writes them. The help of `hand` says how a person's
@@ -732,8 +762,8 @@ move costs afterwards" in its spec, and `skills/documentation/SKILL.md`.
   and `factory/template/capacity.toml` shows both in its comments.
   `docs/roadmap.md` says what stands.
 
-Verify: `cargo test`, clippy and fmt; then `nix flake check`; then the two
-commands under "Its size" in the plan, whose figures the report gives beside the
+Verify: `cargo test`, clippy and fmt; then `nix flake check`; then the
+count under "Its size" in the plan, whose figures the report gives beside the
 bounds of 450 and 400.
 
 - [ ] **Step 1: write the texts; run every check; commit `Record the harness layer`.**
@@ -809,14 +839,6 @@ Verify: the epic's note holds the three reviews' models and the two looks.
 - [ ] **Step 1: deliver and compare.**
 - [ ] **Step 2: note the proof as each run comes up.**
 
-## The spec's three claims
-
-| Claim | Answer | From |
-| --- | --- | --- |
-| Antigravity runs the pack's own hook beside Gas City's | True. It also has a hook for a session's start, which makes its file simpler | Live runs of 1.5.20, in print and interactive form, 2026-12-25 |
-| It has no hook on its agent tool | False. It has one before every tool. The Mayor kept the layer as approved, 2026-12-25 | The same runs |
-| The estimates of lines hold | True of the source's growth, near the bound; not of lines written | "Its size", above |
-
 ## Library
 
 The library was consulted for one need: how to move working code behind a new
@@ -826,3 +848,32 @@ record holds the passage, at pentaxis93-library:
 that restructuring and new behavior are read apart (library record, 1), and so
 tasks 11.1 to 11.3 only move. How thick the interface should be is answered by
 the spec's own Library section. The record lists no correction to the catalogue.
+
+## The outside review
+
+One round, 2026-12-25, by Gemini 4 Neon (`gemini-4-neon-high`, as every step of
+the run's own record shows), reading only, at `64da0a6c`. It held the elegance
+gate first. Verdict: approvable after revision.
+
+**The gate.** Three cuts are made: a table that repeated the spec's three claims,
+a share of lines for each task, and what `Providers` carried beyond the appended
+arguments. The fourth was to leave the reason for not using Antigravity's hook
+before each tool out of `agy.md`. The Mayor had asked that the skill give it, so
+one sentence of it stays; the comment in the source now only names the ADR.
+
+**The findings.** All thirteen are cured in the tasks they concern. Five blocked:
+
+| | Finding | Cured in |
+| --- | --- | --- |
+| 1 | The default for "starts a session" would have refused every `agy` command | 11.2 |
+| 2 | Callers of what is renamed were missing from three tasks | 11.1, 11.2, 11.5 |
+| 3 | A hand's template lost its prefix, and the launcher needed a variable its tests lack | 11.2 |
+| 4 | A provider with no research tier could not be run | 11.2, 11.4 |
+| 5 | A patch could name a provider the city does not have, and a look missed the agents of a provider inside Codex | 11.4 |
+
+The other eight: a session line's provider and one refusal's words (11.3), whose
+credits a paid run spends (11.4), a harness with no file under the hand, the look
+and the meter (11.4, 11.7), one count for both bounds ("Its size"), the order in
+which a person's hand is chosen (11.7), a message and a function's visibility
+(11.2), a meter that falls by a point (11.6), and the hand's `args` in the small
+form (The order).

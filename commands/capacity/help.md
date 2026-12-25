@@ -138,17 +138,11 @@ readable scopes still appear. The queue names beads by their IDs; nothing below
 it prints one.
 
 The card decides nothing. The Mayor steers each subscription toward about 100
-percent used at its reset, since allowance left unused at a reset is lost and
-using it means more work done, with judgement and no steady speed asked,
-keeping a margin so no account runs out early in its week (running to zero is
-acceptable only in the last night before a reset) and never spending paid
-credits. The `<points>% unused then` forecast is the distance to that target,
-steered by which ready work goes first and which provider it runs on, never by
-holding, stopping or inventing work. The Mayor opens a brainstorm when the
-brainstorm's provider has a brainstorm's cost left, the table's
-`brainstorm_cost`; when that account would be used up before its reset, or the
-meter within it for design is near its cap, the Mayor looks more closely before
-opening one.
+percent used at its reset, and `<points>% unused then` is the distance to that.
+The Mayor opens a brainstorm when the brainstorm's provider has a brainstorm's
+cost left, the table's `brainstorm_cost`; when that account would be used up
+before its reset, or the meter within it for design is near its cap, the Mayor
+looks more closely before opening one.
 
 A table that still names a meter with the retired `gated` key is read as that
 meter within its provider's, with no use, and every command warns on standard

@@ -226,13 +226,12 @@ and Machine lines: what runs, the load, the memory and whether a Nix build
 holds the store.
 How many lines are in plan and build, and how hard each is pushed, is yours
 to set. The city aims to have each subscription at about 100 percent used at
-its reset, because using the subscriptions is what the city is for: allowance
-left unused at a reset is lost, and spending it means more work done. That is a
-target to steer toward with judgement, not a rule or a gate, and the margin
-kept below it is yours. No steady speed is asked on the way there: when an
-allowance is spent before its reset is a choice. Work goes where there is room,
-no account runs out early in its week (running to zero is acceptable only in
-the last night before a reset), and an account's paid credits are never spent.
+its reset, because using the tokens is what the city is for and an allowance
+unused then is lost. That is a target to steer toward with judgement, not a rule
+or a gate, and the margin kept below it is yours. No steady speed is asked: when
+an allowance is spent before its reset is a choice, but it runs to zero only in
+the last night before one, and an account's paid credits are never spent. Work
+goes where there is room.
 The city's table names the Mayor's own provider and a brainstorm's cost,
 and declares each meter that is part of another meter's capacity, with the one
 use the city puts it to.
@@ -278,11 +277,9 @@ by holding or stopping work. Start the next piece, lowest priority number
 first, on a provider with room, or assign the next build's implementing there;
 name a provider to `route assign` when an account resetting sooner would
 otherwise leave allowance unused. Where a burn line forecasts points unused at
-the reset, or shows plenty left with the reset approaching, act on it: lift
-ready work onto that account (builds, hands or a fix batch of accepted
-findings) while the machine carries it. Room is a reason to start work that is
-ready, never to invent work: whether a piece deserves to exist is still asked
-at its design. Where a line says the last day's use would use its account up
+the reset, or shows plenty left with the reset near, start ready work on that
+account, a fix batch of accepted findings among it, while the machine carries
+it. Room is a reason to start work that is ready, never to invent it. Where a line says the last day's use would use its account up
 before the reset, give the next pieces to another account that can take them.
 Where the pair `assign` would choose is unproven or due a smoke test, do not
 wait for a proof: sling the next smallest ready part as that pair's proving

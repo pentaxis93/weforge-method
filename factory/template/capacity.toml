@@ -4,10 +4,8 @@
 # routes.toml from it.
 #
 # The city aims to have each subscription at about 100 percent used at its
-# reset, because unused allowance is lost then and using it means more work
-# done. No steady speed is asked, so this table holds no target or pace band:
-# the Mayor steers toward it with judgement, keeps the margin below it, and
-# never spends an account's paid credits.
+# reset, since what is unused then is lost. The Mayor steers toward that by
+# judgement, so the table holds no figure for it.
 dir = ".gc/weforge-capacity"
 # The age at which a reading is stale.
 stale_hours = 2

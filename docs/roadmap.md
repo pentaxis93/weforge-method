@@ -178,9 +178,7 @@ merge and delivery.
   provider gauges hourly outside git and the store, the record of the city's
   burn from which the card draws the last day's use. The city's `capacity.toml`
   names its readers and classes of model, and either groups of roles
-  or, under `[policy]`, kinds of work; the Mayor chooses what to lift and which
-  provider it runs on, steering each subscription toward about 100 percent used
-  at its reset with no steady speed asked.
+  or, under `[policy]`, kinds of work; the Mayor chooses what to lift.
   With groups, the Mayor may also swap one between providers. With kinds, the
   classes are the tiers, kinds stand in place of groups and assignment in place
   of the swap, and the card shows each convoy kind's tier, its models' proofs

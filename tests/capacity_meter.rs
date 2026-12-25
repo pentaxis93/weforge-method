@@ -628,9 +628,11 @@ fn the_token_is_in_no_text_on_any_path() {
 fn what_curl_echoes_reaches_no_text() {
     for slow in [false, true] {
         let mut t = MeterTest::claude();
-        t.env
-            .insert("WEFORGE_CAPACITY_CLAUDE_TIMEOUT_MS".into(), "40".into());
         if slow {
+            // Only this case is bounded: under load the stand-in that fails
+            // at once can take longer than a short bound to start.
+            t.env
+                .insert("WEFORGE_CAPACITY_CLAUDE_TIMEOUT_MS".into(), "40".into());
             // Emit before the delay, so the timeout discards already-written output.
             let double_dir = t.h.root.path().join("double");
             fs::create_dir(&double_dir).unwrap();

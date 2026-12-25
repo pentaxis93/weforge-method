@@ -90,6 +90,9 @@ struct Fixture {
     later_open: Option<Vec<Value>>,
     later_city_open: Vec<Value>,
     forge_branches: Vec<Value>,
+    /// Beads returned by `bd list --all --json -n 0 --has-metadata-key work_dir`,
+    /// present only when the test registers a worktree lookup.
+    work_dir_tasks: Option<Vec<Value>>,
     answers: Map<String, Value>,
     env: HashMap<String, String>,
 }
@@ -143,6 +146,7 @@ impl Fixture {
             later_open: None,
             later_city_open: Vec::new(),
             forge_branches: Vec::new(),
+            work_dir_tasks: None,
             answers: Map::new(),
             env: HashMap::new(),
         };
@@ -446,29 +450,30 @@ impl Fixture {
         self.gc(&["import", "prune", "--apply"], "", 0);
     }
 
-    /// `bd list` for the closed task whose `work_dir` is `path`: none.
-    fn no_task_in(&mut self, path: &Path) {
-        self.task_in(path, "[]");
+    /// `bd list --has-metadata-key work_dir` holds no task for `path`.
+    fn no_task_in(&mut self, _path: &Path) {
+        self.work_dir_tasks.get_or_insert_with(Vec::new);
     }
 
+    /// Add `answer` (a JSON array of beads) to the rig's `work_dir` listing,
+    /// stamping `metadata.work_dir = path` where not already set.
     fn task_in(&mut self, path: &Path, answer: &str) {
-        let field = format!("work_dir={}", path.display());
-        self.gc(
-            &[
-                "bd",
-                "--rig",
-                RIG,
-                "list",
-                "--all",
-                "--json",
-                "-n",
-                "0",
-                "--metadata-field",
-                &field,
-            ],
-            answer,
-            0,
-        );
+        let mut beads: Vec<Value> = serde_json::from_str(answer).unwrap();
+        let dir = path.display().to_string();
+        for bead in &mut beads {
+            let meta = bead
+                .as_object_mut()
+                .unwrap()
+                .entry("metadata")
+                .or_insert_with(|| json!({}));
+            meta.as_object_mut()
+                .unwrap()
+                .entry("work_dir")
+                .or_insert_with(|| json!(dir));
+        }
+        self.work_dir_tasks
+            .get_or_insert_with(Vec::new)
+            .extend(beads);
     }
 
     /// The file the sweep reads as the environment's workspace configuration.
@@ -478,7 +483,31 @@ impl Fixture {
 
     fn run(&self, args: &[&str]) -> Output {
         let fixture = self.h.root.path().join("fixture.json");
-        fs::write(&fixture, Value::Object(self.answers.clone()).to_string()).unwrap();
+        let mut answers = self.answers.clone();
+        if let Some(tasks) = &self.work_dir_tasks {
+            let key = serde_json::to_string(&json!([
+                "gc",
+                [
+                    "--city",
+                    self.city.display().to_string(),
+                    "bd",
+                    "--rig",
+                    RIG,
+                    "list",
+                    "--all",
+                    "--json",
+                    "-n",
+                    "0",
+                    "--has-metadata-key",
+                    "work_dir",
+                ]
+            ]))
+            .unwrap();
+            answers.entry(key).or_insert_with(
+                || json!([{"stdout": Value::Array(tasks.clone()).to_string(), "code": 0}]),
+            );
+        }
+        fs::write(&fixture, Value::Object(answers).to_string()).unwrap();
         let mut env = self.h.env();
         // The double's links come first; the directory the crate builds into
         // holds `weforge-close`, found by the launcher on `PATH`, and also the
@@ -1048,7 +1077,7 @@ fn an_open_session_s_worktree_is_left() {
     assert!(
         !f.calls()
             .iter()
-            .any(|(_, args)| args.iter().any(|arg| arg.starts_with("work_dir="))),
+            .any(|(_, args)| args.iter().any(|arg| arg.contains("work_dir"))),
         "{:#?}",
         f.calls()
     );
@@ -2665,7 +2694,10 @@ fn a_prunable_worktree_registration_is_one_entry_and_the_rest_goes_on() {
     // worktree listed after them.
     let prunable_merged = f.worktree("a-prunable-merged", None);
     let locked_gone = f.worktree("b-locked-gone", None);
-    git(&f.repo, &["worktree", "lock", locked_gone.to_str().unwrap()]);
+    git(
+        &f.repo,
+        &["worktree", "lock", locked_gone.to_str().unwrap()],
+    );
     let prunable_unmerged = f.worktree("c-prunable-unmerged", None);
     let off = f.commit_off_the_default(&prunable_unmerged);
     let normal_merged = f.worktree("d-normal-merged", None);
@@ -2679,10 +2711,16 @@ fn a_prunable_worktree_registration_is_one_entry_and_the_rest_goes_on() {
     f.closing_calls();
 
     let dry = f.dry_run();
-    line_at(&dry, &format!("would-remove: worktree {}", prunable_merged.display()));
     line_at(
         &dry,
-        &format!("left: worktree {}: its directory is gone", locked_gone.display()),
+        &format!("would-remove: worktree {}", prunable_merged.display()),
+    );
+    line_at(
+        &dry,
+        &format!(
+            "left: worktree {}: its directory is gone",
+            locked_gone.display()
+        ),
     );
     line_at(
         &dry,
@@ -2692,15 +2730,24 @@ fn a_prunable_worktree_registration_is_one_entry_and_the_rest_goes_on() {
             &off[..12]
         ),
     );
-    line_at(&dry, &format!("would-remove: worktree {}", normal_merged.display()));
+    line_at(
+        &dry,
+        &format!("would-remove: worktree {}", normal_merged.display()),
+    );
 
     let output = f.run(&["sweep"]);
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     let lines = stdout(&output);
-    line_at(&lines, &format!("removed: worktree {}", prunable_merged.display()));
     line_at(
         &lines,
-        &format!("left: worktree {}: its directory is gone", locked_gone.display()),
+        &format!("removed: worktree {}", prunable_merged.display()),
+    );
+    line_at(
+        &lines,
+        &format!(
+            "left: worktree {}: its directory is gone",
+            locked_gone.display()
+        ),
     );
     line_at(
         &lines,
@@ -2710,10 +2757,891 @@ fn a_prunable_worktree_registration_is_one_entry_and_the_rest_goes_on() {
             &off[..12]
         ),
     );
-    line_at(&lines, &format!("removed: worktree {}", normal_merged.display()));
+    line_at(
+        &lines,
+        &format!("removed: worktree {}", normal_merged.display()),
+    );
     let listed = git(&f.repo, &["worktree", "list", "--porcelain"]);
-    assert!(!listed.contains(&prunable_merged.display().to_string()), "{listed}");
-    assert!(!listed.contains(&normal_merged.display().to_string()), "{listed}");
-    assert!(listed.contains(&locked_gone.display().to_string()), "{listed}");
-    assert!(listed.contains(&prunable_unmerged.display().to_string()), "{listed}");
+    assert!(
+        !listed.contains(&prunable_merged.display().to_string()),
+        "{listed}"
+    );
+    assert!(
+        !listed.contains(&normal_merged.display().to_string()),
+        "{listed}"
+    );
+    assert!(
+        listed.contains(&locked_gone.display().to_string()),
+        "{listed}"
+    );
+    assert!(
+        listed.contains(&prunable_unmerged.display().to_string()),
+        "{listed}"
+    );
+}
+
+/// Run a sweep dry run against `count` already-closed merged builds (each with
+/// two closed convoy members, gone delivery and working directory, and the
+/// checkout past every merge) plus `inside_worktrees` linked worktrees under
+/// the worktrees directory and one outside it, each belonging to no build, and
+/// return `(store_calls, git_calls)`.
+fn dry_run_counts_for_clean_merged_builds(count: usize, inside_worktrees: usize) -> (usize, usize) {
+    let mut f = Fixture::base();
+    let mut merged_commits = Vec::with_capacity(count);
+    for i in 0..count {
+        git(
+            &f.repo,
+            &["commit", "-q", "--allow-empty", "-m", &format!("Merge {i}")],
+        );
+        merged_commits.push(git(&f.repo, &["rev-parse", "HEAD"]));
+    }
+    let head = merged_commits
+        .last()
+        .cloned()
+        .unwrap_or_else(|| f.first.clone());
+    git(
+        &f.repo,
+        &["push", "-q", "origin", &format!("{head}:refs/heads/main")],
+    );
+    f.head = head;
+
+    for (i, merged) in merged_commits.iter().enumerate() {
+        let root_id = format!("root-{i}");
+        let helper_id = format!("helper-{i}");
+        let convoy_id = format!("convoy-{i}");
+        let part_id = format!("part-{i}");
+        let delivery = f.worktrees.join(format!("weforge-method.done-{i}.1"));
+        let artifact = f.worktrees.join(format!("weforge-build.done-{i}.1"));
+        f.builds.push(json!({
+            "id": root_id,
+            "metadata": {"weforge.publish.helper_root": helper_id},
+        }));
+        f.builds.push(json!({
+            "id": helper_id,
+            "metadata": {
+                "gc.build.publish_status": "published",
+                "weforge.forge.merge.merged_commit": merged,
+                "weforge.forge.propose.id": format!("proposal-{i}"),
+                "weforge.publish.tested_commit": merged,
+                "weforge.publish.repository": f.repo.display().to_string(),
+                "weforge.publish.worktree": delivery.display().to_string(),
+                "weforge.publish.part": part_id,
+                "weforge.publish.convoy": convoy_id,
+                "weforge.publish.artifact_root": artifact.display().to_string(),
+            },
+        }));
+        // Supply closed convoy and part answers in case the sweep reads them.
+        let convoy = json!([{
+            "id": convoy_id,
+            "status": "closed",
+            "issue_type": "convoy",
+            "dependencies": [
+                {
+                    "id": format!("item-{i}-a"),
+                    "status": "closed",
+                    "dependency_type": "tracks",
+                    "metadata": {"work_dir": f.worktrees.join(format!("item-{i}-a")).display().to_string()},
+                },
+                {
+                    "id": format!("item-{i}-b"),
+                    "status": "closed",
+                    "dependency_type": "tracks",
+                    "metadata": {"work_dir": f.worktrees.join(format!("item-{i}-b")).display().to_string()},
+                },
+            ],
+        }]);
+        f.gc(
+            &["bd", "--rig", RIG, "show", &convoy_id, "--json"],
+            &convoy.to_string(),
+            0,
+        );
+        let part = json!([{"id": part_id, "status": "closed", "metadata": {}}]);
+        f.gc(
+            &["bd", "--rig", RIG, "show", &part_id, "--json"],
+            &part.to_string(),
+            0,
+        );
+    }
+    for i in 0..inside_worktrees {
+        let wt = f.worktree(&format!("unowned-wt-{i}"), None);
+        f.no_task_in(&wt);
+    }
+    // A linked worktree outside the worktrees directories that belongs to no
+    // build shares the rig's single work_dir listing and never scales with
+    // merged builds or worktrees.
+    let outside =
+        f.h.root
+            .path()
+            .canonicalize()
+            .unwrap()
+            .join("outside-trial");
+    git(
+        &f.repo,
+        &[
+            "worktree",
+            "add",
+            "--detach",
+            outside.to_str().unwrap(),
+            "HEAD",
+        ],
+    );
+    f.no_task_in(&outside);
+    f.reads();
+    f.gc(&["import", "prune"], "", 0);
+
+    // Wrap real git so every git invocation is counted without changing behavior.
+    let git_log = f.h.root.path().join("git-calls.log");
+    let real_git = String::from_utf8(
+        Command::new("sh")
+            .args(["-c", "command -v git"])
+            .output()
+            .unwrap()
+            .stdout,
+    )
+    .unwrap();
+    let real_git = real_git.trim();
+    support::stand_in(
+        &f.h.bin.join("git"),
+        &format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{}'\nexec '{}' \"$@\"\n",
+            git_log.display(),
+            real_git
+        ),
+    );
+
+    let output = f.run(&["sweep", "--dry-run"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        outside.exists()
+            && !stdout(&output)
+                .iter()
+                .any(|line| line.contains(&outside.display().to_string())),
+        "{:#?}",
+        stdout(&output)
+    );
+    let store_calls = f
+        .calls()
+        .iter()
+        .filter(|(tool, _)| tool == "gc" || tool == "bd")
+        .count();
+    let git_calls = fs::read_to_string(&git_log)
+        .unwrap_or_default()
+        .lines()
+        .count();
+    (store_calls, git_calls)
+}
+
+#[test]
+fn a_dry_run_s_store_and_git_calls_do_not_grow_with_merged_builds() {
+    let (store_one_wt, _) = dry_run_counts_for_clean_merged_builds(1, 1);
+    let (store_one, git_one) = dry_run_counts_for_clean_merged_builds(1, 5);
+    let (store_hundred, git_hundred) = dry_run_counts_for_clean_merged_builds(100, 5);
+    assert_eq!(
+        store_one, store_one_wt,
+        "5 worktrees made {store_one} store calls vs 1 worktree ({store_one_wt} store calls)"
+    );
+    assert_eq!(
+        (store_hundred, git_hundred),
+        (store_one, git_one),
+        "100 builds made ({store_hundred} store, {git_hundred} git) vs 1 build ({store_one} store, {git_one} git)"
+    );
+    assert_eq!(store_hundred, 7);
+}
+
+#[test]
+fn a_build_with_anything_left_among_clean_merged_builds_is_still_found() {
+    // Five clean merged builds plus one with each kind of leftover: an open
+    // part, a delivery worktree, an untracked report under an in-checkout
+    // artifact root, and a leftover item worktree whose convoy and part are
+    // already closed. Only the builds with something left are opened.
+    let mut f = Fixture::base();
+    let mut commits = Vec::new();
+    for i in 0..9 {
+        git(
+            &f.repo,
+            &["commit", "-q", "--allow-empty", "-m", &format!("Merge {i}")],
+        );
+        commits.push(git(&f.repo, &["rev-parse", "HEAD"]));
+    }
+    let head = commits.last().unwrap().clone();
+    git(
+        &f.repo,
+        &["push", "-q", "origin", &format!("{head}:refs/heads/main")],
+    );
+    f.head = head;
+
+    let add_build = |f: &mut Fixture, i: usize, merged: &str, delivery: &Path, artifact: &Path| {
+        let root_id = format!("root-{i}");
+        let helper_id = format!("helper-{i}");
+        let convoy_id = format!("convoy-{i}");
+        let part_id = format!("part-{i}");
+        f.builds.push(json!({
+            "id": root_id,
+            "metadata": {"weforge.publish.helper_root": helper_id},
+        }));
+        f.builds.push(json!({
+            "id": helper_id,
+            "metadata": {
+                "gc.build.publish_status": "published",
+                "weforge.forge.merge.merged_commit": merged,
+                "weforge.forge.propose.id": format!("proposal-{i}"),
+                "weforge.publish.tested_commit": merged,
+                "weforge.publish.repository": f.repo.display().to_string(),
+                "weforge.publish.worktree": delivery.display().to_string(),
+                "weforge.publish.part": part_id,
+                "weforge.publish.convoy": convoy_id,
+                "weforge.publish.artifact_root": artifact.display().to_string(),
+            },
+        }));
+    };
+
+    // 0..5: completely clean (no convoy/part show answers supplied; reading
+    // any of them would fail the strict double).
+    for (i, merged) in commits[..5].iter().enumerate() {
+        let delivery = f.worktrees.join(format!("weforge-method.clean-{i}.1"));
+        let artifact = f.worktrees.join(format!("weforge-build.clean-{i}.1"));
+        add_build(&mut f, i, merged, &delivery, &artifact);
+    }
+
+    // 5: open part.
+    let d5 = f.worktrees.join("weforge-method.open-part.1");
+    let a5 = f.worktrees.join("weforge-build.open-part.1");
+    add_build(&mut f, 5, &commits[5], &d5, &a5);
+    f.open
+        .push(json!({"id": "part-5", "status": "open", "metadata": {}}));
+    f.gc(
+        &["bd", "--rig", RIG, "show", "convoy-5", "--json"],
+        &json!([{"id": "convoy-5", "status": "closed", "issue_type": "convoy", "dependencies": []}]).to_string(),
+        0,
+    );
+    f.gc(
+        &["bd", "--rig", RIG, "show", "part-5", "--json"],
+        &json!([{"id": "part-5", "status": "open", "metadata": {}}]).to_string(),
+        0,
+    );
+    f.gc(
+        &[
+            "bd", "--rig", RIG, "list", "--parent", "part-5", "--all", "--json", "-n", "0",
+        ],
+        &json!([{"id": "t5", "status": "closed"}]).to_string(),
+        0,
+    );
+
+    // 6: delivery worktree still on disk.
+    let d6 = f.worktree("weforge-method.left-delivery.1", Some(&commits[6]));
+    let a6 = f.worktrees.join("weforge-build.left-delivery.1");
+    add_build(&mut f, 6, &commits[6], &d6, &a6);
+    f.gc(
+        &["bd", "--rig", RIG, "show", "convoy-6", "--json"],
+        &json!([{"id": "convoy-6", "status": "closed", "issue_type": "convoy", "dependencies": []}]).to_string(),
+        0,
+    );
+    f.gc(
+        &["bd", "--rig", RIG, "show", "part-6", "--json"],
+        &json!([{"id": "part-6", "status": "closed", "metadata": {}}]).to_string(),
+        0,
+    );
+
+    // 7: untracked report inside an in-checkout artifact directory.
+    let d7 = f.worktrees.join("weforge-method.left-report.1");
+    let a7 = f.repo.join("reports-7");
+    fs::create_dir(&a7).unwrap();
+    fs::write(a7.join("extra.md"), "leftover\n").unwrap();
+    add_build(&mut f, 7, &commits[7], &d7, &a7);
+    f.gc(
+        &["bd", "--rig", RIG, "show", "convoy-7", "--json"],
+        &json!([{"id": "convoy-7", "status": "closed", "issue_type": "convoy", "dependencies": []}]).to_string(),
+        0,
+    );
+    f.gc(
+        &["bd", "--rig", RIG, "show", "part-7", "--json"],
+        &json!([{"id": "part-7", "status": "closed", "metadata": {}}]).to_string(),
+        0,
+    );
+
+    // 8: convoy and part closed, delivery and artifact gone, but an item
+    // worktree remains on disk (caught by step 2 via merged_parts without
+    // reading build 8's convoy).
+    let d8 = f.worktrees.join("weforge-method.left-item.1");
+    let a8 = f.worktrees.join("weforge-build.left-item.1");
+    let item8 = f.worktree("item-8", Some(&commits[8]));
+    add_build(&mut f, 8, &commits[8], &d8, &a8);
+    f.task_in(
+        &item8,
+        &json!([{
+            "id": "task-8",
+            "status": "closed",
+            "parent": "part-8",
+            "metadata": {"work_dir": item8.display().to_string()},
+        }])
+        .to_string(),
+    );
+
+    f.reads();
+    f.gc(&["import", "prune"], "", 0);
+    let output = f.run(&["sweep", "--dry-run"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    line_at(&lines, "would-close: part part-5");
+    line_at(&lines, &format!("would-remove: worktree {}", d6.display()));
+    line_at(&lines, &format!("would-remove: report {}", a7.display()));
+    line_at(
+        &lines,
+        &format!("would-remove: worktree {}", item8.display()),
+    );
+}
+
+#[test]
+fn an_unmerged_worktree_is_left_without_running_git_status_and_a_dirty_hand_is_checked_once() {
+    let mut f = Fixture::base();
+    let unmerged = f.worktree("unmerged-wt", None);
+    let off = f.commit_off_the_default(&unmerged);
+    let dirty_hand = f.hand("dirty-hand");
+    fs::write(dirty_hand.join("notes.md"), "untracked\n").unwrap();
+    f.no_task_in(&unmerged);
+    f.no_task_in(&dirty_hand);
+    f.reads();
+    f.gc(&["import", "prune"], "", 0);
+
+    let git_log = f.h.root.path().join("git-calls.log");
+    let real_git = String::from_utf8(
+        Command::new("sh")
+            .args(["-c", "command -v git"])
+            .output()
+            .unwrap()
+            .stdout,
+    )
+    .unwrap();
+    support::stand_in(
+        &f.h.bin.join("git"),
+        &format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{}'\nexec '{}' \"$@\"\n",
+            git_log.display(),
+            real_git.trim()
+        ),
+    );
+
+    let output = f.run(&["sweep", "--dry-run"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    line_at(
+        &lines,
+        &format!(
+            "left: worktree {}: its head {} is not on the default branch",
+            unmerged.display(),
+            &off[..12]
+        ),
+    );
+    line_at(
+        &lines,
+        &format!(
+            "left: worktree {}: it has an untracked file, notes.md",
+            dirty_hand.display()
+        ),
+    );
+    let git_lines: Vec<String> = fs::read_to_string(&git_log)
+        .unwrap()
+        .lines()
+        .map(String::from)
+        .collect();
+    let status_of = |dir: &Path| {
+        let marker = format!("-C {} status", dir.display());
+        git_lines
+            .iter()
+            .filter(|line| line.starts_with(&marker))
+            .count()
+    };
+    assert_eq!(status_of(&unmerged), 0, "{git_lines:#?}");
+    assert_eq!(status_of(&dirty_hand), 1, "{git_lines:#?}");
+}
+
+#[test]
+fn a_shortened_unheld_commit_and_nested_repo_artifact_are_not_passed_over() {
+    // Case 1: a build recording a shortened commit ahead of HEAD must not be
+    // treated as held when rev-list prints the full 40-char object name.
+    let mut f = Fixture::base();
+    let wt = f.worktree("ahead-wt", None);
+    let ahead = f.commit_off_the_default(&wt);
+    git(
+        &f.repo,
+        &["worktree", "remove", "--force", wt.to_str().unwrap()],
+    );
+    git(
+        &f.repo,
+        &["push", "-q", "origin", &format!("{ahead}:refs/heads/main")],
+    );
+    f.head = ahead.clone();
+
+    let short_ahead = &ahead[..12];
+    f.builds.push(json!({
+        "id": "root-short",
+        "metadata": {"weforge.publish.helper_root": "helper-short"},
+    }));
+    f.builds.push(json!({
+        "id": "helper-short",
+        "metadata": {
+            "gc.build.publish_status": "published",
+            "weforge.forge.merge.merged_commit": short_ahead,
+            "weforge.publish.repository": f.repo.display().to_string(),
+            "weforge.publish.worktree": f.worktrees.join("gone-0").display().to_string(),
+            "weforge.publish.part": "part-short",
+            "weforge.publish.convoy": "convoy-short",
+            "weforge.publish.artifact_root": f.worktrees.join("art-0").display().to_string(),
+        },
+    }));
+    f.gc(
+        &["bd", "--rig", RIG, "show", "convoy-short", "--json"],
+        &json!([{"id": "convoy-short", "status": "closed", "issue_type": "convoy", "dependencies": []}]).to_string(),
+        0,
+    );
+    f.gc(
+        &["bd", "--rig", RIG, "show", "part-short", "--json"],
+        &json!([{"id": "part-short", "status": "closed", "metadata": {}}]).to_string(),
+        0,
+    );
+    f.reads();
+    f.gc(&["import", "prune"], "", 0);
+    let output = f.run(&["sweep", "--dry-run"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    line_at(
+        &stdout(&output),
+        &format!(
+            "would-move: {} {}..{}",
+            f.repo.display(),
+            &f.first[..12],
+            short_ahead
+        ),
+    );
+
+    // Case 2: a separate fixture with a full held commit, whose in-checkout
+    // artifact directory holds a nested git repository (and another build with
+    // an ignored file). `ls-files --others -z` sees both, so neither is passed
+    // over.
+    let mut f2 = Fixture::base();
+    fs::write(f2.repo.join(".gitignore"), "*.log\n").unwrap();
+    git(&f2.repo, &["add", ".gitignore"]);
+    git(&f2.repo, &["commit", "-q", "-m", "Ignore logs"]);
+    let head2 = git(&f2.repo, &["rev-parse", "HEAD"]);
+    git(
+        &f2.repo,
+        &["push", "-q", "origin", &format!("{head2}:refs/heads/main")],
+    );
+    f2.head = head2.clone();
+
+    let nested_art = f2.repo.join("nested-art");
+    let nested_repo = nested_art.join("sub");
+    fs::create_dir_all(&nested_repo).unwrap();
+    git(&nested_repo, &["init", "-q", "-b", "main"]);
+    let ignored_art = f2.repo.join("ignored-art");
+    fs::create_dir_all(&ignored_art).unwrap();
+    fs::write(ignored_art.join("trace.log"), "ignored\n").unwrap();
+
+    for (name, art) in [("nested", &nested_art), ("ignored", &ignored_art)] {
+        let root_id = format!("root-{name}");
+        let helper_id = format!("helper-{name}");
+        let convoy_id = format!("convoy-{name}");
+        let part_id = format!("part-{name}");
+        f2.builds.push(json!({
+            "id": root_id,
+            "metadata": {"weforge.publish.helper_root": helper_id},
+        }));
+        f2.builds.push(json!({
+            "id": helper_id,
+            "metadata": {
+                "gc.build.publish_status": "published",
+                "weforge.forge.merge.merged_commit": head2,
+                "weforge.publish.repository": f2.repo.display().to_string(),
+                "weforge.publish.worktree": f2.worktrees.join(format!("gone-{name}")).display().to_string(),
+                "weforge.publish.part": part_id,
+                "weforge.publish.convoy": convoy_id,
+                "weforge.publish.artifact_root": art.display().to_string(),
+            },
+        }));
+        f2.gc(
+            &["bd", "--rig", RIG, "show", &convoy_id, "--json"],
+            &json!([{"id": convoy_id, "status": "closed", "issue_type": "convoy", "dependencies": []}]).to_string(),
+            0,
+        );
+        f2.gc(
+            &["bd", "--rig", RIG, "show", &part_id, "--json"],
+            &json!([{"id": part_id, "status": "closed", "metadata": {}}]).to_string(),
+            0,
+        );
+    }
+    f2.reads();
+    f2.gc(&["import", "prune"], "", 0);
+    let output2 = f2.run(&["sweep", "--dry-run"]);
+    assert_eq!(output2.status.code(), Some(0), "{}", stderr(&output2));
+    line_at(
+        &stdout(&output2),
+        &format!("would-remove: report {}", ignored_art.display()),
+    );
+    let calls2 = f2.calls();
+    assert!(
+        calls2
+            .iter()
+            .any(|(_, args)| args.iter().any(|arg| arg == "convoy-nested")),
+        "nested-repo build was passed over: {calls2:#?}"
+    );
+}
+
+#[test]
+fn an_outside_worktree_of_a_merged_build_is_removed_and_no_other() {
+    let mut f = Fixture::base();
+    let mut commits = Vec::new();
+    for i in 0..3 {
+        git(
+            &f.repo,
+            &["commit", "-q", "--allow-empty", "-m", &format!("Merge {i}")],
+        );
+        commits.push(git(&f.repo, &["rev-parse", "HEAD"]));
+    }
+    let head = commits.last().unwrap().clone();
+    git(
+        &f.repo,
+        &["push", "-q", "origin", &format!("{head}:refs/heads/main")],
+    );
+    f.head = head;
+
+    for (i, merged) in commits.iter().enumerate() {
+        let root_id = format!("root-{i}");
+        let helper_id = format!("helper-{i}");
+        let convoy_id = format!("convoy-{i}");
+        let part_id = format!("part-{i}");
+        let delivery = f.worktrees.join(format!("weforge-method.out-{i}.1"));
+        let artifact = f.worktrees.join(format!("weforge-build.out-{i}.1"));
+        f.builds.push(json!({
+            "id": root_id,
+            "metadata": {"weforge.publish.helper_root": helper_id},
+        }));
+        f.builds.push(json!({
+            "id": helper_id,
+            "metadata": {
+                "gc.build.publish_status": "published",
+                "weforge.forge.merge.merged_commit": merged,
+                "weforge.publish.repository": f.repo.display().to_string(),
+                "weforge.publish.worktree": delivery.display().to_string(),
+                "weforge.publish.part": part_id,
+                "weforge.publish.convoy": convoy_id,
+                "weforge.publish.artifact_root": artifact.display().to_string(),
+            },
+        }));
+    }
+
+    // Build 2 owns an item worktree outside the worktrees directories. Builds 0
+    // and 1 have no show answers supplied, so reading them fails the double.
+    let scratch = f.h.root.path().canonicalize().unwrap().join("outside");
+    fs::create_dir_all(&scratch).unwrap();
+    let mine = scratch.join("mine");
+    let other_merged = scratch.join("other-merged");
+    let unowned = scratch.join("unowned");
+    for path in [&mine, &other_merged, &unowned] {
+        git(
+            &f.repo,
+            &[
+                "worktree",
+                "add",
+                "--detach",
+                path.to_str().unwrap(),
+                "HEAD",
+            ],
+        );
+    }
+    f.task_in(
+        &mine,
+        &json!([{
+            "id": "item-2",
+            "status": "closed",
+            "parent": "part-2",
+            "metadata": {"work_dir": mine.display().to_string()},
+        }])
+        .to_string(),
+    );
+    // An outside worktree whose task is closed and whose part was merged in
+    // some other way (no confirmed build) is left alone.
+    f.task_in(
+        &other_merged,
+        &json!([{
+            "id": "item-other",
+            "status": "closed",
+            "parent": "part-other",
+            "metadata": {"work_dir": other_merged.display().to_string()},
+        }])
+        .to_string(),
+    );
+    f.no_task_in(&unowned);
+    f.gc(
+        &["bd", "--rig", RIG, "show", "convoy-2", "--json"],
+        &json!([{
+            "id": "convoy-2",
+            "status": "closed",
+            "issue_type": "convoy",
+            "dependencies": [{
+                "id": "item-2",
+                "status": "closed",
+                "dependency_type": "tracks",
+                "metadata": {"work_dir": mine.display().to_string()},
+            }],
+        }])
+        .to_string(),
+        0,
+    );
+    f.gc(
+        &["bd", "--rig", RIG, "show", "part-2", "--json"],
+        &json!([{"id": "part-2", "status": "closed", "metadata": {}}]).to_string(),
+        0,
+    );
+    f.reads();
+    f.closing_calls();
+    f.gc(&["import", "prune"], "", 0);
+
+    let dry_out = f.run(&["sweep", "--dry-run"]);
+    assert_eq!(dry_out.status.code(), Some(0), "{}", stderr(&dry_out));
+    let dry = stdout(&dry_out);
+    line_at(&dry, &format!("would-remove: worktree {}", mine.display()));
+    assert!(
+        !dry.iter()
+            .any(|line| line.contains(&other_merged.display().to_string())
+                || line.contains(&unowned.display().to_string())),
+        "{dry:#?}"
+    );
+    assert!(mine.exists(), "dry run must not remove mine");
+
+    let output = f.run(&["sweep"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    line_at(&lines, &format!("removed: worktree {}", mine.display()));
+    assert!(!mine.exists(), "mine should be removed");
+    assert!(other_merged.exists(), "other_merged should be left alone");
+    assert!(unowned.exists(), "unowned should be left alone");
+}
+
+#[test]
+fn a_single_build_s_parked_ref_or_bad_commit_does_not_open_other_clean_builds() {
+    let mut f = Fixture::base();
+    let mut commits = Vec::new();
+    for i in 0..5 {
+        git(
+            &f.repo,
+            &["commit", "-q", "--allow-empty", "-m", &format!("Merge {i}")],
+        );
+        commits.push(git(&f.repo, &["rev-parse", "HEAD"]));
+    }
+    let head = commits.last().unwrap().clone();
+    git(
+        &f.repo,
+        &["push", "-q", "origin", &format!("{head}:refs/heads/main")],
+    );
+    f.head = head;
+
+    let absent = "0".repeat(40);
+    let build_commits = [
+        commits[0].as_str(),
+        commits[1].as_str(),
+        commits[2].as_str(),
+        &commits[3][..12],
+        absent.as_str(),
+    ];
+    for (i, merged) in build_commits.iter().enumerate() {
+        let root_id = format!("root-{i}");
+        let helper_id = format!("helper-{i}");
+        let convoy_id = format!("convoy-{i}");
+        let part_id = format!("part-{i}");
+        let delivery = f.worktrees.join(format!("weforge-method.mix-{i}.1"));
+        let artifact = f.worktrees.join(format!("weforge-build.mix-{i}.1"));
+        f.builds.push(json!({
+            "id": root_id,
+            "metadata": {"weforge.publish.helper_root": helper_id},
+        }));
+        f.builds.push(json!({
+            "id": helper_id,
+            "metadata": {
+                "gc.build.publish_status": "published",
+                "weforge.forge.merge.merged_commit": merged,
+                "weforge.publish.repository": f.repo.display().to_string(),
+                "weforge.publish.worktree": delivery.display().to_string(),
+                "weforge.publish.part": part_id,
+                "weforge.publish.convoy": convoy_id,
+                "weforge.publish.artifact_root": artifact.display().to_string(),
+            },
+        }));
+    }
+
+    // Parked ref of an active build's open task (resolved from open beads with
+    // no extra show call), and a leftover parked ref of build 2's closed task.
+    f.open.push(json!({
+        "id": "active-task",
+        "status": "in_progress",
+        "parent": "part-active",
+        "metadata": {},
+    }));
+    git(
+        &f.repo,
+        &[
+            "update-ref",
+            "refs/weforge/parked/active-task/stash",
+            &commits[0],
+        ],
+    );
+    git(
+        &f.repo,
+        &[
+            "update-ref",
+            "refs/weforge/parked/item-2/stash",
+            &commits[2],
+        ],
+    );
+    // Build 2's closed task is resolved from the rig's single work_dir listing
+    // without calling `bd show item-2`.
+    let gone_item_2 = f.worktrees.join("gone-item-2");
+    f.task_in(
+        &gone_item_2,
+        &json!([{"id": "item-2", "status": "closed", "parent": "part-2"}]).to_string(),
+    );
+    // Only builds 2 (parked ref), 3 (short commit), and 4 (absent commit) get
+    // show answers; opening builds 0 or 1 fails the strict double.
+    f.gc(
+        &["bd", "--rig", RIG, "show", "convoy-2", "--json"],
+        &json!([{
+            "id": "convoy-2",
+            "status": "closed",
+            "issue_type": "convoy",
+            "dependencies": [{
+                "id": "item-2",
+                "status": "closed",
+                "dependency_type": "tracks",
+                "metadata": {"work_dir": f.worktrees.join("gone-item-2").display().to_string()},
+            }],
+        }])
+        .to_string(),
+        0,
+    );
+    f.gc(
+        &["bd", "--rig", RIG, "show", "part-2", "--json"],
+        &json!([{"id": "part-2", "status": "closed", "metadata": {}}]).to_string(),
+        0,
+    );
+    for i in [3, 4] {
+        let convoy_id = format!("convoy-{i}");
+        let part_id = format!("part-{i}");
+        f.gc(
+            &["bd", "--rig", RIG, "show", &convoy_id, "--json"],
+            &json!([{"id": convoy_id, "status": "closed", "issue_type": "convoy", "dependencies": []}]).to_string(),
+            0,
+        );
+        f.gc(
+            &["bd", "--rig", RIG, "show", &part_id, "--json"],
+            &json!([{"id": part_id, "status": "closed", "metadata": {}}]).to_string(),
+            0,
+        );
+    }
+    f.reads();
+    f.gc(&["import", "prune"], "", 0);
+
+    let output = f.run(&["sweep", "--dry-run"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    line_at(
+        &lines,
+        "would-remove: parked-ref refs/weforge/parked/item-2/stash",
+    );
+    assert!(
+        !lines.iter().any(|line| line.contains("active-task")),
+        "{lines:#?}"
+    );
+    let calls = f.calls();
+    for id in ["convoy-2", "convoy-3", "convoy-4"] {
+        assert!(
+            calls
+                .iter()
+                .any(|(_, args)| args.iter().any(|arg| arg == id)),
+            "{id} should have been checked: {calls:#?}"
+        );
+    }
+}
+
+#[test]
+fn a_failed_work_dir_listing_leaves_and_names_each_worktree() {
+    let mut f = Fixture::base();
+    let plain = f.worktree("plain-clean", None);
+    let hand = f.hand("merged-hand");
+    f.reads();
+    f.closing_calls();
+    f.gc(&["import", "prune"], "", 0);
+    f.gc(
+        &[
+            "bd",
+            "--rig",
+            RIG,
+            "list",
+            "--all",
+            "--json",
+            "-n",
+            "0",
+            "--has-metadata-key",
+            "work_dir",
+        ],
+        "store down",
+        1,
+    );
+
+    for args in [&["sweep", "--dry-run"][..], &["sweep"][..]] {
+        let output = f.run(args);
+        assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+        let err = stderr(&output);
+        let out = stdout(&output);
+        for path in [&plain, &hand] {
+            assert!(
+                err.contains(&format!("close sweep: task of {}", path.display())),
+                "{args:?}: {err}"
+            );
+            assert!(
+                !out.iter()
+                    .any(|line| line.contains(&path.display().to_string())
+                        && (line.starts_with("would-remove:") || line.starts_with("removed:"))),
+                "{args:?}: {out:#?}"
+            );
+            assert!(path.exists(), "{args:?}: {} was removed", path.display());
+        }
+    }
+    let list_calls = f
+        .calls()
+        .into_iter()
+        .filter(|(_, args)| args.iter().any(|arg| arg == "--has-metadata-key"))
+        .count();
+    assert_eq!(list_calls, 2, "expected one call per sweep run");
+}
+
+#[test]
+fn work_dir_listing_matches_paths_exactly() {
+    // A bead whose work_dir has a trailing slash does not match the listed
+    // worktree path, keeping the store's own exact comparison.
+    let mut f = Fixture::base();
+    let item = f.worktree("item-exact", None);
+    let off = f.commit_off_the_default(&item);
+    let with_slash = format!("{}/", item.display());
+    f.task_in(
+        &item,
+        &json!([{
+            "id": "task-slash",
+            "status": "closed",
+            "parent": "part-slash",
+            "metadata": {"work_dir": with_slash},
+        }])
+        .to_string(),
+    );
+    f.reads();
+    f.closing_calls();
+
+    let output = f.run(&["sweep"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    line_at(
+        &stdout(&output),
+        &format!(
+            "left: worktree {}: its head {} is not on the default branch",
+            item.display(),
+            &off[..12]
+        ),
+    );
+    assert!(item.exists());
 }

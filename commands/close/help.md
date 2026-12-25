@@ -230,9 +230,13 @@ what an earlier step handled:
    the steps of `close build`: its item worktrees and parked refs whatever they
    hold, the delivery worktree, the working directory or the
    untracked reports under an artifact root inside the checkout, the convoy and
-   the part. The confirmed merge is the proof of the work in them; it is not
-   proof that no one is using them, so a worktree or working directory an open
-   session or an open task names is left, as below.
+   the part. A build that the sweep's own reads already show has nothing left
+   (checkout at or past the merge, delivery and working directory clean or
+   absent, no parked refs, no forge branch, and neither convoy nor part open)
+   is passed over without closing it again. The confirmed merge is the proof of
+   the work in them; it is not proof that no one is using them, so a worktree
+   or working directory an open session or an open task names is left, as
+   below.
 2. An item worktree whose task is closed and whose part records a merge
    (`weforge.close.merged_commit`, or a close reason `Merged as <commit>`),
    where the build is no longer in the store, with the refs under

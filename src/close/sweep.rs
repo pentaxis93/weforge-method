@@ -55,11 +55,12 @@ use super::build::{self, Confirmed};
 use super::{
     Busy, Change, Env, Gc, HAND_PREFIX, Handled, Level, ListedWorktree, bring_level_mode,
     change_beyond_litter, commit_at, default_branch, delete_branch, find_city, forge,
-    forge_branches, git, lasting_path, level_check, list_worktrees, listed_worktrees, meta,
-    parent_of, real, remove_linked_worktree, remove_parked_refs, remove_worktree, say, short, text,
+    forge_branches, git, lasting_path, level_check, list_worktrees, meta, parent_of, real,
+    remove_parked_refs, remove_worktree, say, short, text,
 };
 use crate::capacity::routes;
 use crate::capacity::table::{self, Shape};
+use crate::forge::project::{self, Forge};
 use crate::hand::Stop;
 use crate::litter::{LITTER, only_litter};
 use crate::merged;
@@ -119,6 +120,13 @@ struct OpenPart {
     commit: String,
 }
 
+/// Beads in one rig's store that record `work_dir`, indexed once per rig by
+/// exact `work_dir` string and by bead ID.
+struct WorkDirTasks {
+    by_dir: HashMap<String, Vec<Value>>,
+    parent_by_id: HashMap<String, Option<String>>,
+}
+
 struct Sweep<'a> {
     env: &'a Env,
     city: PathBuf,
@@ -133,6 +141,21 @@ struct Sweep<'a> {
     scopes: Vec<PathBuf>,
     /// Where open sessions and open beads work.
     busy: Busy,
+    /// Open (open, in_progress, blocked) bead IDs and parents in each rig, read
+    /// once in `read()` and reused to pass over builds whose convoy and part
+    /// are no longer open and to attribute parked refs of open tasks.
+    open_beads: HashMap<String, HashMap<String, Option<String>>>,
+    /// `(rig, part)` of every confirmed merged build seen in step 1, so step 2
+    /// still removes any leftover item worktree whose build was passed over.
+    merged_parts: RefCell<HashSet<(String, String)>>,
+    /// Cached `git worktree list --porcelain` per repository real path.
+    listed_worktrees: RefCell<HashMap<PathBuf, Vec<ListedWorktree>>>,
+    /// Cached `bd list --all --json -n 0 --has-metadata-key work_dir` per rig,
+    /// read once on first need.
+    work_dir_tasks: RefCell<HashMap<String, Result<WorkDirTasks, String>>>,
+    /// Cached `paths_in_use()` for a dry run only; an acting run rereads `/proc`
+    /// just before every removal.
+    dry_used: RefCell<Option<Vec<PathBuf>>>,
     /// When the sweep began: a worktree made since is not its to remove.
     began: SystemTime,
     /// The directory of the hand command's start locks, where the city has a
@@ -170,6 +193,11 @@ fn sweep(dry: bool, city: Option<PathBuf>, env: &Env) -> Result<bool, Stop> {
         roots: Vec::new(),
         scopes: Vec::new(),
         busy: Busy::default(),
+        open_beads: HashMap::new(),
+        merged_parts: RefCell::new(HashSet::new()),
+        listed_worktrees: RefCell::new(HashMap::new()),
+        work_dir_tasks: RefCell::new(HashMap::new()),
+        dry_used: RefCell::new(None),
         began: SystemTime::now(),
         records,
         open_parts: Vec::new(),
@@ -324,14 +352,18 @@ impl Sweep<'_> {
                 self.add_changes(&epics);
             }
             for bead in beads.as_array().into_iter().flatten() {
-                if let (Some(rig), Some(id), Some(commit)) =
-                    (rig.as_deref(), text(bead, "id"), meta(bead, MERGED_COMMIT))
-                {
-                    self.open_parts.push(OpenPart {
-                        rig: rig.to_string(),
-                        id: id.to_string(),
-                        commit: commit.to_string(),
-                    });
+                if let (Some(rig), Some(id)) = (rig.as_deref(), text(bead, "id")) {
+                    self.open_beads
+                        .entry(rig.to_string())
+                        .or_default()
+                        .insert(id.to_string(), parent_of(bead));
+                    if let Some(commit) = meta(bead, MERGED_COMMIT) {
+                        self.open_parts.push(OpenPart {
+                            rig: rig.to_string(),
+                            id: id.to_string(),
+                            commit: commit.to_string(),
+                        });
+                    }
                 }
             }
         }
@@ -444,14 +476,65 @@ impl Sweep<'_> {
         }
     }
 
+    /// Every worktree git lists for `repo`, the main checkout first, read once
+    /// per repository and reused across steps.
+    fn repo_worktrees(&self, repo: &Path) -> Result<Vec<ListedWorktree>, Stop> {
+        let key = real(repo);
+        if let Some(cached) = self.listed_worktrees.borrow().get(&key) {
+            return Ok(cached.clone());
+        }
+        let listed = list_worktrees(self.env, repo)?;
+        self.listed_worktrees
+            .borrow_mut()
+            .insert(key, listed.clone());
+        Ok(listed)
+    }
+
     /// The linked worktrees git lists for `repo` that lie under a worktrees
     /// directory.
     fn worktrees(&self, repo: &Path) -> Result<Vec<ListedWorktree>, Stop> {
-        Ok(list_worktrees(self.env, repo)?
+        Ok(self
+            .repo_worktrees(repo)?
             .into_iter()
             .skip(1)
             .filter(|worktree| self.under_a_root(&worktree.path))
             .collect())
+    }
+
+    /// Remove a worktree already listed by git for `repo`, skipping a second
+    /// `git worktree list` call; in a dry run say so and change nothing.
+    fn remove_listed_worktree(&self, repo: &Path, path: &Path) -> Result<(), Stop> {
+        if is_missing(path) {
+            say(&format!("gone: worktree {}", path.display()));
+            return Ok(());
+        }
+        self.handled.worktree(path);
+        if self.dry {
+            say(&format!("would-remove: worktree {}", path.display()));
+            return Ok(());
+        }
+        remove_worktree(self.env, repo, path)?;
+        say(&format!("removed: worktree {}", path.display()));
+        Ok(())
+    }
+
+    /// Whether `id` is among the open beads of `rig` read at the start.
+    fn is_open(&self, rig: &str, id: &str) -> bool {
+        self.open_beads
+            .get(rig)
+            .is_some_and(|beads| beads.contains_key(id))
+    }
+
+    /// Whether any running process works in, holds open or names `path`. An
+    /// acting run rereads `/proc` just before every removal; a dry run caches
+    /// the first scan for the rest of the run.
+    fn process_holds(&self, path: &Path) -> bool {
+        if !self.dry {
+            return held(&self.paths_in_use(), path);
+        }
+        let mut cached = self.dry_used.borrow_mut();
+        let used = cached.get_or_insert_with(|| self.paths_in_use());
+        held(used, path)
     }
 
     fn under_a_root(&self, path: &Path) -> bool {
@@ -499,7 +582,7 @@ impl Sweep<'_> {
                 }
             }
         }
-        if held(&self.paths_in_use(), path) {
+        if self.process_holds(path) {
             return Some("a process works in it");
         }
         // Git writes a worktree's `.git` file once, as it makes the worktree.
@@ -638,9 +721,7 @@ impl Sweep<'_> {
                 } else {
                     None
                 };
-                match late.or_else(|| {
-                    held(&self.paths_in_use(), path).then_some("a process works in it")
-                }) {
+                match late.or_else(|| self.process_holds(path).then_some("a process works in it")) {
                     None => return Some(locks),
                     Some(why) => why,
                 }
@@ -701,6 +782,12 @@ impl Sweep<'_> {
                 }
             };
             let roots: &[Value] = listing.as_array().map_or(&[], Vec::as_slice);
+            let by_id: HashMap<&str, &Value> = roots
+                .iter()
+                .filter_map(|bead| Some((bead["id"].as_str()?, bead)))
+                .collect();
+            let real_repo = real(&repo.path);
+            let mut confirmed = Vec::new();
             for root in roots {
                 let Some(helper_id) = meta(root, "weforge.publish.helper_root") else {
                     continue;
@@ -708,11 +795,8 @@ impl Sweep<'_> {
                 // A helper root is a workflow root too, so the listing holds
                 // it, records and all, and a read of its own is spent only on
                 // one it lacks.
-                let listed = roots
-                    .iter()
-                    .find(|bead| bead["id"].as_str() == Some(helper_id));
-                let helper = match listed {
-                    Some(helper) => helper.clone(),
+                let helper = match by_id.get(helper_id) {
+                    Some(helper) => (*helper).clone(),
                     None => match self.store(Some(rig)).show(helper_id) {
                         Ok(helper) => helper,
                         Err(error) => {
@@ -721,27 +805,126 @@ impl Sweep<'_> {
                         }
                     },
                 };
-                let merged = meta(&helper, "weforge.forge.merge.merged_commit");
+                let merged = meta(&helper, "weforge.forge.merge.merged_commit").map(String::from);
                 let published = meta(&helper, "gc.build.publish_status") == Some("published");
-                let recorded = meta(&helper, "weforge.publish.repository").map(PathBuf::from);
-                let path = recorded.as_deref().unwrap_or(&repo.path);
+                let path = meta(&helper, "weforge.publish.repository")
+                    .map(PathBuf::from)
+                    .unwrap_or_else(|| repo.path.clone());
                 // A build under way names its reports too. A working directory
                 // that is the checkout itself would name every file in it.
-                if let Some(root) = meta(&helper, "weforge.publish.artifact_root") {
-                    let root = real(Path::new(root));
-                    if root != real(path) {
-                        self.artifact_roots.borrow_mut().push(root);
+                if let Some(artifact) = meta(&helper, "weforge.publish.artifact_root") {
+                    let artifact = real(Path::new(artifact));
+                    if artifact != real(&path) {
+                        self.artifact_roots.borrow_mut().push(artifact);
                     }
                 }
                 let Some(merged) = merged.filter(|_| published) else {
                     continue;
                 };
+                if let Some(part) = meta(&helper, "weforge.publish.part") {
+                    self.merged_parts
+                        .borrow_mut()
+                        .insert((rig.to_string(), part.to_string()));
+                }
+                let label = text(root, "id").unwrap_or(helper_id).to_string();
+                confirmed.push((label, helper, merged, path));
+            }
+            if confirmed.is_empty() {
+                continue;
+            }
+
+            // Read once for the rig's repository what lets the sweep pass over
+            // every confirmed build that has nothing left, without per-build
+            // store or git calls: which merged commits HEAD already holds,
+            // which tasks own any parked refs, whether any in-checkout artifact
+            // directory still holds untracked files, whether any GitHub forge
+            // branches remain, and which linked worktrees lie outside the
+            // worktrees roots where step 2 looks.
+            let same_repo = |path: &Path| real(path) == real_repo;
+            let commits: Vec<&str> = confirmed
+                .iter()
+                .filter(|(_, _, _, path)| same_repo(path))
+                .map(|(_, _, merged, _)| merged.as_str())
+                .collect();
+            let held_commits = batch_held_commits(self.env, &repo.path, &commits);
+            let parked_tasks = parked_ref_tasks(self.env, &repo.path);
+            let mut in_checkout_roots = Vec::new();
+            let mut delivery_paths = HashSet::new();
+            for (_, helper, _, path) in &confirmed {
+                if !same_repo(path) {
+                    continue;
+                }
+                if let Some(wt) = meta(helper, "weforge.publish.worktree") {
+                    delivery_paths.insert(real(Path::new(wt)));
+                }
+                if let Some(artifact) = meta(helper, "weforge.publish.artifact_root")
+                    && let Ok(metadata) = fs::symlink_metadata(artifact)
+                    && !metadata.file_type().is_symlink()
+                    && metadata.is_dir()
+                {
+                    let resolved = real(Path::new(artifact));
+                    if resolved != real_repo && resolved.starts_with(&real_repo) {
+                        in_checkout_roots.push(resolved);
+                    }
+                }
+            }
+            let dirty_reports = batch_dirty_reports(self.env, &repo.path, &in_checkout_roots);
+            let has_forge_branches =
+                matches!(project::resolve(&repo.path, None), Ok(Forge::GitHub))
+                    && !matches!(&repo.branches, Ok(branches) if branches.is_empty());
+            let outside_worktrees: Result<Vec<PathBuf>, ()> = match self.repo_worktrees(&repo.path)
+            {
+                Ok(listed) => Ok(listed
+                    .iter()
+                    .skip(1)
+                    .filter(|wt| {
+                        !self.under_a_root(&wt.path)
+                            && !is_missing(&wt.path)
+                            && !delivery_paths.contains(&real(&wt.path))
+                    })
+                    .map(|wt| wt.path.clone())
+                    .collect()),
+                Err(_) => Err(()),
+            };
+            let mut parked_scope: Option<(HashSet<String>, bool)> = None;
+            let mut outside_scope: Option<(HashSet<String>, bool)> = None;
+
+            for (label, helper, merged, path) in &confirmed {
+                let on_rig_repo = same_repo(path);
+                let part = meta(helper, "weforge.publish.part");
+                let mut nothing_left = on_rig_repo
+                    && repo.forge.is_ok()
+                    && held_commits
+                        .as_ref()
+                        .is_some_and(|held| held.contains(merged))
+                    && meta(helper, "weforge.publish.worktree")
+                        .is_none_or(|wt| is_missing(Path::new(wt)))
+                    && !(has_forge_branches && meta(helper, "weforge.forge.propose.id").is_some())
+                    && meta(helper, "weforge.publish.convoy")
+                        .is_none_or(|convoy| !self.is_open(rig, convoy))
+                    && part.is_none_or(|part| !self.is_open(rig, part))
+                    && artifact_is_clean(
+                        meta(helper, "weforge.publish.artifact_root"),
+                        &real_repo,
+                        dirty_reports.as_deref(),
+                    );
+                if nothing_left {
+                    let (parts, unknown) = parked_scope
+                        .get_or_insert_with(|| self.parked_ref_parts(rig, parked_tasks.as_deref()));
+                    nothing_left = part_clear(parts, *unknown, part);
+                }
+                if nothing_left {
+                    let (parts, unknown) = outside_scope.get_or_insert_with(|| {
+                        self.outside_worktree_parts(rig, outside_worktrees.as_deref())
+                    });
+                    nothing_left = part_clear(parts, *unknown, part);
+                }
+                if nothing_left {
+                    continue;
+                }
                 // Out of time, the builds stop here, and the next step says so.
                 if self
-                    .reading(&format!(
-                        "the build {} of {rig}",
-                        text(root, "id").unwrap_or(helper_id)
-                    ))
+                    .reading(&format!("the build {label} of {rig}"))
                     .is_err()
                 {
                     return;
@@ -752,14 +935,14 @@ impl Sweep<'_> {
                     .forge
                     .as_ref()
                     .ok()
-                    .filter(|_| real(path) == real(&repo.path))
+                    .filter(|_| on_rig_repo)
                     .map(|(branch, _)| branch.as_str());
                 let failed = build::close_confirmed(&Confirmed {
                     env: self.env,
                     city: &self.city,
                     rig,
                     repo: path,
-                    helper: &helper,
+                    helper,
                     merged,
                     default_branch,
                     dry: self.dry,
@@ -813,26 +996,134 @@ impl Sweep<'_> {
                     Ok(None) => {}
                     Err(error) => {
                         self.fail(&format!("task of {}", worktree.path.display()), error);
+                        self.handled.leave(&worktree.path);
                     }
                 }
             }
         }
     }
 
+    /// Read and cache every bead in `rig`'s store that records `work_dir`,
+    /// once per rig on first need.
+    fn load_work_dir_tasks(&self, rig: &str) {
+        if self.work_dir_tasks.borrow().contains_key(rig) {
+            return;
+        }
+        let read = self
+            .store(Some(rig))
+            .bd_json(&[
+                "list",
+                "--all",
+                "--json",
+                "-n",
+                "0",
+                "--has-metadata-key",
+                "work_dir",
+            ])
+            .map(|beads| index_work_dir_tasks(&beads))
+            .map_err(|error| error.to_string());
+        self.work_dir_tasks
+            .borrow_mut()
+            .insert(rig.to_string(), read);
+    }
+
+    /// Every bead in `rig`'s store whose `work_dir` matches `path` exactly.
+    fn tasks_in(&self, rig: &str, path: &Path) -> Result<Vec<Value>, Stop> {
+        self.load_work_dir_tasks(rig);
+        let cache = self.work_dir_tasks.borrow();
+        let index = cache
+            .get(rig)
+            .expect("loaded")
+            .as_ref()
+            .map_err(|error| Stop::Failed(error.clone()))?;
+        let key = path.display().to_string();
+        Ok(index.by_dir.get(&key).cloned().unwrap_or_default())
+    }
+
+    /// The parent of `id` from `rig`'s cached `work_dir` listing, if present.
+    fn work_dir_parent(&self, rig: &str, id: &str) -> Option<String> {
+        self.load_work_dir_tasks(rig);
+        self.work_dir_tasks
+            .borrow()
+            .get(rig)?
+            .as_ref()
+            .ok()?
+            .parent_by_id
+            .get(id)?
+            .clone()
+    }
+
+    /// The parts that own any linked worktree in `outside`, resolved from the
+    /// rig's single `work_dir` listing. The flag is true when the worktrees or
+    /// a task's owner could not be determined, so the caller falls back
+    /// conservatively.
+    fn outside_worktree_parts(
+        &self,
+        rig: &str,
+        outside: Result<&[PathBuf], &()>,
+    ) -> (HashSet<String>, bool) {
+        let Ok(paths) = outside else {
+            return (HashSet::new(), true);
+        };
+        let mut parts = HashSet::new();
+        for path in paths {
+            let Ok(tasks) = self.tasks_in(rig, path) else {
+                return (parts, true);
+            };
+            for task in &tasks {
+                match parent_of(task) {
+                    Some(part) => {
+                        parts.insert(part);
+                    }
+                    None => return (parts, true),
+                }
+            }
+        }
+        (parts, false)
+    }
+
+    /// The parts that own any task with a parked ref in `tasks`, using open
+    /// beads and the rig's `work_dir` listing before falling back to `show`.
+    /// The flag is true when the refs or a task's owner could not be
+    /// determined.
+    fn parked_ref_parts(
+        &self,
+        rig: &str,
+        tasks: Result<&[String], &()>,
+    ) -> (HashSet<String>, bool) {
+        let Ok(tasks) = tasks else {
+            return (HashSet::new(), true);
+        };
+        let mut parts = HashSet::new();
+        for task in tasks {
+            if let Some(part) = self
+                .open_beads
+                .get(rig)
+                .and_then(|open| open.get(task.as_str()))
+                .and_then(Option::as_ref)
+                .cloned()
+                .or_else(|| self.work_dir_parent(rig, task))
+            {
+                parts.insert(part);
+                continue;
+            }
+            let Ok(bead) = self.store(Some(rig)).show(task) else {
+                return (parts, true);
+            };
+            match parent_of(&bead) {
+                Some(part) => {
+                    parts.insert(part);
+                }
+                None => return (parts, true),
+            }
+        }
+        (parts, false)
+    }
+
     /// The ID of the closed task whose `work_dir` is `path`, when its part
     /// records a merge.
     fn merged_task_of(&self, rig: &str, path: &Path) -> Result<Option<String>, Stop> {
-        let field = format!("work_dir={}", path.display());
-        let tasks = self.store(Some(rig)).bd_json(&[
-            "list",
-            "--all",
-            "--json",
-            "-n",
-            "0",
-            "--metadata-field",
-            &field,
-        ])?;
-        let tasks = tasks.as_array().cloned().unwrap_or_default();
+        let tasks = self.tasks_in(rig, path)?;
         if tasks.is_empty()
             || tasks
                 .iter()
@@ -840,10 +1131,14 @@ impl Sweep<'_> {
         {
             return Ok(None);
         }
+        let merged_parts = self.merged_parts.borrow();
         for task in &tasks {
             let Some(parent) = parent_of(task) else {
                 continue;
             };
+            if merged_parts.contains(&(rig.to_string(), parent.clone())) {
+                return Ok(text(task, "id").map(String::from));
+            }
             let part = self.store(Some(rig)).show(&parent)?;
             let merged = meta(&part, MERGED_COMMIT).is_some()
                 || text(&part, "close_reason")
@@ -856,13 +1151,7 @@ impl Sweep<'_> {
     }
 
     fn remove_item(&self, repo: &Repo, worktree: &ListedWorktree, task: &str) -> Result<(), Stop> {
-        remove_linked_worktree(
-            self.env,
-            &repo.path,
-            &worktree.path,
-            self.dry,
-            Some(&self.handled),
-        )?;
+        self.remove_listed_worktree(&repo.path, &worktree.path)?;
         remove_parked_refs(self.env, &repo.path, task, self.dry)
     }
 
@@ -941,7 +1230,9 @@ impl Sweep<'_> {
                 let Some(branch) = worktree.branch.as_deref().filter(|_| hand) else {
                     continue;
                 };
-                if self.handled.has_worktree(&worktree.path) || self.guard(&worktree.path).is_some()
+                if self.handled.has_worktree(&worktree.path)
+                    || self.handled.has_left(&worktree.path)
+                    || self.guard(&worktree.path).is_some()
                 {
                     continue;
                 }
@@ -951,8 +1242,24 @@ impl Sweep<'_> {
                 // default branch, and the worktree holds that tip and no change.
                 let merged = tip().is_ok_and(|tip| tip.as_deref() == Some(&worktree.head))
                     && merged::holds(self.env, &repo.path, head, &worktree.head);
-                if !merged || !matches!(self.unchanged(&worktree.path), Ok(true)) {
+                if !merged {
                     continue;
+                }
+                match self.changes(&worktree.path) {
+                    Ok(None) => {}
+                    Ok(Some(why)) => {
+                        say(&format!(
+                            "left: worktree {}: {why}",
+                            worktree.path.display()
+                        ));
+                        self.handled.leave(&worktree.path);
+                        continue;
+                    }
+                    Err(error) => {
+                        self.fail(&format!("worktree {}", worktree.path.display()), error);
+                        self.handled.leave(&worktree.path);
+                        continue;
+                    }
                 }
                 let still =
                     || Ok(tip()?.as_deref() == Some(&worktree.head) && self.as_listed(&worktree)?);
@@ -961,14 +1268,9 @@ impl Sweep<'_> {
                 else {
                     continue;
                 };
-                let result = remove_linked_worktree(
-                    self.env,
-                    &repo.path,
-                    &worktree.path,
-                    self.dry,
-                    Some(&self.handled),
-                )
-                .and_then(|()| self.remove_branch(&repo.path, branch));
+                let result = self
+                    .remove_listed_worktree(&repo.path, &worktree.path)
+                    .and_then(|()| self.remove_branch(&repo.path, branch));
                 if let Err(error) = result {
                     self.fail(&format!("hand {}", worktree.path.display()), error);
                 }
@@ -1038,6 +1340,13 @@ impl Sweep<'_> {
                     ));
                     continue;
                 };
+                if !merged::holds(self.env, &repo.path, head, &worktree.head) {
+                    say(&format!(
+                        "left: worktree {path}: its head {} is not on the default branch",
+                        short(&worktree.head)
+                    ));
+                    continue;
+                }
                 match self.changes(&worktree.path) {
                     Ok(None) => {}
                     Ok(Some(why)) => {
@@ -1049,26 +1358,13 @@ impl Sweep<'_> {
                         continue;
                     }
                 }
-                if !merged::holds(self.env, &repo.path, head, &worktree.head) {
-                    say(&format!(
-                        "left: worktree {path}: its head {} is not on the default branch",
-                        short(&worktree.head)
-                    ));
-                    continue;
-                }
                 let still = || self.as_listed(&worktree);
                 let Some(_held) =
                     self.clear("worktree", repo.rig.as_deref(), &worktree.path, &still)
                 else {
                     continue;
                 };
-                if let Err(error) = remove_linked_worktree(
-                    self.env,
-                    &repo.path,
-                    &worktree.path,
-                    self.dry,
-                    Some(&self.handled),
-                ) {
+                if let Err(error) = self.remove_listed_worktree(&repo.path, &worktree.path) {
                     self.fail(&format!("worktree {path}"), error);
                 }
             }
@@ -1132,16 +1428,13 @@ impl Sweep<'_> {
     fn local_branches_of(&self, repo: &Repo, default: &str, head: &str) -> Result<(), Stop> {
         let mut held: HashSet<String> = HashSet::new();
         // The main checkout holds its branch; so does each worktree left.
-        let main = git(
-            self.env,
-            &repo.path,
-            &["symbolic-ref", "--short", "--quiet", "HEAD"],
-            &[1],
-        )?;
-        if !main.stdout.trim().is_empty() {
-            held.insert(main.stdout.trim().to_string());
+        let mut listed = self.repo_worktrees(&repo.path)?.into_iter();
+        if let Some(main) = listed.next()
+            && let Some(branch) = main.branch
+        {
+            held.insert(branch);
         }
-        for worktree in list_worktrees(self.env, &repo.path)?.into_iter().skip(1) {
+        for worktree in listed {
             if self.handled.has_worktree(&worktree.path) {
                 continue;
             }
@@ -1231,10 +1524,11 @@ impl Sweep<'_> {
         // `worktrees` link names, is somebody's.
         let mut listed: HashSet<PathBuf> = HashSet::new();
         for repo in &self.repos {
-            match listed_worktrees(self.env, &repo.path) {
-                Ok(paths) => listed.extend(
-                    paths
+            match self.repo_worktrees(&repo.path) {
+                Ok(worktrees) => listed.extend(
+                    worktrees
                         .into_iter()
+                        .map(|worktree| real(&worktree.path))
                         .filter(|path| !self.handled.has_worktree(path)),
                 ),
                 Err(error) => {
@@ -1552,7 +1846,15 @@ impl Sweep<'_> {
                 say(&format!("left: scratch {}: {why}", entry.display()));
                 continue;
             }
-            if held(used.get_or_insert_with(|| self.paths_in_use()), &entry) {
+            if self.dry {
+                if self.process_holds(&entry) {
+                    say(&format!(
+                        "left: scratch {}: a process works in it",
+                        entry.display()
+                    ));
+                    continue;
+                }
+            } else if held(used.get_or_insert_with(|| self.paths_in_use()), &entry) {
                 say(&format!(
                     "left: scratch {}: a process works in it",
                     entry.display()
@@ -1689,6 +1991,216 @@ fn is_slug(label: &str) -> bool {
                     .bytes()
                     .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
         })
+}
+
+/// Index the beads from `bd list --all --json -n 0 --has-metadata-key work_dir`
+/// by exact `work_dir` value and by bead ID.
+fn index_work_dir_tasks(beads: &Value) -> WorkDirTasks {
+    let mut by_dir: HashMap<String, Vec<Value>> = HashMap::new();
+    let mut parent_by_id = HashMap::new();
+    for bead in beads.as_array().into_iter().flatten() {
+        if let Some(id) = text(bead, "id") {
+            parent_by_id.insert(id.to_string(), parent_of(bead));
+        }
+        if let Some(dir) = meta(bead, "work_dir") {
+            by_dir
+                .entry(dir.to_string())
+                .or_default()
+                .push(bead.clone());
+        }
+    }
+    WorkDirTasks {
+        by_dir,
+        parent_by_id,
+    }
+}
+
+/// Whether `part` is clear of a per-part hazard set: never when `unknown` is
+/// set, always when `parts` is empty, and otherwise only when `part` is known
+/// and absent from `parts`.
+fn part_clear(parts: &HashSet<String>, unknown: bool, part: Option<&str>) -> bool {
+    !unknown && (parts.is_empty() || part.is_some_and(|part| !parts.contains(part)))
+}
+
+/// The unique task IDs named under `refs/weforge/parked/` in `repo`. Returns
+/// `Err(())` if git fails or a ref does not name a task, so the caller falls
+/// back conservatively.
+fn parked_ref_tasks(env: &Env, repo: &Path) -> Result<Vec<String>, ()> {
+    let output = git(
+        env,
+        repo,
+        &[
+            "for-each-ref",
+            "--format=%(refname)",
+            "refs/weforge/parked/",
+        ],
+        &[],
+    )
+    .map_err(|_| ())?;
+    let mut tasks = Vec::new();
+    let mut seen = HashSet::new();
+    for line in output.stdout.lines().filter(|line| !line.is_empty()) {
+        let Some(task) = line
+            .strip_prefix("refs/weforge/parked/")
+            .and_then(|rest| rest.split('/').next())
+            .filter(|task| !task.is_empty())
+        else {
+            return Err(());
+        };
+        if seen.insert(task.to_string()) {
+            tasks.push(task.to_string());
+        }
+    }
+    Ok(tasks)
+}
+
+/// The subset of `commits` that `repo`'s `HEAD` already holds, computed in one
+/// `git rev-list --stdin` call. Non-full object names are left out of the set
+/// so only their builds fall back; if any full object name is absent from
+/// `repo`, one `git cat-file --batch-check` filters it out so the rest still
+/// resolve in one `rev-list`.
+fn batch_held_commits(env: &Env, repo: &Path, commits: &[&str]) -> Option<HashSet<String>> {
+    let mut unique: Vec<&str> = Vec::new();
+    let mut seen = HashSet::new();
+    for commit in commits {
+        if crate::wait::is_commit(commit) && seen.insert(*commit) {
+            unique.push(*commit);
+        }
+    }
+    if unique.is_empty() {
+        return Some(HashSet::new());
+    }
+    let run_rev_list = |candidates: &[&str]| -> Option<HashSet<String>> {
+        if candidates.is_empty() {
+            return Some(HashSet::new());
+        }
+        let mut input = String::new();
+        for commit in candidates {
+            input.push_str(commit);
+            input.push('\n');
+        }
+        input.push_str("^HEAD\n");
+        let args = super::argv!["-C", repo, "rev-list", "--stdin"];
+        let output = crate::process::run_bounded(
+            OsStr::new("git"),
+            &args,
+            repo,
+            env,
+            &[],
+            Some(input.as_bytes()),
+            Duration::from_secs(300),
+        )
+        .ok()?;
+        let unheld: HashSet<&str> = output
+            .stdout
+            .lines()
+            .filter(|line| !line.is_empty())
+            .collect();
+        Some(
+            candidates
+                .iter()
+                .filter(|commit| !unheld.contains(**commit))
+                .map(|commit| (*commit).to_string())
+                .collect(),
+        )
+    };
+    if let Some(held) = run_rev_list(&unique) {
+        return Some(held);
+    }
+    // One absent object name makes rev-list fail for the whole batch; filter to
+    // commit objects present in `repo` and retry once.
+    let mut input = String::new();
+    for commit in &unique {
+        input.push_str(commit);
+        input.push('\n');
+    }
+    let args = super::argv!["-C", repo, "cat-file", "--batch-check=%(objecttype)"];
+    let output = crate::process::run_bounded(
+        OsStr::new("git"),
+        &args,
+        repo,
+        env,
+        &[],
+        Some(input.as_bytes()),
+        Duration::from_secs(300),
+    )
+    .ok()?;
+    let types: Vec<&str> = output.stdout.lines().collect();
+    if types.len() != unique.len() {
+        return None;
+    }
+    let unique_len = unique.len();
+    let present: Vec<&str> = unique
+        .into_iter()
+        .zip(types)
+        .filter_map(|(commit, kind)| (kind == "commit").then_some(commit))
+        .collect();
+    if present.len() == unique_len {
+        return None;
+    }
+    run_rev_list(&present)
+}
+
+/// Untracked or ignored paths under any of `dirs` (each strictly inside
+/// `repo`), computed in one `git ls-files --others -z` call. Returns `None` if
+/// git fails, so the caller falls back to checking per build.
+fn batch_dirty_reports(env: &Env, repo: &Path, dirs: &[PathBuf]) -> Option<Vec<PathBuf>> {
+    if dirs.is_empty() {
+        return Some(Vec::new());
+    }
+    let mut unique: Vec<&PathBuf> = Vec::new();
+    let mut seen = HashSet::new();
+    for dir in dirs {
+        if seen.insert(dir) {
+            unique.push(dir);
+        }
+    }
+    let mut rest: Vec<&OsStr> = vec![
+        OsStr::new("ls-files"),
+        OsStr::new("--others"),
+        OsStr::new("-z"),
+        OsStr::new("--"),
+    ];
+    rest.extend(unique.iter().map(|dir| dir.as_os_str()));
+    let output = git(env, repo, &rest, &[]).ok()?;
+    Some(
+        output
+            .stdout
+            .split('\0')
+            .filter(|name| !name.is_empty())
+            .map(|name| real(&repo.join(name.trim_end_matches('/'))))
+            .collect(),
+    )
+}
+
+/// Whether `artifact_root` has nothing left to remove or report: absent, or a
+/// real directory strictly inside `real_repo` with no dirty report under it.
+fn artifact_is_clean(
+    artifact: Option<&str>,
+    real_repo: &Path,
+    dirty_reports: Option<&[PathBuf]>,
+) -> bool {
+    let Some(artifact) = artifact else {
+        return true;
+    };
+    let path = Path::new(artifact);
+    let metadata = match fs::symlink_metadata(path) {
+        Ok(metadata) => metadata,
+        Err(error) => return error.kind() == io::ErrorKind::NotFound,
+    };
+    if metadata.file_type().is_symlink() || !metadata.is_dir() {
+        return false;
+    }
+    let resolved = real(path);
+    if resolved == real_repo || !resolved.starts_with(real_repo) {
+        return false;
+    }
+    let Some(dirty) = dirty_reports else {
+        return false;
+    };
+    !dirty
+        .iter()
+        .any(|entry| entry.starts_with(&resolved) || resolved.starts_with(entry))
 }
 
 /// Whether `path` does not exist on disk.

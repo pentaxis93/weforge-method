@@ -506,12 +506,13 @@ pub enum Change {
 
 /// The first thing `worktree` holds beyond a session's litter: a change to a
 /// tracked file before any other. The rule of `close hand` and of the sweep's
-/// steps that follow it, read from `status -z` so a path is as written.
+/// steps that follow it, read from `status -z` with `--untracked-files=normal`
+/// so git does not walk every file inside untracked litter or build trees.
 pub fn change_beyond_litter(env: &Env, worktree: &Path) -> Result<Option<Change>, Stop> {
     let status = git(
         env,
         worktree,
-        &["status", "--porcelain", "-z", "--untracked-files=all"],
+        &["status", "--porcelain", "-z", "--untracked-files=normal"],
         &[],
     )?;
     let mut untracked = None;

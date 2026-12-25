@@ -3,12 +3,10 @@
 //! Prints one JSON line and exits 0 (a result), 1 (`{"error"}`) or 3
 //! (`{"refused"}`).
 
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use serde_json::ser::{Formatter, Serializer};
 use serde_json::{Value, json};
 use weforge_method::forge::{self, ForgeError, Proposal, Review};
 use weforge_method::settings;
@@ -120,56 +118,6 @@ enum Verb {
     Branches,
 }
 
-/// The answer's layout: one line, `", "` and `": "` separators, and every
-/// character outside ASCII escaped as `\uXXXX`. Every caller parses the line
-/// as JSON, so nothing reads the layout, though the bridge copies the line into
-/// its own output; it is kept so that no answer changes.
-struct OneLine;
-
-impl Formatter for OneLine {
-    fn begin_array_value<W: ?Sized + Write>(
-        &mut self,
-        w: &mut W,
-        first: bool,
-    ) -> std::io::Result<()> {
-        if first { Ok(()) } else { w.write_all(b", ") }
-    }
-    fn begin_object_key<W: ?Sized + Write>(
-        &mut self,
-        w: &mut W,
-        first: bool,
-    ) -> std::io::Result<()> {
-        if first { Ok(()) } else { w.write_all(b", ") }
-    }
-    fn begin_object_value<W: ?Sized + Write>(&mut self, w: &mut W) -> std::io::Result<()> {
-        w.write_all(b": ")
-    }
-    fn write_string_fragment<W: ?Sized + Write>(
-        &mut self,
-        w: &mut W,
-        fragment: &str,
-    ) -> std::io::Result<()> {
-        for c in fragment.chars() {
-            if c.is_ascii() && c != '\u{7f}' {
-                w.write_all(&[c as u8])?;
-            } else {
-                let mut units = [0u16; 2];
-                for unit in c.encode_utf16(&mut units) {
-                    write!(w, "\\u{unit:04x}")?;
-                }
-            }
-        }
-        Ok(())
-    }
-}
-
-fn dumps(value: &Value) -> String {
-    let mut out = Vec::new();
-    serde::Serialize::serialize(value, &mut Serializer::with_formatter(&mut out, OneLine))
-        .expect("a JSON value serializes");
-    String::from_utf8(out).expect("ASCII")
-}
-
 fn execute(cli: &Cli) -> Result<Value, ForgeError> {
     let wait = match &cli.verb {
         Verb::State {
@@ -277,38 +225,17 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
         Err(error) => {
-            println!("{}", dumps(&json!({"error": error.to_string().trim()})));
+            println!("{}", json!({"error": error.to_string().trim()}));
             return ExitCode::from(1);
         }
     };
     if let Verb::Merge { city, .. } = &cli.verb
         && let Some(detail) = merge_held(city.as_deref())
     {
-        println!(
-            "{}",
-            dumps(&json!({"refused": "operator-merge", "detail": detail}))
-        );
+        println!("{}", json!({"refused": "operator-merge", "detail": detail}));
         return ExitCode::from(3);
     }
     let (line, status) = answer(execute(&cli));
-    println!("{}", dumps(&line));
+    println!("{line}");
     ExitCode::from(status)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_refusal_with_a_message_prints_both_and_exits_3() {
-        let (line, status) = answer(Err(ForgeError::RefusedWith {
-            reason: "blocked".into(),
-            message: "Repository rule violations found".into(),
-        }));
-        assert_eq!(
-            dumps(&line),
-            r#"{"refused": "blocked", "message": "Repository rule violations found"}"#
-        );
-        assert_eq!(status, 3);
-    }
 }

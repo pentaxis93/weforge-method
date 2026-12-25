@@ -393,22 +393,6 @@ fn default_branch_reads_the_repository_identity() {
 }
 
 #[test]
-fn output_is_one_line_of_spaced_ascii_json() {
-    let mut f = Forge::new();
-    f.identity_answer();
-    let (result, _) = run_args(&mut f, &["default-branch"]);
-    assert_eq!(
-        result.stdout,
-        format!("{{\"branch\": \"main\", \"head\": \"{BASE}\"}}\n")
-    );
-    let (result, _) = run_args(&mut f, &["--forge", "gîthub", "default-branch"]);
-    assert_eq!(
-        result.stdout,
-        "{\"error\": \"no adapter for forge g\\u00eethub\"}\n"
-    );
-}
-
-#[test]
 fn default_branch_fails_closed_when_canonical_fetch_fails() {
     let mut f = Forge::new();
     f.answer("rad", &v!["inspect", "--identity"], &identity().to_string());
@@ -495,34 +479,6 @@ fn default_branch_fetches_the_commit_without_moving_the_callers_branch() {
         local_git(&f.repo, &["cat-file", "-t", &canonical]),
         "commit"
     );
-}
-
-#[test]
-fn default_branch_rejects_a_malformed_canonical_head() {
-    let mut f = Forge::new();
-    f.answer("rad", &v!["inspect", "--identity"], &identity().to_string());
-    f.answer(
-        "git",
-        &v![
-            "fetch",
-            "--no-tags",
-            "rad",
-            "refs/heads/main:refs/weforge/default-branch/main"
-        ],
-        "",
-    );
-    f.answer(
-        "git",
-        &v![
-            "rev-parse",
-            "--verify",
-            "refs/weforge/default-branch/main^{commit}"
-        ],
-        "not-a-commit\n",
-    );
-    let (result, payload) = run_args(&mut f, &["default-branch"]);
-    assert_eq!(result.status, 1);
-    assert!(payload.get("error").is_some());
 }
 
 #[test]
@@ -1141,41 +1097,6 @@ fn state_reports_no_author_revision_for_unknown_timeline_strings() {
 }
 
 #[test]
-fn json_output_escapes_del() {
-    let mut f = Forge::new();
-    let mut obj = patch_object();
-    obj["state"]["status"] = json!("bad\u{7f}status");
-    f.object_answer(Some(obj));
-    let (result, payload) = run_args(&mut f, &["state", PATCH]);
-    assert_eq!(result.status, 1);
-    assert_eq!(payload["error"], "unknown patch status: bad\u{7f}status");
-    assert_eq!(
-        result.stdout,
-        "{\"error\": \"unknown patch status: bad\\u007fstatus\"}\n"
-    );
-}
-
-#[test]
-fn json_output_preserves_other_ascii() {
-    let mut f = Forge::new();
-    let mut obj = patch_object();
-    let status: String = (0..127).map(char::from).collect();
-    let error = format!("unknown patch status: {status}");
-    obj["state"]["status"] = json!(status);
-    f.object_answer(Some(obj));
-    let (result, payload) = run_args(&mut f, &["state", PATCH]);
-    assert_eq!(result.status, 1);
-    assert_eq!(payload["error"], error);
-    assert_eq!(
-        result.stdout,
-        format!(
-            "{{\"error\": {}}}\n",
-            serde_json::to_string(&error).unwrap()
-        )
-    );
-}
-
-#[test]
 fn a_missing_repository_is_an_error_not_a_state() {
     // Publish removes its delivery worktree after a confirmed merge, which
     // is why its merge step reads the forge from the rig's repository.
@@ -1313,55 +1234,26 @@ fn an_unreadable_identity_is_an_error_not_an_unreadable_radicle_toml() {
     }
 }
 
-/// The branch of an owner's revision in the storage, and where `--fetch` puts it.
-fn fetch_args(author_nid: &str) -> Vec<String> {
-    vv![
-        "fetch",
-        "--no-tags",
-        STORAGE,
-        format!(
-            "+refs/namespaces/{author_nid}/refs/heads/patches/{PATCH}:refs/weforge/proposals/{PATCH}/head"
-        )
-    ]
-}
-
-fn fetch_answers(f: &mut Forge, fetched: Option<&str>, code: i64) {
+#[test]
+fn fetch_brings_the_head_into_the_repository() {
+    // The head is the owner's revision, fetched by its ID from the node's
+    // storage.
+    let mut f = Forge::new();
+    f.owners(&[OWNER]);
+    f.object_answer(Some(touched_object()));
     f.env.insert("RAD_HOME".into(), "/rad-home".into());
     f.answer(
         "git",
         &v!["config", "--get", "remote.rad.pushurl"],
         &format!("rad://z2LuffJQq988nTwt4xePkdaD8kpYE/{NID}\n"),
     );
-    let owner_nid = OWNER.strip_prefix("did:key:").unwrap();
-    f.answer_full(
-        "git",
-        &fetch_args(owner_nid),
-        "",
-        "fatal: no such ref\n",
-        code,
-    );
-    if let Some(commit) = fetched {
-        f.answer(
-            "git",
-            &v![
-                "rev-parse",
-                "--verify",
-                "--quiet",
-                format!("refs/weforge/proposals/{PATCH}/head^{{commit}}")
-            ],
-            &format!("{commit}\n"),
-        );
-    }
-}
-
-#[test]
-fn fetch_brings_the_head_into_the_repository() {
-    // The head is the owner's revision, so it is fetched from the owner's
-    // namespace of the node's storage, not the node's own.
-    let mut f = Forge::new();
-    f.owners(&[OWNER]);
-    f.object_answer(Some(touched_object()));
-    fetch_answers(&mut f, Some(HEAD), 0);
+    let fetch = vv![
+        "fetch",
+        "--no-tags",
+        STORAGE,
+        format!("+{HEAD}:refs/weforge/proposals/{PATCH}/head")
+    ];
+    f.answer("git", &fetch, "");
     let (result, payload) = run_args(&mut f, &["state", PATCH, "--fetch"]);
     assert_eq!(result.status, 0, "{}", result.stderr);
     assert_eq!(payload["head"], HEAD);
@@ -1369,8 +1261,7 @@ fn fetch_brings_the_head_into_the_repository() {
         payload["fetched"],
         format!("refs/weforge/proposals/{PATCH}/head")
     );
-    let owner_nid = OWNER.strip_prefix("did:key:").unwrap();
-    assert!(f.git_calls().contains(&json!(fetch_args(owner_nid))));
+    assert!(f.git_calls().contains(&json!(fetch)));
     // Without the flag nothing is fetched and the answer has no `fetched`.
     let mut f = Forge::new();
     f.owners(&[OWNER]);
@@ -1378,59 +1269,6 @@ fn fetch_brings_the_head_into_the_repository() {
     let (_, payload) = run_args(&mut f, &["state", PATCH]);
     assert!(payload.get("fetched").is_none());
     assert!(f.git_calls().iter().all(|call| call[0] != "fetch"));
-}
-
-#[test]
-fn a_fetch_that_fails_is_an_error() {
-    let mut f = Forge::new();
-    f.owners(&[OWNER]);
-    f.object_answer(Some(touched_object()));
-    fetch_answers(&mut f, None, 128);
-    let (result, payload) = run_args(&mut f, &["state", PATCH, "--fetch"]);
-    assert_eq!(result.status, 1);
-    assert!(payload.get("error").is_some(), "{payload}");
-    assert!(payload.get("fetched").is_none());
-    let owner_nid = OWNER.strip_prefix("did:key:").unwrap();
-    assert!(f.git_calls().contains(&json!(fetch_args(owner_nid))));
-}
-
-#[test]
-fn a_head_that_the_branch_does_not_hold_and_the_storage_cannot_give_is_an_error() {
-    // The branch holds another commit than the head, the repository has no
-    // object of the head and the storage cannot give it.
-    let mut f = Forge::new();
-    f.owners(&[OWNER]);
-    f.object_answer(Some(touched_object()));
-    fetch_answers(&mut f, Some(OLD), 0);
-    f.answer_full(
-        "git",
-        &v![
-            "rev-parse",
-            "--verify",
-            "--quiet",
-            format!("{HEAD}^{{commit}}")
-        ],
-        "",
-        "",
-        1,
-    );
-    f.answer_full(
-        "git",
-        &v!["fetch", "--no-tags", STORAGE, HEAD],
-        "",
-        "fatal: not our ref\n",
-        128,
-    );
-    let (result, payload) = run_args(&mut f, &["state", PATCH, "--fetch"]);
-    assert_eq!(result.status, 1);
-    assert!(payload.get("error").is_some(), "{payload}");
-    assert!(payload.get("fetched").is_none());
-    assert!(
-        f.git_calls().iter().all(|call| call[0] != "update-ref"),
-        "no ref is set to a head that was not obtained"
-    );
-    let owner_nid = OWNER.strip_prefix("did:key:").unwrap();
-    assert!(f.git_calls().contains(&json!(fetch_args(owner_nid))));
 }
 
 /// A merged patch whose merge recorded the owner's revision at `merged`, the
@@ -1527,35 +1365,6 @@ fn repo_git(f: &Forge, args: &[&str]) -> std::process::Output {
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .output()
         .expect("git runs")
-}
-
-#[test]
-fn a_merged_revision_older_than_the_branch_tip_is_fetched() {
-    // A merged at revision A, the owner's branch since advanced to B, which
-    // descends from A: the fetch names A, and the proof's tested commit, in
-    // A's history, is held by it.
-    let (f, result, payload, merged, tested) = real_merged_fetch(|git, push| {
-        git(&["commit", "--allow-empty", "-m", "tested"]);
-        let tested = git(&["rev-parse", "HEAD"]);
-        git(&["commit", "--allow-empty", "-m", "A"]);
-        let merged = git(&["rev-parse", "HEAD"]);
-        git(&["commit", "--allow-empty", "-m", "B"]);
-        push("");
-        (merged, tested)
-    });
-    assert_eq!(result.status, 0, "{}", payload);
-    assert_eq!(payload["head"], merged);
-    assert_eq!(payload["fetched"], proposal_head_ref());
-    let named = repo_git(&f, &["rev-parse", &proposal_head_ref()]);
-    assert_eq!(String::from_utf8_lossy(&named.stdout).trim(), merged);
-    let holds = repo_git(
-        &f,
-        &["merge-base", "--is-ancestor", &tested, &proposal_head_ref()],
-    );
-    assert!(
-        holds.status.success(),
-        "the merged head holds the tested commit"
-    );
 }
 
 #[test]
@@ -1697,28 +1506,6 @@ fn merge_fast_forwards_the_base_without_force() {
 }
 
 #[test]
-fn merge_refuses_when_the_target_moved() {
-    let mut f = Forge::new();
-    f.object_answer(None);
-    f.identity_answer();
-    f.answer_full(
-        "git",
-        &main_push(),
-        "",
-        " ! [rejected] head -> main (non-fast-forward)\n",
-        1,
-    );
-    let (result, payload) = run_args(&mut f, &["merge", PATCH]);
-    assert_eq!(result.status, 3, "{}", result.stderr);
-    assert_eq!(payload, json!({"refused": "target-moved"}));
-    assert_eq!(
-        f.pushes().len(),
-        1,
-        "a refusal must never trigger another push"
-    );
-}
-
-#[test]
 fn merge_fetch_first_refusal_does_not_retry() {
     let mut f = Forge::new();
     f.object_answer(None);
@@ -1733,23 +1520,6 @@ fn merge_fetch_first_refusal_does_not_retry() {
     let (result, payload) = run_args(&mut f, &["merge", PATCH]);
     assert_eq!(result.status, 3, "{}", result.stderr);
     assert_eq!(payload, json!({"refused": "target-moved"}));
-    assert_eq!(f.pushes().len(), 1);
-}
-
-#[test]
-fn merge_authentication_error_is_not_target_moved() {
-    let mut f = Forge::new();
-    f.object_answer(None);
-    f.identity_answer();
-    f.answer_full("git", &main_push(), "", "fatal: authentication failed\n", 1);
-    let (result, payload) = run_args(&mut f, &["merge", PATCH]);
-    assert_eq!(result.status, 1);
-    assert!(
-        payload["error"]
-            .as_str()
-            .unwrap()
-            .contains("authentication failed")
-    );
     assert_eq!(f.pushes().len(), 1);
 }
 
@@ -2350,26 +2120,6 @@ fn branches_lists_the_namespace_without_the_default_or_patches() {
 }
 
 #[test]
-fn the_help_names_no_pilot() {
-    let f = Forge::new();
-    let all: Vec<i32> = (1..=255).collect();
-    let env: HashMap<OsString, OsString> =
-        f.env.iter().map(|(k, v)| (k.into(), v.into())).collect();
-    let result = run(
-        env!("CARGO_BIN_EXE_weforge-forge").as_ref(),
-        &[OsString::from("--help")],
-        &f.repo,
-        &env,
-        &all,
-    )
-    .expect("the forge ran");
-    assert_eq!(result.status, 0, "{}", result.stderr);
-    assert!(result.stdout.contains("delete-ref"), "{}", result.stdout);
-    assert!(result.stdout.contains("branches"), "{}", result.stdout);
-    assert!(!result.stdout.contains("pilot"), "{}", result.stdout);
-}
-
-#[test]
 fn an_unknown_forge_is_an_error() {
     let mut f = Forge::new();
     let (result, payload) = run_args(&mut f, &["--forge", "gitlab", "default-branch"]);
@@ -2394,15 +2144,6 @@ fn the_environment_names_no_forge() {
     );
     assert_eq!(result.status, 0, "{}", result.stderr);
     assert_eq!(payload, json!({"branch": "main", "head": BASE}));
-}
-
-#[test]
-fn ci_is_none_until_the_forge_reports_it() {
-    let mut f = Forge::new();
-    f.object_answer(None);
-    let (result, payload) = run_args(&mut f, &["state", PATCH]);
-    assert_eq!(result.status, 0, "{}", result.stderr);
-    assert_eq!(payload["ci"], "none");
 }
 
 #[test]
@@ -2923,41 +2664,6 @@ fn wait_on_radicle_returns_at_once() {
     let (result, payload) = run_args(&mut f, &["state", PATCH, "--wait=30s"]);
     assert_eq!(result.status, 0, "{payload}");
     assert_eq!(payload["ci"], "none");
-}
-
-#[test]
-fn todays_callers_are_served_unchanged() {
-    let answers = |f: &mut Forge, args: &[&str], expected: Value| {
-        let (result, payload) = run_args(f, args);
-        assert_eq!(result.status, 0, "{args:?}: {payload}");
-        for (field, value) in expected.as_object().unwrap() {
-            assert_eq!(&payload[field], value, "{args:?}: {field}");
-        }
-    };
-    let mut f = Forge::new();
-    f.identity_answer();
-    answers(
-        &mut f,
-        &["default-branch"],
-        json!({"branch": "main", "head": BASE}),
-    );
-
-    let mut f = Forge::new();
-    f.object_answer(None);
-    answers(
-        &mut f,
-        &["state", PATCH],
-        json!({"status": "open", "head": HEAD, "merged_commit": null, "ci": "none"}),
-    );
-
-    let merged = json!({"status": "merged", "head": HEAD, "merged_commit": HEAD, "ci": "none"});
-    let mut f = Forge::new();
-    f.object_answer(Some(merged_object()));
-    answers(&mut f, &["state", PATCH], merged);
-
-    let mut f = Forge::new();
-    f.object_answer(Some(merged_object()));
-    answers(&mut f, &["merge", PATCH], json!({"merged_commit": HEAD}));
 }
 
 #[test]

@@ -7,7 +7,6 @@
 //! standing: it is reported, never an error, and the next announcement of the
 //! repository carries it.
 
-use std::cell::Cell;
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::fs;
@@ -57,55 +56,6 @@ fn is_plain(part: &str) -> bool {
     !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric())
 }
 
-/// `rad cob show` of patch `id` in repository `rid`.
-fn patch_args(rid: &str, id: &str) -> Vec<String> {
-    [
-        "cob",
-        "show",
-        "--repo",
-        rid,
-        "--type",
-        "xyz.radicle.patch",
-        "--object",
-        id,
-    ]
-    .map(String::from)
-    .to_vec()
-}
-
-/// The lines of `text`, split at each line boundary listed below (`\r\n` as
-/// one), so that a message folded from them keeps no break of any kind.
-fn splitlines(text: &str) -> Vec<&str> {
-    let mut lines = Vec::new();
-    let mut start = 0;
-    let mut chars = text.char_indices().peekable();
-    while let Some((at, c)) = chars.next() {
-        if matches!(
-            c,
-            '\n' | '\r'
-                | '\x0b'
-                | '\x0c'
-                | '\x1c'
-                | '\x1d'
-                | '\x1e'
-                | '\u{85}'
-                | '\u{2028}'
-                | '\u{2029}'
-        ) {
-            lines.push(&text[start..at]);
-            start = at + c.len_utf8();
-            if c == '\r' && matches!(chars.peek(), Some((_, '\n'))) {
-                chars.next();
-                start += 1;
-            }
-        }
-    }
-    if start < text.len() {
-        lines.push(&text[start..]);
-    }
-    lines
-}
-
 /// An author as a `did:key:` value, whichever form the object gives: `{"id":
 /// "did:key:..."}` or a bare node ID.
 fn did_of(author: &Value) -> Option<String> {
@@ -129,31 +79,36 @@ fn last_text(edits: Option<&Value>, body: &str) -> String {
         .to_string()
 }
 
-/// The newest revision in `timeline`'s order that `wanted` takes by its author.
-fn newest_revision<'a>(
-    revisions: &'a Value,
-    timeline: &[Value],
-    wanted: impl Fn(&str) -> bool,
-) -> Result<Option<&'a Value>> {
-    for entry in timeline.iter().rev() {
-        let Some(revision) = entry.as_str().and_then(|e| revisions.get(e)) else {
-            continue;
+/// The patch's revisions, each with its ID, in the timeline's order: not the
+/// JSON map's, and not a wall-clock timestamp's.
+fn in_order(patch: &Value) -> Result<Vec<(&str, &Value)>> {
+    let revisions = field(patch, "revisions")?;
+    let Some(timeline) = field(patch, "timeline")?.as_array() else {
+        return failed("'timeline' is not a list");
+    };
+    let mut found = Vec::new();
+    for (position, entry) in timeline.iter().enumerate() {
+        let Some(id) = entry.as_str() else {
+            return failed(format!("'timeline' entry {position} is not a string"));
         };
-        if revision.is_null() {
-            continue;
-        }
-        if did_of(field(revision, "author")?).is_some_and(|did| wanted(&did)) {
-            return Ok(Some(revision));
+        if let Some(revision) = revisions.get(id).filter(|r| !r.is_null()) {
+            found.push((id, revision));
         }
     }
-    Ok(None)
+    Ok(found)
+}
+
+/// Refuse a patch that is not open, with its status.
+fn require_open(state: &Value) -> Result<()> {
+    match state["status"].as_str() {
+        Some("open") => Ok(()),
+        status => Err(ForgeError::Refused(status.unwrap_or_default().into())),
+    }
 }
 
 pub struct Radicle {
     repo: PathBuf,
     env: HashMap<OsString, OsString>,
-    /// Whether the unreadable settings were already reported on standard error.
-    settings_reported: Cell<bool>,
 }
 
 impl Radicle {
@@ -180,493 +135,251 @@ impl Radicle {
         Ok(Radicle {
             repo: repo.to_path_buf(),
             env,
-            settings_reported: Cell::new(false),
         })
-    }
-
-    /// The factory's identity: the DID of the node the adapter runs as.
-    pub fn factory_did(&self) -> Result<String> {
-        let did = self
-            .run_ok("rad", &["self".into(), "--did".into()])?
-            .stdout
-            .trim()
-            .to_string();
-        if !did.starts_with("did:key:") {
-            return failed(format!("rad self --did gave no did:key: value: {did:?}"));
-        }
-        Ok(did)
     }
 
     fn run(
         &self,
         program: &str,
-        args: &[String],
+        args: &[&str],
         allowed: &[i32],
     ) -> std::result::Result<Output, CommandError> {
         let args: Vec<OsString> = args.iter().map(OsString::from).collect();
         process::run(program.as_ref(), &args, &self.repo, &self.env, allowed)
     }
 
-    fn run_ok(&self, program: &str, args: &[String]) -> Result<Output> {
-        Ok(self.run(program, args, &[])?)
+    /// What `program` prints, trimmed.
+    fn read(&self, program: &str, args: &[&str]) -> Result<String> {
+        Ok(self.run(program, args, &[])?.stdout.trim().to_string())
     }
 
-    /// Classify explicit push refusals uniformly, without retrying.
-    fn push(&self, args: &[String]) -> Result<Output> {
-        let mut all = vec!["push".to_string()];
-        all.extend_from_slice(args);
+    fn read_json(&self, program: &str, args: &[&str]) -> Result<Value> {
+        serde_json::from_str(&self.read(program, args)?).or_else(|error| failed(error.to_string()))
+    }
+
+    /// `git push` without a sync. Explicit refusals are classified alike for
+    /// every verb, and nothing is retried.
+    fn push(&self, args: &[&str]) -> Result<Output> {
+        let all = [&["push", "-o", "no-sync"][..], args].concat();
         self.run("git", &all, &[]).map_err(classify_push)
     }
 
     /// Ask the seeds to fetch this repository; true when they did.
     fn announce(&self) -> bool {
-        let all: Vec<i32> = (1..=255).collect();
-        let args = ["sync", "--announce", "--replicas", "1"].map(String::from);
-        match self.run("rad", &args, &all) {
-            Ok(output) => output.status == 0,
-            Err(_) => false,
-        }
-    }
-
-    fn read_json(&self, program: &str, args: &[String]) -> Result<Value> {
-        let output = self.run_ok(program, args)?;
-        serde_json::from_str(&output.stdout).or_else(|error| failed(error.to_string()))
-    }
-
-    /// The repository's identity document, as `rad inspect --identity` gives it.
-    fn identity(&self) -> Result<Value> {
-        self.read_json("rad", &["inspect".into(), "--identity".into()])
-    }
-
-    /// The name of the default branch an identity gives.
-    fn branch_of(identity: &Value) -> Result<String> {
-        let branch = field(
-            field(field(identity, "payload")?, "xyz.radicle.project")?,
-            "defaultBranch",
-        )?;
-        let branch = match branch.as_str() {
-            Some(text) => text.to_string(),
-            None => branch.to_string(),
-        };
-        check_ref(&format!("refs/heads/{branch}"))?;
-        Ok(branch)
+        let args = ["sync", "--announce", "--replicas", "1"];
+        self.run("rad", &args, &[]).is_ok()
     }
 
     /// The name of the repository's default branch, as its identity gives it.
     fn default_branch_name(&self) -> Result<String> {
-        Radicle::branch_of(&self.identity()?)
-    }
-
-    fn default_branch(&self) -> Result<Value> {
-        let branch = self.default_branch_name()?;
-        self.canonical_head(&branch)
-    }
-
-    /// The canonical head of `branch`, fetched apart from the caller's branches.
-    fn canonical_head(&self, branch: &str) -> Result<Value> {
-        // Keep the canonical tip separate from branches used by callers.
-        let r = format!("refs/weforge/default-branch/{branch}");
-        self.run_ok(
-            "git",
-            &[
-                "fetch".into(),
-                "--no-tags".into(),
-                "rad".into(),
-                format!("refs/heads/{branch}:{r}"),
-            ],
-        )?;
-        let head = self
-            .run_ok(
-                "git",
-                &[
-                    "rev-parse".into(),
-                    "--verify".into(),
-                    format!("{r}^{{commit}}"),
-                ],
-            )?
-            .stdout
-            .trim()
-            .to_string();
-        if !is_full_sha(&head) {
-            return failed("canonical default branch has no full head commit SHA");
-        }
-        Ok(json!({"branch": branch, "head": head}))
+        let identity = self.read_json("rad", &["inspect", "--identity"])?;
+        let project = field(field(&identity, "payload")?, "xyz.radicle.project")?;
+        let branch = field(project, "defaultBranch")?
+            .as_str()
+            .unwrap_or_default();
+        check_ref(&format!("refs/heads/{branch}"))?;
+        Ok(branch.to_string())
     }
 
     fn patch(&self, id: &str) -> Result<Value> {
         if !is_full_sha(id) {
             return failed("a full patch ID is required");
         }
-        let rid = self.rid()?;
-        self.read_json("rad", &patch_args(&rid, id))
+        let rid = self.read("rad", &["inspect", "--rid"])?;
+        let object = ["--type", "xyz.radicle.patch", "--object", id];
+        let show = [&["cob", "show", "--repo", &rid][..], &object].concat();
+        self.read_json("rad", &show)
     }
 
-    /// The repository's identifier.
-    fn rid(&self) -> Result<String> {
-        Ok(self
-            .run_ok("rad", &["inspect".into(), "--rid".into()])?
-            .stdout
-            .trim()
-            .to_string())
+    /// The factory's identity: the DID of the node the adapter runs as.
+    fn factory_did(&self) -> Result<String> {
+        let did = self.read("rad", &["self", "--did"])?;
+        if !did.starts_with("did:key:") {
+            return failed(format!("rad self --did gave no did:key: value: {did:?}"));
+        }
+        Ok(did)
     }
 
-    fn state(&self, id: &str) -> Result<Value> {
-        Ok(self.read_state(id)?.0)
-    }
-
-    /// `state`, with the head also brought into the repository as
-    /// `refs/weforge/proposals/<id>/head`.
-    fn state_fetched(&self, id: &str) -> Result<Value> {
-        let (mut state, author) = self.read_state(id)?;
-        let Some(author) = author else {
-            return failed("the head's revision has no author to fetch it from");
-        };
-        let fetched = self.fetch_head(id, &author, state["head"].as_str().unwrap_or_default())?;
-        state["fetched"] = json!(fetched);
-        Ok(state)
-    }
-
-    /// The patch's state, and the DID of the author of the revision that is
-    /// its head.
+    /// The state a patch's object gives.
     ///
-    /// A merged patch's head is the commit its merge recorded, the commit of
-    /// the revision it names. An open patch's head is the newest revision, in
-    /// the timeline's order (not JSON map order or a wall-clock timestamp),
-    /// written by the running node or by one of the owner's listed DIDs; where
-    /// neither wrote one, or where the owner's settings cannot be read, it is
-    /// the patch author's newest.
-    fn read_state(&self, id: &str) -> Result<(Value, Option<String>)> {
-        let patch = self.patch(id)?;
-        self.state_of(&patch)
-    }
-
-    /// `read_state` of a patch already read.
-    fn state_of(&self, patch: &Value) -> Result<(Value, Option<String>)> {
-        let revisions = field(patch, "revisions")?;
-        let timeline = match field(patch, "timeline")?.as_array() {
-            Some(timeline) => timeline,
-            None => return failed("'timeline' is not a list"),
-        };
-        for (position, entry) in timeline.iter().enumerate() {
-            if !entry.is_string() {
-                return failed(format!("'timeline' entry {position} is not a string"));
-            }
-        }
+    /// A merged patch's head is the commit its merge recorded. An open patch's
+    /// head is the newest revision written by the running node or by one of the
+    /// owner's listed DIDs; where neither wrote one, or where the owner's
+    /// settings cannot be read, it is the patch author's newest.
+    fn state_of(&self, patch: &Value) -> Result<Value> {
+        let revisions = in_order(patch)?;
         let state = field(patch, "state")?;
-        let mut status = field(state, "status")?
-            .as_str()
-            .map(String::from)
-            .unwrap_or_else(|| state["status"].to_string());
-        if status == "draft" {
-            status = "open".into();
-        }
-        if !["open", "merged", "archived"].contains(&status.as_str()) {
-            return failed(format!("unknown patch status: {status}"));
-        }
-        let title = patch.get("title").cloned().unwrap_or(Value::Null);
+        let status = match field(state, "status")?.as_str().unwrap_or_default() {
+            "open" | "draft" => "open",
+            status @ ("merged" | "archived") => status,
+            status => return failed(format!("unknown patch status: {status}")),
+        };
         // The description as last edited, of the revision that opened the
         // patch: a later revision's says what that round changed.
-        let description = timeline
-            .iter()
-            .filter_map(Value::as_str)
-            .filter_map(|entry| revisions.get(entry))
-            .find(|revision| !revision.is_null())
-            .map(|first| {
-                let text = first["description"].as_str().unwrap_or_default();
-                last_text(first.get("description"), text)
-            })
-            .unwrap_or_default();
-        if status == "merged" {
-            let commit = field(state, "commit")?.clone();
-            let merged = state
-                .get("revision")
-                .and_then(Value::as_str)
-                .and_then(|merged| revisions.get(merged));
-            let author = merged
-                .and_then(|revision| revision.get("author"))
-                .and_then(did_of);
-            let base = merged
-                .and_then(|revision| revision.get("base"))
-                .cloned()
-                .unwrap_or(Value::Null);
-            let answer = json!({
-                "status": status,
-                "head": commit.clone(),
-                "merged_commit": commit,
-                "ci": "none",
-                "base": base,
-                "title": title,
-                "description": description,
-            });
-            return Ok((answer, author));
-        }
-        let author = field(patch, "author")?;
-        let author = did_of(author);
-        let ours = self.owned_dids()?;
-        let mut latest = None;
-        if let Some(ours) = &ours {
-            latest = newest_revision(revisions, timeline, |did| ours.iter().any(|d| d == did))?;
-        }
-        if latest.is_none() {
-            latest = newest_revision(revisions, timeline, |did| author.as_deref() == Some(did))?;
-        }
-        let Some(latest) = latest else {
-            return failed("patch has no revision by its author");
-        };
-        let answer = json!({
-            "status": status,
-            "head": field(latest, "oid")?.clone(),
-            "merged_commit": Value::Null,
-            "ci": "none",
-            "base": latest.get("base").cloned().unwrap_or(Value::Null),
-            "title": title,
-            "description": description,
+        let description = revisions.first().map_or_else(String::new, |(_, first)| {
+            let text = first["description"].as_str().unwrap_or_default();
+            last_text(first.get("description"), text)
         });
-        Ok((answer, field(latest, "author").ok().and_then(did_of)))
+        let (head, merged_commit, base) = if status == "merged" {
+            let commit = field(state, "commit")?;
+            let base = state["revision"]
+                .as_str()
+                .map_or(&Value::Null, |merged| &patch["revisions"][merged]["base"]);
+            (commit, commit, base)
+        } else {
+            let author = did_of(field(patch, "author")?);
+            let ours = self.owned_dids()?;
+            // Newest first. A revision that names no author is an error, never
+            // passed over for an older one.
+            let written = revisions
+                .iter()
+                .rev()
+                .map(|(_, r)| Ok((did_of(field(r, "author")?), *r)))
+                .collect::<Result<Vec<_>>>()?;
+            let newest = |wanted: &dyn Fn(&str) -> bool| {
+                written
+                    .iter()
+                    .find(|(did, _)| did.as_deref().is_some_and(wanted))
+            };
+            let Some((_, latest)) = newest(&|did| ours.iter().any(|d| d == did))
+                .or_else(|| newest(&|did| author.as_deref() == Some(did)))
+            else {
+                return failed("patch has no revision by its author");
+            };
+            (field(latest, "oid")?, &Value::Null, &latest["base"])
+        };
+        Ok(json!({
+            "status": status,
+            "head": head,
+            "merged_commit": merged_commit,
+            "ci": "none",
+            "base": base,
+            "title": patch["title"],
+            "description": description,
+        }))
     }
 
-    /// The identities whose revisions can be a patch's head: the running
-    /// node's and the owner's listed ones. `None` where the settings cannot be
-    /// read, which is said once on standard error and is no failure, so that a
-    /// bad file parks no publish. A node identity that cannot be read is an
-    /// error: it must not pass for an unreadable settings file.
-    fn owned_dids(&self) -> Result<Option<Vec<String>>> {
+    /// The identities whose revisions come before the author's as a patch's
+    /// head: the running node's and the owner's listed ones. None where the
+    /// settings cannot be read, which is said on standard error and is no
+    /// failure, so that a bad file parks no publish. A node identity that
+    /// cannot be read is an error: it must not pass for an unreadable settings
+    /// file.
+    fn owned_dids(&self) -> Result<Vec<String>> {
         let mut dids = match radicle_settings::read_owner_dids() {
             Ok(dids) => dids,
             Err(error) => {
                 // One line, whatever the parser's message spans.
                 let message = error.to_string();
                 let message = message.split_whitespace().collect::<Vec<_>>().join(" ");
-                if !self.settings_reported.replace(true) {
-                    eprintln!(
-                        "weforge-forge: the owner's settings could not be read, so a patch's head is its author's newest revision: {message}"
-                    );
-                }
-                return Ok(None);
+                eprintln!(
+                    "weforge-forge: the owner's settings could not be read, so a patch's head is its author's newest revision: {message}"
+                );
+                return Ok(Vec::new());
             }
         };
         dids.push(self.factory_did()?);
-        Ok(Some(dids))
+        Ok(dids)
     }
 
-    /// Fetch the head of proposal `id`, a revision of `author`, from the
-    /// author's patch branch in the node's storage into
-    /// `refs/weforge/proposals/<id>/head`, and read it back.
-    ///
-    /// The branch supplies objects; it need not hold the head. A merged
-    /// patch's head is the revision its merge recorded, which the author's
-    /// branch has since moved past or replaced. Where the branch holds another
-    /// commit, the head itself is obtained (from the objects the branch
-    /// brought, or from the storage by its ID) and the ref is set to exactly
-    /// it. A head that cannot be obtained is an error.
-    fn fetch_head(&self, id: &str, author: &str, head: &str) -> Result<String> {
-        let nid = author.strip_prefix("did:key:").unwrap_or(author);
-        if !is_plain(nid) {
-            return failed(format!("the head's author is no node ID: {author}"));
-        }
-        let (storage, _) = self.storage()?;
-        let ours = format!("refs/weforge/proposals/{id}/head");
-        self.run_ok(
-            "git",
-            &[
-                "fetch".into(),
-                "--no-tags".into(),
-                storage.display().to_string(),
-                format!("+refs/namespaces/{nid}/refs/heads/patches/{id}:{ours}"),
-            ],
-        )?;
-        let fetched = self.commit_of(&ours)?;
-        if fetched.as_deref() == Some(head) {
-            return Ok(ours);
-        }
+    /// Bring the head of proposal `id` into the repository as
+    /// `refs/weforge/proposals/<id>/head`. It is fetched by its own ID from the
+    /// node's storage, which holds it even where its author's patch branch has
+    /// since moved past or replaced it.
+    fn fetch_head(&self, id: &str, head: &str) -> Result<String> {
+        // Git reads an empty source as `HEAD`.
         if !is_full_sha(head) {
             return failed(format!("the head is no full commit: {head}"));
         }
-        if self.commit_of(head)?.is_none() {
-            let fetch = [
-                "fetch".into(),
-                "--no-tags".into(),
-                storage.display().to_string(),
-                head.to_string(),
-            ];
-            if let Err(error) = self.run("git", &fetch, &[]) {
-                return failed(format!(
-                    "the head {head} cannot be obtained from the author's patch branch or the storage: {error}"
-                ));
-            }
-        }
-        if self.commit_of(head)?.as_deref() != Some(head) {
-            return failed(format!("the head {head} is not a commit in the storage"));
-        }
-        self.run_ok(
+        let (storage, _) = self.storage()?;
+        let ours = format!("refs/weforge/proposals/{id}/head");
+        self.read(
             "git",
-            &["update-ref".into(), ours.clone(), head.to_string()],
+            &["fetch", "--no-tags", &storage, &format!("+{head}:{ours}")],
         )?;
         Ok(ours)
-    }
-
-    /// The commit `name` (a ref or a commit's ID) names in the repository, or
-    /// `None` where it names none.
-    fn commit_of(&self, name: &str) -> Result<Option<String>> {
-        let args = [
-            "rev-parse".into(),
-            "--verify".into(),
-            "--quiet".into(),
-            format!("{name}^{{commit}}"),
-        ];
-        let output = self.run("git", &args, &[1])?;
-        if output.status == 1 {
-            return Ok(None);
-        }
-        Ok(Some(output.stdout.trim().to_string()))
     }
 
     /// The DIDs of the repository's delegates, as `rad inspect --delegates`
     /// prints them: one a line, the DID before any alias.
     fn delegates(&self) -> Result<Vec<String>> {
-        let output = self.run_ok("rad", &["inspect".into(), "--delegates".into()])?;
-        Ok(output
-            .stdout
+        Ok(self
+            .read("rad", &["inspect", "--delegates"])?
             .lines()
             .filter_map(|line| line.split_whitespace().next())
             .filter_map(|did| did_of(&Value::String(did.to_string())))
             .collect())
     }
 
-    /// Record the factory's review of the patch at `head`, as the review's
-    /// record, on the revision whose commit is that head, under the factory's
-    /// identity. A patch that is not open is refused with its status, and a
-    /// `head` that is not the patch's own is refused `head-moved`, so that a
-    /// review is never written on a head an owner has replaced.
-    fn review(
-        &self,
-        id: &str,
-        head: &str,
-        verdict: &str,
-        fingerprint: &str,
-        body_file: &str,
-    ) -> Result<Value> {
-        if !is_full_sha(id) {
-            return failed("a full patch ID is required");
-        }
-        if !is_full_sha(head) {
-            return failed("a full head commit SHA is required");
-        }
-        let flag = match verdict {
-            "accept" => "--accept",
-            "reject" => "--reject",
-            other => return failed(format!("a verdict is accept or reject, not {other:?}")),
-        };
-        if fingerprint.len() != 64
-            || !fingerprint
-                .bytes()
-                .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
-        {
-            return failed("a fingerprint is 64 lower-case hex digits");
-        }
-        let body = fs::read_to_string(body_file)
-            .map_err(|error| ForgeError::Failed(format!("{body_file}: {error}")))?;
-        let patch = self.patch(id)?;
-        let (state, _) = self.state_of(&patch)?;
-        if state["status"] != "open" {
-            return Err(ForgeError::Refused(
-                state["status"].as_str().unwrap_or_default().to_string(),
-            ));
-        }
-        if state["head"] != head {
-            return Err(ForgeError::Refused("head-moved".into()));
-        }
-        let revisions = field(&patch, "revisions")?;
-        let timeline = field(&patch, "timeline")?
-            .as_array()
-            .ok_or_else(|| ForgeError::Failed("'timeline' is not a list".into()))?;
-        let Some(revision) = timeline
-            .iter()
-            .rev()
-            .filter_map(Value::as_str)
-            .find(|entry| {
-                revisions
-                    .get(entry)
-                    .is_some_and(|r| r.get("oid").and_then(Value::as_str) == Some(head))
-            })
+    /// The repository's storage under `RAD_HOME`, and the ID of the node the
+    /// `rad` remote pushes as.
+    fn storage(&self) -> Result<(String, String)> {
+        let url = self.read("git", &["config", "--get", "remote.rad.pushurl"])?;
+        let Some((rid, nid)) = url
+            .strip_prefix("rad://")
+            .and_then(|rest| rest.split_once('/'))
+            .filter(|(rid, nid)| is_plain(rid) && is_plain(nid))
         else {
-            return failed(format!("patch has no revision at {head}"));
+            return failed(format!("the rad remote names no push namespace: {url}"));
         };
-        let record = review_record(verdict, head, fingerprint, &body);
-        let write = [
-            "patch",
-            "review",
-            id,
-            "--revision",
-            revision,
-            flag,
-            "-m",
-            &record,
-        ]
-        .map(String::from);
-        self.run_ok("rad", &write)?;
-        Ok(json!({"announced": self.announce()}))
+        let home = self
+            .env
+            .get(&OsString::from("RAD_HOME"))
+            .map(PathBuf::from)
+            .unwrap_or_default();
+        let storage = home.join("storage").join(rid);
+        Ok((storage.display().to_string(), nid.to_string()))
     }
 
-    /// The reviews written on the patch, each revision's in the timeline's
-    /// order: the verdict, the head and the fingerprint its record gives, or,
-    /// where its text is no record, Radicle's verdict, its revision's commit
-    /// and no fingerprint; its author; and whether it counts (written by the
-    /// factory or a delegate). A closed patch reads as an open one.
-    fn reviews(&self, id: &str) -> Result<Value> {
-        let patch = self.patch(id)?;
-        let factory = self.factory_did()?;
-        let delegates = self.delegates()?;
-        let revisions = field(&patch, "revisions")?;
-        let timeline = field(&patch, "timeline")?
-            .as_array()
-            .ok_or_else(|| ForgeError::Failed("'timeline' is not a list".into()))?;
-        let mut found = Vec::new();
-        for revision in timeline
-            .iter()
-            .filter_map(Value::as_str)
-            .filter_map(|entry| revisions.get(entry))
-            .filter(|r| !r.is_null())
-        {
-            let Some(reviews) = revision.get("reviews").and_then(Value::as_object) else {
-                continue;
-            };
-            for review in reviews.values().filter(|r| !r.is_null()) {
-                let author = did_of(field(review, "author")?)
-                    .ok_or_else(|| ForgeError::Failed("a review has no author".into()))?;
-                let text = last_text(review.get("summary"), "");
-                let (verdict, head, fingerprint) = match read_review_record(&text) {
-                    Some((verdict, head, fingerprint)) => {
-                        (json!(verdict), json!(head), json!(fingerprint))
-                    }
-                    None => (
-                        review["verdict"].clone(),
-                        field(revision, "oid")?.clone(),
-                        Value::Null,
-                    ),
-                };
-                let counts = author == factory || delegates.contains(&author);
-                found.push(json!({
-                    "verdict": verdict,
-                    "head": head,
-                    "fingerprint": fingerprint,
-                    "author": author,
-                    "counts": counts,
-                }));
-            }
+    /// The repository's storage, and `r` within the namespace of the node the
+    /// `rad` remote pushes as.
+    fn storage_ref(&self, r: &str) -> Result<(String, String)> {
+        let (storage, nid) = self.storage()?;
+        Ok((storage, format!("refs/namespaces/{nid}/{r}")))
+    }
+
+    /// The commit `r` names in the forge's storage, or `None` when it is absent.
+    fn stored(&self, storage: &str, r: &str) -> Result<Option<String>> {
+        let args = ["--git-dir", storage, "rev-parse", "--verify", "--quiet", r];
+        let output = self.run("git", &args, &[1])?;
+        Ok((output.status == 0).then(|| output.stdout.trim().to_string()))
+    }
+}
+
+impl Adapter for Radicle {
+    fn default_branch(&self) -> Result<Value> {
+        let branch = self.default_branch_name()?;
+        // Keep the canonical tip separate from branches used by callers.
+        let r = format!("refs/weforge/default-branch/{branch}");
+        let refspec = format!("refs/heads/{branch}:{r}");
+        self.read("git", &["fetch", "--no-tags", "rad", &refspec])?;
+        let head = self.read(
+            "git",
+            &["rev-parse", "--verify", &format!("{r}^{{commit}}")],
+        )?;
+        Ok(json!({"branch": branch, "head": head}))
+    }
+
+    fn state(&self, id: &str, fetch: bool) -> Result<Value> {
+        let mut state = self.state_of(&self.patch(id)?)?;
+        if fetch {
+            let head = state["head"].as_str().unwrap_or_default();
+            state["fetched"] = json!(self.fetch_head(id, head)?);
         }
-        Ok(json!({"reviews": found}))
+        Ok(state)
     }
 
-    fn propose(
-        &self,
-        head: &str,
-        base: &str,
-        title: &str,
-        body_file: &str,
-        id: Option<&str>,
-        lease: Option<&str>,
-    ) -> Result<Value> {
+    fn propose(&self, proposal: &Proposal) -> Result<Value> {
+        // The branch is GitHub's: a patch is made from none.
+        let &Proposal {
+            head,
+            base,
+            title,
+            body_file,
+            id,
+            lease,
+            branch: _,
+        } = proposal;
         if !is_full_sha(head) {
             return failed("a full head commit SHA is required");
         }
@@ -689,45 +402,34 @@ impl Radicle {
         // with repeated options and fold wrapped lines within each paragraph.
         let body = fs::read_to_string(body_file)
             .map_err(|error| ForgeError::Failed(format!("{body_file}: {error}")))?;
-        let body = body.replace("\r\n", "\n").replace('\r', "\n");
         let break_between = Regex::new(r"\n\s*\n").expect("a regex");
         let mut messages = vec![unquoted(title)];
         for part in break_between.split(body.trim()) {
             if !part.trim().is_empty() {
-                messages.push(unquoted(splitlines(part).join(" ").trim()));
+                let folded = part.lines().collect::<Vec<_>>().join(" ");
+                messages.push(unquoted(folded.trim()));
             }
         }
         let options: Vec<String> = messages
             .iter()
-            .flat_map(|message| ["-o".to_string(), format!("patch.message={message}")])
+            .map(|message| format!("patch.message={message}"))
             .collect();
-        let mut push: Vec<String> = vec!["-o".into(), "no-sync".into()];
+        let options: Vec<&str> = options
+            .iter()
+            .flat_map(|option| ["-o", option.as_str()])
+            .collect();
         let patch_id = if let Some(id) = id {
-            let old = self.state(id)?;
-            if old["status"] != "open" {
-                return Err(ForgeError::Refused(
-                    old["status"].as_str().unwrap_or_default().to_string(),
-                ));
-            }
+            let old = self.state(id, false)?;
+            require_open(&old)?;
             let present = old["head"].as_str().unwrap_or_default();
             // The push replaces the factory's own ref and nothing else. What
             // the patch has as its head may be the owner's revision, which the
             // factory did not make and replaces never.
-            let (storage, own_ref) = self.storage_ref(&format!("refs/heads/patches/{id}"))?;
+            let branch = format!("refs/heads/patches/{id}");
+            let (storage, own_ref) = self.storage_ref(&branch)?;
             let own = self.stored(&storage, &own_ref)?;
-            let descends = self
-                .run(
-                    "git",
-                    &[
-                        "merge-base".into(),
-                        "--is-ancestor".into(),
-                        present.into(),
-                        head.into(),
-                    ],
-                    &[1],
-                )?
-                .status
-                == 0;
+            let ancestry = ["merge-base", "--is-ancestor", present, head];
+            let descends = self.run("git", &ancestry, &[1])?.status == 0;
             let git_lease = if descends {
                 // Work on top of a head that is not the factory's own
                 // replaces only the commit the factory's own ref holds.
@@ -741,37 +443,24 @@ impl Radicle {
             } else {
                 return Err(ForgeError::ProposalMoved(present.to_string()));
             };
-            if let Some(git_lease) = git_lease {
-                push.push(format!(
-                    "--force-with-lease=refs/heads/patches/{id}:{git_lease}"
-                ));
-            }
-            push.extend(options);
-            push.push("rad".into());
-            push.push(format!("{head}:refs/heads/patches/{id}"));
+            let forced = git_lease.map(|held| format!("--force-with-lease={branch}:{held}"));
+            let refspec = format!("{head}:{branch}");
+            let mut push: Vec<&str> = forced.iter().map(String::as_str).collect();
+            push.extend(&options);
+            push.extend(["rad", &refspec]);
             self.push(&push)?;
-            let mut edit = vec!["patch".to_string(), "edit".into(), id.into()];
-            edit.extend(messages.iter().flat_map(|m| ["-m".to_string(), m.clone()]));
-            self.run_ok("rad", &edit)?;
+            let mut edit = vec!["patch", "edit", id];
+            edit.extend(messages.iter().flat_map(|m| ["-m", m.as_str()]));
+            self.read("rad", &edit)?;
             id.to_string()
         } else {
-            let base_oid = self
-                .run_ok(
-                    "git",
-                    &[
-                        "rev-parse".into(),
-                        "--verify".into(),
-                        format!("{base}^{{commit}}"),
-                    ],
-                )?
-                .stdout
-                .trim()
-                .to_string();
-            push.push("-o".into());
-            push.push(format!("patch.base={base_oid}"));
-            push.extend(options);
-            push.push("rad".into());
-            push.push(format!("{head}:refs/patches"));
+            let commit = format!("{base}^{{commit}}");
+            let base_oid = self.read("git", &["rev-parse", "--verify", &commit])?;
+            let base_option = format!("patch.base={base_oid}");
+            let refspec = format!("{head}:refs/patches");
+            let mut push = vec!["-o", &base_option];
+            push.extend(&options);
+            push.extend(["rad", &refspec]);
             let result = self.push(&push)?;
             let ansi = Regex::new(r"\x1b\[[0-?]*[ -/]*[@-~]").expect("a regex");
             let output = ansi
@@ -782,37 +471,25 @@ impl Radicle {
                 return failed("patch push succeeded but did not report a full patch ID");
             };
             let patch_id = found[1].to_string();
-            self.run_ok("rad", &["patch".into(), "set".into(), patch_id.clone()])?;
+            self.read("rad", &["patch", "set", &patch_id])?;
             patch_id
         };
         Ok(json!({"id": patch_id, "revision": head, "announced": self.announce()}))
     }
 
     fn merge(&self, id: &str, tested: Option<&str>) -> Result<Value> {
-        let state = self.state(id)?;
+        let state = self.state(id, false)?;
         if state["status"] == "merged" {
             return Ok(json!({"merged_commit": state["merged_commit"]}));
         }
-        if state["status"] != "open" {
-            return Err(ForgeError::Refused(
-                state["status"].as_str().unwrap_or_default().to_string(),
-            ));
-        }
+        require_open(&state)?;
         may_merge(&state, tested)?;
-        let target = self.default_branch()?["branch"]
-            .as_str()
-            .unwrap_or_default()
-            .to_string();
+        let target = self.default_branch_name()?;
         // Never force or retry this push. A rejected target needs a new
         // proposal revision, which is a separate caller action.
         let head = state["head"].as_str().unwrap_or_default();
-        self.push(&[
-            "-o".into(),
-            "no-sync".into(),
-            "rad".into(),
-            format!("{head}:refs/heads/{target}"),
-        ])?;
-        let merged = self.state(id)?;
+        self.push(&["rad", &format!("{head}:refs/heads/{target}")])?;
+        let merged = self.state(id, false)?;
         if merged["status"] != "merged" || merged["merged_commit"] != state["head"] {
             return failed("push succeeded but the forge did not confirm the expected merge");
         }
@@ -823,13 +500,8 @@ impl Radicle {
         if !is_full_sha(id) {
             return failed("a full patch ID is required");
         }
-        self.run_ok("rad", &["patch".into(), "delete".into(), id.into()])?;
-        self.push(&[
-            "-o".into(),
-            "no-sync".into(),
-            "rad".into(),
-            format!(":refs/heads/patches/{id}"),
-        ])?;
+        self.read("rad", &["patch", "delete", id])?;
+        self.push(&["rad", &format!(":refs/heads/patches/{id}")])?;
         Ok(json!({"announced": self.announce()}))
     }
 
@@ -850,12 +522,7 @@ impl Radicle {
                     "default-branch: only `merge` moves it".into(),
                 ));
             }
-            self.push(&[
-                "-o".into(),
-                "no-sync".into(),
-                "rad".into(),
-                format!("{r}:{r}"),
-            ])?;
+            self.push(&["rad", &format!("{r}:{r}")])?;
             return Ok(json!({"announced": self.announce()}));
         };
         if !is_full_sha(lease) {
@@ -869,27 +536,11 @@ impl Radicle {
         if held.as_deref() != Some(lease) {
             return Err(ForgeError::StaleLease(held));
         }
-        let local = self
-            .run_ok(
-                "git",
-                &[
-                    "rev-parse".into(),
-                    "--verify".into(),
-                    format!("{r}^{{commit}}"),
-                ],
-            )?
-            .stdout
-            .trim()
-            .to_string();
-        if !is_full_sha(&local) {
-            return failed(format!("{r} names no full commit SHA"));
-        }
-        self.push(&[
-            "-o".into(),
-            "no-sync".into(),
-            "rad".into(),
-            format!("+{r}:{r}"),
-        ])?;
+        let local = self.read(
+            "git",
+            &["rev-parse", "--verify", &format!("{r}^{{commit}}")],
+        )?;
+        self.push(&["rad", &format!("+{r}:{r}")])?;
         if self.stored(&storage, &stored_ref)?.as_deref() != Some(local.as_str()) {
             return failed("push succeeded but the forge did not confirm the replaced ref");
         }
@@ -920,14 +571,8 @@ impl Radicle {
             Some(held) if held != lease => return Err(ForgeError::StaleLease(Some(held))),
             Some(_) => {}
         }
-        let pushed = self.push(&[
-            "-o".into(),
-            "no-sync".into(),
-            format!("--force-with-lease={r}:{lease}"),
-            "rad".into(),
-            format!(":{r}"),
-        ]);
-        if let Err(error) = pushed {
+        let forced = format!("--force-with-lease={r}:{lease}");
+        if let Err(error) = self.push(&[&forced, "rad", &format!(":{r}")]) {
             return match self.stored(&storage, &stored_ref) {
                 Ok(None) => Ok(json!({"deleted": false})),
                 Ok(Some(held)) if held != lease => Err(ForgeError::StaleLease(Some(held))),
@@ -945,18 +590,18 @@ impl Radicle {
     fn branches(&self) -> Result<Value> {
         let default = self.default_branch_name()?;
         let (storage, prefix) = self.storage_ref("refs/heads/")?;
-        let listing = self.run_ok(
+        let listing = self.read(
             "git",
             &[
-                "--git-dir".into(),
-                storage.display().to_string(),
-                "for-each-ref".into(),
-                "--format=%(refname) %(objectname)".into(),
-                prefix.clone(),
+                "--git-dir",
+                &storage,
+                "for-each-ref",
+                "--format=%(refname) %(objectname)",
+                &prefix,
             ],
         )?;
         let mut branches = Vec::new();
-        for line in listing.stdout.lines().filter(|line| !line.is_empty()) {
+        for line in listing.lines() {
             let Some((name, head)) = line
                 .split_once(' ')
                 .and_then(|(r, head)| Some((r.strip_prefix(prefix.as_str())?, head)))
@@ -973,117 +618,97 @@ impl Radicle {
         Ok(json!({"branches": branches}))
     }
 
-    /// The repository's storage under `RAD_HOME`, and the ID of the node the
-    /// `rad` remote pushes as.
-    fn storage(&self) -> Result<(PathBuf, String)> {
-        let url = self
-            .run_ok(
-                "git",
-                &["config".into(), "--get".into(), "remote.rad.pushurl".into()],
-            )?
-            .stdout
-            .trim()
-            .to_string();
-        let Some((rid, nid)) = url
-            .strip_prefix("rad://")
-            .and_then(|rest| rest.split_once('/'))
-            .filter(|(rid, nid)| is_plain(rid) && is_plain(nid))
-        else {
-            return failed(format!("the rad remote names no push namespace: {url}"));
-        };
-        let home = self
-            .env
-            .get(&OsString::from("RAD_HOME"))
-            .map(PathBuf::from)
-            .unwrap_or_default();
-        Ok((home.join("storage").join(rid), nid.to_string()))
-    }
-
-    /// The repository's storage, and `r` within the namespace of the node the
-    /// `rad` remote pushes as.
-    fn storage_ref(&self, r: &str) -> Result<(PathBuf, String)> {
-        let (storage, nid) = self.storage()?;
-        Ok((storage, format!("refs/namespaces/{nid}/{r}")))
-    }
-
-    /// The commit `r` names in the forge's storage, or `None` when it is absent.
-    fn stored(&self, storage: &Path, r: &str) -> Result<Option<String>> {
-        let args = [
-            "--git-dir".to_string(),
-            storage.display().to_string(),
-            "rev-parse".into(),
-            "--verify".into(),
-            "--quiet".into(),
-            r.into(),
-        ];
-        let output = self.run("git", &args, &[1])?;
-        if output.status == 1 {
-            return Ok(None);
-        }
-        let commit = output.stdout.trim().to_string();
-        if !is_full_sha(&commit) {
-            return failed(format!("the forge's storage names no full commit for {r}"));
-        }
-        Ok(Some(commit))
-    }
-}
-
-impl Adapter for Radicle {
-    fn default_branch(&self) -> Result<Value> {
-        self.default_branch()
-    }
-
-    fn state(&self, id: &str, fetch: bool) -> Result<Value> {
-        if fetch {
-            self.state_fetched(id)
-        } else {
-            self.state(id)
-        }
-    }
-
-    fn propose(&self, proposal: &Proposal) -> Result<Value> {
-        self.propose(
-            proposal.head,
-            proposal.base,
-            proposal.title,
-            proposal.body_file,
-            proposal.id,
-            proposal.lease,
-        )
-    }
-
-    fn merge(&self, id: &str, head: Option<&str>) -> Result<Value> {
-        self.merge(id, head)
-    }
-
-    fn delete(&self, id: &str) -> Result<Value> {
-        self.delete(id)
-    }
-
-    fn push_ref(&self, r: &str, lease: Option<&str>) -> Result<Value> {
-        self.push_ref(r, lease)
-    }
-
-    fn delete_ref(&self, r: &str, lease: &str) -> Result<Value> {
-        self.delete_ref(r, lease)
-    }
-
-    fn branches(&self) -> Result<Value> {
-        self.branches()
-    }
-
+    /// Record the factory's review of the patch at `head`, as the review's
+    /// record, on the revision whose commit is that head, under the factory's
+    /// identity. A patch that is not open is refused with its status, and a
+    /// `head` that is not the patch's own is refused `head-moved`, so that a
+    /// review is never written on a head an owner has replaced.
     fn review(&self, id: &str, review: &Review) -> Result<Value> {
-        self.review(
+        let &Review {
+            head,
+            verdict,
+            fingerprint,
+            body_file,
+        } = review;
+        if !is_full_sha(head) {
+            return failed("a full head commit SHA is required");
+        }
+        let flag = match verdict {
+            "accept" => "--accept",
+            "reject" => "--reject",
+            other => return failed(format!("a verdict is accept or reject, not {other:?}")),
+        };
+        if fingerprint.len() != 64
+            || !fingerprint
+                .bytes()
+                .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+        {
+            return failed("a fingerprint is 64 lower-case hex digits");
+        }
+        let body = fs::read_to_string(body_file)
+            .map_err(|error| ForgeError::Failed(format!("{body_file}: {error}")))?;
+        let patch = self.patch(id)?;
+        let state = self.state_of(&patch)?;
+        require_open(&state)?;
+        if state["head"] != head {
+            return Err(ForgeError::Refused("head-moved".into()));
+        }
+        let revisions = in_order(&patch)?;
+        let Some((revision, _)) = revisions.iter().rev().find(|(_, r)| r["oid"] == head) else {
+            return failed(format!("patch has no revision at {head}"));
+        };
+        let record = review_record(verdict, head, fingerprint, &body);
+        let write = [
+            "patch",
+            "review",
             id,
-            review.head,
-            review.verdict,
-            review.fingerprint,
-            review.body_file,
-        )
+            "--revision",
+            revision,
+            flag,
+            "-m",
+            &record,
+        ];
+        self.read("rad", &write)?;
+        Ok(json!({"announced": self.announce()}))
     }
 
+    /// The reviews written on the patch, each revision's in the timeline's
+    /// order: the verdict, the head and the fingerprint its record gives, or,
+    /// where its text is no record, Radicle's verdict, its revision's commit
+    /// and no fingerprint; its author; and whether it counts (written by the
+    /// factory or a delegate). A closed patch reads as an open one.
     fn reviews(&self, id: &str) -> Result<Value> {
-        self.reviews(id)
+        let patch = self.patch(id)?;
+        let factory = self.factory_did()?;
+        let delegates = self.delegates()?;
+        let mut found = Vec::new();
+        for (_, revision) in in_order(&patch)? {
+            let reviews = revision["reviews"].as_object().into_iter().flatten();
+            for (_, review) in reviews.filter(|(_, r)| !r.is_null()) {
+                let author = did_of(field(review, "author")?)
+                    .ok_or_else(|| ForgeError::Failed("a review has no author".into()))?;
+                let text = last_text(review.get("summary"), "");
+                let (verdict, head, fingerprint) = match read_review_record(&text) {
+                    Some((verdict, head, fingerprint)) => {
+                        (json!(verdict), json!(head), json!(fingerprint))
+                    }
+                    None => (
+                        review["verdict"].clone(),
+                        field(revision, "oid")?.clone(),
+                        Value::Null,
+                    ),
+                };
+                let counts = author == factory || delegates.contains(&author);
+                found.push(json!({
+                    "verdict": verdict,
+                    "head": head,
+                    "fingerprint": fingerprint,
+                    "author": author,
+                    "counts": counts,
+                }));
+            }
+        }
+        Ok(json!({"reviews": found}))
     }
 }
 

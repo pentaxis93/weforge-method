@@ -124,5 +124,5 @@ with `--ephemeral`, and does not override a project the settings mark as
 untrusted. `--dangerously-bypass-hook-trust` runs enabled hooks without a saved
 hash for that run, the project's own hooks in the session's directory as well
 as any given on the command line. The pack's launches of Codex pass it in a
-city whose `capacity.toml` holds `[policy]`, so that the pack's own hooks run,
+city with a `capacity.toml`, so that the pack's own hooks run,
 as the pack's reference (`docs/reference.md`) says.

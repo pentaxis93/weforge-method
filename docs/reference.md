@@ -577,8 +577,7 @@ The `models-current` check warns of newer models, unknown configured models and 
 stale model list. The program reports facts;
 the Mayor decides what to lift or swap
 ([ADR 0026](adr/0026-a-city-s-capacity-is-its-subscriptions-burn-read-by-a-meter-shown-by-a-card-and-steered-by-the-mayor.md)).
-A route's proof belongs to a group on a model at its effort and is kept ready
-through the city's standing set
+A route's proof belongs to a kind on a model at its tier's effort
 ([ADR 0027](adr/0027-a-route-s-proof-belongs-to-a-pair-and-is-kept-standing.md)).
 
 Agents, orders and builds in a WeForge city write to the Mayor, never to

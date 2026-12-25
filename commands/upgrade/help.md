@@ -54,7 +54,7 @@ A reference that names no revision is refused.
 8. In each city with routes, the target's are led into the fragment before
    anything moves. Where they cannot be, nothing is switched.
 9. The profile moves to the target and the new routes are written alone. A city
-   whose table holds `[policy]` then runs `policy apply`, which reloads softly;
+   with a `capacity.toml` then runs `policy apply`, which reloads softly;
    any other reloads softly. Where Gas City, the supervisor's unit, or what the
    starter and `gc` hand the supervisor changed, the unit is restarted, keeping
    its sessions. An apply that fails fails the run. An apply, reload or restart

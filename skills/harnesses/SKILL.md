@@ -37,13 +37,13 @@ through the paid Gemini API, `gemini-api.md`.
   It answers with the provider and model of another family whose account has the
   most left, and until when; `antigravity` runs through agy. Where it says that
   none has room, wait for the reset it names or ask the Mayor.
-- See whether the city's policy routes the run. In a city whose
-  `capacity.toml` holds `[policy]`, the pack's shell hook refuses a command
-  that starts `claude` or `codex` directly. It passes a help or version query
-  only when the flag comes first, as `codex --help`, and refuses
-  `codex exec --help`. Such a run goes through the pack, which sets the model
-  and effort from the work's kind and refuses them on the command line; the
-  rest of a harness file's form follows `--`:
+- See whether the city's policy routes the run. In a city with a
+  `capacity.toml`, the pack's shell hook refuses a command that starts `claude`
+  or `codex` directly. It passes a help or version query only when the flag
+  comes first, as `codex --help`, and refuses `codex exec --help`. Such a run
+  goes through the pack, which sets the model and effort from the work's kind
+  and refuses them on the command line; the rest of a harness file's form
+  follows `--`:
 
   ```sh
   gc weforge-method policy run review --provider codex -- \
@@ -52,12 +52,10 @@ through the paid Gemini API, `gemini-api.md`.
     -p --permission-mode plan "$PROMPT" </dev/null
   ```
 
-  These two follow `gc weforge-method policy --help`, which has the rest; they
-  were not run here, since the city they were checked in had no `[policy]` on
-  2026-12-21.
-  Where the table holds none the hook is silent, and a session launches the
-  harness directly, in the forms its file gives. agy is launched directly in
-  either case.
+  These two follow `gc weforge-method policy --help`, which has the rest.
+  Where the city has no `capacity.toml` the hook is silent, and a session
+  launches the harness directly, in the forms its file gives. agy is launched
+  directly in either case.
 - The installed help is authoritative: `agy --help`, `codex exec --help`,
   `claude --help`. Each file names the version its facts were checked on;
   where the installed version differs, check again a fact the run depends on.

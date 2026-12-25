@@ -162,16 +162,13 @@ name of its account; it lists those names where it does not know one. Where it
 says none has room, ask the Mayor by mail with `--notify`, naming the excluded
 families, and wait as section 5 says.
 
-**Model and effort.** In a city whose `capacity.toml` holds `[policy]`,
-`weforge-method.harnesses` says which providers are started through the pack
-and which directly. Through the pack the harness command is `gc weforge-method
-policy run critique --provider <provider> --city "$CITY" -- <read-only
-arguments>`, which refuses a model or an effort. Directly, it is the harness's
-own command, with the model and effort that `gc weforge-method policy resolve
-critique --provider <provider> --city "$CITY"` names. Without `[policy]` it is
-the harness's own command, with the review group's model and effort as
-`gc weforge-method route show` reports them; fall back to another model of the
-group only where `route show` reports the pair proven.
+**Model and effort.** `weforge-method.harnesses` says which providers are
+started through the pack and which directly. Through the pack the harness
+command is `gc weforge-method policy run critique --provider <provider> --city
+"$CITY" -- <read-only arguments>`, which refuses a model or an effort. Directly,
+it is the harness's own command, with the model and effort that `gc
+weforge-method policy resolve critique --provider <provider> --city "$CITY"`
+names.
 
 **The run.** Write the review's brief, as part 4 of the derivation skill says,
 to `<scratch>/<slug>/review-<n>-prompt.md`. It gives the session's own record

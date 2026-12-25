@@ -375,8 +375,8 @@ continuation formula, which the city's prompt names in its section on this
 city, in the line "Its methodology's continuation formula is `<name>`".
 
 Assign the part's build before you sling it: run `gc weforge-method route
-assign <part>`, and for upkeep `route assign city`, in place of moving a group
-between providers. It chooses the providers by what each account has left,
+assign <part>`, and for upkeep `route assign city`. It chooses the providers by
+what each account has left,
 implementing on the one with the most and reviewing on another, and prints each
 meter's word. Name a provider with `--implement` or `--review`, or move a kind
 with `--move <kind>=<up|down>`, only for a reason, which `--reason` records on
@@ -632,10 +632,10 @@ gives it one. If the hand is lost, close or return the batch's bead.
 A proof belongs to a pair, a kind on a model at its tier's effort, through one
 formula, on a provider's harness, its command and that command's version. It
 covers the kind's roles that the formula routes to and holds in every rig. A
-proof recorded for a group is read as the proof of the kind that took the
-group's roles, and the janitor's as upkeep's. `route show` lists each kind with
-its tier, each provider's model at that tier and its standing, so read a pair's
-standing there; it gates `route assign`, which chooses only among proven pairs.
+proof recorded for `janitor` is read as upkeep's. `route show` lists each kind
+with its tier, each provider's model at that tier and its standing, so read a
+pair's standing there; it gates `route assign`, which chooses only among proven
+pairs.
 A pair is proven by a closed city-scope `route-proof` task naming it, closed on
 a merge with `weforge.capacity.proof.result=proved`: the pair at its effort in
 `weforge.capacity.proof.pairs`, the merge in `weforge.capacity.proof.merge`,
@@ -688,8 +688,7 @@ reload the routes beneath them. `route show` warns when a closed proof's
 entries remain.
 
 A kind's tier on each provider is what stands ready: the table gives a kind
-one model on a provider, and a group's range and a standing set of models do not
-exist for a city whose table names kinds. Where those pairs are due a smoke test
+one model on a provider. Where those pairs are due a smoke test
 or unproven, prove them with the next smallest ready parts, one run at a time;
 these are parts the city was going to build, and the proof costs only that each
 is slung alone. Prove another pair when you want it. A provider's command

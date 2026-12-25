@@ -83,7 +83,7 @@ count() { d=$(mktemp -d); git archive "$1" src tests | tar -x -C "$d"
   find "$d/src" -name '*.rs' ! -path '*/tests/*' ! -name tests.rs -exec \
     awk 'FNR==1{t=0} /^#\[cfg\(test\)\]/{t=1} !t && NF' {} + | wc -l
   find "$d" -name '*.rs' -exec awk NF {} + | wc -l; rm -r "$d"; }
-count "$(git merge-base origin/main HEAD)"; count HEAD
+git fetch origin main && count "$(git merge-base origin/main HEAD)" && count HEAD
 ```
 
 The first line's growth is the source's. The second's, less the first's, is the
@@ -697,7 +697,8 @@ that is a harness's `name`. In `src/hand.rs`:
 
 - `reachable(table, city)` gives the first provider of the table that has models
   and a reachable hand: `resolve::launch_provider`, whose `own` is
-  `resolve::city_provider(city)`, then the others by name.
+  `resolve::city_provider(city)`, empty where the city names none, then the others
+  by name.
 - `plan_start` chooses the provider before it resolves the kind, since `--move`
   must be judged on the provider the hand will have. That is the kind's own, its
   tie or else the city's. Where the hand is not `Works: alone` and that one has no
@@ -856,13 +857,15 @@ the spec's own Library section. The record lists no correction to the catalogue.
 
 ## The outside review
 
-Two rounds, 2026-12-25, by Gemini 4 Neon (`gemini-4-neon-high`, as every step of
+Three readings, 2026-12-25, by Gemini 4 Neon (`gemini-4-neon-high`, as every step of
 each run's own record shows), reading only. The first read `64da0a6c`, held the
 elegance gate and found thirteen faults, five of them blocking. The second read
 only the revision, `d58931ea`, found the five cured, and brought five more, two
-of them blocking. The verdict each time was approvable after revision. All
-eighteen are settled in the tasks they concern; no round has read the last
-revision.
+of them blocking. Both said approvable after revision. The third read what changed
+after that, to `d1e2af2d`, with the bound's new measure in it, and said
+approvable. Its two minor findings are cured: a city that names no provider
+(11.7), and a fetch before the count ("Its size"). Every finding is settled in the
+task it concerns.
 
 **The gate.** Three cuts are made: a table that repeated the spec's three claims,
 a share of lines for each task, and what `Providers` carried beyond the appended

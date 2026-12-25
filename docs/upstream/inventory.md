@@ -331,7 +331,7 @@ does. It ships no role: its one agent is the control dispatcher.
 | `nudge-on-route` | `bead.updated` | Nudges the agent a bead was just routed to. | The target, by nudge |
 | `cascade-nudge-on-blocker-close` | `bead.closed` | Nudges the assignee of each bead a closed bead was blocking. | The assignee, by nudge |
 | `nudge-mail-sweep` | every 5 min | Closes delivered nudges and read mail past their time. | No one |
-| `order-tracking-sweep` | every minute | Closes tracking records of orders that never finished, and deletes every closed one past its age, without a limit. | No one |
+| `order-tracking-sweep` | every minute | Closes tracking records of orders that never finished, and deletes every closed one past its age beyond each order's last ten, with no batch limit. | No one |
 | `jsonl-export` | every 15 min | Exports each scope to a git archive; halts when the count of records jumps. | `escalate.sh` on a jump or three failed pushes |
 | `prune-branches` | every 6 h | Deletes merged `gc/*` branches in each rig. | No one |
 

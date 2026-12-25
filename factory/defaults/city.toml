@@ -94,9 +94,9 @@ name = "gate-sweep"
 interval = "2m"
 
 # Gas City's order-tracking sweep every 5 minutes, not every minute, for the
-# cost it saves: each run lists each order store whole and reads its tracking
-# rows' dependencies. The controller closes a dead run's row by itself, and a
-# row past the 6 hours below goes up to 5 minutes later.
+# cost it saves: each run reads every scope's tracking rows, open and closed.
+# The controller closes a dead run's row by itself, and a row past the 6 hours
+# below goes up to 5 minutes later.
 [[orders.overrides]]
 name = "order-tracking-sweep"
 interval = "5m"

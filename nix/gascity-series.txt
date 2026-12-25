@@ -11,3 +11,4 @@ completions-sweep
 7809
 rig-roster
 open-once
+doctor-reads

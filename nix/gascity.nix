@@ -128,6 +128,8 @@ rec {
     # The release line's rig-roster case runs by name, and its config.LoadRigs
     # cases with internal/config; the open-once cases are in the `Demand`
     # selection.
+    # The release line's doctor-reads patch is upstream's #7340: its memo's
+    # cases and those of the two checks it changed run by name.
     # Release's two skipped tests match the selection by name and resolve a provider
     # through /bin/echo. Main adds StagesUninstalledMergeableCodexHook with
     # the same provider fixture, so its skip also names that test.
@@ -152,6 +154,8 @@ rec {
       ${lib.optionalString (!main) "go test -count=1 -v ./cmd/gc -run '^(TestEventExportConfiguredReadsTheSupervisorsConfig|TestCompletionsDeltaPassReadsNoStoreWithoutAnExport|TestBeadCopyDifferenceWitnessesEveryDurableField)$'"}
       ${lib.optionalString (!main) "go test -count=1 -v ./internal/beads -run '^(TestCachingStoreOverBdLiveOpenSkipsParkedRows|TestBdStoreStatusMapping)$'"}
       ${lib.optionalString (!main) "go test -count=1 -v ./cmd/gc -run '^TestProviderScopeOwnershipKeyDoesNotComposeTheCity$'"}
+      ${lib.optionalString (!main) "go test -count=1 -v ./cmd/gc -run '^(TestDoctorBdReadMemo|TestBdReadMemo|TestWithBdReadMemo|TestDoctorRoutedToForks|TestV2RoutedToNamespaceCheck|TestHoldLabelConventionsCheck)'"}
+      ${lib.optionalString (!main) "go test -count=1 -v ./internal/doctor -run '^TestDoctorBeforeFixPrecedesFixAndVerify$'"}
       ${lib.optionalString main "go test -count=1 -v ./internal/beads -run '^(TestNativeReadParityConformance|TestNativeDoltStoreConvertsDefaultPriorityAsP2|TestNativeDoltCreatedFormFollowsTheStore|TestZombieLadder.*)$'"}
       ${lib.optionalString main "go test -count=1 -v ./cmd/gc -run '^TestProxiedReopenEscalationLadder$'"}
       ${lib.optionalString main "patchShebangs internal/bootstrap/packs/core/assets/scripts/spawn-storm-detect.sh"}

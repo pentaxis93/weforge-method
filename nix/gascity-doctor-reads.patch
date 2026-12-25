@@ -1,0 +1,1617 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Julian Knutsen <julianknutsen@users.noreply.github.com>
+Date: Sat, 10 Oct 2026 06:22:25 +0000
+Subject: [PATCH] perf(doctor): share identical bd reads within one gc doctor
+ run (~3x faster) (#7340)
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+## Summary
+
+Found while profiling acceptance tests: `gc doctor` on a started city
+made 254 bd and 522 git calls (~48 s). Doctor itself forks ~5 git
+processes; the rest of the git calls come from inside bd (`git
+rev-parse`, `git config user.name` on every start). The bd calls were
+mostly the same read repeated — e.g. `pool-idle-routed-work` listed
+every session once per agent template per scope (74 calls),
+`v2-routed-to-namespace` re-read every wisp once per route (60).
+
+- `cmd/gc/doctor_bd_read_memo.go`: during one doctor run, a repeated
+identical successful `bd list|query|ready|show` on the same store is
+answered from the first read; concurrent identical reads share one call;
+failures are never replayed; any write or unrecognized command clears
+the cache. Enabled only by `gc doctor`, only for the city it inspects. A
+`Doctor.BeforeFix` hook clears it before each fix and its re-check.
+Within a run the cache is a snapshot: once a question is answered, later
+checks asking it get that answer even if the controller or an agent has
+written to the ledger since. A doctor report has never been an atomic
+snapshot, and every cached answer is still from within the run: each run
+starts with an empty cache.
+- `v2-routed-to-namespace` and `hold-label-conventions` list each
+store's non-closed beads once (`ListQuery{AllowScan: true}`) and match
+routes and retired labels in memory, so their bd reads no longer grow
+with the number of routes or labels. Both issue the same query against
+the same per-run store, so the cache can answer the second without
+another bd fork. If a store's listing fails, even partially, that scope
+is reported as unknown (`hold-label-conventions`) or skipped
+(`v2-routed-to-namespace`), never OK.
+- nogo `unparam` cleanup of `reportUnknownDoctorChecks` (flagged once
+the package changed).
+
+## Results (started city, 1 rig, 3 runs each)
+| | before | after |
+|---|---|---|
+| bd calls | 254 | 126 |
+| git calls | 522 | 266 |
+| wall time | ~47.8 s | ~16.8 s |
+
+Acceptance on rbe-west: ProxiedDefaultRig `doctor-green-with-rig` 53–79
+s → ~15 s; `TestBeadsProxiedDefaultRig` 91–141 s → 47–58 s.
+
+## Test plan
+- [x] `TestDoctorBdReadMemoReportIsByteIdentical`: real checks, real bd
+stores over a fake bd, city + rig, healthy and broken states — text and
+JSON reports byte-identical with/without the cache and equal to a
+golden; `TestDoctorBdReadMemoFixSeesItsOwnWrites` for `--fix`;
+cache-rule unit tests (synctest)
+- [x] Review fixes: `TestDoctorBdReadMemoRereadsAfterAFixThatBypassesIt`
+(a fix that writes outside the cache),
+`TestBdReadMemoNeverSharesAFailedInFlightRead`
+- [x] List-once reads: `TestDoctorRoutedToForksDoNotScaleWithRoutes`,
+`TestV2RoutedToNamespaceCheckReadsEachStoreOnceWhateverTheRouteCount`,
+`TestHoldLabelConventionsCheckListsTheStoreOnce`
+- [x] Pre-push `bazel test //...` 232/232; acceptance ×3 before/after
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+## Update (b42414f977)
+
+- Rebased onto current main (the
+`TestEveryKeptBehaviorOfARegisteredArmHasAParityFixture` failure was
+fixed on main).
+- **`v2-routed-to-namespace` and `hold-label-conventions` now list each
+store once and match in memory**, following @csauer02's approach and
+measurement on a larger city (1 city + 3 rig stores, 215 routes: 1,720
+bd calls / 683.7 s → 8 calls / ~10 s) — thank you. Exact-match semantics
+unchanged; a store path shared by scopes is listed once and reported per
+scope. `hold-label-conventions` reports a listing error once instead of
+per label.
+- The per-route parallel map (and the panic/stop handling added in
+review commit 780ff934c1) had no remaining callers and was removed;
+replaced by `TestDoctorRoutedToForksDoNotScaleWithRoutes` (adding 200
+routes changes neither the report nor the bd call count) and
+`TestHoldLabelConventionsCheckListsTheStoreOnce`. Byte-identical golden
+report tests unchanged and passing.
+- Fresh 0-rig city: doctor-process bd calls 87 → 48.
+
+---------
+
+Co-authored-by: Claude Opus 5.5 (1M context) <noreply@anthropic.com>
+---
+ cmd/gc/bd_env.go                             |   8 +-
+ cmd/gc/cmd_doctor.go                         |  24 +-
+ cmd/gc/doctor_bd_read_memo.go                | 217 ++++++
+ cmd/gc/doctor_bd_read_memo_test.go           | 723 +++++++++++++++++++
+ cmd/gc/doctor_hold_label_conventions.go      |  37 +-
+ cmd/gc/doctor_hold_label_conventions_test.go |  28 +
+ cmd/gc/doctor_routed_to_checks.go            | 103 +--
+ cmd/gc/doctor_routed_to_checks_test.go       |  87 ++-
+ internal/doctor/doctor.go                    |  14 +
+ internal/doctor/doctor_test.go               |  45 ++
+ 10 files changed, 1175 insertions(+), 111 deletions(-)
+ create mode 100644 cmd/gc/doctor_bd_read_memo.go
+ create mode 100644 cmd/gc/doctor_bd_read_memo_test.go
+
+diff --git a/cmd/gc/bd_env.go b/cmd/gc/bd_env.go
+index f92fe6c574d1a8211384d1a74c809c2eff7223db..529560ee0a27ae16a1d97f6a285392cc37d0d392 100644
+--- a/cmd/gc/bd_env.go
++++ b/cmd/gc/bd_env.go
+@@ -304,7 +304,7 @@ func bdStoreForCity(dir, cityPath string) *beads.BdStore {
+ 	reapStaleBdExportJSONL(dir)
+ 	return beads.NewBdStoreWithPrefix(
+ 		dir,
+-		bdCommandRunnerForCity(cityPath),
++		withBdReadMemo(cityPath, bdCommandRunnerForCity(cityPath)),
+ 		issuePrefixForScope(dir, cityPath, cfg),
+ 		bdStoreOptionsForConfig(cfg)...,
+ 	)
+@@ -326,7 +326,7 @@ func bdStoreForRig(rigDir, cityPath string, cfg *config.City, knownPrefix ...str
+ 	reapStaleBdExportJSONL(rigDir)
+ 	return beads.NewBdStoreWithPrefix(
+ 		rigDir,
+-		bdCommandRunnerForRig(cityPath, cfg, rigDir),
++		withBdReadMemo(cityPath, bdCommandRunnerForRig(cityPath, cfg, rigDir)),
+ 		prefix,
+ 		bdStoreOptionsForConfig(cfg)...,
+ 	)
+@@ -431,7 +431,7 @@ func controlBdStoreForCity(dir, cityPath string, cfg *config.City) *beads.BdStor
+ 	reapStaleBdExportJSONL(dir)
+ 	return beads.NewBdStoreWithPrefix(
+ 		dir,
+-		controlBdCommandRunnerForCity(cityPath),
++		withBdReadMemo(cityPath, controlBdCommandRunnerForCity(cityPath)),
+ 		issuePrefixForScope(dir, cityPath, cfg),
+ 		bdStoreOptionsForConfig(cfg)...,
+ 	)
+@@ -450,7 +450,7 @@ func controlBdStoreForRig(rigDir, cityPath string, cfg *config.City, knownPrefix
+ 	reapStaleBdExportJSONL(rigDir)
+ 	return beads.NewBdStoreWithPrefix(
+ 		rigDir,
+-		controlBdCommandRunnerForRig(cityPath, cfg, rigDir),
++		withBdReadMemo(cityPath, controlBdCommandRunnerForRig(cityPath, cfg, rigDir)),
+ 		prefix,
+ 		bdStoreOptionsForConfig(cfg)...,
+ 	)
+diff --git a/cmd/gc/cmd_doctor.go b/cmd/gc/cmd_doctor.go
+index 64d5dbe51c249d53c28177445d1179597aae5615..ddb2ce9c9da833c36ab987990e90a5c3b7d2e561 100644
+--- a/cmd/gc/cmd_doctor.go
++++ b/cmd/gc/cmd_doctor.go
+@@ -622,6 +622,8 @@ func doDoctor(opts doctorOpts, stdout, stderr io.Writer) int {
+ 	// an abandoned check writes only to its own private buffer. A future caller
+ 	// that reuses a Doctor in-process must call Wait before releasing ctx.
+ 	d := &doctor.Doctor{CheckTimeout: opts.CheckTimeout}
++	// Identical bd reads are shared across this run's checks; see bdReadMemo.
++	defer installDoctorBdReadMemo(d, cityPath)()
+ 	ctx := &doctor.CheckContext{CityPath: cityPath, Verbose: opts.Verbose}
+ 	cfg, cfgErr := loadCityConfig(cityPath, stderr)
+ 	if cfgErr == nil {
+@@ -667,7 +669,8 @@ func doDoctor(opts doctorOpts, stdout, stderr io.Writer) int {
+ 	})
+ 	selected, unmatched := doctor.SelectChecks(registered, splitDoctorCheckNames(opts.Checks))
+ 	if len(unmatched) > 0 {
+-		return reportUnknownDoctorChecks(unmatched, registered, opts.JSON, stdout, stderr)
++		reportUnknownDoctorChecks(unmatched, registered, opts.JSON, stdout, stderr)
++		return 1
+ 	}
+ 	for _, check := range selected {
+ 		d.Register(check)
+@@ -731,8 +734,8 @@ type doctorBlockingFailure struct {
+ // and tells the caller what it could have asked for. Running the names that did
+ // match would be worse than erroring: a caller filtering doctor output by name
+ // reads a short result set as a clean one, so a single typo would report health
+-// nobody measured.
+-func reportUnknownDoctorChecks(unmatched []string, registered []doctor.Check, jsonOut bool, stdout, stderr io.Writer) int {
++// nobody measured. The caller exits 1.
++func reportUnknownDoctorChecks(unmatched []string, registered []doctor.Check, jsonOut bool, stdout, stderr io.Writer) {
+ 	names := doctor.CheckNames(registered)
+ 	message := unknownDoctorChecksMessage(unmatched, names)
+ 	if jsonOut {
+@@ -750,14 +753,13 @@ func reportUnknownDoctorChecks(unmatched []string, registered []doctor.Check, js
+ 		}); err != nil {
+ 			fmt.Fprintf(stderr, "gc doctor: %v\n", err) //nolint:errcheck // best-effort stderr
+ 		}
+-		return 1
++		return
+ 	}
+ 	fmt.Fprintf(stderr, "gc doctor: %s\n", message)                                //nolint:errcheck // best-effort stderr
+ 	fmt.Fprintf(stderr, "checks registered in this workspace (%d):\n", len(names)) //nolint:errcheck // best-effort stderr
+ 	for _, name := range names {
+ 		fmt.Fprintf(stderr, "  %s\n", name) //nolint:errcheck // best-effort stderr
+ 	}
+-	return 1
+ }
+ 
+ func unknownDoctorChecksMessage(unmatched, registered []string) string {
+@@ -1092,11 +1094,13 @@ func openStoreForCity(cityPath string) func(string) (beads.Store, error) {
+ // run, so the dozen-odd store-backed checks share one store per scope instead
+ // of each opening its own.
+ //
+-// A doctor run is a read-only snapshot of a city that is not being mutated
+-// underneath it, and no check closes the store it is handed, so reusing the
+-// handle is the same object lifetime the checks already assume. What it saves
+-// is the open: on a bd-backed scope that is a version probe, a config read and
+-// a custom-types read per check, all of them subprocesses.
++// No check closes the store it is handed, so reusing the handle is the same
++// object lifetime the checks already assume. What it saves is the open: on a
++// bd-backed scope that is a version probe, a config read and a custom-types
++// read per check, all of them subprocesses. A shared bd-backed handle also
++// shares its bd runner, which a doctor run memoizes (see bdReadMemo), so a
++// check repeating an earlier check's read may get that earlier answer rather
++// than a live re-read.
+ //
+ // Failures are memoized too. A store that could not be opened will not open on
+ // the next check either, and re-attempting it once per check is how one
+diff --git a/cmd/gc/doctor_bd_read_memo.go b/cmd/gc/doctor_bd_read_memo.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..3d581186a7a68bf3123efecf92c86d1339a18221
+--- /dev/null
++++ b/cmd/gc/doctor_bd_read_memo.go
+@@ -0,0 +1,217 @@
++package main
++
++import (
++	"strings"
++	"sync"
++
++	"github.com/gastownhall/gascity/internal/beads"
++	"github.com/gastownhall/gascity/internal/doctor"
++)
++
++// bdReadMemo shares identical read-only bd subprocess results across one
++// `gc doctor` run.
++//
++// Doctor's store-backed checks each ask their own questions, and many of them
++// ask the same ones: every per-template session lookup lists the whole
++// gc:session class, v2-routed-to-namespace and hold-label-conventions list the
++// same non-closed beads, and the session and migration checks re-list the same
++// open beads. On a bd-backed scope each
++// of those is two bd forks (the issues list plus the wisp query), and each bd
++// fork costs two git forks of its own, so a healthy one-rig city paid hundreds
++// of identical subprocesses per doctor run.
++//
++// The memo answers a repeated read with the bytes the first one returned, so
++// every check parses exactly the output it would have parsed had it forked bd
++// itself against the same state. It is deliberately narrow:
++//
++//   - only successful `bd list|query|ready|show` reads are kept; a failure is
++//     never replayed, so retries and error reporting are unchanged;
++//   - entries are per runner (that is, per opened store), because two runners
++//     for the same directory may carry different environments;
++//   - any other command through a memoized runner — a write, or anything this
++//     file does not recognize as read-only — drops every entry, as does
++//     invalidate(), which the doctor runner calls before each --fix
++//     remediation and before the re-run that verifies it.
++//
++// Within one run the memo is a snapshot: once a question has been answered,
++// every later check asking it gets that answer, even if the controller, an
++// agent or another process has written to the ledger since. Only this
++// process's own writes through a memoized runner, and invalidate(), refresh
++// it. A doctor report has never been an atomic snapshot, and every answer
++// here is still from within this run: each run starts with an empty memo.
++type bdReadMemo struct {
++	// cityPath is the city this doctor run inspects (normalized); stores
++	// opened for any other city get plain runners.
++	cityPath string
++
++	mu      sync.Mutex
++	gen     uint64
++	entries map[bdReadMemoKey]*bdReadMemoEntry
++	nextID  uint64
++}
++
++// bdReadMemoEntry is one read, in flight until done is closed. out is set
++// (and the entry kept) only when the read succeeded.
++type bdReadMemoEntry struct {
++	done chan struct{}
++	out  []byte
++	ok   bool
++}
++
++type bdReadMemoKey struct {
++	runner uint64
++	dir    string
++	name   string
++	args   string
++}
++
++// activeBdReadMemos holds the memo of each doctor run in progress, keyed by
++// the city it inspects. Only doDoctor installs one; every other gc command
++// opens stores with plain runners.
++var activeBdReadMemos sync.Map // normalized city path -> *bdReadMemo
++
++func newBdReadMemo(cityPath string) *bdReadMemo {
++	return &bdReadMemo{cityPath: normalizePathForCompare(cityPath), entries: map[bdReadMemoKey]*bdReadMemoEntry{}}
++}
++
++// installBdReadMemo makes m the memo every bd store opened for m's city from
++// now on uses, and returns a function that removes it again.
++func installBdReadMemo(m *bdReadMemo) (restore func()) {
++	activeBdReadMemos.Store(m.cityPath, m)
++	return func() { activeBdReadMemos.CompareAndDelete(m.cityPath, m) }
++}
++
++// installDoctorBdReadMemo makes the bd stores opened for cityPath during d's
++// run share identical reads (see bdReadMemo), and has d drop them before each
++// --fix remediation and before the re-run that verifies it. A fix may write
++// the ledger without going through those stores (a pack script does), so
++// without that hook the verification would be answered from reads taken
++// before the fix. It returns a function that removes the memo again.
++func installDoctorBdReadMemo(d *doctor.Doctor, cityPath string) (restore func()) {
++	memo := newBdReadMemo(cityPath)
++	d.BeforeFix = memo.invalidate
++	return installBdReadMemo(memo)
++}
++
++// invalidate drops every memoized read.
++func (m *bdReadMemo) invalidate() {
++	if m == nil {
++		return
++	}
++	m.mu.Lock()
++	m.gen++
++	clear(m.entries)
++	m.mu.Unlock()
++}
++
++// withBdReadMemo wraps run, a runner for a store of cityPath, with the active
++// doctor memo. It returns run unchanged when no doctor run is in progress or
++// the run in progress inspects a different city.
++func withBdReadMemo(cityPath string, run beads.CommandRunner) beads.CommandRunner {
++	if run == nil {
++		return run
++	}
++	m, ok := activeBdReadMemos.Load(normalizePathForCompare(cityPath))
++	if !ok {
++		return run
++	}
++	return m.(*bdReadMemo).wrap(run)
++}
++
++func (m *bdReadMemo) wrap(run beads.CommandRunner) beads.CommandRunner {
++	m.mu.Lock()
++	m.nextID++
++	id := m.nextID
++	m.mu.Unlock()
++	return func(dir, name string, args ...string) ([]byte, error) {
++		switch bdReadMemoClassify(name, args) {
++		case bdMemoCacheable:
++			return m.read(bdReadMemoKey{runner: id, dir: dir, name: name, args: strings.Join(args, "\x00")}, func() ([]byte, error) {
++				return run(dir, name, args...)
++			})
++		case bdMemoPassThrough:
++			return run(dir, name, args...)
++		default:
++			m.invalidate()
++			out, err := run(dir, name, args...)
++			m.invalidate()
++			return out, err
++		}
++	}
++}
++
++// read answers key from the memo, joining an identical read already in
++// flight, or runs it. Concurrent checks (and a check's own concurrent reads)
++// asking the same question therefore fork bd once. A failed read is never
++// shared: each caller that waited on it runs its own, exactly as it would have
++// without the memo.
++func (m *bdReadMemo) read(key bdReadMemoKey, run func() ([]byte, error)) ([]byte, error) {
++	m.mu.Lock()
++	if entry, ok := m.entries[key]; ok {
++		m.mu.Unlock()
++		<-entry.done
++		if entry.ok {
++			return append([]byte(nil), entry.out...), nil
++		}
++		return run()
++	}
++	entry := &bdReadMemoEntry{done: make(chan struct{})}
++	m.entries[key] = entry
++	gen := m.gen
++	m.mu.Unlock()
++
++	out, err := run()
++	m.mu.Lock()
++	switch {
++	case err != nil:
++		if m.entries[key] == entry {
++			delete(m.entries, key)
++		}
++	case m.gen != gen:
++		// A write (or a fix) landed while this read was in flight; its
++		// answer may predate the write, so it is not kept for later reads.
++	default:
++		entry.out = append([]byte(nil), out...)
++		entry.ok = true
++	}
++	m.mu.Unlock()
++	close(entry.done)
++	return out, err
++}
++
++type bdMemoClass int
++
++const (
++	bdMemoInvalidating bdMemoClass = iota
++	bdMemoCacheable
++	bdMemoPassThrough
++)
++
++// bdReadMemoClassify sorts one runner call. Only the bd read verbs the store
++// layer issues are cached; a few other read-only probes pass through without
++// disturbing the memo; everything else is treated as a possible write.
++func bdReadMemoClassify(name string, args []string) bdMemoClass {
++	if name != "bd" {
++		return bdMemoInvalidating
++	}
++	// Mode flags that only narrow what bd may do come before the verb.
++	// Both are bd global flags (internal/bdflags registers the full set);
++	// a list, query, ready or show led by any other flag is not cached.
++	for len(args) > 0 && (args[0] == "--readonly" || args[0] == "--sandbox") {
++		args = args[1:]
++	}
++	if len(args) == 0 {
++		return bdMemoInvalidating
++	}
++	switch args[0] {
++	case "list", "query", "ready", "show":
++		return bdMemoCacheable
++	case "version", "--version", "ping", "types", "where":
++		return bdMemoPassThrough
++	case "config":
++		if len(args) > 1 && (args[1] == "get" || args[1] == "list") {
++			return bdMemoPassThrough
++		}
++	}
++	return bdMemoInvalidating
++}
+diff --git a/cmd/gc/doctor_bd_read_memo_test.go b/cmd/gc/doctor_bd_read_memo_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..91491ea320de432270cdb35fbccb50ce7fd0b6e5
+--- /dev/null
++++ b/cmd/gc/doctor_bd_read_memo_test.go
+@@ -0,0 +1,723 @@
++package main
++
++import (
++	"bytes"
++	"encoding/json"
++	"errors"
++	"fmt"
++	"slices"
++	"strings"
++	"sync"
++	"sync/atomic"
++	"testing"
++	"testing/synctest"
++	"time"
++
++	"github.com/gastownhall/gascity/internal/beads"
++	"github.com/gastownhall/gascity/internal/config"
++	"github.com/gastownhall/gascity/internal/doctor"
++)
++
++// fixtureBd is a fake bd executable for one scope: it answers the list, query
++// and ready reads a BdStore issues from a fixed set of rows, applies
++// `update --set-metadata` writes, and counts every invocation. It filters on
++// the flags the doctor's store reads use, which is enough to drive the real
++// checks through a real BdStore.
++type fixtureBd struct {
++	mu    sync.Mutex
++	rows  []fixtureBdRow
++	calls atomic.Int64
++	// gate, when set, blocks every read until it is closed.
++	gate chan struct{}
++}
++
++type fixtureBdRow struct {
++	ID        string            `json:"id"`
++	Title     string            `json:"title"`
++	Status    string            `json:"status"`
++	IssueType string            `json:"issue_type"`
++	Assignee  string            `json:"assignee"`
++	Labels    []string          `json:"labels"`
++	Metadata  map[string]string `json:"metadata,omitempty"`
++	Ephemeral bool              `json:"ephemeral,omitempty"`
++	CreatedAt time.Time         `json:"created_at"`
++}
++
++func (f *fixtureBd) run(_ string, name string, args ...string) ([]byte, error) {
++	f.calls.Add(1)
++	if name != "bd" || len(args) == 0 {
++		return nil, fmt.Errorf("fixture bd: unexpected %s %v", name, args)
++	}
++	if f.gate != nil {
++		<-f.gate
++	}
++	f.mu.Lock()
++	defer f.mu.Unlock()
++	switch args[0] {
++	case "list":
++		return f.match(false, args[1:], nil)
++	case "query":
++		if len(args) < 3 {
++			return nil, fmt.Errorf("fixture bd: query without expression")
++		}
++		return f.match(true, args[3:], strings.Split(args[2], " AND "))
++	case "ready":
++		return []byte("[]"), nil
++	case "update":
++		return nil, f.update(args[1:])
++	}
++	return nil, fmt.Errorf("fixture bd: unsupported %v", args)
++}
++
++func (f *fixtureBd) update(args []string) error {
++	var id string
++	for i := 0; i < len(args); i++ {
++		switch {
++		case args[i] == "--set-metadata" && i+1 < len(args):
++			k, v, _ := strings.Cut(args[i+1], "=")
++			for j := range f.rows {
++				if f.rows[j].ID == id {
++					f.rows[j].Metadata[k] = v
++					return nil
++				}
++			}
++			return fmt.Errorf("fixture bd: no issue %q", id)
++		case !strings.HasPrefix(args[i], "-"):
++			id = args[i]
++		}
++	}
++	return fmt.Errorf("fixture bd: unsupported update %v", args)
++}
++
++func (f *fixtureBd) match(ephemeral bool, flags, clauses []string) ([]byte, error) {
++	var label, status, typ string
++	meta := map[string]string{}
++	all := false
++	for i := 0; i < len(flags); i++ {
++		flag := flags[i]
++		switch {
++		case strings.HasPrefix(flag, "--label="):
++			label = strings.TrimPrefix(flag, "--label=")
++		case strings.HasPrefix(flag, "--status="):
++			status = strings.TrimPrefix(flag, "--status=")
++		case strings.HasPrefix(flag, "--type="):
++			typ = strings.TrimPrefix(flag, "--type=")
++		case flag == "--metadata-field" && i+1 < len(flags):
++			k, v, _ := strings.Cut(flags[i+1], "=")
++			meta[k] = v
++			i++
++		case flag == "--all":
++			all = true
++		}
++	}
++	for _, clause := range clauses {
++		k, v, _ := strings.Cut(strings.TrimSpace(clause), "=")
++		switch k {
++		case "label":
++			label = v
++		case "status":
++			status = v
++		case "type":
++			typ = v
++		}
++	}
++	out := []fixtureBdRow{}
++	for _, row := range f.rows {
++		switch {
++		case row.Ephemeral != ephemeral,
++			label != "" && !slices.Contains(row.Labels, label),
++			status != "" && row.Status != status,
++			status == "" && !all && row.Status == "closed",
++			typ != "" && row.IssueType != typ:
++			continue
++		}
++		matched := true
++		for k, v := range meta {
++			if row.Metadata[k] != v {
++				matched = false
++			}
++		}
++		if matched {
++			out = append(out, row)
++		}
++	}
++	return json.Marshal(out)
++}
++
++// fixtureCity is a city plus one rig, each scope served by its own fixture bd,
++// shaped like the cities doctor sees in the field: bound PackV2 agents, a pool
++// template, session beads and routed work.
++type fixtureCity struct {
++	cityPath string
++	rigPath  string
++	cfg      *config.City
++	bds      map[string]*fixtureBd
++}
++
++func newFixtureCity(t *testing.T, broken bool) *fixtureCity {
++	t.Helper()
++	cityPath := t.TempDir()
++	rigPath := t.TempDir()
++	cfg := &config.City{
++		Agents: []config.Agent{
++			{Name: "dog", BindingName: "gastown"},
++			{Name: "polecat", Dir: "repo", BindingName: "gastown"},
++			{Name: "builder", Dir: "repo"},
++			{Name: "reviewer", Dir: "repo"},
++		},
++		Rigs: []config.Rig{{Name: "repo", Path: rigPath}},
++	}
++	created := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
++	session := func(id, template, state string) fixtureBdRow {
++		return fixtureBdRow{
++			ID: id, Title: template, Status: "open", IssueType: "session", Labels: []string{"gc:session"},
++			Metadata:  map[string]string{"template": template, "state": state, "session_name": id},
++			CreatedAt: created,
++		}
++	}
++	task := func(id, title string, labels []string, meta map[string]string) fixtureBdRow {
++		if meta == nil {
++			meta = map[string]string{}
++		}
++		return fixtureBdRow{ID: id, Title: title, Status: "open", IssueType: "task", Labels: labels, Metadata: meta, CreatedAt: created}
++	}
++	city := &fixtureBd{rows: []fixtureBdRow{
++		task("CITY-1", "warrant", nil, map[string]string{"gc.routed_to": "gastown.dog"}),
++		session("CITY-S1", "repo/builder", "asleep"),
++	}}
++	rig := &fixtureBd{rows: []fixtureBdRow{
++		task("RIG-1", "work", nil, map[string]string{"gc.routed_to": "repo/gastown.polecat"}),
++		session("RIG-S1", "repo/builder", "asleep"),
++		session("RIG-S2", "repo/reviewer", "asleep"),
++	}}
++	if broken {
++		// Short-form routes to bound agents, retired hold labels, a wisp the
++		// tier-merged reads see, and an idle pool instance next to unclaimed
++		// routed work.
++		city.rows = append(city.rows,
++			task("CITY-2", "short warrant", nil, map[string]string{"gc.routed_to": "dog"}),
++			task("CITY-3", "parked", []string{"on-hold", "human"}, nil),
++		)
++		wisp := task("RIG-W1", "stalled wisp", []string{"blocked-on-upstream"}, nil)
++		wisp.Ephemeral = true
++		rig.rows = append(rig.rows,
++			task("RIG-2", "short work", nil, map[string]string{"gc.routed_to": "repo/polecat"}),
++			task("RIG-3", "waiting", []string{"blocked"}, nil),
++			wisp,
++			session("RIG-S3", "repo/builder", "active"),
++			task("RIG-4", "pool work", nil, map[string]string{"gc.routed_to": "repo/builder"}),
++		)
++	}
++	return &fixtureCity{
++		cityPath: cityPath,
++		rigPath:  rigPath,
++		cfg:      cfg,
++		bds:      map[string]*fixtureBd{cityPath: city, rigPath: rig},
++	}
++}
++
++// storeFactory opens a BdStore per scope over that scope's fixture bd and
++// shares it for the run exactly as gc doctor's perRunStoreFactory does. Like
++// the bd store constructors, it passes each runner through withBdReadMemo, so
++// a store reads through the memo while a doctor run has one installed for
++// this city.
++func (fc *fixtureCity) storeFactory() func(string) (beads.Store, error) {
++	return perRunStoreFactory(func(dir string) (beads.Store, error) {
++		bd, ok := fc.bds[dir]
++		if !ok {
++			return nil, fmt.Errorf("no fixture store at %q", dir)
++		}
++		return beads.NewBdStore(dir, withBdReadMemo(fc.cityPath, bd.run)), nil
++	})
++}
++
++func (fc *fixtureCity) calls() int64 {
++	var n int64
++	for _, bd := range fc.bds {
++		n += bd.calls.Load()
++	}
++	return n
++}
++
++// doctorChecks returns the store-backed checks that issue the most bd reads
++// on a live city, in doctor's registration order.
++func (fc *fixtureCity) doctorChecks(factory func(string) (beads.Store, error)) []doctor.Check {
++	return []doctor.Check{
++		newV2RoutedToNamespaceCheck(fc.cfg, fc.cityPath, factory),
++		newExecutorIdentityResidueCheck(fc.cfg, fc.cityPath, factory),
++		newPoolIdleRoutedWorkCheck(fc.cfg, fc.cityPath, factory),
++		newHoldLabelConventionsCheck(fc.cityPath, "city", factory),
++		newHoldLabelConventionsCheck(fc.rigPath, "repo", factory),
++	}
++}
++
++// runDoctor runs the checks that checks builds over this run's stores and
++// returns the streamed text report and the --json report. With memoize set,
++// the read memo is installed by installDoctorBdReadMemo, exactly as doDoctor
++// installs it.
++func (fc *fixtureCity) runDoctor(t *testing.T, memoize, fix bool, checks func(func(string) (beads.Store, error)) []doctor.Check) (string, string) {
++	t.Helper()
++	d := &doctor.Doctor{}
++	if memoize {
++		defer installDoctorBdReadMemo(d, fc.cityPath)()
++	}
++	for _, c := range checks(fc.storeFactory()) {
++		d.Register(c)
++	}
++	var text bytes.Buffer
++	report := d.Run(&doctor.CheckContext{CityPath: fc.cityPath, Verbose: true}, &text, fix)
++	doctor.PrintSummary(&text, report)
++	var js bytes.Buffer
++	if err := writeDoctorJSON(&js, report); err != nil {
++		t.Fatalf("writeDoctorJSON: %v", err)
++	}
++	return strings.ReplaceAll(strings.ReplaceAll(text.String(), fc.cityPath, "$CITY"), fc.rigPath, "$RIG"),
++		strings.ReplaceAll(strings.ReplaceAll(js.String(), fc.cityPath, "$CITY"), fc.rigPath, "$RIG")
++}
++
++// TestDoctorBdReadMemoReportIsByteIdentical is the equivalence gate for the
++// per-run bd read memo: over the same fixture city, doctor's text and JSON
++// reports are byte-identical with and without it, in a healthy and a broken
++// state, while the memo forks bd fewer times.
++func TestDoctorBdReadMemoReportIsByteIdentical(t *testing.T) {
++	for _, tc := range []struct {
++		name     string
++		broken   bool
++		wantText string
++	}{
++		{
++			name: "healthy",
++			wantText: `  ✓ v2-routed-to-namespace — no short-form gc.routed_to values targeting bound agents found
++  ✓ executor-identity-residue — no stale executor-identity stamp residue found
++  ✓ pool-idle-routed-work — no pool has unclaimed routed work sitting beside an idle instance
++  ✓ hold-label-conventions:city — no retired hold/blocked labels found in city
++  ✓ hold-label-conventions:repo — no retired hold/blocked labels found in repo
++
++5 passed
++`,
++		},
++		{
++			name:   "broken",
++			broken: true,
++			wantText: `  ⚠ v2-routed-to-namespace — 2 short-form gc.routed_to value(s) target bound PackV2 agents
++      city bead CITY-2 has gc.routed_to="dog"; use "gastown.dog"
++      rig repo bead RIG-2 has gc.routed_to="repo/polecat"; use "repo/gastown.polecat"
++      hint: run gc doctor --fix to rewrite gc.routed_to to the binding-qualified agent name, then rerun gc doctor
++  ✓ executor-identity-residue — no stale executor-identity stamp residue found
++  ⚠ pool-idle-routed-work — 1 pool(s) have unclaimed routed work while an instance sits idle
++      rig repo pool repo/builder has 1 unclaimed routed bead(s) (RIG-4) while 1 instance(s) sit idle (RIG-S3)
++      hint: nudge the idle instance (gc session nudge <name>) or investigate why it has not claimed the routed work
++  ✗ hold-label-conventions:city — 1 retired hold/blocked label use(s) found in city (advisory)
++      retired label "on-hold" on CITY-3 "parked"
++      hint: ` + holdLabelConventionsFixHint + `
++  ✗ hold-label-conventions:repo — 1 retired hold/blocked label use(s) found in repo (advisory)
++      retired label "blocked" on RIG-3 "waiting"
++      hint: ` + holdLabelConventionsFixHint + `
++
++1 passed, 2 warnings, 2 failed, 2 advisory
++`,
++		},
++	} {
++		t.Run(tc.name, func(t *testing.T) {
++			plain := newFixtureCity(t, tc.broken)
++			plainText, plainJSON := plain.runDoctor(t, false, false, plain.doctorChecks)
++
++			memoized := newFixtureCity(t, tc.broken)
++			memoText, memoJSON := memoized.runDoctor(t, true, false, memoized.doctorChecks)
++
++			if plainText != tc.wantText {
++				t.Errorf("doctor text report changed:\n--- got ---\n%s\n--- want ---\n%s", plainText, tc.wantText)
++			}
++			if memoText != plainText {
++				t.Errorf("memoized text report differs:\n--- memo ---\n%s\n--- plain ---\n%s", memoText, plainText)
++			}
++			if memoJSON != plainJSON {
++				t.Errorf("memoized JSON report differs:\n--- memo ---\n%s\n--- plain ---\n%s", memoJSON, plainJSON)
++			}
++			if got, base := memoized.calls(), plain.calls(); got >= base {
++				t.Errorf("memoized run forked bd %d times, plain run %d; the memo saved nothing", got, base)
++			} else {
++				t.Logf("bd forks: %d plain, %d memoized", base, got)
++			}
++		})
++	}
++}
++
++// TestDoctorBdReadMemoFixSeesItsOwnWrites runs --fix through the memo: the
++// verifying re-run must read the rewritten routes, not the pre-fix answers,
++// and the report must match a run without the memo.
++func TestDoctorBdReadMemoFixSeesItsOwnWrites(t *testing.T) {
++	plain := newFixtureCity(t, true)
++	plainText, plainJSON := plain.runDoctor(t, false, true, plain.doctorChecks)
++
++	memoized := newFixtureCity(t, true)
++	memoText, memoJSON := memoized.runDoctor(t, true, true, memoized.doctorChecks)
++
++	if !strings.Contains(plainText, "✓ v2-routed-to-namespace — no short-form gc.routed_to values targeting bound agents found (fixed)") {
++		t.Fatalf("fixture --fix did not fix the routes:\n%s", plainText)
++	}
++	if memoText != plainText || memoJSON != plainJSON {
++		t.Fatalf("memoized --fix report differs:\n--- memo ---\n%s\n--- plain ---\n%s", memoText, plainText)
++	}
++}
++
++// labelStrippingFixCheck flags the beads that carry label and fixes them the
++// way a pack script's remediation does: by rewriting the scope's ledger
++// directly rather than through this process's stores, so no memoized runner
++// ever sees the write.
++type labelStrippingFixCheck struct {
++	bd       *fixtureBd
++	dir      string
++	label    string
++	newStore func(string) (beads.Store, error)
++}
++
++func (c *labelStrippingFixCheck) Name() string         { return "strip-label" }
++func (c *labelStrippingFixCheck) CanFix() bool         { return true }
++func (c *labelStrippingFixCheck) WarmupEligible() bool { return false }
++
++func (c *labelStrippingFixCheck) Run(*doctor.CheckContext) *doctor.CheckResult {
++	store, err := c.newStore(c.dir)
++	if err != nil {
++		return errorCheck(c.Name(), err.Error(), "", nil)
++	}
++	found, err := store.ListByLabel(c.label, 0)
++	switch {
++	case err != nil:
++		return errorCheck(c.Name(), err.Error(), "", nil)
++	case len(found) > 0:
++		return errorCheck(c.Name(), fmt.Sprintf("%d bead(s) carry %q", len(found), c.label), "", nil)
++	}
++	return okCheck(c.Name(), fmt.Sprintf("no bead carries %q", c.label))
++}
++
++func (c *labelStrippingFixCheck) Fix(*doctor.CheckContext) error {
++	c.bd.mu.Lock()
++	defer c.bd.mu.Unlock()
++	for i := range c.bd.rows {
++		c.bd.rows[i].Labels = slices.DeleteFunc(c.bd.rows[i].Labels, func(l string) bool { return l == c.label })
++	}
++	return nil
++}
++
++// TestDoctorBdReadMemoRereadsAfterAFixThatBypassesIt runs --fix with a
++// remediation that writes the ledger outside this process's stores. The memo
++// cannot see that write, so only the BeforeFix hook installDoctorBdReadMemo
++// wires keeps the verifying re-run, and a later check asking the same
++// question, from being answered with the pre-fix read: the report must match
++// a run without the memo.
++func TestDoctorBdReadMemoRereadsAfterAFixThatBypassesIt(t *testing.T) {
++	run := func(memoize bool) (string, string) {
++		fc := newFixtureCity(t, true)
++		return fc.runDoctor(t, memoize, true, func(factory func(string) (beads.Store, error)) []doctor.Check {
++			return []doctor.Check{
++				&labelStrippingFixCheck{bd: fc.bds[fc.cityPath], dir: fc.cityPath, label: "on-hold", newStore: factory},
++				newHoldLabelConventionsCheck(fc.cityPath, "city", factory),
++			}
++		})
++	}
++	plainText, plainJSON := run(false)
++	memoText, memoJSON := run(true)
++
++	for _, want := range []string{
++		`✓ strip-label — no bead carries "on-hold" (fixed)`,
++		"✓ hold-label-conventions:city — no retired hold/blocked labels found in city",
++	} {
++		if !strings.Contains(plainText, want) {
++			t.Fatalf("fixture --fix report lacks %q:\n%s", want, plainText)
++		}
++	}
++	if memoText != plainText || memoJSON != plainJSON {
++		t.Fatalf("memoized --fix report differs:\n--- memo ---\n%s\n--- plain ---\n%s", memoText, plainText)
++	}
++}
++
++func TestBdReadMemoClassify(t *testing.T) {
++	for _, tc := range []struct {
++		name string
++		args []string
++		want bdMemoClass
++	}{
++		{"bd", []string{"list", "--json"}, bdMemoCacheable},
++		{"bd", []string{"query", "--json", "ephemeral=true"}, bdMemoCacheable},
++		{"bd", []string{"ready", "--json"}, bdMemoCacheable},
++		{"bd", []string{"show", "GA-1", "--json"}, bdMemoCacheable},
++		{"bd", []string{"--readonly", "list", "--json"}, bdMemoCacheable},
++		{"bd", []string{"version"}, bdMemoPassThrough},
++		{"bd", []string{"config", "get", "types.custom"}, bdMemoPassThrough},
++		{"bd", []string{"config", "set", "types.custom", "x"}, bdMemoInvalidating},
++		{"bd", []string{"update", "--json", "GA-1"}, bdMemoInvalidating},
++		{"bd", []string{"create", "--json"}, bdMemoInvalidating},
++		{"bd", []string{"close", "GA-1"}, bdMemoInvalidating},
++		{"bd", []string{"--readonly"}, bdMemoInvalidating},
++		{"bd", nil, bdMemoInvalidating},
++		{"dolt", []string{"sql", "-q", "select 1"}, bdMemoInvalidating},
++	} {
++		if got := bdReadMemoClassify(tc.name, tc.args); got != tc.want {
++			t.Errorf("bdReadMemoClassify(%s %v) = %d, want %d", tc.name, tc.args, got, tc.want)
++		}
++	}
++}
++
++// countingRunner answers every call with its argv and counts it.
++type countingRunner struct {
++	calls atomic.Int64
++	err   error
++}
++
++func (r *countingRunner) run(dir, name string, args ...string) ([]byte, error) {
++	n := r.calls.Add(1)
++	if r.err != nil {
++		return nil, r.err
++	}
++	return []byte(fmt.Sprintf("%s|%s|%s|%d", dir, name, strings.Join(args, " "), n)), nil
++}
++
++func TestBdReadMemoServesRepeatedReadOnce(t *testing.T) {
++	inner := &countingRunner{}
++	run := newBdReadMemo("/city").wrap(inner.run)
++
++	first, err := run("/city", "bd", "list", "--json")
++	if err != nil {
++		t.Fatal(err)
++	}
++	first[0] = 'X' // a caller scribbling on its copy must not reach the memo
++	second, err := run("/city", "bd", "list", "--json")
++	if err != nil {
++		t.Fatal(err)
++	}
++	if got := inner.calls.Load(); got != 1 {
++		t.Fatalf("bd forked %d times for one repeated read, want 1", got)
++	}
++	if string(second) != "/city|bd|list --json|1" {
++		t.Fatalf("second read = %q, want the first read's bytes", second)
++	}
++	if _, err := run("/rig", "bd", "list", "--json"); err != nil {
++		t.Fatal(err)
++	}
++	if _, err := run("/city", "bd", "list", "--json", "--all"); err != nil {
++		t.Fatal(err)
++	}
++	if got := inner.calls.Load(); got != 3 {
++		t.Fatalf("bd forked %d times, want 3: a different dir or argv is a different read", got)
++	}
++}
++
++func TestBdReadMemoNeverReplaysFailure(t *testing.T) {
++	inner := &countingRunner{err: errors.New("connection refused")}
++	run := newBdReadMemo("/city").wrap(inner.run)
++	for i := 0; i < 2; i++ {
++		if _, err := run("/city", "bd", "list", "--json"); err == nil {
++			t.Fatal("expected the runner's error")
++		}
++	}
++	if got := inner.calls.Load(); got != 2 {
++		t.Fatalf("bd forked %d times, want 2: a failed read must be retried, not replayed", got)
++	}
++}
++
++func TestBdReadMemoWriteAndInvalidateDropReads(t *testing.T) {
++	inner := &countingRunner{}
++	memo := newBdReadMemo("/city")
++	run := memo.wrap(inner.run)
++	read := func() {
++		t.Helper()
++		if _, err := run("/city", "bd", "list", "--json"); err != nil {
++			t.Fatal(err)
++		}
++	}
++	read()
++	if _, err := run("/city", "bd", "update", "--json", "GA-1", "--set-metadata", "k=v"); err != nil {
++		t.Fatal(err)
++	}
++	read()
++	if got := inner.calls.Load(); got != 3 {
++		t.Fatalf("bd forked %d times, want 3: a write must drop the memoized read", got)
++	}
++	read()
++	memo.invalidate()
++	read()
++	if got := inner.calls.Load(); got != 4 {
++		t.Fatalf("bd forked %d times, want 4: invalidate must drop the memoized read", got)
++	}
++	// Pass-through probes leave the memo alone.
++	if _, err := run("/city", "bd", "version"); err != nil {
++		t.Fatal(err)
++	}
++	read()
++	if got := inner.calls.Load(); got != 5 {
++		t.Fatalf("bd forked %d times, want 5: a version probe must not drop memoized reads", got)
++	}
++}
++
++func TestBdReadMemoIsPerRunner(t *testing.T) {
++	inner := &countingRunner{}
++	memo := newBdReadMemo("/city")
++	a, b := memo.wrap(inner.run), memo.wrap(inner.run)
++	for _, run := range []beads.CommandRunner{a, b, a, b} {
++		if _, err := run("/city", "bd", "list", "--json"); err != nil {
++			t.Fatal(err)
++		}
++	}
++	if got := inner.calls.Load(); got != 2 {
++		t.Fatalf("bd forked %d times, want 2: each runner (store) keeps its own reads", got)
++	}
++}
++
++func TestBdReadMemoSharesInFlightRead(t *testing.T) {
++	synctest.Test(t, func(t *testing.T) {
++		bd := &fixtureBd{gate: make(chan struct{})}
++		run := newBdReadMemo("/city").wrap(bd.run)
++		const readers = 6
++		var wg sync.WaitGroup
++		outs := make([]string, readers)
++		for i := 0; i < readers; i++ {
++			wg.Add(1)
++			go func(i int) {
++				defer wg.Done()
++				out, err := run("/city", "bd", "query", "--json", "ephemeral=true", "--limit", "0")
++				if err != nil {
++					t.Error(err)
++				}
++				outs[i] = string(out)
++			}(i)
++		}
++		// Every reader is now either inside the one fork or waiting on it.
++		synctest.Wait()
++		close(bd.gate)
++		wg.Wait()
++		if got := bd.calls.Load(); got != 1 {
++			t.Fatalf("bd forked %d times for %d concurrent identical reads, want 1", got, readers)
++		}
++		for _, out := range outs {
++			if out != "[]" {
++				t.Fatalf("reader got %q, want []", out)
++			}
++		}
++	})
++}
++
++// TestBdReadMemoNeverSharesAFailedInFlightRead: readers that joined a read
++// still in flight must each run their own read when it fails, never inherit
++// its failure or an empty answer.
++func TestBdReadMemoNeverSharesAFailedInFlightRead(t *testing.T) {
++	synctest.Test(t, func(t *testing.T) {
++		gate := make(chan struct{})
++		var calls atomic.Int64
++		run := newBdReadMemo("/city").wrap(func(string, string, ...string) ([]byte, error) {
++			if calls.Add(1) == 1 {
++				<-gate
++				return nil, errors.New("connection refused")
++			}
++			return []byte("[]"), nil
++		})
++		read := func() ([]byte, error) { return run("/city", "bd", "list", "--json") }
++
++		var wg sync.WaitGroup
++		var leaderErr error
++		wg.Add(1)
++		go func() {
++			defer wg.Done()
++			_, leaderErr = read()
++		}()
++		synctest.Wait() // the leader is inside the one fork
++		const waiters = 5
++		outs := make([][]byte, waiters)
++		errs := make([]error, waiters)
++		for i := range waiters {
++			wg.Add(1)
++			go func() {
++				defer wg.Done()
++				outs[i], errs[i] = read()
++			}()
++		}
++		synctest.Wait()
++		if got := calls.Load(); got != 1 {
++			t.Fatalf("bd forked %d times while the first read was in flight, want 1: identical readers must join it", got)
++		}
++		close(gate)
++		wg.Wait()
++
++		if leaderErr == nil {
++			t.Fatal("the first read succeeded, want the runner's error")
++		}
++		for i := range waiters {
++			if errs[i] != nil || string(outs[i]) != "[]" {
++				t.Fatalf("waiter %d got (%q, %v), want its own successful read", i, outs[i], errs[i])
++			}
++		}
++		if got := calls.Load(); got != 1+waiters {
++			t.Fatalf("bd forked %d times, want %d: each waiter re-runs a read that failed", got, 1+waiters)
++		}
++	})
++}
++
++func TestWithBdReadMemoOnlyWrapsTheDoctoredCity(t *testing.T) {
++	inner := &countingRunner{}
++	if run := withBdReadMemo("/city", inner.run); run == nil {
++		t.Fatal("withBdReadMemo returned nil")
++	}
++	restore := installBdReadMemo(newBdReadMemo("/city"))
++	defer restore()
++
++	other := withBdReadMemo("/elsewhere", inner.run)
++	for i := 0; i < 2; i++ {
++		if _, err := other("/elsewhere", "bd", "list", "--json"); err != nil {
++			t.Fatal(err)
++		}
++	}
++	if got := inner.calls.Load(); got != 2 {
++		t.Fatalf("bd forked %d times for another city's store, want 2 (no memo)", got)
++	}
++	doctored := withBdReadMemo("/city", inner.run)
++	for i := 0; i < 2; i++ {
++		if _, err := doctored("/city", "bd", "list", "--json"); err != nil {
++			t.Fatal(err)
++		}
++	}
++	if got := inner.calls.Load(); got != 3 {
++		t.Fatalf("bd forked %d times, want 3: the doctored city's store reads once", got)
++	}
++	restore()
++	if _, ok := activeBdReadMemos.Load(normalizePathForCompare("/city")); ok {
++		t.Fatal("restore left the memo installed")
++	}
++}
++
++// TestDoctorRoutedToForksDoNotScaleWithRoutes drives v2-routed-to-namespace
++// and both hold-label-conventions checks through real BdStores over the
++// fixture bd: adding 200 bound routes to the city changes neither the report
++// nor the number of bd forks.
++func TestDoctorRoutedToForksDoNotScaleWithRoutes(t *testing.T) {
++	checks := func(fc *fixtureCity) func(func(string) (beads.Store, error)) []doctor.Check {
++		return func(factory func(string) (beads.Store, error)) []doctor.Check {
++			return []doctor.Check{
++				newV2RoutedToNamespaceCheck(fc.cfg, fc.cityPath, factory),
++				newHoldLabelConventionsCheck(fc.cityPath, "city", factory),
++				newHoldLabelConventionsCheck(fc.rigPath, "repo", factory),
++			}
++		}
++	}
++	run := func(extraRoutes int) (string, int64) {
++		fc := newFixtureCity(t, true)
++		for i := range extraRoutes {
++			fc.cfg.Agents = append(fc.cfg.Agents, config.Agent{Name: fmt.Sprintf("extra%03d", i), BindingName: "gastown"})
++		}
++		text, _ := fc.runDoctor(t, true, false, checks(fc))
++		return text, fc.calls()
++	}
++	fewText, few := run(0)
++	manyText, many := run(200)
++	if manyText != fewText {
++		t.Fatalf("report changed with unmatched routes:\n--- 200 more ---\n%s\n--- base ---\n%s", manyText, fewText)
++	}
++	if many != few {
++		t.Fatalf("bd forks = %d with 200 more routes, %d without; reads must not scale with routes", many, few)
++	}
++	// One listing per store, shared by all three checks. (A production work
++	// store's policy layer widens it to both tiers, adding one wisp query per
++	// store; the fixture's bare BdStore reads the issues tier.)
++	if few != 2 {
++		t.Fatalf("bd forks = %d, want 2 (one listing per store)", few)
++	}
++}
+diff --git a/cmd/gc/doctor_hold_label_conventions.go b/cmd/gc/doctor_hold_label_conventions.go
+index 8fbcdfecd3dce5b27d965f774c1e5bf2f2eeee9b..128cdc80e590689a6169d2b5720d3600d2e09905 100644
+--- a/cmd/gc/doctor_hold_label_conventions.go
++++ b/cmd/gc/doctor_hold_label_conventions.go
+@@ -2,6 +2,7 @@ package main
+ 
+ import (
+ 	"fmt"
++	"slices"
+ 	"sort"
+ 	"strings"
+ 
+@@ -77,33 +78,33 @@ func (c *holdLabelConventionsCheck) Run(_ *doctor.CheckContext) *doctor.CheckRes
+ 		return res
+ 	}
+ 
++	// One listing of the store's non-closed beads, matched against the
++	// retired labels in memory, instead of one read per label (two bd forks
++	// each on a bd-backed store). The query is the one
++	// v2-routed-to-namespace lists, so within a doctor run the bd read memo
++	// answers it without another fork.
++	items, err := store.List(beads.ListQuery{AllowScan: true})
++	if err != nil {
++		res.Status = doctor.StatusWarning
++		res.Message = fmt.Sprintf("hold-label conventions unknown for %s: listing beads: %v", c.label, err)
++		return res
++	}
+ 	var details []string
+-	var queryErrs []string
+-	for _, label := range retiredHoldLabels {
+-		found, err := store.ListByLabel(label, 0)
+-		if err != nil {
+-			queryErrs = append(queryErrs, fmt.Sprintf("querying label %q: %v", label, err))
+-			continue
+-		}
+-		for _, b := range found {
+-			details = append(details, fmt.Sprintf("retired label %q on %s %q", label, b.ID, b.Title))
++	for _, b := range items {
++		for _, label := range retiredHoldLabels {
++			if slices.Contains(b.Labels, label) {
++				details = append(details, fmt.Sprintf("retired label %q on %s %q", label, b.ID, b.Title))
++			}
+ 		}
+ 	}
+ 	sort.Strings(details)
+-	sort.Strings(queryErrs)
+ 
+-	switch {
+-	case len(details) > 0:
++	if len(details) > 0 {
+ 		res.Status = doctor.StatusError
+ 		res.Message = fmt.Sprintf("%d retired hold/blocked label use(s) found in %s", len(details), c.label)
+-		details = append(details, queryErrs...)
+ 		res.Details = details
+ 		res.FixHint = holdLabelConventionsFixHint
+-	case len(queryErrs) > 0:
+-		res.Status = doctor.StatusWarning
+-		res.Message = fmt.Sprintf("hold-label conventions check for %s hit %d label-query error(s)", c.label, len(queryErrs))
+-		res.Details = queryErrs
+-	default:
++	} else {
+ 		res.Status = doctor.StatusOK
+ 		res.Message = fmt.Sprintf("no retired hold/blocked labels found in %s", c.label)
+ 	}
+diff --git a/cmd/gc/doctor_hold_label_conventions_test.go b/cmd/gc/doctor_hold_label_conventions_test.go
+index e85a873814ac0703ca1ef13a5546a3f1fed9ac46..0dcfe27e001db9569353993c75dd8ecf3f630de2 100644
+--- a/cmd/gc/doctor_hold_label_conventions_test.go
++++ b/cmd/gc/doctor_hold_label_conventions_test.go
+@@ -187,3 +187,31 @@ func TestHoldLabelConventionsCheckStoreErrorIsGraceful(t *testing.T) {
+ 		t.Errorf("CanFix = true, want false (no single mechanical fix applies)")
+ 	}
+ }
++
++// TestHoldLabelConventionsCheckListsTheStoreOnce: the check reads the store
++// once and matches the retired labels in memory, and a failed listing is an
++// advisory warning naming the error.
++func TestHoldLabelConventionsCheckListsTheStoreOnce(t *testing.T) {
++	store := &routeQuerySpyStore{Store: beads.NewMemStoreFrom(0, []beads.Bead{
++		{ID: "GA-1", Title: "two", Type: "task", Status: "open", Labels: []string{"on-hold", "blocked"}},
++		{ID: "GA-2", Title: "closed", Type: "task", Status: "closed", Labels: []string{"on-hold"}},
++	}, nil)}
++	res := newHoldLabelConventionsCheck("/city", "city", func(string) (beads.Store, error) {
++		return store, nil
++	}).Run(&doctor.CheckContext{})
++	want := []string{`retired label "blocked" on GA-1 "two"`, `retired label "on-hold" on GA-1 "two"`}
++	if res.Status != doctor.StatusError || strings.Join(res.Details, "\n") != strings.Join(want, "\n") {
++		t.Fatalf("result = %+v, want error with %v", res, want)
++	}
++	if len(store.queries) != 1 {
++		t.Fatalf("store listed %d times, want 1: %+v", len(store.queries), store.queries)
++	}
++
++	res = newHoldLabelConventionsCheck("/city", "city", func(string) (beads.Store, error) {
++		return routeListErrorStore{err: fmt.Errorf("store unreachable")}, nil
++	}).Run(&doctor.CheckContext{})
++	if res.Status != doctor.StatusWarning || res.Severity != doctor.SeverityAdvisory ||
++		res.Message != "hold-label conventions unknown for city: listing beads: store unreachable" {
++		t.Fatalf("result = %+v, want an advisory warning naming the listing error", res)
++	}
++}
+diff --git a/cmd/gc/doctor_routed_to_checks.go b/cmd/gc/doctor_routed_to_checks.go
+index 39ce261be3c6db4c9d65255c578a7ae18ee489a1..ad1bda54befc3a6dd71437afc3e593d54dc1bc95 100644
+--- a/cmd/gc/doctor_routed_to_checks.go
++++ b/cmd/gc/doctor_routed_to_checks.go
+@@ -115,8 +115,11 @@ func (c *v2RoutedToNamespaceCheck) Fix(_ *doctor.CheckContext) error {
+ // collect scans every in-scope bead store for beads whose gc.routed_to names
+ // a short form present in aliases. Callers must only call this with a
+ // non-empty aliases map (both Run and Fix short-circuit before calling it
+-// otherwise), since an empty aliases map would make every per-store route
+-// query a no-op.
++// otherwise).
++//
++// Each store is listed once and matched in memory, so the number of store
++// reads does not grow with the number of routes; a store path shared by two
++// scopes is listed once and matched for each of them.
+ func (c *v2RoutedToNamespaceCheck) collect(aliases map[string][]string) (findings []routedToDriftFinding, skipped []string) {
+ 	scopes := []struct{ label, path string }{{"city", c.cityPath}}
+ 	if c.cfg != nil {
+@@ -128,69 +131,67 @@ func (c *v2RoutedToNamespaceCheck) collect(aliases map[string][]string) (finding
+ 			scopes = append(scopes, struct{ label, path string }{"rig " + rig.Name, rig.Path})
+ 		}
+ 	}
++	type listing struct {
++		store beads.Store
++		items []beads.Bead
++		err   error
++	}
++	listed := map[string]listing{}
+ 	for _, sc := range scopes {
+ 		if c.newStore == nil || strings.TrimSpace(sc.path) == "" {
+ 			continue
+ 		}
+-		store, err := c.newStore(sc.path)
+-		if err != nil {
+-			skipped = append(skipped, fmt.Sprintf("%s skipped: opening bead store: %v", sc.label, err))
++		key := normalizePathForCompare(sc.path)
++		got, ok := listed[key]
++		if !ok {
++			store, err := c.newStore(sc.path)
++			if err != nil {
++				skipped = append(skipped, fmt.Sprintf("%s skipped: opening bead store: %v", sc.label, err))
++				continue
++			}
++			items, err := listRoutedToCandidates(store)
++			got = listing{store: store, items: items, err: err}
++			listed[key] = got
++		}
++		if got.err != nil {
++			skipped = append(skipped, fmt.Sprintf("%s skipped: listing beads: %v", sc.label, got.err))
+ 			continue
+ 		}
+-		scopeFindings, err := c.collectStoreFindings(store, aliases, sc.label)
+-		findings = append(findings, scopeFindings...)
+-		if err != nil {
+-			skipped = append(skipped, fmt.Sprintf("%s skipped: listing beads: %v", sc.label, err))
+-		}
++		findings = append(findings, routedToDriftFindings(got.store, got.items, aliases, sc.label)...)
+ 	}
+ 	return findings, skipped
+ }
+ 
+-// collectStoreFindings queries store once per candidate short-form route
+-// (a targeted metadata lookup, not a full-store scan) and returns every
+-// distinct bead found carrying one of those short forms. It stops and
+-// returns whatever it already found, plus the error, the first time a route
+-// query fails — mirroring the targeted-query error handling the rest of this
+-// check relies on, so a single flaky query does not silently drop the routes
+-// that already succeeded.
+-func (c *v2RoutedToNamespaceCheck) collectStoreFindings(store beads.Store, aliases map[string][]string, label string) ([]routedToDriftFinding, error) {
++// listRoutedToCandidates reads every non-closed bead in store, both tiers:
++// one listing, where a targeted read per route cost two bd forks per route
++// per store (the filtered issues list plus an unfilterable wisp query) and
++// grew with the city's bound routes.
++func listRoutedToCandidates(store beads.Store) ([]beads.Bead, error) {
++	return store.List(beads.ListQuery{AllowScan: true})
++}
++
++// routedToDriftFindings returns every distinct bead in items whose
++// gc.routed_to is exactly a short form in aliases — the same exact match the
++// store's metadata filter applies.
++func routedToDriftFindings(store beads.Store, items []beads.Bead, aliases map[string][]string, label string) []routedToDriftFinding {
+ 	var findings []routedToDriftFinding
+ 	seen := make(map[string]bool)
+-	routes := make([]string, 0, len(aliases))
+-	for route := range aliases {
+-		routes = append(routes, route)
+-	}
+-	sort.Strings(routes)
+-	for _, route := range routes {
+-		items, err := store.List(beads.ListQuery{
+-			Metadata: map[string]string{beadmeta.RoutedToMetadataKey: route},
++	for _, bead := range items {
++		route := bead.Metadata[beadmeta.RoutedToMetadataKey]
++		canonicals, ok := aliases[route]
++		if !ok || seen[bead.ID] {
++			continue
++		}
++		seen[bead.ID] = true
++		findings = append(findings, routedToDriftFinding{
++			label:      label,
++			store:      store,
++			beadID:     bead.ID,
++			route:      route,
++			canonicals: canonicals,
+ 		})
+-		if err != nil {
+-			return findings, err
+-		}
+-		for _, bead := range items {
+-			if seen[bead.ID] {
+-				continue
+-			}
+-			seen[bead.ID] = true
+-			route := strings.TrimSpace(bead.Metadata[beadmeta.RoutedToMetadataKey])
+-			if route == "" {
+-				continue
+-			}
+-			canonicals, ok := aliases[route]
+-			if !ok {
+-				continue
+-			}
+-			findings = append(findings, routedToDriftFinding{
+-				label:      label,
+-				store:      store,
+-				beadID:     bead.ID,
+-				route:      route,
+-				canonicals: canonicals,
+-			})
+-		}
+ 	}
+-	return findings, nil
++	return findings
+ }
+ 
+ func boundRoutedToAliases(cfg *config.City) map[string][]string {
+diff --git a/cmd/gc/doctor_routed_to_checks_test.go b/cmd/gc/doctor_routed_to_checks_test.go
+index ef4a2238c230e197d35219b19f8b62e7d131c932..4ed303f567f770d9ed794418a4b8f863c6b4e4f6 100644
+--- a/cmd/gc/doctor_routed_to_checks_test.go
++++ b/cmd/gc/doctor_routed_to_checks_test.go
+@@ -4,6 +4,7 @@ import (
+ 	"errors"
+ 	"fmt"
+ 	"strings"
++	"sync"
+ 	"testing"
+ 
+ 	"github.com/gastownhall/gascity/internal/beads"
+@@ -56,35 +57,62 @@ func TestV2RoutedToNamespaceCheckWarnsOnShortBoundRoutes(t *testing.T) {
+ 	}
+ }
+ 
+-func TestV2RoutedToNamespaceCheckUsesTargetedRouteQueries(t *testing.T) {
+-	cityDir := t.TempDir()
+-	cfg := &config.City{
+-		Agents: []config.Agent{{Name: "dog", BindingName: "gastown"}},
+-	}
+-	store := &routeQuerySpyStore{Store: beads.NewMemStoreFrom(0, []beads.Bead{
+-		{ID: "CITY-1", Title: "warrant", Type: "task", Status: "open", Metadata: map[string]string{"gc.routed_to": "dog"}},
+-	}, nil)}
++// TestV2RoutedToNamespaceCheckReadsEachStoreOnceWhateverTheRouteCount: the
++// check lists each store once and matches routes in memory, so its reads do
++// not grow with the city's bound routes (a 215-route city with four stores
++// paid 1,720 bd forks for one read per route per store). A store path shared
++// by two scopes is listed once and still reported for both.
++func TestV2RoutedToNamespaceCheckReadsEachStoreOnceWhateverTheRouteCount(t *testing.T) {
++	for _, routes := range []int{1, 250} {
++		t.Run(fmt.Sprintf("%d-routes", routes), func(t *testing.T) {
++			cityDir := t.TempDir()
++			rigDir := t.TempDir()
++			cfg := &config.City{
++				Rigs: []config.Rig{
++					{Name: "repo", Path: rigDir},
++					{Name: "alias", Path: rigDir},
++				},
++			}
++			for i := range routes {
++				cfg.Agents = append(cfg.Agents, config.Agent{Name: fmt.Sprintf("agent%03d", i), BindingName: "pack"})
++			}
++			stores := map[string]*routeQuerySpyStore{
++				cityDir: {Store: beads.NewMemStoreFrom(0, []beads.Bead{
++					{ID: "CITY-1", Title: "short", Type: "task", Status: "open", Metadata: map[string]string{"gc.routed_to": "agent000"}},
++					{ID: "CITY-2", Title: "canonical", Type: "task", Status: "open", Metadata: map[string]string{"gc.routed_to": "pack.agent000"}},
++					{ID: "CITY-3", Title: "closed", Type: "task", Status: "closed", Metadata: map[string]string{"gc.routed_to": "agent000"}},
++					{ID: "CITY-4", Title: "padded", Type: "task", Status: "open", Metadata: map[string]string{"gc.routed_to": " agent000"}},
++				}, nil)},
++				rigDir: {Store: beads.NewMemStoreFrom(0, []beads.Bead{
++					{ID: "RIG-1", Title: "short", Type: "task", Status: "open", Metadata: map[string]string{"gc.routed_to": fmt.Sprintf("agent%03d", routes-1)}},
++				}, nil)},
++			}
++			result := newV2RoutedToNamespaceCheck(cfg, cityDir, func(path string) (beads.Store, error) {
++				store, ok := stores[path]
++				if !ok {
++					return nil, fmt.Errorf("unexpected store path %q", path)
++				}
++				return store, nil
++			}).Run(&doctor.CheckContext{})
+ 
+-	result := newV2RoutedToNamespaceCheck(cfg, cityDir, func(path string) (beads.Store, error) {
+-		if path != cityDir {
+-			return nil, fmt.Errorf("unexpected store path %q", path)
+-		}
+-		return store, nil
+-	}).Run(&doctor.CheckContext{})
+-
+-	if result.Status != doctor.StatusWarning {
+-		t.Fatalf("status = %v, want warning: %#v", result.Status, result)
+-	}
+-	if len(store.queries) == 0 {
+-		t.Fatal("expected at least one route query")
+-	}
+-	for _, query := range store.queries {
+-		if query.AllowScan {
+-			t.Fatalf("query %+v used AllowScan; route namespace check should use targeted metadata lookups", query)
+-		}
+-		if got := query.Metadata["gc.routed_to"]; got == "" {
+-			t.Fatalf("query %+v missing gc.routed_to metadata filter", query)
+-		}
++			if result.Status != doctor.StatusWarning {
++				t.Fatalf("status = %v, want warning: %#v", result.Status, result)
++			}
++			last := fmt.Sprintf("agent%03d", routes-1)
++			want := []string{
++				`city bead CITY-1 has gc.routed_to="agent000"; use "pack.agent000"`,
++				fmt.Sprintf(`rig alias bead RIG-1 has gc.routed_to=%q; use "pack.%s"`, last, last),
++				fmt.Sprintf(`rig repo bead RIG-1 has gc.routed_to=%q; use "pack.%s"`, last, last),
++			}
++			if got := strings.Join(result.Details, "\n"); got != strings.Join(want, "\n") {
++				t.Fatalf("details:\n%s\nwant:\n%s", got, strings.Join(want, "\n"))
++			}
++			for path, store := range stores {
++				if len(store.queries) != 1 {
++					t.Fatalf("store %s listed %d times for %d routes, want 1: %+v", path, len(store.queries), routes, store.queries)
++				}
++			}
++		})
+ 	}
+ }
+ 
+@@ -358,10 +386,13 @@ func (s routeSetMetadataErrorStore) SetMetadata(string, string, string) error {
+ 
+ type routeQuerySpyStore struct {
+ 	beads.Store
++	mu      sync.Mutex
+ 	queries []beads.ListQuery
+ }
+ 
+ func (s *routeQuerySpyStore) List(query beads.ListQuery) ([]beads.Bead, error) {
++	s.mu.Lock()
+ 	s.queries = append(s.queries, query)
++	s.mu.Unlock()
+ 	return s.Store.List(query)
+ }
+diff --git a/internal/doctor/doctor.go b/internal/doctor/doctor.go
+index 719e63af5a1f3f15e1c1369511f3f5ee6a3951f9..290ebcbf1a4c0171d0b909de73f11081e3c1ffb8 100644
+--- a/internal/doctor/doctor.go
++++ b/internal/doctor/doctor.go
+@@ -48,6 +48,12 @@ type Doctor struct {
+ 	// unconfirmed remediation. Call Wait before releasing resources that a
+ 	// timed execution may still be using.
+ 	CheckTimeout time.Duration
++	// BeforeFix, when set, is called before each --fix remediation and again
++	// before the re-run that verifies it. A caller that shares reads across
++	// the checks of one run (gc doctor's per-run bd read memo) drops them
++	// here, so neither the fix nor its verification is answered from data
++	// read before the fix changed it.
++	BeforeFix func()
+ }
+ 
+ // Register adds a check to the doctor's check list.
+@@ -223,6 +229,7 @@ func runFixRecoveringPanic(c Check, ctx *CheckContext) (err error) {
+ // gc doctor --fix cannot hang on a wedged remediation, while the fix still runs
+ // to completion in the background rather than being interrupted mid-mutation.
+ func (d *Doctor) fixAndVerify(c Check, ctx *CheckContext, res *CheckResult) (*CheckResult, bool) {
++	d.beforeFix()
+ 	switch err := d.boundedFix(c, ctx); {
+ 	case errors.Is(err, errFixTimedOut):
+ 		res.FixAttempted = true
+@@ -237,6 +244,7 @@ func (d *Doctor) fixAndVerify(c Check, ctx *CheckContext, res *CheckResult) (*Ch
+ 	// A check that fails fast, fixes fast, then wedges on this verification
+ 	// would otherwise hang gc doctor --fix — re-opening the very failure mode
+ 	// the per-check timeout closes.
++	d.beforeFix()
+ 	verified := d.boundedRun(c, ctx)
+ 	if verified.Status == StatusOK {
+ 		verified.Fixed = true
+@@ -246,6 +254,12 @@ func (d *Doctor) fixAndVerify(c Check, ctx *CheckContext, res *CheckResult) (*Ch
+ 	return verified, false
+ }
+ 
++func (d *Doctor) beforeFix() {
++	if d.BeforeFix != nil {
++		d.BeforeFix()
++	}
++}
++
+ // boundedFix runs a check's Fix under the doctor's per-check timeout using the
+ // same abandon-on-timeout mechanism as boundedRun, including its output
+ // isolation. Zero timeout runs Fix inline (historical behavior). Otherwise Fix
+diff --git a/internal/doctor/doctor_test.go b/internal/doctor/doctor_test.go
+index 88c323afce7e2cd8b736fdb798b8c4dd2ccba7a1..1f2ca70f0ed6c71770233bbb7b8e05c300c12747 100644
+--- a/internal/doctor/doctor_test.go
++++ b/internal/doctor/doctor_test.go
+@@ -1054,3 +1054,48 @@ func TestPanickingFixDoesNotCrashTheRun(t *testing.T) {
+ }
+ 
+ func (panickingFixCheck) WarmupEligible() bool { return false }
++
++// eventCheck records the order of its Run and Fix calls into a shared log.
++type eventCheck struct {
++	mockCheck
++	log *[]string
++}
++
++func (e *eventCheck) Run(ctx *CheckContext) *CheckResult {
++	*e.log = append(*e.log, "run "+e.name)
++	return e.mockCheck.Run(ctx)
++}
++
++func (e *eventCheck) Fix(ctx *CheckContext) error {
++	*e.log = append(*e.log, "fix "+e.name)
++	return e.mockCheck.Fix(ctx)
++}
++
++// BeforeFix must run before every remediation and before the re-run that
++// verifies it, and never on a run without --fix, so a caller sharing reads
++// across one run never answers a fix or its verification from pre-fix data.
++func TestDoctorBeforeFixPrecedesFixAndVerify(t *testing.T) {
++	for _, timeout := range []time.Duration{0, time.Minute} {
++		t.Run(fmt.Sprintf("timeout=%s", timeout), func(t *testing.T) {
++			var log []string
++			d := &Doctor{CheckTimeout: timeout, BeforeFix: func() { log = append(log, "before-fix") }}
++			d.Register(&eventCheck{mockCheck: mockCheck{name: "ok", status: StatusOK, canFix: true}, log: &log})
++			d.Register(&eventCheck{mockCheck: mockCheck{name: "broken", status: StatusError, canFix: true}, log: &log})
++
++			d.Run(&CheckContext{}, io.Discard, false)
++			if want := "run ok,run broken"; strings.Join(log, ",") != want {
++				t.Fatalf("without --fix: events = %v, want %s", log, want)
++			}
++
++			log = nil
++			report := d.Run(&CheckContext{}, io.Discard, true)
++			want := "run ok,run broken,before-fix,fix broken,before-fix,run broken"
++			if got := strings.Join(log, ","); got != want {
++				t.Fatalf("with --fix: events = %s, want %s", got, want)
++			}
++			if report.Fixed != 1 {
++				t.Fatalf("Fixed = %d, want 1", report.Fixed)
++			}
++		})
++	}
++}

@@ -1,11 +1,13 @@
 # Upstream runs its doctor only when someone asks. This order asks every 30
 # minutes for the checks that bear on the watch, and tells the Mayor of each
 # that fails, and every six hours of those that still do. A passing doctor mails
-# nothing. It adds two checks of its own: the
+# nothing. It adds three checks of its own: the
 # wake of finished builds, whose cursor stands while the event log moves, is
-# not running, and no check of upstream's reads a condition order; and the
+# not running, and no check of upstream's reads a condition order; the
 # share holding the environment's scratch directory is 70 percent full or more,
-# so that it is trimmed before a write there fails.
+# so that it is trimmed before a write there fails; and a model line the city's
+# capacity.toml names has a newer release in its provider's model list, so that
+# the table takes it without someone first thinking to look.
 # It leaves out `order-outcome-healthy`: the watchdog's condition on the orders
 # reads the same events from the log's tail and mails once for each streak of
 # failures, so the check run here too would mail the same failing order twice,

@@ -492,8 +492,13 @@ a departure the city keeps, with its reason and what would retire it in
 [the ledger](upstream/departures.md).
 
 `wake-doctor`, every 30 minutes, tells each failing check of `gc doctor` that
-bears on the watch, a builds reader that has stopped, and a scratch share 70
-percent full. A session that dies is restarted by the controller, and no order
+bears on the watch, a builds reader that has stopped, a scratch share 70 percent
+full, and a model line of `capacity.toml` that has a newer release. For the last
+it reads the Claude and Codex model lists against the table, and a city with no
+`capacity.toml` hears nothing of it. Each finding is told when it becomes true
+and named again every six hours while it holds, so a newer release is named
+until the table takes it. A table or list that cannot be read keeps what was
+told of it. A session that dies is restarted by the controller, and no order
 listens for a crash. `gc weforge-method prompt list` and `prompt answer` read and
 answer a waiting prompt; no program answers one.
 
@@ -524,11 +529,11 @@ kind's tier, each provider's model at it with its proof, and each rig's
 assignment; `route assign <part|city>` chooses the providers a part's build (or
 the city's upkeep) runs on, by the meters' room, and records the choice on the
 part; and `route prove`, `route proved` and `route failed` run and end proofs.
-A proven model stays proven across pin moves until its harness, the harness's
-version or its effort changes. The card's Routes lines show the same tiers,
-proofs and assignments, each assignment at the model and tier it runs at, after
-any move and under any open proof. `policy apply` writes `routes.toml`, the
-complete routes fragment the city includes, with an entry for every agent the
+A proven model line stays proven across pin moves and its own newer releases
+until its harness, the harness's version, or its effort changes. The card's
+Routes lines show the same tiers, proofs and assignments, each assignment at
+the model and tier it runs at, after any move and under any open proof. `policy
+apply` writes `routes.toml`, the complete routes fragment the city includes, with an entry for every agent the
 city lists at its kind's tier and what every session of a provider is given at
 its start, reloads softly, and records what each agent runs at. The owner runs
 it after editing the table. The pin and the upgrade run it after each move of
@@ -585,8 +590,11 @@ The `models-current` check warns of newer models, unknown configured models and 
 stale model list. The program reports facts;
 the Mayor decides what to lift or swap
 ([ADR 0026](adr/0026-a-city-s-capacity-is-its-subscriptions-burn-read-by-a-meter-shown-by-a-card-and-steered-by-the-mayor.md)).
-A route's proof belongs to a kind on a model at its tier's effort
-([ADR 0027](adr/0027-a-route-s-proof-belongs-to-a-pair-and-is-kept-standing.md)).
+A route's proof belongs to a kind on a model's line at its tier's effort, so a
+newer release of the line is taken by changing its ID in `capacity.toml` and
+running `policy apply`, with no new proof
+([ADR 0027](adr/0027-a-route-s-proof-belongs-to-a-pair-and-is-kept-standing.md),
+[ADR 0070](adr/0070-a-model-line-takes-its-newest-release-and-keeps-its-proof.md)).
 
 Agents, orders and builds in a WeForge city write to the Mayor, never to
 `human`, and the Mayor resolves nearly everything. When a decision does need the

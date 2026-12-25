@@ -161,7 +161,10 @@ merge and delivery.
   reader, and names what still stands every six hours
   ([ADR 0068](adr/0068-the-watch-tells-what-became-true-in-one-letter-and-names-what-stands-every-six-hours.md)).
   `wake-closed` mails for a build that merges, closes without merging, or fails,
-  and `wake-doctor` for a failing check of `gc doctor` that bears on the watch.
+  and `wake-doctor` for a failing check of `gc doctor` that bears on the watch
+  and for a newer release of a model line the city's table names, when first
+  found and every six hours until the table takes it
+  ([ADR 0070](adr/0070-a-model-line-takes-its-newest-release-and-keeps-its-proof.md)).
   [The reference](reference.md) says each case, and the Mayor's fragment what the
   Mayor does about it.
 - The queue of work: what can start, in order, and what every other open feature
@@ -196,17 +199,20 @@ merge and delivery.
   models and stale model lists. The `policy` check warns of an agent no kind
   lists and a fragment out of date, and fails a second model above its tier and
   the subagent model's force variable.
-- Standing route proofs: a proof belongs to a kind on a model at its tier's
-  effort, on its provider's harness and version; a proof recorded under the
-  older `janitor` name is read as `upkeep`. A pair stays proven across pin
-  moves and is due a smoke test when its effort or harness command or version
-  changes. A new model is a new, unproven pair. A pinned city's `pin` order's
+- Standing route proofs: a proof belongs to a kind on a model's line at its
+  tier's effort, on its provider's harness and version; a proof recorded under
+  the older `janitor` name is read as `upkeep`. A pair stays proven across pin
+  moves and its line's newer releases, and is due a smoke test when its effort
+  or harness command or version changes. A line with no proof for a kind is
+  unproven on it. A pinned city's `pin` order's
   city-scope `route-audit` task is information for the Mayor and holds no pair
   back. The smallest ready real part is the smoke test, alone in its rig;
   already running builds continue. `declared-wiring` replaces this rule
   ([ADR 0027](adr/0027-a-route-s-proof-belongs-to-a-pair-and-is-kept-standing.md),
   amended by
-  [ADR 0052](adr/0052-which-model-does-a-kind-of-work-is-a-city-s-table-resolved-by-one-program-and-refused-at-the-harness-s-doors.md)).
+  [ADR 0052](adr/0052-which-model-does-a-kind-of-work-is-a-city-s-table-resolved-by-one-program-and-refused-at-the-harness-s-doors.md)
+  and
+  [ADR 0070](adr/0070-a-model-line-takes-its-newest-release-and-keeps-its-proof.md)).
 - The bridge's outcome: each run declares its failed scopes in gc's order
   outcome, and one mail tells the Mayor of a scope that keeps failing, at once
   for a push the forge refuses and on the third run in a row otherwise.

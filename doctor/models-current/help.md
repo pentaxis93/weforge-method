@@ -12,8 +12,13 @@ level, 1 means a warning, and 2 means nothing could be read or the city/table
 input is invalid. A failed input does not prevent the other reads. Raw
 provider responses and child errors are withheld; failures name a safe kind.
 
-The Mayor updates `capacity.toml` when choosing a newer identifier and proves
-the resulting route before using it. Run Codex to refresh its cached list.
-This check reads the facts and changes no table, route or meter state. The rule
-is to run each family's newest model; `gc weforge-method route --help` says how
-a route is proved.
+The rule is to run each family's newest model. To take a newer release, the
+Mayor updates that model's ID in `capacity.toml`, keeping `[1m]` where the ID
+has it, and runs `gc weforge-method policy apply`. A release keeps its line's
+proofs, so no `route prove` is run; `gc weforge-method route --help` says what a
+line is and how a route is proved.
+
+Run Codex to refresh its cached list. This check reads the facts and changes no
+table, route, or meter state. The `wake-doctor` order reads the same two model
+lists and tells the Mayor of a newer release, so it need not wait for someone to
+run this check.

@@ -10,6 +10,8 @@ It amends [ADR 0007](0007-capability-tiers-separate-work-from-models.md), [ADR 0
 
 Note (2026-12-25): the older `[groups]` table shape, its retired `gated` key, and `route set` are removed; `[policy]` and `[kinds.*]` are the table's sole shape.
 
+Amended 2026-12-25 by [ADR 0070](0070-a-model-line-takes-its-newest-release-and-keeps-its-proof.md): a proof belongs to a kind on a model line at its tier's effort, so a line's newer release keeps it.
+
 ## Context
 
 Which model does a piece of work is a question of money: how fast a

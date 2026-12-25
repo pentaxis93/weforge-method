@@ -635,10 +635,11 @@ gives it one. If the hand is lost, close or return the batch's bead.
 
 ### Standing proofs
 
-A proof belongs to a pair, a kind on a model at its tier's effort, through one
-formula, on a provider's harness, its command and that command's version. It
-covers the kind's roles that the formula routes to and holds in every rig. A
-proof recorded for `janitor` is read as upkeep's. `route show` lists each kind
+A proof belongs to a pair, a kind on a model line at its tier's effort, through
+one formula, on a provider's harness, its command and that command's version. A
+line is a provider's releases of one family, so a newer release keeps its line's
+proofs. A proof covers the kind's roles that the formula routes to and holds in
+every rig. A proof recorded for `janitor` is read as upkeep's. `route show` lists each kind
 with its tier, each provider's model at that tier and its standing, so read a
 pair's standing there; it gates `route assign`, which chooses only among proven
 pairs.
@@ -656,11 +657,19 @@ real builds' gates and your reading of its record of parks and failures, not
 proven again when the factory moves. A pair is due a smoke test when its
 tier's effort in the table, or its provider's harness command or version,
 differs from its newest proof's; `route show` and the card say which, and
-`route assign` does not choose it but prints the `route prove` to run. A
-model the table did not hold is a new pair, unproven until its first run. A
+`route assign` does not choose it but prints the `route prove` to run. A line
+with no passing proof for a kind is unproven on it until its first run. A
 proof from before the harness was recorded is read by its effort alone. This
 holds until `declared-wiring` replaces the rule; the operator decided it on
 2026-11-18, so that an idle subscription is not held back by an upgrade.
+
+`wake-doctor` mails you when a line the table names has a newer release, and
+names it again every six hours until the table names it. Take it yourself: put
+the new ID in place of the old in `capacity.toml`, in every class that names a
+model of that line, keeping `[1m]` where the old ID has it, commit, and run
+`gc weforge-method policy apply`. No proof is run. Where the new release
+misbehaves, revert the commit and apply again. A change of a kind's tier, of the
+kinds, or of `[policy]` stays the operator's.
 
 An upgrade's switch that changes a route opens its audit: a task in the
 city's scope labelled `route-audit`, naming the two revisions and the

@@ -28,11 +28,21 @@ with what differs, or unproven), each rig's or `city`'s standing assignment,
 and each open proof. It warns of a provider's harness it cannot read; that
 provider's pairs are read by effort alone.
 
-A pair's standing is read by its kind, at the effort of the model's class. A
-pair stays proven across pin moves. It is refused when unproven or due a smoke
-test: its effort or its provider's harness command or version differs from its
-newest passing proof's. A proof that recorded no harness is read by effort
-alone. A proof recorded under the older `janitor` name is read as `upkeep`.
+A pair is a kind of work on a model line, and its standing is read at the effort
+of the model's class. A line is a provider's releases of one family. The family
+is read from the model ID for the providers whose releases `models-current`
+compares; any other model's ID is a line of its own. `[1m]` makes no difference.
+A pair stays proven across pin moves and across its line's releases: once
+`capacity.toml` names a newer release, it holds the proofs of the one before. It
+is refused when unproven or due a smoke test: its effort or its provider's
+harness command or version differs from its newest passing proof's. A proof that
+recorded no harness is read by effort alone. A proof recorded under the older
+`janitor` name is read as `upkeep`.
+
+The `wake-doctor` order tells the Mayor when a line in the table has a newer
+release in the lists `models-current` reads, and names it again every six hours
+until the table names it. The [policy help](../policy/help.md) says how to take
+one.
 
 `assign` chooses the providers a part's build runs on. The part's rig is the
 rig its id's prefix names; `city` assigns upkeep, and names its provider with

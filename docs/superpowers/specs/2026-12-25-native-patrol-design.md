@@ -1,0 +1,368 @@
+# native-patrol: design
+
+Date: 2026-12-25
+
+Slug: native-patrol
+
+Home: weforge-method
+
+Status: derived alone, on the in-city route, on 2026-12-25, by a hand of the
+weforge-method rig on Claude Opus 5.6 (`claude-opus-5-6`), from the change's
+brief on its epic and the Mayor's charge of the same day. The operator was not
+in the session. Not yet reviewed.
+
+Sources read: weforge-method at c39e5462 (including
+`skills/derivation/SKILL.md`, the method followed here); weforge-commons at
+b412dae; the city's repository at e29083c; Gas City at tag v1.5.1 (4f698fe2),
+its `bd` and core packs whole where they bear on an order, the same files at
+tags v1.5.2 and v1.5.3 where named, and on `main` as GitHub served it on
+2026-12-25; the operator's standing decisions, the city's event log from
+2026-12-23 21:06Z to 2026-12-25 15:24Z, and the archive its JSONL export
+writes. Nothing was run against the planning stores to measure them. Claims
+these sources do not establish are marked [unverified] and gathered under
+Unverified repository claims (for the plan).
+
+## Intent
+
+A Gas City city keeps itself in order by orders, small programs its controller
+runs by the clock. WeForge's city runs upstream's and changes a few of them.
+Someone who knows Gas City and opens this city should find upstream's upkeep
+there, and beside each difference a reason that is true today. Today they find
+one upstream order switched off with a program of WeForge's in its place,
+several settings that differ, and none of it in
+[the ledger of departures](../../upstream/departures.md).
+
+The problem is therefore small: to settle each difference, by returning it or
+by writing down why it stays. The smallest change that does so is an edit to
+the settings, some rows in the ledger, and one record of what waits for
+upstream. This design is that change and adds no machinery.
+
+It finds that two settings return now, one order returns when upstream releases
+a fix it has already merged, and the rest stay with their reasons.
+
+This grounding takes for granted that a setting upstream offers, such as an
+order's interval, is a departure when it differs from upstream's default
+without the city's own facts requiring it, and that naming the recipient of an
+escalation is not one: upstream leaves that to each city, and its default,
+`human`, is an address no session of this city reads.
+
+## Decided and proposed
+
+### Decided by the operator before this session
+
+- **Upstream is the anchor** (2026-11-17). Native is the default, and a
+  deviation needs a good reason, recorded. Where WeForge has rebuilt something
+  upstream has, it returns to upstream's mechanism, consciously: each return is
+  reviewed first, since a rebuild can hold a part upstream lacks. Reason: a
+  native mechanism is one WeForge can count on without maintaining it; users
+  who know upstream should meet no new mechanism for what upstream designs
+  well; and changing upstream without a good reason is not professional.
+- **The bridge is the example** (2026-11-17, in the same decision). Its Dolt
+  push returns to upstream's `dolt-remotes-patrol`, unchanged and under its own
+  name, and its Radicle mirror stays as WeForge's own, renamed for what it
+  does.
+- **The city follows Gas City's releases, not upstream's main line**
+  (2026-12-10). It runs a release with a small patch series and sends its fixes
+  upstream so that the series shrinks. Reason: following releases is the
+  cleanest course and the conventional one, and testing upstream's main is
+  upstream's work.
+- **Less is better than more internal machinery** (2026-12-19). New machinery
+  is built only where what exists cannot carry the work. Reason: internal
+  machinery is expensive to maintain.
+- **This change stands before the first client's city, and not before the
+  private one** (2026-12-21). The brief gives no reason for it.
+
+### Decided by the operator in this session
+
+None. The operator was not in the session.
+
+### Proposed by this design
+
+1. The bridge keeps the Dolt push until the city takes the first Gas City
+   release that carries upstream's #7866. The push returns then.
+2. The JSONL export's alert threshold returns to upstream's now, in the city
+   and in the factory's defaults.
+3. The city keeps closed order-tracking rows for 6 hours again, the factory's
+   default, in place of the temporary 72.
+4. The longer intervals, the 6 hours, and the reaper's age stay, each with a
+   row in the ledger.
+
+## Design
+
+### The bridge's push
+
+**Upstream's order does nothing in this city today.** `dolt-remotes-patrol`
+runs `gc dolt sync`. Every scope of the city is on Gas City's default
+transport, where `bd` runs the scope's Dolt server (`"dolt_mode":
+"proxied-server"` in each scope's `metadata.json`). There, at 1.5.1, every
+command of the Dolt pack that loads its `runtime.sh` and does not handle the
+case itself prints `dolt lifecycle is owned by bd for proxied scopes; nothing
+to do` and exits 0. `gc dolt sync --dry-run` in the city printed that line on
+2026-12-25. Switching the order on in the bridge's place would report success
+every 15 minutes while no store reached its remote.
+
+**Upstream has fixed it, and no release has the fix.** Pull request
+[gastownhall/gascity#7866](https://github.com/gastownhall/gascity/pull/7866),
+"push bd-owned proxied scopes in gc dolt sync", names this fault and was merged
+to `main` on 2026-11-17. The sync script at tags v1.5.2 and v1.5.3 does not
+have it.
+
+So the operator's decision holds, and its moment is the first release the city
+takes that carries #7866. Two ways to have it sooner were weighed and left:
+
+- **Take upstream's `bd` pack alone from a commit that has the fix.** The city
+  pins that pack apart from `gc`, so this could be done today. It would run
+  upstream's main line beside a released `gc`, which the decision of 2026-12-10
+  sets aside.
+- **Carry #7866 as a patch.** The scripts belong to the pack, which the city
+  imports from upstream and not from WeForge's build, so the patch would need a
+  copy of the pack of WeForge's own. That is a larger departure than the one it
+  removes, for a push that works today.
+
+Until then the bridge stays as it is, under its present name, since it still
+does both jobs. Renaming it now would touch every reader of the name twice.
+
+**What the return will meet.** These are facts for whoever does it, and not a
+plan of it:
+
+- Upstream's sync chooses a remote by itself only where its URL begins
+  `file://`. The city's hubs are `git+file://`, so as they stand each database
+  needs `GC_DOLT_REMOTE_<DB>=origin` in the order's environment, and one
+  without it is skipped, not failed.
+- The bridge holds parts upstream's order lacks: it makes a new scope's hub and
+  points the store at it, keeps the hub's git repository small, clears the spool
+  files Dolt leaves, and publishes the named scopes to their forge.
+- `bridge.lock` covers the hubs' one writer, and the host's backup takes the
+  same lock ([ADR 0020](../../adr/0020-the-bridge-mirrors-a-scope-s-hub-to-its-forge.md)).
+  Upstream's order takes no such lock, so a backup could read a hub while it is
+  written.
+- The mirror records the Dolt commit it published beside the hub's git commit.
+  Once another program pushes, a push can fall between those two reads.
+- Upstream's sync works through the scopes one after another and calls `gc bd`
+  several times for each.
+- `gc dolt sync --dry-run` classifies each scope without pushing, so upstream's
+  reading can be compared with the bridge's results before the push changes
+  hands, with one of the two pushing at any time (library record, 2).
+
+### What returns now
+
+**The JSONL export's threshold.** `jsonl-export` alerts and holds back its push
+when a scope's count of records changes by more than a percentage between two
+runs: 20 upstream, 100 here. It was raised on 2026-11-08 because one build had
+grown a scope from 404 records to 567, by 40 percent, and sent an alert. At 100
+the check cannot see a loss at all, since a count cannot fall by more than 100
+percent: a scope that lost nine tenths of its records would be exported without
+a word. That was not weighed when it was raised.
+
+At 20 a false alert is cheap. The script commits the export all the same, so
+the next run compares with the new count, sends one mail for the event, and
+pushes again on that next run. It is also rare: over the 1,164 exports of the
+14 days to 2026-12-25, the largest change in any scope's export was 10.0
+percent, measured by the file's size. A small scope can still pass 20 percent
+in one large build, and the mail then says what happened.
+
+The variable is removed from the city's settings and from
+`factory/defaults/city.toml`. The recipient beside it stays.
+
+**The city's 72 hours for order-tracking rows.** The city set this on
+2026-12-23, in place of 6 hours, until the build that prunes beside the orders'
+pass and not inside it. The `gc` the city runs is that build: its version names
+`orders-lane`, whose history watchdogs have a goroutine of their own. The
+reason has ended and the setting returns to `6h`, which the factory's defaults
+already have.
+
+The prune deletes at most 100 rows every 15 minutes, which is 9,600 a day. The
+city fired 7,121 orders on 2026-12-24, and each run leaves a row, so the rows of
+the last two days clear over several days and not at once. The rate is
+upstream's own bound, and with 72 hours the same prune would run at the city's
+daily rate in any case.
+
+### What stays, with its reason
+
+**The orders' pace.** `dolt-health`, `beads-health` and `gate-sweep` run every
+2 minutes where upstream says 30 seconds, `order-tracking-sweep` every 5 where
+upstream says 1, and the controller patrols every 60 seconds, starting up to 8
+orders, where upstream has 30 and 4. The reason given in November was the
+stores' cost, part of which has gone. What remains is measurable. Under a
+60-second patrol, upstream's intervals would run each of the four once a
+minute, about 3,300 more runs a day on the 7,121 fired on 2026-12-24. Each run
+writes a tracking row that the store creates, closes, and deletes, and
+`order-tracking-sweep` alone takes a median of 23 seconds. The controller's
+tick is at its bound. What the city gives up is up to a minute and a half in
+noticing a store that fails, and up to four minutes in closing a dead run's
+row.
+
+**Six hours for order-tracking rows**, where upstream keeps them 7 days. At the
+rate above, 7 days would hold about 50,000 rows that nothing reads: upstream
+keeps every order's last ten runs whatever their age.
+
+**The reaper's age for closing issues.** Upstream closes an issue of the city's
+own scope that nobody has updated for 30 days, unless it is urgent, an epic, or
+tied to open work. On 2026-12-16 that closed eighteen findings and standing
+records, the operator's standing decisions among them. The script has no off
+switch, so the city sets a century. This is not a matter of cost, and it stays
+until upstream can leave the step out.
+
+### What is left as upstream ships it
+
+At 1.5.1 four of the Dolt pack's orders, `dolt-health`, `mol-dog-compactor`,
+`mol-dog-doctor` and `mol-dog-phantom-db`, end at the same line as
+`dolt-remotes-patrol` and do nothing in this city. They ran 1,369 times in the
+42 hours read, at a median of a second or less. Skipping them would save that
+and add four departures, each hiding the day upstream makes one of them work
+here. They stay on. The inventory says what they do on this transport, so that
+nobody counts on them.
+
+`mol-dog-stale-db` is not one of them: its cleanup still ends orphaned test
+servers on such a city.
+
+### The ledger's text
+
+Four rows join the table of `docs/upstream/departures.md`:
+
+| What departs | Where it lives | Reason | What retires it |
+| --- | --- | --- | --- |
+| The bridge pushes each scope's store to its hub, and upstream's `dolt-remotes-patrol` is skipped. | the pack and WeForge's city | On Gas City's default proxied transport upstream's order runs `gc dolt sync`, which at 1.5.1 pushes nothing and exits 0. | The first release the city takes that carries #7866 (on `main` since 2026-11-17, not in 1.5.3). The push then returns to upstream's order, and the bridge keeps the forge's mirror under a name that says so. |
+| `dolt-health`, `beads-health` and `gate-sweep` run every 2 minutes and `order-tracking-sweep` every 5, where upstream has 30 seconds and 1 minute; the controller patrols every 60 seconds and starts up to 8 orders a tick, where upstream has 30 and 4. | the pack's factory defaults and WeForge's city | Upstream's intervals would add about 3,300 runs to the 7,121 the city fired on 2026-12-24, each with a tracking row the store creates, closes, and deletes, while the controller's tick is at its bound. | A controller's tick with room for them, read by the benchmark, or upstream recording an order's run without a row in the store. |
+| Closed order-tracking rows are kept 6 hours, where upstream keeps them 7 days. | the pack's factory defaults and WeForge's city | A busy city writes about 7,000 a day, nothing reads an order's history past its last run, and upstream keeps each order's last ten runs whatever their age. | The same as the row above. |
+| The reaper closes no issue for its age: `GC_REAPER_STALE_ISSUE_AGE` is a century, where upstream closes an issue of the city's scope after 30 days without an update. | the pack's factory defaults and WeForge's city | On 2026-12-16 the step closed eighteen findings and standing records. In a city whose records are beads, age does not say that work is finished. | An upstream setting that leaves the step out. |
+
+Two rows join `What the city adds where upstream has nothing`:
+
+| Addition | What would retire it |
+| --- | --- |
+| The bridge's mirror of a named scope's store to its forge, and its making and upkeep of the hubs ([ADR 0020](../../adr/0020-the-bridge-mirrors-a-scope-s-hub-to-its-forge.md)). | Dolt pushing to the forge itself. Dolt's git client rejects Radicle's URLs. |
+| The backup of the liaison's item store, which is no scope of the city's and so is outside upstream's backup. | The item store's own retirement, in the row on it above. |
+
+In the ledger the links are relative to its own directory.
+
+### The other texts
+
+- `docs/upstream/inventory.md`: the Dolt pack's table says which orders do
+  nothing on a proxied city at 1.5.1, and `dolt-remotes-patrol`'s row names
+  #7866. The paragraph on the core pack's orders gives the four intervals and
+  the reaper's age by a link to the ledger.
+- `factory/defaults/city.toml` and the city's own settings: the comments on the
+  skip and on the intervals give today's reason in a sentence each. The present
+  comment rests the intervals on a budget of four orders a tick, which is now
+  eight.
+
+## Tests
+
+No program changes, so no test is added. `nix flake check` holds the factory's
+defaults to what a city made from them loads (`nix/template-check.py`). No test
+freezes the ledger's wording or a reason's.
+
+The proof is in the running city, as Completion says.
+
+## The records
+
+No ADR is added or amended. ADR 0033 already decides that a departure is kept
+only with its reason in the ledger, and ADR 0020 still describes the bridge.
+The return, when it comes, amends ADR 0020.
+
+## The parts, in order
+
+1. **weforge-method:** the ledger, the inventory, and the factory's defaults, in
+   one patch.
+2. **The city's repository:** the threshold's removal, `delete_after_close =
+   "6h"`, and the comments, in one change taken up by a reload. It waits on
+   nothing.
+3. **The planning store:** a bead for the bridge's return, in the city's scope,
+   labeled `gc-release` as the release's own work is, holding the facts under
+   "What the return will meet". The Mayor files it when the bead on the
+   bridge's push closes with this design's answer. Whoever next takes a Gas
+   City release checks whether it carries #7866.
+
+Parts 1 and 2 are small enough for one worker and need no further split.
+
+## Completion
+
+- `gc config show` in the city shows `delete_after_close` at `6h` and no
+  `GC_JSONL_SPIKE_THRESHOLD`.
+- For a day after the reload, no run of `bridge` or `jsonl-export` is recorded
+  as failed, or as skipped or partial, without its cause found, and each scope's
+  hub holds what the store last pushed.
+- Over that day the orders keep their pace: `beads-health` fires no more rarely
+  than in the 42 hours read here, 871 times, about once in 2.9 minutes. The
+  benchmark reports no breach of the tick that began with the reload.
+- The bead for the bridge's return exists, and the ledger names what retires
+  each departure.
+
+## Answered from silence
+
+1. **The bridge's push waits for a release.** It is not taken from upstream's
+   main line or carried as a patch. The hand's, from the decisions of
+   2026-11-17 and 2026-12-10.
+2. **The bridge keeps its name until the push leaves it.** The hand's: it still
+   does both jobs.
+3. **The export's threshold returns to 20.** The hand's: it was raised for a
+   nuisance, and the raise removed the check on loss.
+4. **The four intervals, the patrol, and the 8 orders a tick stay.** The hand's,
+   from the brief's bound on the tick and the runs counted.
+5. **Six hours stays the age for tracking rows, in one step from 72.** The
+   hand's: upstream's prune is bounded, so a staged return would add steps and
+   not lower its rate.
+6. **The four orders that do nothing here stay on.** The hand's: a skip would be
+   a departure that hides upstream's own repair.
+7. **An escalation's recipient is a setting and not a departure.** The hand's.
+8. **The return of the push is a bead and not a part of this change.** The
+   hand's: its moment is upstream's release, and this change would stay open
+   until then.
+
+None of these was judged the operator's. The first bears on a decision of
+theirs and is under For the operator.
+
+## Non-goals
+
+- The watch over sessions and stopped work, which native-watch settled.
+- Planning, build, publish, close, and the sweep of what a merge leaves,
+  `prune-branches` among it, which are native-pipeline's.
+- Gas City's own patches and `gc`'s speed, which are city-performance's.
+- The controller's nudge settings, which move no order.
+- Dolt's resending of most of a store on a push to a git remote, which is a
+  finding to file with Dolt.
+- The growth of a proxied store's history, which upstream leaves to `bd`.
+
+## Constraints
+
+- Every scope's store reaches its hub, and only the scopes `publish_stores`
+  names reach a forge.
+- No age closes this city's work.
+- The controller's tick stays inside its bound. Nothing here adds an order or
+  shortens an interval.
+- Where a repository's planning store lives is weforge-commons' decision
+  (its ADR 0012) and does not change.
+
+## Library
+
+The need: when to adopt a supplier's mechanism in place of one's own, and how to
+change over without losing what the old one did. The record is
+`pentaxis93-library: citations/weforge-method/2026-12-25-native-patrol-design.md`.
+Conforming to a supplier's model is sound where the model is good enough for the
+need (library record, 1). Here that sets the bridge's moment: upstream's order
+meets the need from the release that carries its fix and not before. The
+change-over's comparison before the push changes hands rests on (library record,
+2). The record lists no corrections to the catalogue.
+
+## For the operator
+
+Your decision that the bridge's push returns to upstream's own order cannot take
+effect yet. In a city like this one, upstream's order reports success and pushes
+nothing. Upstream merged a fix on 2026-11-17, the day of your decision, and has
+not released it: 1.5.3, the newest release, does not have it. The bridge keeps
+pushing until the city takes a release that does, and the return is on record as
+work that waits for it. Nothing is asked of you.
+
+## Unverified repository claims (for the plan)
+
+None is relied on by the parts above.
+
+## Mid-session asks
+
+None
+
+## Left to the plan
+
+- The exact wording of the comments and of the inventory's sentences.
+- Whether the city's change goes before or after the patch in weforge-method.

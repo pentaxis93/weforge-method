@@ -2656,3 +2656,64 @@ fn a_bead_that_claims_a_worktree_after_the_first_read_keeps_it() {
         assert!(path.exists(), "{}", path.display());
     }
 }
+
+#[test]
+fn a_prunable_worktree_registration_is_one_entry_and_the_rest_goes_on() {
+    let mut f = Fixture::base();
+    // A prunable registration whose directory was deleted, one locked with its
+    // directory deleted, one prunable at an unmerged commit, and a merged
+    // worktree listed after them.
+    let prunable_merged = f.worktree("a-prunable-merged", None);
+    let locked_gone = f.worktree("b-locked-gone", None);
+    git(&f.repo, &["worktree", "lock", locked_gone.to_str().unwrap()]);
+    let prunable_unmerged = f.worktree("c-prunable-unmerged", None);
+    let off = f.commit_off_the_default(&prunable_unmerged);
+    let normal_merged = f.worktree("d-normal-merged", None);
+    for gone in [&prunable_merged, &locked_gone, &prunable_unmerged] {
+        fs::remove_dir_all(gone).unwrap();
+    }
+    f.no_task_in(&normal_merged);
+    f.no_task_in(&normal_merged);
+    f.reads();
+    f.reads();
+    f.closing_calls();
+
+    let dry = f.dry_run();
+    line_at(&dry, &format!("would-remove: worktree {}", prunable_merged.display()));
+    line_at(
+        &dry,
+        &format!("left: worktree {}: its directory is gone", locked_gone.display()),
+    );
+    line_at(
+        &dry,
+        &format!(
+            "left: worktree {}: its head {} is not on the default branch",
+            prunable_unmerged.display(),
+            &off[..12]
+        ),
+    );
+    line_at(&dry, &format!("would-remove: worktree {}", normal_merged.display()));
+
+    let output = f.run(&["sweep"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    line_at(&lines, &format!("removed: worktree {}", prunable_merged.display()));
+    line_at(
+        &lines,
+        &format!("left: worktree {}: its directory is gone", locked_gone.display()),
+    );
+    line_at(
+        &lines,
+        &format!(
+            "left: worktree {}: its head {} is not on the default branch",
+            prunable_unmerged.display(),
+            &off[..12]
+        ),
+    );
+    line_at(&lines, &format!("removed: worktree {}", normal_merged.display()));
+    let listed = git(&f.repo, &["worktree", "list", "--porcelain"]);
+    assert!(!listed.contains(&prunable_merged.display().to_string()), "{listed}");
+    assert!(!listed.contains(&normal_merged.display().to_string()), "{listed}");
+    assert!(listed.contains(&locked_gone.display().to_string()), "{listed}");
+    assert!(listed.contains(&prunable_unmerged.display().to_string()), "{listed}");
+}

@@ -314,12 +314,16 @@ pub fn remove_worktree(env: &Env, repo: &Path, path: &Path) -> Result<(), Stop> 
 }
 
 /// A worktree as `git worktree list --porcelain` gives it.
+#[derive(Clone)]
 pub struct ListedWorktree {
     /// The path as git lists it.
     pub path: PathBuf,
     pub head: String,
     /// The branch it holds, without `refs/heads/`.
     pub branch: Option<String>,
+    /// Whether git marks the registration prunable (its directory is gone and
+    /// it is not locked).
+    pub prunable: bool,
 }
 
 /// The worktrees git lists for `repo`, the main checkout first.
@@ -332,6 +336,7 @@ pub fn list_worktrees(env: &Env, repo: &Path) -> Result<Vec<ListedWorktree>, Sto
             let mut path = None;
             let mut head = String::new();
             let mut branch = None;
+            let mut prunable = false;
             for line in block.lines() {
                 if let Some(value) = line.strip_prefix("worktree ") {
                     path = Some(PathBuf::from(value));
@@ -339,12 +344,15 @@ pub fn list_worktrees(env: &Env, repo: &Path) -> Result<Vec<ListedWorktree>, Sto
                     head = value.to_string();
                 } else if let Some(value) = line.strip_prefix("branch ") {
                     branch = value.strip_prefix("refs/heads/").map(String::from);
+                } else if line == "prunable" || line.starts_with("prunable ") {
+                    prunable = true;
                 }
             }
             Some(ListedWorktree {
                 path: path?,
                 head,
                 branch,
+                prunable,
             })
         })
         .collect())

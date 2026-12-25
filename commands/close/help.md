@@ -242,7 +242,10 @@ what an earlier step handled:
    beneath it.
 4. Any worktree under a worktrees directory, a closed hand's among them, that
    holds no change to a tracked file or untracked file but a session's litter
-   and whose head is on the default branch.
+   and whose head is on the default branch, and any prunable worktree
+   registration whose directory is gone and whose head is on the default branch
+   (a missing registration that is locked or off the default branch is `left:`,
+   and the rest goes on).
 5. A local branch no worktree holds whose tip is on the default branch.
 6. A branch on the forge whose head is on the default branch, removed with
    `weforge-forge delete-ref` leased to its head. A branch that a build's close

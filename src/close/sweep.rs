@@ -56,7 +56,7 @@ use super::{
     Busy, Change, Env, Gc, HAND_PREFIX, Handled, Level, ListedWorktree, bring_level_mode,
     change_beyond_litter, commit_at, default_branch, delete_branch, find_city, forge,
     forge_branches, git, lasting_path, level_check, list_worktrees, listed_worktrees, meta,
-    parent_of, real, remove_linked_worktree, remove_parked_refs, say, short, text,
+    parent_of, real, remove_linked_worktree, remove_parked_refs, remove_worktree, say, short, text,
 };
 use crate::capacity::routes;
 use crate::capacity::table::{self, Shape};
@@ -600,6 +600,66 @@ impl Sweep<'_> {
         None
     }
 
+    /// Clear a prunable worktree registration whose directory is gone: take its
+    /// start locks and re-check sessions, beads, processes, and that the
+    /// directory is still absent and the registration is still prunable.
+    fn clear_prunable(&self, repo: &Repo, worktree: &ListedWorktree) -> Option<Vec<fs::File>> {
+        let path = &worktree.path;
+        if self.handled.has_left(path) {
+            return None;
+        }
+        let rig = repo.rig.as_deref();
+        let why = match self.start_locks(rig, path) {
+            Ok(locks) => {
+                let late = if !self.dry {
+                    if let Some(why) = self.named_now(path, rig) {
+                        Some(why)
+                    } else if fs::symlink_metadata(path).is_ok() {
+                        Some("it changed during this sweep")
+                    } else {
+                        match list_worktrees(self.env, &repo.path) {
+                            Ok(listed) => match listed
+                                .iter()
+                                .skip(1)
+                                .find(|entry| real(&entry.path) == real(path))
+                            {
+                                None => Some(GONE),
+                                Some(entry) if entry.prunable && entry.head == worktree.head => {
+                                    None
+                                }
+                                Some(_) => Some("it changed during this sweep"),
+                            },
+                            Err(error) => {
+                                self.fail(&format!("{}", path.display()), error);
+                                Some("it could not be read again")
+                            }
+                        }
+                    }
+                } else {
+                    None
+                };
+                match late.or_else(|| {
+                    held(&self.paths_in_use(), path).then_some("a process works in it")
+                }) {
+                    None => return Some(locks),
+                    Some(why) => why,
+                }
+            }
+            Err(error) if error.ends_with(routes::HELD) => "its hand is starting or closing",
+            Err(error) => {
+                self.fail("start lock", error);
+                "its start lock could not be taken"
+            }
+        };
+        if why == GONE {
+            say(&format!("gone: worktree {}", path.display()));
+        } else {
+            say(&format!("left: worktree {}: {why}", path.display()));
+        }
+        self.handled.leave(path);
+        None
+    }
+
     /// Whether a build's records tie the untracked `file` of a checkout to it:
     /// it lies under a working directory a helper root records, or a close of
     /// this run removes it.
@@ -729,7 +789,9 @@ impl Sweep<'_> {
                 }
             };
             for worktree in worktrees {
-                if self.handled.has_worktree(&worktree.path)
+                if worktree.prunable
+                    || is_missing(&worktree.path)
+                    || self.handled.has_worktree(&worktree.path)
                     || self.handled.has_left(&worktree.path)
                     || self.guard(&worktree.path).is_some()
                 {
@@ -868,6 +930,9 @@ impl Sweep<'_> {
                 }
             };
             for worktree in worktrees {
+                if worktree.prunable || is_missing(&worktree.path) {
+                    continue;
+                }
                 let hand = worktree
                     .path
                     .file_name()
@@ -963,6 +1028,10 @@ impl Sweep<'_> {
                     say(&format!("left: worktree {path}: {why}"));
                     continue;
                 }
+                if worktree.prunable || is_missing(&worktree.path) {
+                    self.missing_worktree(repo, &worktree);
+                    continue;
+                }
                 let Ok((_, head)) = &repo.forge else {
                     say(&format!(
                         "left: worktree {path}: the forge's default branch is unknown"
@@ -1003,6 +1072,47 @@ impl Sweep<'_> {
                     self.fail(&format!("worktree {path}"), error);
                 }
             }
+        }
+    }
+
+    /// One worktree registration whose directory is gone: prune it when git
+    /// marks it prunable and its head is on the default branch (or unborn),
+    /// else leave it with its reason so the rest of the sweep goes on.
+    fn missing_worktree(&self, repo: &Repo, worktree: &ListedWorktree) {
+        let path = worktree.path.display();
+        if !worktree.prunable {
+            say(&format!("left: worktree {path}: its directory is gone"));
+            self.handled.leave(&worktree.path);
+            return;
+        }
+        let Ok((_, head)) = &repo.forge else {
+            say(&format!(
+                "left: worktree {path}: the forge's default branch is unknown"
+            ));
+            self.handled.leave(&worktree.path);
+            return;
+        };
+        let has_commit =
+            !worktree.head.is_empty() && !worktree.head.bytes().all(|byte| byte == b'0');
+        if has_commit && !merged::holds(self.env, &repo.path, head, &worktree.head) {
+            say(&format!(
+                "left: worktree {path}: its head {} is not on the default branch",
+                short(&worktree.head)
+            ));
+            self.handled.leave(&worktree.path);
+            return;
+        }
+        let Some(_held) = self.clear_prunable(repo, worktree) else {
+            return;
+        };
+        self.handled.worktree(&worktree.path);
+        if self.dry {
+            say(&format!("would-remove: worktree {path}"));
+            return;
+        }
+        match remove_worktree(self.env, &repo.path, &worktree.path) {
+            Ok(()) => say(&format!("removed: worktree {path}")),
+            Err(error) => self.fail(&format!("worktree {path}"), error),
         }
     }
 
@@ -1122,7 +1232,11 @@ impl Sweep<'_> {
         let mut listed: HashSet<PathBuf> = HashSet::new();
         for repo in &self.repos {
             match listed_worktrees(self.env, &repo.path) {
-                Ok(paths) => listed.extend(paths),
+                Ok(paths) => listed.extend(
+                    paths
+                        .into_iter()
+                        .filter(|path| !self.handled.has_worktree(path)),
+                ),
                 Err(error) => {
                     self.fail(&format!("worktrees of {}", repo.path.display()), error);
                     return;
@@ -1575,6 +1689,11 @@ fn is_slug(label: &str) -> bool {
                     .bytes()
                     .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
         })
+}
+
+/// Whether `path` does not exist on disk.
+fn is_missing(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_err_and(|error| error.kind() == io::ErrorKind::NotFound)
 }
 
 /// The entries directly inside `dir`, by path; none when it cannot be read.

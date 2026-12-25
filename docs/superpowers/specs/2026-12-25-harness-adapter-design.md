@@ -520,11 +520,12 @@ The library was consulted for one need: when a third party's tool is worth
 putting behind a boundary of one's own, and how thick that boundary should be, to
 decide the form of the layer. The record holds the passages, at
 pentaxis93-library: `citations/weforge-method/2026-12-25-harness-adapter-design.md`.
-The design takes from them that the boundary holds what its owner uses and no
-more (library record, 1), that it is there to make a tool easy to replace and not
-to predict the next one (library record, 2), and that a tool is judged by how it
-would be left as well as by what it does (library record, 3). The record lists
-no correction to the catalogue.
+The design takes from them that a boundary holds what its owner uses and no
+more, since each layer has its upkeep (library record, 1); that it is there to
+make a tool easy to replace, and not to predict the next one (library record,
+2); that a tool is judged also by how it would be left (library record, 3); and
+that no one supplier's product should be what the rest is built around (library
+record, 4). The record lists no correction to the catalogue.
 
 ## For the operator
 

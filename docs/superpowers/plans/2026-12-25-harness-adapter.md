@@ -364,7 +364,7 @@ The callers:
 - `launch.rs` asks `hand_of(GC_TEMPLATE)` for two things. Where that hand's
   `program_given` is false, it starts the harness's program with every argument.
   Where its `defaults` is false, it refuses a start without a record, in today's
-  words with the harness's name. Everything else, `policy_for`, `with_policy` and
+  words with `burn::label(harness.name)`. Everything else, `policy_for`, `with_policy` and
   `arguments`, asks `named(program_name(program))`, since a start may have no
   `GC_TEMPLATE`, as in `tests/launch.rs`. `hands::for_launch` is given that
   harness's `name`, or the program's where no file has it. The floor's arguments
@@ -478,7 +478,7 @@ Verify: `cargo test`, clippy and fmt.
 **Covers:** 4
 
 **Files:**
-- Modify: `src/capacity/table.rs`, `src/capacity/burn.rs`, `src/capacity/assign.rs`, `src/capacity/routes.rs`, `src/policy/mod.rs`, `src/policy/room.rs`, `src/policy/resolve.rs`, `src/policy/fragment.rs`, `src/policy/run.rs`, `src/policy/admit.rs`, `src/policy/look.rs`, `src/policy/program.rs`, `src/policy/check.rs`, `tests/policy_fragment.rs`, `tests/policy_launch.rs`, `tests/policy_run.rs`, `tests/policy_admit.rs`, `tests/policy_look.rs`, `tests/policy_room.rs`
+- Modify: `src/capacity/table.rs`, `src/capacity/burn.rs`, `src/capacity/assign.rs`, `src/capacity/routes.rs`, `src/policy/mod.rs`, `src/policy/room.rs`, `src/policy/resolve.rs`, `src/policy/fragment.rs`, `src/policy/run.rs`, `src/policy/admit.rs`, `src/policy/look.rs`, `src/policy/program.rs`, `src/policy/check.rs`, `src/policy/lead.rs`, `src/hand.rs`, `tests/policy_fragment.rs`, `tests/policy_launch.rs`, `tests/policy_run.rs`, `tests/policy_admit.rs`, `tests/policy_look.rs`, `tests/policy_room.rs`
 
 **Brief:** **Read first:** the Global Constraints of
 `docs/superpowers/plans/2026-12-25-harness-adapter.md`, and "The two keys" in its
@@ -494,7 +494,8 @@ spec, which says what follows from them and why.
 exceptions. A hand, and the newer models with `line_key`, ask only the provider
 that is the harness itself. Whether a run is paid for is asked of
 `named(allowance)`, since another company's provider inside Codex spends none of
-Codex's credits.
+Codex's credits: `room::allows` is given `table.allowance(provider)` by `run.rs`
+and `src/hand.rs`.
 
 **The name a session is given.** Gas City gives a session its harness's family as
 `GC_PROVIDER`. `policy::PROVIDER_ENV`, `WEFORGE_POLICY_PROVIDER`, carries the
@@ -521,15 +522,18 @@ WEFORGE_POLICY_PROVIDER = "example"
 with the floor's environment beside the name, and `args_append` only where the
 floor has arguments. The floor is at the provider's own research tier, and a
 table with no model there is refused with the provider's name. A harness with no
-`floor` or no file gets the patch with the name alone, and no tier is resolved. The city's own
-arguments come first because Gas City lets a patch's `args_append` replace the
-provider's list, while it merges the environment. They are
+`floor` or no file gets the patch with the name alone, and no tier is resolved.
+
+The city's own arguments come first because Gas City lets a patch's `args_append`
+replace the provider's list, while it merges the environment. They are
 `[providers.<name>] args_append` in the city's own files, read without the
 fragment: `resolve::city_start(city, fragment, provider)`, built on `city_files`,
 returns that section's `command`, `args`, `args_append` and `env`. `Providers`
 carries the `args_append` alone to `render`, as a `BTreeMap<String, Vec<String>>`
 by provider, which `Providers::new` leaves empty and `program.rs`, `check.rs` and
-`routes.rs` fill.
+`routes.rs` fill. `program::render` is given the city and the fragment's path for
+it, by `apply` its own and by `ahead` in `lead.rs` its `copy` and `named`, or the
+routes written ahead of a pack's move would lose those arguments.
 
 **`mismatches`** passes an agent where any provider that lists its model has, by
 `harness_of`, the harness the configuration gives the agent.
@@ -691,8 +695,9 @@ A hand runs on the provider that is a harness itself:
 `harness::hand_on(provider) -> Option<&'static Hand>` answers only for a provider
 that is a harness's `name`. In `src/hand.rs`:
 
-- `reachable(table) -> Option<&str>` is the first provider of the table that has
-  models and a reachable hand: the launch provider, then the others by name.
+- `reachable(table, city)` gives the first provider of the table that has models
+  and a reachable hand: `resolve::launch_provider`, whose `own` is
+  `resolve::city_provider(city)`, then the others by name.
 - `plan_start` chooses the provider before it resolves the kind, since `--move`
   must be judged on the provider the hand will have. That is the kind's own, its
   tie or else the city's. Where the hand is not `Works: alone` and that one has no
@@ -851,9 +856,13 @@ the spec's own Library section. The record lists no correction to the catalogue.
 
 ## The outside review
 
-One round, 2026-12-25, by Gemini 4 Neon (`gemini-4-neon-high`, as every step of
-the run's own record shows), reading only, at `64da0a6c`. It held the elegance
-gate first. Verdict: approvable after revision.
+Two rounds, 2026-12-25, by Gemini 4 Neon (`gemini-4-neon-high`, as every step of
+each run's own record shows), reading only. The first read `64da0a6c`, held the
+elegance gate and found thirteen faults, five of them blocking. The second read
+only the revision, `d58931ea`, found the five cured, and brought five more, two
+of them blocking. The verdict each time was approvable after revision. All
+eighteen are settled in the tasks they concern; no round has read the last
+revision.
 
 **The gate.** Three cuts are made: a table that repeated the spec's three claims,
 a share of lines for each task, and what `Providers` carried beyond the appended
@@ -861,19 +870,18 @@ arguments. The fourth was to leave the reason for not using Antigravity's hook
 before each tool out of `agy.md`. The Mayor had asked that the skill give it, so
 one sentence of it stays; the comment in the source now only names the ADR.
 
-**The findings.** All thirteen are cured in the tasks they concern. Five blocked:
+**What blocked:**
 
-| | Finding | Cured in |
+| Round | Finding | Cured in |
 | --- | --- | --- |
 | 1 | The default for "starts a session" would have refused every `agy` command | 11.2 |
-| 2 | Callers of what is renamed were missing from three tasks | 11.1, 11.2, 11.5 |
-| 3 | A hand's template lost its prefix, and the launcher needed a variable its tests lack | 11.2 |
-| 4 | A provider with no research tier could not be run | 11.2, 11.4 |
-| 5 | A patch could name a provider the city does not have, and a look missed the agents of a provider inside Codex | 11.4 |
+| 1 | Callers of what is renamed were missing from three tasks | 11.1, 11.2, 11.5 |
+| 1 | A hand's template lost its prefix, and the launcher needed a variable its tests lack | 11.2 |
+| 1 | A provider with no research tier could not be run | 11.2, 11.4 |
+| 1 | A patch could name a provider the city does not have, and a look missed the agents of a provider inside Codex | 11.4 |
+| 2 | The choice of a reachable provider was not given the city, which holds the last default | 11.7 |
+| 2 | The routes written ahead of a pack's move would have lost a provider's own arguments | 11.4 |
 
-The other eight: a session line's provider and one refusal's words (11.3), whose
-credits a paid run spends (11.4), a harness with no file under the hand, the look
-and the meter (11.4, 11.7), one count for both bounds ("Its size"), the order in
-which a person's hand is chosen (11.7), a message and a function's visibility
-(11.2), a meter that falls by a point (11.6), and the hand's `args` in the small
-form (The order).
+One minor finding needed no change: the count under "Its size" puts seven source
+lines of `src/lib.rs` with the tests, at both commits alike, so neither growth
+moves.

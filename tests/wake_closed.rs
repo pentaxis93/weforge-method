@@ -508,7 +508,107 @@ fn sent(t: &WakeTest) -> Vec<Vec<String>> {
 }
 
 #[test]
-fn an_attempt_skip_or_cancel_is_not_an_incident() {
+fn a_skipped_or_canceled_build_root_mails_closed_once() {
+    // A late claim closes the build's root and every remaining step skipped:
+    // the condition check is due and the run mails once, for the root alone.
+    for outcome in ["skipped", "canceled"] {
+        let mut t = WakeTest::new();
+        closed_cursor(&t, 10);
+        let events = vec![
+            closed_event(
+                11,
+                bead(
+                    "wm-t2",
+                    json!({"gc.root_bead_id": "wm-t1", "gc.outcome": outcome}),
+                ),
+                true,
+            ),
+            closed_event(
+                12,
+                bead(
+                    "wm-t3",
+                    json!({
+                        "gc.kind": "workflow",
+                        "gc.drain_control_id": "wm-t4",
+                        "gc.outcome": outcome,
+                    }),
+                ),
+                true,
+            ),
+            closed_event(
+                13,
+                bead(
+                    "wm-t1",
+                    json!({
+                        "gc.kind": "workflow",
+                        "gc.outcome": outcome,
+                        "weforge.publish.slug": "owner-merge",
+                    }),
+                ),
+                true,
+            ),
+            closed_event(
+                14,
+                bead(
+                    "wm-t5",
+                    json!({"gc.root_bead_id": "wm-t1", "gc.outcome": outcome}),
+                ),
+                true,
+            ),
+        ];
+        head(&mut t, 14);
+        due_watch(&mut t, 10, &events);
+        let check = due(&t, "closed");
+        assert_eq!(check.status.code(), Some(0), "{outcome}: {check:?}");
+        assert_eq!(closed_state(&t)["last_seq"], 12);
+
+        t.answers.clear();
+        closed_watch(&mut t, 12, &events[2..]);
+        rigs(&mut t);
+        closed_mail(
+            &mut t,
+            "wm-t1",
+            "closed",
+            13,
+            Some("owner-merge"),
+            mail_ok(),
+        );
+        let output = run_closed(&t);
+        success(&output);
+        assert_eq!(stdout(&output), "mailed: build-closed weforge-method\n");
+        assert_eq!(sent(&t).len(), 1);
+        assert_eq!(closed_state(&t)["last_seq"], 14);
+    }
+
+    // A skipped root after an unread step failure folds into that failure mail.
+    let mut t = WakeTest::new();
+    closed_cursor(&t, 10);
+    failure_under(&mut t, 10, 11, root_at("open", None));
+    closed_mail(
+        &mut t,
+        "wm-t1",
+        "failed",
+        11,
+        Some("loop-in-city"),
+        mail_ok(),
+    );
+    success(&run_closed(&t));
+
+    t.answers.clear();
+    let mut skipped_root = root_at("closed", Some("2026-11-12T19:42:43Z"));
+    skipped_root["metadata"]["gc.outcome"] = json!("skipped");
+    closed_watch(&mut t, 11, &[closed_event(12, skipped_root, true)]);
+    rigs(&mut t);
+    inbox(&mut t, true);
+    let output = run_closed(&t);
+    success(&output);
+    assert_eq!(stdout(&output), "folded: build-closed weforge-method\n");
+    assert_eq!(sent(&t).len(), 1);
+    assert_eq!(closed_state(&t)["last_seq"], 12);
+}
+
+#[test]
+fn non_root_closes_and_attempts_are_not_incidents() {
     let mut t = WakeTest::new();
     closed_cursor(&t, 10);
     let events = vec![
@@ -516,7 +616,7 @@ fn an_attempt_skip_or_cancel_is_not_an_incident() {
             11,
             bead(
                 "wm-t1",
-                json!({"gc.kind":"workflow","gc.outcome":"skipped"}),
+                json!({"gc.root_bead_id":"wm-t0","gc.outcome":"skipped"}),
             ),
             true,
         ),
@@ -524,7 +624,7 @@ fn an_attempt_skip_or_cancel_is_not_an_incident() {
             12,
             bead(
                 "wm-t2",
-                json!({"gc.kind":"workflow","gc.outcome":"canceled"}),
+                json!({"gc.kind":"workflow","gc.outcome":"canceled","weforge.publish.caller_root":"wm-t0"}),
             ),
             false,
         ),
@@ -541,6 +641,14 @@ fn an_attempt_skip_or_cancel_is_not_an_incident() {
             bead(
                 "wm-t4",
                 json!({"gc.kind":"workflow","gc.outcome":"pass","gc.drain_control_id":"wm-t5"}),
+            ),
+            true,
+        ),
+        closed_event(
+            15,
+            bead(
+                "wm-t6",
+                json!({"gc.kind":"workflow","gc.outcome":"skipped","weforge.publish.caller_root":"wm-t0"}),
             ),
             true,
         ),
@@ -1811,7 +1919,10 @@ fn the_closed_check_moves_past_closes_that_end_no_build_and_stops_at_one_that_ma
         closed_event(11, bead("wm-a", json!({"gc.outcome":"pass"})), true),
         closed_event(
             12,
-            bead("wm-b", json!({"gc.kind":"workflow","gc.outcome":"skipped"})),
+            bead(
+                "wm-b",
+                json!({"gc.root_bead_id":"wm-t0","gc.outcome":"skipped"}),
+            ),
             false,
         ),
     ];

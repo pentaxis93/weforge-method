@@ -473,9 +473,10 @@ a run that cannot read the checks says so on its `skipped: check:` line.
 `wake-closed` reads `bead.closed` and mails when a build merges (where the
 store records `weforge.forge.merge.merged_commit` or `weforge.close.merged_commit`
 on the root or its publish helper, including a resumed publish that merges after
-its park closed the build failed), when a workflow root closes passing without a
-recorded merge (reported as closed, never merged), and when a workflow fails
-outside a retry attempt.
+its park closed the build failed), when a workflow root closes without merging
+(including a passing close with no merge commit, a skipped close or a canceled
+close, reported as closed, never merged), and when a workflow fails outside a
+retry attempt.
 The failed closes of one close of a build's root fold into one mail. It runs on a
 condition, `weforge-wake closed --due`, which passes when an event after its
 cursor is one to report and moves the cursor past those that are not: Gas City

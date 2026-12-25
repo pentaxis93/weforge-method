@@ -408,11 +408,11 @@ enum End {
 /// A `bead.closed` event's bead, and how it may end a build: none for any other
 /// event, and for a bead that ends none.
 ///
-/// A build ends in success when its root closes with `pass`, and is called
-/// merged only where the store records a merge commit. A publish helper's root
-/// is a build end too, when it closes passing after its build's root closed
-/// failed on a park: that build's root never closes again, so the helper's
-/// close is the only word of it.
+/// A build ends when its root closes, whatever outcome it closed with: merged
+/// only where it passed with a recorded merge commit, failed on `fail`, and
+/// closed otherwise. A publish helper's root is a build end too, when it closes
+/// passing after its build's root closed failed on a park: that build's root
+/// never closes again, so the helper's close is the only word of it.
 fn closed_of(event: &Value) -> Option<(&Value, End)> {
     if event["type"] != "bead.closed" {
         return None;
@@ -420,18 +420,24 @@ fn closed_of(event: &Value) -> Option<(&Value, End)> {
     let payload = event.get("payload")?;
     let bead = payload.get("bead").unwrap_or(payload);
     let metadata = &bead["metadata"];
-    let closed = metadata["gc.outcome"] == "pass"
-        && metadata["gc.kind"] == "workflow"
-        && ["gc.root_bead_id", "gc.drain_control_id"]
-            .iter()
-            .all(|key| metadata.get(key).is_none());
-    let failed = metadata["gc.outcome"] == "fail"
-        && metadata.get("gc.attempt").is_none()
-        && (metadata["gc.kind"] == "workflow" || metadata.get("gc.root_bead_id").is_some());
-    let end = match (closed, failed) {
-        (true, _) => End::Closed,
-        (_, true) => End::Failed,
-        _ => return None,
-    };
-    Some((bead, end))
+    if metadata.get("gc.attempt").is_some() {
+        return None;
+    }
+    let workflow = metadata["gc.kind"] == "workflow";
+    if metadata["gc.outcome"] == "fail" && (workflow || metadata.get("gc.root_bead_id").is_some()) {
+        return Some((bead, End::Failed));
+    }
+    let top_root = workflow
+        && metadata.get("gc.root_bead_id").is_none()
+        && metadata.get("gc.drain_control_id").is_none();
+    if !top_root {
+        return None;
+    }
+    // A publish helper's own close matters only on pass (after a failed build
+    // root) or on fail (caught above); a skipped or canceled helper is left to
+    // its build root.
+    if metadata.get("weforge.publish.caller_root").is_some() && metadata["gc.outcome"] != "pass" {
+        return None;
+    }
+    Some((bead, End::Closed))
 }

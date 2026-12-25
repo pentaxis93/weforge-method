@@ -6,7 +6,16 @@
 //! command retires when the city's gc carries #7944, whose run cancel walks the
 //! item workflows.
 //!
-//! Exit 0 done, 1 a command it ran failed, 2 usage or refused.
+//! Item workflows are found both from the drain's manifest and by
+//! `gc.drain_control_id`, so items created before the manifest names them are
+//! closed too. After validation, a command that fails is printed and what it
+//! left is named while the rest goes on. Reservations are released only once
+//! the build root, every item workflow and everything under them has ended and
+//! every listing succeeded; otherwise no reservation is released, and a later
+//! run finishes the work by also sweeping under roots an earlier run closed.
+//!
+//! Exit 0 done, 1 one or more commands failed after closing what could be
+//! closed, 2 usage or refused.
 
 use std::collections::{HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
@@ -51,7 +60,8 @@ struct Gc<'a> {
 /// Run the command; the status is its exit code.
 pub fn run(args: Args, env: &Env) -> i32 {
     match stop(&args, env) {
-        Ok(()) => 0,
+        Ok(false) => 0,
+        Ok(true) => 1,
         Err(Stop::Refused(message)) => {
             eprintln!("stop: {message}");
             2
@@ -83,7 +93,7 @@ pub fn rig_for_root(listing: &Value, root: &str) -> Result<String, Stop> {
     }
 }
 
-fn stop(args: &Args, env: &Env) -> Result<(), Stop> {
+fn stop(args: &Args, env: &Env) -> Result<bool, Stop> {
     let here = std::env::current_dir().map_err(|error| Stop::Failed(error.to_string()))?;
     let city = find_city(args, env)?;
     let mut gc = Gc {
@@ -111,28 +121,120 @@ fn stop(args: &Args, env: &Env) -> Result<(), Stop> {
     let rows = manifest(drain)?;
     let helper = meta(&root, "weforge.publish.helper_root").map(String::from);
 
-    // The roots it closes, in the order it closes them, and the beads under
-    // them that were not closed before their root's delete.
-    let mut closed = Vec::new();
+    let mut failed = false;
+    let mut fail = |what: &str, error: Stop| {
+        eprintln!("stop: {what}: {error}");
+        failed = true;
+    };
+
+    // Every root that ended (closed by this run or already closed before it),
+    // roots whose forced delete failed (left open for retry so the sweep does
+    // not close a root bare while its steps remain open), and the beads open
+    // under roots this run deleted.
+    let mut sweep_roots = Vec::new();
+    let mut failed_roots = HashSet::new();
     let mut open_before = HashMap::new();
-    if gc.close_root(&root, "build-root", &mut open_before)? {
-        closed.push(root_id.to_string());
-    }
-    if let Some(helper) = &helper {
-        let bead = gc.show(helper)?;
-        if gc.close_root(&bead, "helper-root", &mut open_before)? {
-            closed.push(helper.clone());
-        }
-    }
-    for item_root in rows.iter().rev().filter_map(|row| row.item_root.as_ref()) {
-        let bead = gc.show(item_root)?;
-        if gc.close_root(&bead, "item-root", &mut open_before)? {
-            closed.push(item_root.clone());
+
+    match gc.close_root(&root, "build-root", &mut open_before) {
+        Ok(_) => sweep_roots.push(root_id.to_string()),
+        Err(error) => {
+            failed_roots.insert(root_id.to_string());
+            fail(&format!("build-root {root_id}"), error);
+            say(&format!("left: {root_id} build-root: failed to close"));
         }
     }
 
-    gc.sweep(&drain_id, &closed, &open_before)?;
-    gc.release(&drain_id, &rows)
+    if let Some(helper) = &helper {
+        match gc
+            .show(helper)
+            .and_then(|bead| gc.close_root(&bead, "helper-root", &mut open_before))
+        {
+            Ok(_) => sweep_roots.push(helper.clone()),
+            Err(error) => {
+                failed_roots.insert(helper.clone());
+                fail(&format!("helper-root {helper}"), error);
+                say(&format!("left: {helper} helper-root: failed to close"));
+            }
+        }
+    }
+
+    // Item workflows from the manifest (dependant before blocker), plus any
+    // item workflow carrying `gc.drain_control_id=<drain_id>` that the manifest
+    // does not name yet. Read after closing the build root so a stopped drain
+    // can create no further items.
+    let mut manifest_items = Vec::new();
+    let mut seen_items = HashSet::new();
+    for row in rows.iter().rev() {
+        if let Some(item_root) = &row.item_root
+            && seen_items.insert(item_root.clone())
+        {
+            manifest_items.push(item_root.clone());
+        }
+    }
+    let mut extra_items = Vec::new();
+    let mut members: Vec<String> = rows.iter().map(|row| row.member.clone()).collect();
+    match gc.list(&format!("gc.drain_control_id={drain_id}")) {
+        Ok(beads) => {
+            for bead in beads {
+                if meta(&bead, "gc.kind") != Some("workflow") {
+                    continue;
+                }
+                let id = text(&bead, "id");
+                if id.is_empty()
+                    || id == root_id
+                    || helper.as_deref() == Some(id)
+                    || !seen_items.insert(id.to_string())
+                {
+                    continue;
+                }
+                if let Some(member) = meta(&bead, "gc.drain_member_id")
+                    && !members.iter().any(|existing| existing == member)
+                {
+                    members.push(member.to_string());
+                }
+                extra_items.push((id.to_string(), bead));
+            }
+        }
+        Err(error) => {
+            fail(&format!("drain {drain_id}"), error);
+            say(&format!(
+                "left: {drain_id} drain: item workflows could not be listed"
+            ));
+        }
+    }
+
+    for item_root in &manifest_items {
+        match gc
+            .show(item_root)
+            .and_then(|bead| gc.close_root(&bead, "item-root", &mut open_before))
+        {
+            Ok(_) => sweep_roots.push(item_root.clone()),
+            Err(error) => {
+                failed_roots.insert(item_root.clone());
+                fail(&format!("item-root {item_root}"), error);
+                say(&format!("left: {item_root} item-root: failed to close"));
+            }
+        }
+    }
+    for (item_root, bead) in extra_items.iter().rev() {
+        match gc.close_root(bead, "item-root", &mut open_before) {
+            Ok(_) => sweep_roots.push(item_root.clone()),
+            Err(error) => {
+                failed_roots.insert(item_root.clone());
+                fail(&format!("item-root {item_root}"), error);
+                say(&format!("left: {item_root} item-root: failed to close"));
+            }
+        }
+    }
+
+    failed |= gc.sweep(&drain_id, &sweep_roots, &failed_roots, &open_before);
+
+    if failed {
+        say("left: reservations held: not everything ended");
+        return Ok(true);
+    }
+
+    Ok(gc.release(&drain_id, &members))
 }
 
 /// The city: `--city`, else `GC_CITY`.
@@ -293,23 +395,35 @@ impl Gc<'_> {
         Ok(true)
     }
 
-    /// Close each bead that is not closed and belongs to the drain or to a
-    /// root it closed, with its outcome skipped. A bead that was open before
-    /// its root's delete and is closed now was closed by that delete: it is
-    /// named for its session, and not closed again.
+    /// Close each bead that is not closed and belongs to the drain or to any
+    /// ended root (closed by this run or already closed before it), with its
+    /// outcome skipped. A bead that was open before its root's delete and is
+    /// closed now was closed by that delete: it is named for its session, and
+    /// not closed again. Goes on past errors and returns whether any failed.
     fn sweep(
         &self,
         drain_id: &str,
         roots: &[String],
+        failed_roots: &HashSet<String>,
         open_before: &HashMap<String, Value>,
-    ) -> Result<(), Stop> {
+    ) -> bool {
+        let mut failed = false;
         let mut fields = vec![format!("gc.drain_control_id={drain_id}")];
         fields.extend(roots.iter().map(|root| format!("gc.root_bead_id={root}")));
         let mut seen = HashSet::new();
         for field in fields {
-            for bead in self.list(&field)? {
+            let beads = match self.list(&field) {
+                Ok(beads) => beads,
+                Err(error) => {
+                    eprintln!("stop: sweep {field}: {error}");
+                    say(&format!("left: {field} swept: could not be listed"));
+                    failed = true;
+                    continue;
+                }
+            };
+            for bead in beads {
                 let id = text(&bead, "id");
-                if !seen.insert(id.to_string()) {
+                if !seen.insert(id.to_string()) || failed_roots.contains(id) {
                     continue;
                 }
                 if text(&bead, "status") == "closed" {
@@ -321,26 +435,51 @@ impl Gc<'_> {
                     }
                     continue;
                 }
-                self.bd(&["update", id, "--set-metadata", "gc.outcome=skipped"])?;
-                self.bd(&["close", id, "--reason", CLOSED_BY_STOP])?;
-                say(&format!("closed: {id} swept"));
-                held(&bead);
+                let ended = self
+                    .bd(&["update", id, "--set-metadata", "gc.outcome=skipped"])
+                    .and_then(|_| self.bd(&["close", id, "--reason", CLOSED_BY_STOP]));
+                match ended {
+                    Ok(_) => {
+                        say(&format!("closed: {id} swept"));
+                        held(&bead);
+                    }
+                    Err(error) => {
+                        eprintln!("stop: swept {id}: {error}");
+                        say(&format!("left: {id} swept: failed to close"));
+                        failed = true;
+                    }
+                }
             }
         }
-        Ok(())
+        failed
     }
 
     /// Unset the reservation of each task that names the drain; one that names
     /// another control, or none, is left.
-    fn release(&self, drain_id: &str, rows: &[Row]) -> Result<(), Stop> {
-        for row in rows {
-            let member = self.show(&row.member)?;
-            if meta(&member, RESERVATION) == Some(drain_id) {
-                self.bd(&["update", &row.member, "--unset-metadata", RESERVATION])?;
-                say(&format!("released: {} {drain_id}", row.member));
+    fn release(&self, drain_id: &str, members: &[String]) -> bool {
+        let mut failed = false;
+        for member in members {
+            let bead = match self.show(member) {
+                Ok(bead) => bead,
+                Err(error) => {
+                    eprintln!("stop: reservation {member}: {error}");
+                    say(&format!("left: {member} reservation: failed to read"));
+                    failed = true;
+                    continue;
+                }
+            };
+            if meta(&bead, RESERVATION) == Some(drain_id) {
+                match self.bd(&["update", member, "--unset-metadata", RESERVATION]) {
+                    Ok(_) => say(&format!("released: {member} {drain_id}")),
+                    Err(error) => {
+                        eprintln!("stop: reservation {member}: {error}");
+                        say(&format!("left: {member} reservation: failed to release"));
+                        failed = true;
+                    }
+                }
             }
         }
-        Ok(())
+        failed
     }
 }
 

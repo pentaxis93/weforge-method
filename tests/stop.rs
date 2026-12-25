@@ -47,12 +47,17 @@ struct Fixture {
     /// `--metadata-field` that finds them. The delete closes them: the sweep
     /// lists them closed.
     children: Vec<(String, Value)>,
+    /// Extra item workflows found via `gc.drain_control_id=<drain>` even when
+    /// the manifest does not name them yet.
+    drain_items: Vec<Value>,
     /// The drain's `gc.drain_manifest.v1`, when it is not the three-row one.
     manifest: Option<String>,
     /// The rigs `gc rig list --json` answers.
     rigs: Value,
     /// The root's kind; a build root is a `workflow`.
     root_kind: &'static str,
+    /// The build root's status (`"open"` unless an earlier stop already closed it).
+    root_status: &'static str,
     /// Whether the build holds a drain bead.
     drain: bool,
     /// A call that fails, by the arguments after `--city <city>`, with stderr.
@@ -74,9 +79,11 @@ impl Fixture {
             reservations: [Some(DRAIN); 3],
             sweep: Vec::new(),
             children: Vec::new(),
+            drain_items: Vec::new(),
             manifest: None,
             rigs: json!([{"name": RIG, "prefix": "wf"}]),
             root_kind: "workflow",
+            root_status: "open",
             drain: true,
             failing: None,
         }
@@ -115,7 +122,7 @@ impl Fixture {
         }
         put(
             &strs(&bd(&["show", ROOT, "--json"])),
-            json!([bead(ROOT, "open", root)]).to_string(),
+            json!([bead(ROOT, self.root_status, root)]).to_string(),
             "",
             0,
         );
@@ -181,19 +188,21 @@ impl Fixture {
                 field,
             ])
         };
-        // The build root is listed three times: before the stop, to find the
-        // drain; just before its delete, for what is open under it; and after
-        // the delete, for the sweep, when the drain is closed.
+        // The build root is listed before the stop to find the drain; just
+        // before its delete when open, for what is open under it; and after
+        // the deletes, for the sweep, when the drain is closed.
         let root_field = field("gc.root_bead_id", ROOT);
         let mut before_delete = under_root.as_array().unwrap().clone();
         before_delete.extend(open_children(&root_field));
         put(&strs(&list(&root_field)), under_root.to_string(), "", 0);
-        put(
-            &strs(&list(&root_field)),
-            json!(before_delete).to_string(),
-            "",
-            0,
-        );
+        if self.root_status != "closed" {
+            put(
+                &strs(&list(&root_field)),
+                json!(before_delete).to_string(),
+                "",
+                0,
+            );
+        }
         let closed_drain = bead(
             DRAIN,
             "closed",
@@ -201,6 +210,12 @@ impl Fixture {
         );
         let mut after_delete = vec![closed_drain];
         after_delete.extend(closed_children(&root_field));
+        after_delete.extend(
+            self.sweep
+                .iter()
+                .filter(|(wanted, _)| *wanted == root_field)
+                .map(|(_, bead)| bead.clone()),
+        );
         put(
             &strs(&list(&root_field)),
             json!(after_delete).to_string(),
@@ -256,6 +271,14 @@ impl Fixture {
                 .filter(|(_, status)| *status != "closed")
                 .map(|(item, _)| *item),
         );
+        for item in &self.drain_items {
+            if item["status"].as_str() != Some("closed")
+                && let Some(id) = item["id"].as_str()
+                && !roots.contains(&id)
+            {
+                roots.push(id);
+            }
+        }
         for root in &roots {
             let wanted = field("gc.root_bead_id", root);
             put(
@@ -266,12 +289,53 @@ impl Fixture {
             );
         }
 
-        // Every list the sweep may make, with what it finds.
-        let mut roots = vec![HELPER];
-        roots.extend(ITEMS);
-        let mut fields = vec![field("gc.drain_control_id", DRAIN)];
-        fields.extend(roots.iter().map(|root| field("gc.root_bead_id", root)));
-        for field in fields {
+        // Discovery of item workflows under `gc.drain_control_id=<drain>` runs
+        // before item deletes; the sweep lists the same field after deletes.
+        let drain_field = field("gc.drain_control_id", DRAIN);
+        let drain_sweep_beads: Vec<Value> = self
+            .sweep
+            .iter()
+            .filter(|(wanted, _)| *wanted == drain_field)
+            .map(|(_, bead)| bead.clone())
+            .chain(closed_children(&drain_field))
+            .collect();
+        let mut discovery = self.drain_items.clone();
+        discovery.extend(drain_sweep_beads.iter().cloned());
+        put(
+            &strs(&list(&drain_field)),
+            json!(discovery).to_string(),
+            "",
+            0,
+        );
+        let mut after_drain: Vec<Value> = self
+            .drain_items
+            .iter()
+            .cloned()
+            .map(|mut bead| {
+                bead["status"] = json!("closed");
+                bead
+            })
+            .collect();
+        after_drain.extend(drain_sweep_beads);
+        put(
+            &strs(&list(&drain_field)),
+            json!(after_drain).to_string(),
+            "",
+            0,
+        );
+
+        // Every root list the sweep may make, with what it finds.
+        let mut sweep_roots: Vec<&str> = vec![HELPER];
+        sweep_roots.extend(ITEMS);
+        for item in &self.drain_items {
+            if let Some(id) = item["id"].as_str()
+                && !sweep_roots.contains(&id)
+            {
+                sweep_roots.push(id);
+            }
+        }
+        for root in sweep_roots {
+            let field = field("gc.root_bead_id", root);
             let found: Vec<Value> = self
                 .sweep
                 .iter()
@@ -284,7 +348,14 @@ impl Fixture {
 
         let mut deletes = vec![ROOT];
         deletes.extend(self.helper.map(|_| HELPER));
-        deletes.extend(ITEMS.iter().rev());
+        deletes.extend(ITEMS.iter().rev().copied());
+        for item in &self.drain_items {
+            if let Some(id) = item["id"].as_str()
+                && !deletes.contains(&id)
+            {
+                deletes.push(id);
+            }
+        }
         for id in deletes {
             put(
                 &["convoy", "--rig", RIG, "delete", "--force", id],
@@ -329,7 +400,8 @@ impl Fixture {
             let mut full = vec!["--city".to_string(), self.city.clone()];
             full.extend(args.iter().cloned());
             let key = serde_json::to_string(&json!(["gc", full])).unwrap();
-            answers.insert(key, json!([{"stdout": "", "stderr": stderr, "code": 1}]));
+            let err = json!({"stdout": "", "stderr": stderr, "code": 1});
+            answers.insert(key, json!([err.clone(), err]));
         }
         answers
     }
@@ -507,6 +579,12 @@ fn a_build_without_a_helper_deletes_the_root_then_the_items() {
 fn a_closed_item_root_is_left_and_not_deleted() {
     let mut f = Fixture::new();
     f.items = ["open", "closed", "open"];
+    // An already-closed step under the already-closed root is not rewritten
+    // when the sweep checks under it.
+    f.sweep = vec![(
+        "gc.root_bead_id=wf-i2".into(),
+        swept("wf-i2-done", "closed", json!({"gc.root_bead_id": "wf-i2"})),
+    )];
 
     let output = f.run(&[ROOT, "--rig", RIG]);
 
@@ -517,11 +595,10 @@ fn a_closed_item_root_is_left_and_not_deleted() {
         ["left: wf-i2 item-root already closed"]
     );
     assert!(!lines(&output).contains(&"closed: wf-i2 item-root".to_string()));
-    // A root it did not close has nothing swept under it.
     assert!(
         !f.calls()
             .iter()
-            .any(|args| args.contains(&"gc.root_bead_id=wf-i2".to_string())),
+            .any(|args| args.contains(&"wf-i2-done".to_string())),
         "{:?}",
         f.calls()
     );
@@ -888,9 +965,17 @@ fn a_failed_gc_call_exits_1() {
         "{}",
         stderr(&output)
     );
-    // It stops at the command that failed.
-    assert_eq!(f.deletes(), [ROOT, HELPER]);
-    assert_eq!(lines(&output), ["closed: wf-root build-root"]);
+    // It goes on past the failed helper delete to close the item roots, names
+    // what it left, and releases no reservation.
+    assert_eq!(f.deletes(), [ROOT, HELPER, "wf-i3", "wf-i2", "wf-i1"]);
+    assert_eq!(
+        starting(&output, "left:"),
+        [
+            "left: wf-help helper-root: failed to close",
+            "left: reservations held: not everything ended",
+        ]
+    );
+    assert!(starting(&output, "released:").is_empty());
 }
 
 #[test]
@@ -1127,4 +1212,216 @@ fn a_row_with_an_invalid_item_root_or_member_fails_before_any_mutation() {
         assert!(mutations(&f).is_empty(), "{field}={value}: {:?}", f.calls());
         assert!(lines(&output).is_empty(), "{field}={value}");
     }
+}
+
+#[test]
+fn a_drain_stopped_mid_creation_closes_item_workflows_the_manifest_does_not_name_yet() {
+    // Manifest names only wf-i1; wf-i2 already exists under gc.drain_control_id
+    // (created before the manifest was updated) and has an open child step.
+    let mut f = Fixture::new();
+    f.manifest = Some(manifest_of([
+        (Some("wf-i1"), "wired"),
+        (None, "pending"),
+        (None, "pending"),
+    ]));
+    f.drain_items = vec![bead(
+        "wf-i2",
+        "open",
+        json!({
+            "gc.kind": "workflow",
+            "gc.drain_control_id": DRAIN,
+            "gc.drain_member_id": "wf-t2",
+        }),
+    )];
+    f.sweep = vec![
+        (
+            "gc.drain_control_id=wf-drain".into(),
+            swept("wf-u2", "open", json!({"gc.drain_control_id": DRAIN})),
+        ),
+        (
+            "gc.root_bead_id=wf-i2".into(),
+            swept("wf-i2-step", "open", json!({"gc.root_bead_id": "wf-i2"})),
+        ),
+    ];
+
+    let output = f.run(&[ROOT, "--rig", RIG]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(f.deletes(), [ROOT, HELPER, "wf-i1", "wf-i2"]);
+    assert_eq!(
+        starting(&output, "closed:"),
+        [
+            "closed: wf-root build-root",
+            "closed: wf-help helper-root",
+            "closed: wf-i1 item-root",
+            "closed: wf-i2 item-root",
+            "closed: wf-u2 swept",
+            "closed: wf-i2-step swept",
+        ]
+    );
+    assert_eq!(
+        starting(&output, "released:"),
+        [
+            "released: wf-t1 wf-drain",
+            "released: wf-t2 wf-drain",
+            "released: wf-t3 wf-drain",
+        ]
+    );
+}
+
+#[test]
+fn a_failed_item_close_goes_on_for_the_rest_and_holds_all_reservations() {
+    let mut f = Fixture::new();
+    f.failing = Some((
+        strings(&["convoy", "--rig", RIG, "delete", "--force", "wf-i2"]),
+        "convoy: the store is locked",
+    ));
+    f.sweep = vec![(
+        "gc.drain_control_id=wf-drain".into(),
+        swept("wf-u1", "open", json!({"gc.drain_control_id": DRAIN})),
+    )];
+
+    let output = f.run(&[ROOT, "--rig", RIG]);
+
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("convoy: the store is locked"),
+        "{}",
+        stderr(&output)
+    );
+    // It goes on past wf-i2 to close wf-i1 and sweep, names what it left, and
+    // releases no reservation because not everything ended.
+    assert_eq!(f.deletes(), [ROOT, HELPER, "wf-i3", "wf-i2", "wf-i1"]);
+    assert_eq!(
+        starting(&output, "closed:"),
+        [
+            "closed: wf-root build-root",
+            "closed: wf-help helper-root",
+            "closed: wf-i3 item-root",
+            "closed: wf-i1 item-root",
+            "closed: wf-u1 swept",
+        ]
+    );
+    assert!(starting(&output, "released:").is_empty());
+    assert_eq!(
+        starting(&output, "left:"),
+        [
+            "left: wf-i2 item-root: failed to close",
+            "left: reservations held: not everything ended",
+        ]
+    );
+    for member in MEMBERS {
+        assert!(!f.calls().contains(&release(member)), "{:?}", f.calls());
+    }
+}
+
+#[test]
+fn a_failed_sweep_or_unlisted_drain_goes_on_and_holds_all_reservations() {
+    // A bead that fails to close during sweep holds all reservations while the
+    // rest of the sweep still finishes.
+    let mut f = Fixture::new();
+    f.sweep = vec![
+        (
+            "gc.root_bead_id=wf-i2".into(),
+            swept("wf-s2", "open", json!({"gc.root_bead_id": "wf-i2"})),
+        ),
+        (
+            "gc.root_bead_id=wf-i1".into(),
+            swept("wf-s1", "open", json!({"gc.root_bead_id": "wf-i1"})),
+        ),
+    ];
+    f.failing = Some((
+        strings(&["bd", "--rig", RIG, "close", "wf-s2", "--reason", STOPPED]),
+        "bd: locked",
+    ));
+
+    let output = f.run(&[ROOT, "--rig", RIG]);
+
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert_eq!(starting(&output, "closed: wf-s"), ["closed: wf-s1 swept"]);
+    assert!(starting(&output, "released:").is_empty());
+    assert_eq!(
+        starting(&output, "left:"),
+        [
+            "left: wf-s2 swept: failed to close",
+            "left: reservations held: not everything ended",
+        ]
+    );
+
+    // An unreadable drain listing still closes all known roots, holds all
+    // reservations, and exits 1 naming the drain.
+    let mut f2 = Fixture::new();
+    f2.failing = Some((
+        strings(&[
+            "bd",
+            "--rig",
+            RIG,
+            "list",
+            "--all",
+            "--json",
+            "-n",
+            "0",
+            "--metadata-field",
+            "gc.drain_control_id=wf-drain",
+        ]),
+        "bd: store unavailable",
+    ));
+
+    let output2 = f2.run(&[ROOT, "--rig", RIG]);
+
+    assert_eq!(output2.status.code(), Some(1), "{}", stderr(&output2));
+    assert_eq!(f2.deletes(), [ROOT, HELPER, "wf-i3", "wf-i2", "wf-i1"]);
+    assert!(starting(&output2, "released:").is_empty());
+    let left2 = starting(&output2, "left:");
+    assert!(
+        left2.iter().any(|line| line.contains(DRAIN)),
+        "missing {DRAIN} in {left2:#?}"
+    );
+    assert!(
+        left2.contains(&"left: reservations held: not everything ended".to_string()),
+        "{left2:#?}"
+    );
+}
+
+#[test]
+fn a_second_stop_after_a_failure_sweeps_already_closed_roots_and_releases_reservations() {
+    // An earlier stop closed the build root, helper, wf-i3 and wf-i1, then
+    // failed before closing wf-i2 and before sweeping open steps left under
+    // the build root and wf-i1. Running stop again closes wf-i2, sweeps under
+    // the already-closed roots too, and releases all reservations.
+    let mut f = Fixture::new();
+    f.root_status = "closed";
+    f.helper = Some("closed");
+    f.items = ["closed", "open", "closed"];
+    f.sweep = vec![
+        (
+            "gc.root_bead_id=wf-root".into(),
+            swept("wf-r-left", "open", json!({"gc.root_bead_id": ROOT})),
+        ),
+        (
+            "gc.root_bead_id=wf-i1".into(),
+            swept("wf-i1-left", "open", json!({"gc.root_bead_id": "wf-i1"})),
+        ),
+    ];
+
+    let output = f.run(&[ROOT, "--rig", RIG]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(f.deletes(), ["wf-i2"]);
+    assert_eq!(
+        starting(&output, "closed:"),
+        [
+            "closed: wf-i2 item-root",
+            "closed: wf-r-left swept",
+            "closed: wf-i1-left swept",
+        ]
+    );
+    assert_eq!(
+        starting(&output, "released:"),
+        [
+            "released: wf-t1 wf-drain",
+            "released: wf-t2 wf-drain",
+            "released: wf-t3 wf-drain",
+        ]
+    );
 }

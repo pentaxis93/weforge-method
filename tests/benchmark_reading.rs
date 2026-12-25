@@ -10,7 +10,7 @@
 
 mod support;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
@@ -391,6 +391,7 @@ fn run_of(counts: &[(Probe, usize)], timeouts: u64) -> Run {
         stopped: false,
         samples,
         failed: BTreeMap::new(),
+        capped: BTreeSet::new(),
         timeouts,
         active: 100.0,
         elapsed: 3700.0,
@@ -527,8 +528,11 @@ struct Clock {
     now: f64,
     /// What each probe takes.
     cost: HashMap<Probe, f64>,
+    /// Probes whose calls fail (`answered: false`), or after how many successes.
+    succeed_first: HashMap<Probe, usize>,
     /// Each call as it began: the probe, the active time before it and when.
     calls: Vec<(Probe, f64, f64)>,
+    seen: HashMap<Probe, usize>,
     active: f64,
 }
 
@@ -537,9 +541,16 @@ impl Clock {
         Clock {
             now: 0.0,
             cost: cost.iter().copied().collect(),
+            succeed_first: HashMap::new(),
             calls: Vec::new(),
+            seen: HashMap::new(),
             active: 0.0,
         }
+    }
+
+    fn failing(mut self, probe: Probe, succeed_first: usize) -> Self {
+        self.succeed_first.insert(probe, succeed_first);
+        self
     }
 }
 
@@ -551,13 +562,20 @@ impl World for Clock {
         self.now = self.now.max(seconds);
     }
     fn time(&mut self, probe: Probe) -> Timed {
+        let count = self.seen.entry(probe).or_default();
+        let index = *count;
+        *count += 1;
         let seconds = self.cost[&probe];
         self.calls.push((probe, self.active, self.now));
         self.now += seconds;
         self.active += seconds;
+        let answered = self
+            .succeed_first
+            .get(&probe)
+            .is_none_or(|&limit| index < limit);
         Timed {
             seconds,
-            answered: true,
+            answered,
             timeouts: 0,
         }
     }
@@ -626,6 +644,217 @@ fn a_fast_city_is_timed_to_every_count_in_the_minimum_time() {
     }
     assert!(run.samples[&Probe::CapacityCard].len() >= 30);
     assert!(run.samples[&Probe::HookPair].len() >= 30);
+}
+
+#[test]
+fn every_measure_reaches_its_count_spread_over_the_reading_when_the_share_allows_it() {
+    let figures = figures();
+    let sampling = &figures.sampling;
+    let cases = [
+        (
+            "r0",
+            [
+                (Probe::GcVersion, 0.44),
+                (Probe::GcBdShow, 0.82),
+                (Probe::BdShow, 0.25),
+                (Probe::GcEventsSeq, 0.64),
+                (Probe::GcEventsSince, 1.90),
+                (Probe::CapacityCard, 4.10),
+                (Probe::HookPair, 5.72),
+            ],
+        ),
+        (
+            "r1",
+            [
+                (Probe::GcVersion, 0.80),
+                (Probe::GcBdShow, 1.31),
+                (Probe::BdShow, 0.38),
+                (Probe::GcEventsSeq, 1.61),
+                (Probe::GcEventsSince, 1.42),
+                (Probe::CapacityCard, 5.97),
+                (Probe::HookPair, 2.37),
+            ],
+        ),
+    ];
+    for (name, costs) in cases {
+        let mut clock = Clock::new(&costs);
+        let run = reading::schedule(&mut clock, sampling, 60);
+        assert!(
+            run.active <= sampling.active_share * run.elapsed,
+            "{name}: {} s active in {} s",
+            run.active,
+            run.elapsed
+        );
+        assert!(
+            run.elapsed <= sampling.ceiling_minutes as f64 * 60.0 + 30.0,
+            "{name}: ran {} s",
+            run.elapsed
+        );
+        let mut seen: HashMap<Probe, f64> = HashMap::new();
+        for (probe, active, at) in &clock.calls {
+            if let Some(last) = seen.get(probe) {
+                assert!(
+                    active + last <= sampling.active_share * at + 1e-9,
+                    "{name}: {probe:?} began at {at} s with {active} s active and {last} s last"
+                );
+            }
+            seen.insert(*probe, clock.cost[probe]);
+        }
+        let minimum = 60.0 * 60.0;
+        for probe in Probe::CHEAP.iter().chain(&Probe::EVERY_THIRD) {
+            let need = figures.required(probe.name()).unwrap() as usize;
+            let got = run.samples.get(probe).map_or(0, Vec::len);
+            assert!(
+                got >= need,
+                "{name}: {:?} got {got} of {need} samples",
+                probe
+            );
+            let times: Vec<f64> = clock
+                .calls
+                .iter()
+                .filter(|(p, _, _)| p == probe)
+                .map(|(_, _, at)| *at)
+                .collect();
+            let first = *times.first().unwrap();
+            let last = *times.last().unwrap();
+            assert!(
+                first <= 300.0 && last >= minimum - 300.0,
+                "{name}: {:?} span {first:.0}..{last:.0}s does not cover {minimum:.0}s",
+                probe
+            );
+            let midpoint = (first + last) / 2.0;
+            let first_half = times.iter().filter(|&&at| at < midpoint).count();
+            let second_half = times.iter().filter(|&&at| at >= midpoint).count();
+            assert!(
+                first_half >= need / 4 && second_half >= need / 4,
+                "{name}: {:?} samples bunched ({first_half} before {midpoint:.0}s, {second_half} after)",
+                probe
+            );
+        }
+        let reading = assemble(&figures, outcome(run, false), None);
+        assert!(reading.judged, "{name}");
+        for figure in ["gc_call", "bead_read", "capacity_card", "hooks"] {
+            assert!(
+                reading.figures.contains_key(figure),
+                "{name}: missing {figure} verdict: {:?}",
+                reading.figures
+            );
+        }
+    }
+}
+
+#[test]
+fn a_slow_probe_does_not_starve_lighter_measures_and_says_why_it_fell_short() {
+    let figures = figures();
+    let sampling = &figures.sampling;
+    let mut clock = Clock::new(&[
+        (Probe::GcVersion, 0.5),
+        (Probe::GcBdShow, 0.5),
+        (Probe::BdShow, 0.5),
+        (Probe::GcEventsSeq, 0.5),
+        (Probe::GcEventsSince, 0.5),
+        (Probe::CapacityCard, 105.0),
+        (Probe::HookPair, 2.0),
+    ]);
+    let run = reading::schedule(&mut clock, sampling, 60);
+    assert!(
+        run.active <= sampling.active_share * run.elapsed,
+        "{} s active in {} s",
+        run.active,
+        run.elapsed
+    );
+    for probe in Probe::CHEAP {
+        assert!(
+            run.samples.get(&probe).map_or(0, Vec::len) >= 100,
+            "{probe:?} was starved"
+        );
+    }
+    assert!(
+        run.samples.get(&Probe::HookPair).map_or(0, Vec::len) >= 30,
+        "hook_pair was starved"
+    );
+    let card_count = run.samples.get(&Probe::CapacityCard).map_or(0, Vec::len);
+    assert!(card_count > 0 && card_count < 30, "card got {card_count}");
+
+    let reading = assemble(&figures, outcome(run, false), None);
+    assert!(reading.judged);
+    assert_eq!(
+        reading.measures["capacity_card"].verdict.as_deref(),
+        Some("not judged")
+    );
+    assert!(
+        reading.notes.iter().any(|note| {
+            note.contains("capacity_card")
+                && note.contains(&format!("{card_count} of 30"))
+                && note.contains("active time share")
+        }),
+        "missing note for short capacity_card: {:?}",
+        reading.notes
+    );
+    assert!(
+        store_id().find(&reading.to_json()).is_none(),
+        "{}",
+        reading.to_json()
+    );
+}
+
+#[test]
+fn a_failing_probe_does_not_starve_other_measures_and_says_why_it_fell_short() {
+    let figures = figures();
+    let sampling = &figures.sampling;
+    for succeed_first in [0usize, 10] {
+        let mut clock = Clock::new(&[
+            (Probe::GcVersion, 0.5),
+            (Probe::GcBdShow, 0.5),
+            (Probe::BdShow, 0.5),
+            (Probe::GcEventsSeq, 0.5),
+            (Probe::GcEventsSince, 0.5),
+            (Probe::CapacityCard, 2.0),
+            (Probe::HookPair, 2.0),
+        ])
+        .failing(Probe::HookPair, succeed_first);
+        let run = reading::schedule(&mut clock, sampling, 60);
+        for probe in Probe::CHEAP {
+            assert!(
+                run.samples.get(&probe).map_or(0, Vec::len) >= 100,
+                "succeed_first={succeed_first}: {probe:?} starved"
+            );
+        }
+        assert!(
+            run.samples.get(&Probe::CapacityCard).map_or(0, Vec::len) >= 30,
+            "succeed_first={succeed_first}: capacity_card starved"
+        );
+        let failed = run.failed.get(&Probe::HookPair).copied().unwrap_or(0);
+        assert!(failed > 0, "succeed_first={succeed_first}");
+
+        let reading = assemble(&figures, outcome(run, false), None);
+        assert!(reading.judged);
+        assert!(!reading.figures.contains_key("hooks"));
+        if succeed_first == 0 {
+            assert!(!reading.measures.contains_key("hook_pair"));
+        } else {
+            assert_eq!(reading.measures["hook_pair"].count, 10);
+            assert_eq!(reading.measures["hook_pair"].failed, Some(failed));
+            assert_eq!(
+                reading.measures["hook_pair"].verdict.as_deref(),
+                Some("not judged")
+            );
+        }
+        assert!(
+            reading.notes.iter().any(|note| {
+                note.contains("hook_pair")
+                    && note.contains(&format!("{succeed_first} of 30"))
+                    && note.contains(&format!("{failed} call(s) did not answer"))
+            }),
+            "succeed_first={succeed_first}: missing note: {:?}",
+            reading.notes
+        );
+        assert!(
+            store_id().find(&reading.to_json()).is_none(),
+            "{}",
+            reading.to_json()
+        );
+    }
 }
 
 // The binary, on stand-in programs.

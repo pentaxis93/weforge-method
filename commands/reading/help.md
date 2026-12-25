@@ -43,9 +43,10 @@ releases the lock. With no reading running, `--stop` succeeds and does nothing.
    every third round the capacity card and the hook pair, which is the two
    `--inject` hooks started together under the benchmark's session. The run
    lasts the minutes asked and then until every measure has its count (100 for
-   a cheap call, 30 for the card and the hooks), to 150 minutes. Before each
-   call it compares its own active time with 15% of the run and skips the call
-   if the call's last duration would pass that.
+   a cheap call, 30 for the card and the hooks), to 150 minutes. Within a round,
+   a measure that has its count is passed over, the rest run with the least
+   active time spent first, and the round ends at the first call whose last
+   duration would pass 15% of the run.
 5. **Reads the ledger.** The process ledger runs beside the calls and gives
    coordination's CPU and the wait share; the latency from assignment to claim
    is read from the claims made in the run, in the city's store and each rig's,
@@ -76,9 +77,10 @@ releases the lock. With no reading running, `--stop` succeeds and does nothing.
    coordination wait share are figures, from the ledger, which leaves out the
    reading's own process and what it starts (its poller and its probes are not
    the city's); the latency from assignment to claim is reported with no
-   figure. A measure short of its count
-   is recorded with the count it reached and is not judged, and so is one no
-   figure names. The tick includes every `tick` cycle in the run's span,
+   figure. A measure short of its count is recorded with the count it reached
+   and is not judged (one with no sample is absent), a note says why it fell
+   short, and a measure no figure names is reported and not judged. The tick
+   includes every `tick` cycle in the run's span,
    whatever its trigger (`patrol`, `poke` or `startup-poke`). A cycle without
    a phase is counted as a tick for older traces. The patrol-only median and
    count are reported beside the tick, and `cycle_mix` holds each other

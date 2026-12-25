@@ -20,9 +20,10 @@
 //!
 //! **Schedule.** At least `--minutes` (60 or more), and until every measure has
 //! its count, to the ceiling. Rounds are evenly spaced; a round is the five cheap
-//! calls, and every third round also the capacity card and the hook pair. Before
-//! each call the reading compares its active time with its share of the elapsed
-//! run and skips the call when the call's last duration would pass it.
+//! calls, and every third round also the capacity card and the hook pair. Within
+//! a round, a measure that has its count is passed over, the rest run with the
+//! least active time spent first, and the round ends at the first call whose
+//! last duration would pass the reading's share of the elapsed run.
 //!
 //! The time and the calls come through [`World`], so that a test runs the whole
 //! schedule on a clock of its own.
@@ -30,7 +31,7 @@
 //! Exit 0 a result was written (judged or not); 1 a command could not run; 2
 //! refused, before any call.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -196,6 +197,8 @@ pub struct Run {
     pub stopped: bool,
     pub samples: BTreeMap<Probe, Vec<f64>>,
     pub failed: BTreeMap<Probe, u64>,
+    /// Measures held back by the active-time share during the run.
+    pub capped: BTreeSet<Probe>,
     pub timeouts: u64,
     /// Seconds the reading spent in its own calls.
     pub active: f64,
@@ -219,21 +222,24 @@ pub fn schedule(world: &mut dyn World, sampling: &Sampling, minutes: u64) -> Run
         stopped: false,
         samples: BTreeMap::new(),
         failed: BTreeMap::new(),
+        capped: BTreeSet::new(),
         timeouts: 0,
         active: 0.0,
         elapsed: 0.0,
     };
     let mut last: HashMap<Probe, f64> = HashMap::new();
+    let mut spent: HashMap<Probe, f64> = HashMap::new();
     let mut round: u64 = 0;
     loop {
         if world.stopped() {
             break;
         }
+        let samples = |run: &Run, probe: Probe| run.samples.get(&probe).map_or(0, Vec::len) as u64;
         let counted = |run: &Run| {
             Probe::CHEAP
                 .iter()
                 .chain(&Probe::EVERY_THIRD)
-                .all(|&probe| run.samples.get(&probe).map_or(0, Vec::len) as u64 >= need(probe))
+                .all(|&probe| samples(run, probe) >= need(probe))
         };
         let start = (round + 1) as f64 * spacing;
         if (world.elapsed() >= minimum && counted(&run)) || start > ceiling {
@@ -243,7 +249,7 @@ pub fn schedule(world: &mut dyn World, sampling: &Sampling, minutes: u64) -> Run
         if world.stopped() {
             break;
         }
-        let probes: Vec<Probe> = if round.is_multiple_of(3) {
+        let mut probes: Vec<Probe> = if round.is_multiple_of(3) {
             Probe::CHEAP
                 .iter()
                 .chain(&Probe::EVERY_THIRD)
@@ -252,19 +258,32 @@ pub fn schedule(world: &mut dyn World, sampling: &Sampling, minutes: u64) -> Run
         } else {
             Probe::CHEAP.to_vec()
         };
-        for probe in probes {
+        // Pass over measures already at their count and take the least active
+        // time spent first so cheap or finished measures cannot starve slower ones.
+        probes.retain(|&probe| samples(&run, probe) < need(probe));
+        probes.sort_by(|a, b| {
+            spent
+                .get(a)
+                .copied()
+                .unwrap_or(0.0)
+                .total_cmp(&spent.get(b).copied().unwrap_or(0.0))
+        });
+        for (index, &probe) in probes.iter().enumerate() {
             if world.stopped() {
                 break;
             }
             let elapsed = world.elapsed();
-            // The call's last duration would take the active time over its share.
+            // End the round at the first call that would pass the share so what
+            // waits is not overtaken by what is cheap.
             if run.active + last.get(&probe).copied().unwrap_or(0.0)
                 > sampling.active_share * elapsed
             {
-                continue;
+                run.capped.extend(&probes[index..]);
+                break;
             }
             let timed = world.time(probe);
             run.active += timed.seconds;
+            *spent.entry(probe).or_default() += timed.seconds;
             last.insert(probe, timed.seconds);
             run.timeouts += timed.timeouts;
             if timed.answered {
@@ -884,6 +903,25 @@ pub fn assemble(figures: &Figures, outcome: Outcome, quiet_run: Option<&Reading>
     let mut measures = BTreeMap::new();
     for probe in Probe::CHEAP.iter().chain(&Probe::EVERY_THIRD) {
         let samples = run.samples.get(probe).map(Vec::as_slice).unwrap_or(&[]);
+        if !run.stopped
+            && let Some(need) = figures.required(probe.name())
+            && (samples.len() as u64) < need
+        {
+            let failed = run.failed.get(probe).copied().unwrap_or(0);
+            let reason = match (failed > 0, run.capped.contains(probe)) {
+                (true, true) => format!(
+                    "{failed} call(s) did not answer; held back by the active time share before the ceiling"
+                ),
+                (true, false) => format!("{failed} call(s) did not answer"),
+                (false, true) => "held back by the active time share before the ceiling".into(),
+                (false, false) => "the run ended before the count was reached".into(),
+            };
+            notes.push(format!(
+                "{} reached {} of {need} samples: {reason}",
+                probe.name(),
+                samples.len()
+            ));
+        }
         let Some(median) = median_of(samples) else {
             continue;
         };
@@ -1401,6 +1439,7 @@ mod tests {
                 stopped: false,
                 samples: BTreeMap::from([(Probe::GcVersion, vec![0.1; 100])]),
                 failed: BTreeMap::new(),
+                capped: BTreeSet::new(),
                 timeouts: 0,
                 active: 10.0,
                 elapsed: 3700.0,

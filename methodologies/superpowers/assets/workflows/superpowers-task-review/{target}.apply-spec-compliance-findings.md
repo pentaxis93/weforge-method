@@ -4,8 +4,11 @@ Use implementation target {{implementation_target}} for code changes. Read the
 spec compliance report from `code_review.spec_report_path`. If it approves,
 write a no-op apply summary. If it requires changes, make the smallest code or
 test updates needed to satisfy the approved task scope and rerun focused
-verification, then commit those changes in the task's worktree with no store ID
-in the subject so the next task's worktree starts from a committed HEAD.
+verification, then commit those changes on HEAD in the task's worktree with no
+store ID in the subject so the next task's worktree starts from a committed
+HEAD; never rebase or rewrite any commit at or before the source anchor's
+`weforge.worktree.base`, since each earlier task's worktree holds its own
+commit and publish does the one rebase onto the default branch.
 
 Write the spec-fix summary under the task artifact directory with resolved
 finding ids, changed files, tests run, and any blocker. Close with

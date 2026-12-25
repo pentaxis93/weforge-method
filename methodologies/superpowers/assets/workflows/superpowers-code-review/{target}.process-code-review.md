@@ -42,8 +42,11 @@ write the repair evidence. Commit the repairs before closing, in the worktree
 of the convoy's last item that holds every file they change: in a convoy
 whose items stack, the last item, its `work_dir` on its source anchor. Commit
 on that worktree's HEAD, with a subject naming what the commit repairs and
-no store ID, and name the commit in the review-fix summary. Publish proposes
-the last item's head and nothing else.
+no store ID, and name the commit in the review-fix summary. Never rebase onto
+a moved default branch, amend, or rewrite any earlier task's commit: each
+earlier task's worktree holds its own commit, and publish checks that chain
+before doing the one rebase onto the default branch. Publish proposes the
+last item's head and nothing else.
 
 Before any other repair, take out what the implementation review's elegance
 gate names, but for what the Mayor lets stand in a comment on the claimed bead,

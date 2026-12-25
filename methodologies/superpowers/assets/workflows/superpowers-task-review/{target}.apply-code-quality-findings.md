@@ -6,12 +6,14 @@ review lanes approve, write a no-op final task-review summary. If required
 quality fixes remain, make the smallest focused updates, rerun the relevant
 verification, and write the fix summary.
 
-Whether or not a lane had findings, commit any remaining work of this task in
-its worktree with no store ID in the subject. Set `code_review.verdict=done`
-only when spec compliance and code quality both approve after this pass and
-HEAD is ahead of the source anchor's `weforge.worktree.base` with
-`git status --porcelain --untracked-files=all` empty, because the next task's
-worktree starts from HEAD. Set `code_review.verdict=iterate` when required
+Whether or not a lane had findings, commit any remaining work of this task on
+HEAD in its worktree with no store ID in the subject, never rebasing or
+rewriting any commit at or before the source anchor's `weforge.worktree.base`
+(each earlier task's worktree holds its own commit and publish does the one
+rebase onto the default branch). Set `code_review.verdict=done` only when spec
+compliance and code quality both approve after this pass and HEAD is ahead of
+`weforge.worktree.base` with `git status --porcelain --untracked-files=all`
+empty, because the next task's worktree starts from HEAD. Set `code_review.verdict=iterate` when required
 findings remain or when quality was deferred because spec compliance still
 needed another pass.
 

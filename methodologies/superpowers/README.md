@@ -154,8 +154,11 @@ pack ships.
   head of the convoy's last item and nothing else. The pack copies the prompt,
   `superpowers-code-review/{target}.process-code-review.md` under
   `assets/workflows/`, telling the lane to commit its repairs on the head of
-  the convoy's last item that holds the files and to name the commit in its
-  summary.
+  the convoy's last item that holds the files, to name the commit in its
+  summary, and never to rebase onto a moved default branch or rewrite any
+  earlier task's commit, since each task's worktree holds its own commit and
+  publish does the one rebase. The task review's two apply lanes keep the same
+  rule for commits at or before `weforge.worktree.base`.
 - **The retry-lane shadow.** On a retry the convoy review's two reviewer
   lanes read the previous fix lane's summary, finding that lane by the step id
   `write-report.process-code-review`, which is Superpowers' standalone review's.

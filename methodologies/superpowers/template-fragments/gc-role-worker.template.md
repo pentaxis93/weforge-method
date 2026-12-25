@@ -74,7 +74,9 @@ Where the host's or the project's instructions name a lock for heavy checks,
 run `nix build`, `nix flake check`, VM tests and the project's other heavy
 checks under it, with `flock` on the file they give. Lock the outer command
 once. Include the lock in the script above and wait in bounded foreground calls
-for the whole job.
+for the whole job. When `nix flake check` or `nix build` finds its result
+already in the store, that is the result for that tree: Nix keys each result
+by its inputs, so pass no `--rebuild`.
 
 ## Close
 

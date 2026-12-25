@@ -8,9 +8,9 @@ Home: weforge-method
 
 Status: derived in the city on 2026-12-25 by the feature's hand, on Claude Opus
 5.6 (`claude-opus-5-6`), from the brainstorm's bead of 2026-12-24 and its charge
-of 2026-12-25. The operator was not in the session.
-Reviewed on 2026-12-25 by Gemini 4 Neon (`gemini-4-neon-high`) and revised to
-its findings the same day.
+of 2026-12-25. The operator was not in the session. Reviewed twice on 2026-12-25
+by Gemini 4 Neon (`gemini-4-neon-high`) and revised to its findings the same
+day.
 
 Sources read: weforge-method at `c39e5462`; weforge-commons at `b412daea`; Gas
 City 1.5.1 at `4f698fe2`; the first form's code at `ed68c7c2`, which never
@@ -222,13 +222,17 @@ Four things follow from the key:
   therefore writes the arguments the city's file appends first, and its own
   after them.
 - `policy run` starts such a provider with the command, arguments, and
-  environment its configuration gives it, and the policy's after them. Those are
-  what lead the harness to the other company, and a start by the harness's bare
-  name would lose them without a word.
-- Gas City tells a session its harness's family and not its provider. The same
-  patch therefore gives the session the provider's name, and `policy run` gives
-  it to what it starts. The admission hook reads that name first, and Gas City's
-  where it is absent, as it is for every provider named as its harness.
+  environment that the city's own files give it, and the policy's after them. It
+  reads the files without the fragment, whose arguments it would otherwise pass
+  twice, and takes the harness's command where they name none. These are what
+  lead the harness to the other company, and a start by the harness's bare name
+  would lose them without a word.
+- Gas City tells a session its harness's family and not its provider. So the
+  fragment gives every provider for which the table names another harness its
+  own name, in the environment of its patch, whatever else its harness's start
+  carries, and `policy run` gives it to what it starts. The admission hook reads
+  that name first, and Gas City's where it is absent, as it is for every
+  provider named as its harness.
 
 A table without the keys reads as it did, with one exception: WeForge's own
 table needs the line `allowance = "gemini"`. The program of today ignores a key
@@ -294,11 +298,13 @@ Its new items are short, since the pack's skill already records each fact:
   for the other two. A start is a command with a prompt, or with no subcommand
   at all. The one prompt that passes is `/usage`, which is the quota reading and
   starts no turn. `models` and the other subcommands pass.
-- **A session's start** is recorded from the hook Antigravity runs before a
-  turn, which is given the conversation's id: the first time for each
-  conversation, as Claude Code's and Codex's start hooks do. The hook is a file
-  the pack lays beside Gas City's own, and Gas City merges the two. This is what
-  lets a look find an Antigravity session by the city's name for it.
+- **A session's start** is recorded from the hook Antigravity runs before every
+  turn, since it has none for a start: one line, at a conversation's first turn.
+  The conversation's id comes from Antigravity's environment, and not in the
+  message that the other two harnesses' hooks are handed. The pack ships the
+  hook in the same file as Gas City's own, `.agents/hooks.json`, under a group
+  name of its own, since Gas City merges the two files by those names. This is
+  what lets a look find an Antigravity session by the city's id for it.
 - **The record** is the conversation's transcript, whose steps name their model.
   Turns are read from it as from the others'.
 
@@ -517,6 +523,20 @@ minor.
 | 9. Two choices missing from Answered from silence, and the quota reading that is itself a prompt | Taken. The choice of file went with the line, and how long the join can be made is listed in its place |
 | 10. Another repository's watch described too closely | Taken |
 
+**Second review**, 2026-12-25, by the same model, as every step of its own run's
+record shows, of the revision at `d98f7d0b` against the same repositories. It
+was asked for because the revision met principle 5 in a way the first review had
+not proposed. Verdict: approvable after revision, with nothing blocking. It
+found the first review's findings resolved and its declined parts rightly
+declined, and held that the upper estimate of the meter's share is a fair
+reading of the operator's words that need not wait on them.
+
+| Finding | Resolution |
+| --- | --- |
+| 1. Should-fix: how Antigravity's hook file merges, where its hook finds the conversation's id, and how often it writes | Taken |
+| 2. Should-fix: a provider's name must reach its sessions whatever its harness's start carries, and `policy run` should read the city's files and not the resolved configuration | Taken, and the open claim it settles is removed |
+| 3. Minor: two phrasings, on the gate's estimate and on the week's total | Taken |
+
 ## Answered from silence
 
 By the designer, on 2026-12-25:
@@ -549,8 +569,8 @@ By the designer, on 2026-12-25:
    that tier is the floor for the agents its sessions start. `policy apply`
    refuses the table without one and says so.
 10. **The ceiling of 450 and 400 lines** is the designer's reading of "much
-   smaller". The gate's estimate for the first part of the first design alone
-   was about 600 and 350.
+   smaller". The gate's estimate of a small form of the first part alone was
+   about 600 and 350.
 
 ## Non-goals
 
@@ -604,20 +624,20 @@ record, 4). The record lists no correction to the catalogue.
 - **Item 5 of Answered from silence is the nearest to your own words.** You
   asked on 2026-12-10 for the share of its meter that each run spent. This gives
   the most a run can have spent, which is close when few runs share a meter and
-  loose when many do, and gives the week's total exactly. A closer share would
-  divide the meter by tokens and cost several hundred lines more.
+  loose when many do. The runs' figures overlap and do not add up to the week,
+  whose total the readings themselves give. A closer share would divide the
+  meter by tokens and cost several hundred lines more.
 - Nothing is waiting on you.
 
 ## Unverified repository claims (for the plan)
 
 - That Antigravity runs the pack's own hook beside Gas City's in a session's
-  directory. Gas City's source merges the file and gives its own hook the
-  conversation's id; the pack's has not been tried. If it does not run, a look
-  at an Antigravity session takes the conversation's id, which Gas City's record
-  of the session gives for some days after it closes: the record of a review on
-  2026-12-22 still gave it, and its transcript named the model.
-- Whether `gc config show --json` gives a provider's environment as it is set,
-  or `policy run` must read it from the city's own files.
+  directory. Gas City's source merges the two, and its own hook reads the
+  conversation's id from Antigravity's environment; the pack's has not been
+  tried. If it does not run, a look at an Antigravity session takes the
+  conversation's id, which Gas City's record of the session gives for some days
+  after it closes: the record of a review on 2026-12-22 still gave it, and its
+  transcript named the model.
 - That no agent-tool hook exists in Antigravity 1.5.20. The pack's ADR 0052 says
   that a third harness has none, and it was not tried again.
 - That the estimates of lines hold. They were made by reading the code that

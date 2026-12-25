@@ -31,7 +31,7 @@ On standard output, one line each:
   deadline: <UTC time> | none
   delivery: delivered | queued | liaison | recorded
 
-`queued` is a recorded proposal whose ping failed; the watchdog delivers it. `liaison` is a recorded proposal mailed to the running liaison, which settles it or delivers it; nothing was pinged. Asking again for the same proposal makes no second bead, mails the liaison no second time and pings nothing once it was delivered. `recorded` is a proposal recorded in a city that names no ping file.
+`queued` is a recorded proposal whose ping failed; the watchdog delivers it. `liaison` is a recorded proposal mailed to the running liaison, which settles it or delivers it; nothing was pinged. Asking again for the same proposal makes no second bead, mails the liaison no second time and pings nothing once it was delivered. `recorded` is a proposal recorded and sent to no one: the city names no ping file, or the item was closed before it could be sent.
 
 Exit status:
 

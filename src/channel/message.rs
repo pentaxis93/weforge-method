@@ -4,7 +4,6 @@
 //! I/O.
 
 use std::fmt;
-use std::path::Path;
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -203,17 +202,21 @@ pub struct CommandArgs {
     pub send_back: Option<String>,
 }
 
-/// What the rendering needs from outside the proposal.
+/// What the rendering needs from outside the proposal, as it stands when the
+/// text is sent.
 #[derive(Debug, Clone, Copy)]
-pub struct Rendering<'a> {
+pub struct Rendering {
     /// When silence becomes consent; none for a proposal that waits, unless it
     /// was clocked before the city's `proposal_deadline` was taken out: then
     /// the deadline it keeps, which its text names as not running.
     pub deadline: Option<Utc>,
     /// Open escalations, this one included.
     pub open: usize,
-    /// The city's directory, named in the commands that answer.
-    pub city: &'a Path,
+    /// The bead's due date, which may have been moved since it was made; with
+    /// none, the record's `lapses_at` is shown.
+    pub due: Option<Utc>,
+    /// A liaison runs, and takes the answer; else the Mayor does.
+    pub liaison: bool,
 }
 
 impl Proposal {
@@ -552,17 +555,18 @@ pub fn alert_input_schema() -> Value {
     })
 }
 
-/// The message as text: the preview line, then the headings. The bead's
-/// description and the carrier's body are this text. It carries no bead ID
+/// The message as text: the preview line, what the item asks of the operator,
+/// then the headings. The bead's description and the carrier's body are this
+/// text. It carries no bead ID
 /// and no secret.
-pub fn render(proposal: &Proposal, rendering: &Rendering<'_>) -> String {
+pub fn render(proposal: &Proposal, rendering: &Rendering) -> String {
     let line = preview(proposal, "", &tail(proposal, rendering));
     assemble(&line, proposal, rendering)
 }
 
 /// The same message for a reminder, whose preview says the time `left_secs`
 /// left, or that a proposal that waits still waits.
-pub fn render_reminder(proposal: &Proposal, rendering: &Rendering<'_>, left_secs: u64) -> String {
+pub fn render_reminder(proposal: &Proposal, rendering: &Rendering, left_secs: u64) -> String {
     let line = if proposal.waits_for_word() {
         preview(proposal, "still waiting for your answer: ", "")
     } else if proposal.waits {
@@ -886,16 +890,25 @@ fn time_left(left_secs: u64) -> String {
     }
 }
 
-/// The preview's end: the deadline and the count.
-fn tail(proposal: &Proposal, rendering: &Rendering<'_>) -> String {
+/// What the item asks of the operator, in the words of its first screen.
+fn need_text(need: Need) -> &'static str {
+    match need {
+        Need::Word => "a word",
+        Need::Hand => "your hand",
+    }
+}
+
+/// The preview's end: the need, the deadline or the wait, and the count.
+fn tail(proposal: &Proposal, rendering: &Rendering) -> String {
+    let need = need_text(proposal.need());
     let when = if proposal.waits_for_word() {
-        "waits for your answer".to_string()
+        format!("{need}; waits for your answer")
     } else if proposal.waits {
-        "waits on a hand".to_string()
+        format!("waits on {need}")
     } else {
         match rendering.deadline {
-            Some(deadline) => format!("by {}", utc_text(deadline)),
-            None => "no deadline set".to_string(),
+            Some(deadline) => format!("{need} by {}", utc_text(deadline)),
+            None => format!("{need}; no deadline set"),
         }
     };
     format!(" ({when} | {} open)", rendering.open)
@@ -923,9 +936,10 @@ fn preview(proposal: &Proposal, lead: &str, tail: &str) -> String {
     }
 }
 
-fn assemble(line: &str, proposal: &Proposal, rendering: &Rendering<'_>) -> String {
+fn assemble(line: &str, proposal: &Proposal, rendering: &Rendering) -> String {
     let mut sections = vec![
         line.to_string(),
+        first_screen(proposal, rendering),
         format!("Proposal:\n{}", proposal.proposal),
         format!("Position:\n{}", proposal.position),
     ];
@@ -944,14 +958,31 @@ fn assemble(line: &str, proposal: &Proposal, rendering: &Rendering<'_>) -> Strin
     if let Some(reason) = &proposal.reason {
         sections.push(format!("Why this default:\n{reason}"));
     }
-    sections.push(deadline_section(proposal, rendering));
     sections.push(answer_section(proposal, rendering));
     let mut text = sections.join("\n\n");
     text.push('\n');
     text
 }
 
-fn deadline_section(proposal: &Proposal, rendering: &Rendering<'_>) -> String {
+/// What stands under the preview, so that the operator can tell whether the
+/// item fits the moment before reading it: what it needs, what silence does,
+/// and when it lapses.
+fn first_screen(proposal: &Proposal, rendering: &Rendering) -> String {
+    let minutes = proposal
+        .takes_minutes
+        .map(|minutes| format!(", about {}", plural(minutes.into(), "minute")))
+        .unwrap_or_default();
+    let mut lines = vec![
+        format!("Needs: {}{minutes}.", need_text(proposal.need())),
+        deadline_section(proposal, rendering),
+    ];
+    if let Some(lapses) = rendering.due.or(proposal.lapses_at) {
+        lines.push(format!("Lapses: {}.", utc_text(lapses)));
+    }
+    lines.join("\n")
+}
+
+fn deadline_section(proposal: &Proposal, rendering: &Rendering) -> String {
     let mut lines = vec!["Deadline:".to_string()];
     if proposal.waits {
         match rendering.deadline.filter(|_| proposal.need() == Need::Word) {
@@ -980,21 +1011,26 @@ fn deadline_section(proposal: &Proposal, rendering: &Rendering<'_>) -> String {
     lines.join("\n")
 }
 
-fn answer_section(proposal: &Proposal, rendering: &Rendering<'_>) -> String {
-    let city = rendering.city.display();
-    [
-        "How to answer:".to_string(),
-        "Attach to the Mayor's session with `gc session attach mayor`.".to_string(),
-        "Or from anywhere, find this proposal with".to_string(),
-        format!(
-            "  gc bd --city {city} list --label escalation --label {}",
-            proposal.slug
-        ),
-        "then answer it with".to_string(),
-        format!(
-            "  gc bd --city {city} comment <id> -- \"<+1, -1 and why, another option, or more time>\""
-        ),
-        "or close it with the answer as its reason.".to_string(),
-    ]
-    .join("\n")
+fn answer_section(proposal: &Proposal, rendering: &Rendering) -> String {
+    let to = if rendering.liaison {
+        "the liaison"
+    } else {
+        "the Mayor"
+    };
+    let mut lines = vec!["How to answer:".to_string()];
+    let send_back = proposal
+        .send_back
+        .as_ref()
+        .map(|text| format!("Send {to} this: {text}"));
+    match proposal.need() {
+        Need::Word => {
+            lines.push(format!("Tell {to}: Yes, an option number, no, or later."));
+            lines.extend(send_back);
+        }
+        Need::Hand => lines
+            .push(send_back.unwrap_or_else(|| {
+                format!("Nothing to send back. To say no or later, tell {to}.")
+            })),
+    }
+    lines.join("\n")
 }

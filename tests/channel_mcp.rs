@@ -753,7 +753,10 @@ fn alert_with_a_proposal_delivers_once_and_records_the_liaison() {
         requests[1].body,
         format!(
             "From the liaison: {LINE}\n\n{}",
-            sending.bead(&id).description
+            sending
+                .bead(&id)
+                .description
+                .replace("Tell the Mayor:", "Tell the liaison:")
         ),
         "the line above the bead's rendered proposal"
     );

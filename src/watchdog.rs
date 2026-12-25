@@ -22,7 +22,7 @@ use serde_json::{Map, Value};
 
 use crate::ORDER_MAIL_SENDER;
 use crate::channel::carrier::{self, Carrier, Healthchecks, read_ping_file};
-use crate::channel::message::{Proposal, Rendering, render_reminder};
+use crate::channel::message::Proposal;
 use crate::channel::store::{Bead, Comment, Store, StoreError};
 use crate::channel::{
     self, ACKNOWLEDGED_AT, CLOSED_BY, DEADLINE, DELIVERED_BY, PASSED_MAILED_AT, PINGED_AT,
@@ -800,19 +800,21 @@ fn attend(
         && due(bead, comments, liaison, watch.now)
     {
         // The reads above can take a while, in which the button or `escalate`
-        // may have delivered: read the bead again, and send only when it
-        // still holds no `pinged_at`.
-        let undelivered = match store.open_escalations() {
+        // may have delivered, or the item been answered or moved: read it
+        // again, and send what it then holds, only when it is still open with
+        // no `pinged_at`.
+        let line = watch.settings.autonomy.proposal_deadline.as_ref();
+        let text = match store.open_escalations() {
             Ok(open) => open
                 .iter()
-                .any(|held| held.id == bead.id && !held.metadata.contains_key(PINGED_AT)),
+                .find(|held| held.id == bead.id && !held.metadata.contains_key(PINGED_AT))
+                .and_then(|held| channel::text_to_send(held, line, open.len(), liaison.running)),
             Err(error) => {
                 fail("reading the bead again", &error.to_string());
-                false
+                None
             }
         };
-        let line = watch.settings.autonomy.proposal_deadline.as_ref();
-        if undelivered && let Some(text) = channel::text_to_send(bead, line, open, watch.city) {
+        if let Some(text) = text {
             match carrier.send(&text) {
                 Ok(()) => {
                     if let Err(error) = store.set_metadata(
@@ -831,7 +833,8 @@ fn attend(
     }
     if bead.status != "closed"
         && let Some(comments) = &comments
-        && let Err((step, why)) = run_clock(watch, store, carrier, bead, &slug, comments, open)
+        && let Err((step, why)) =
+            run_clock(watch, store, carrier, bead, &slug, comments, open, liaison)
     {
         fail(step, &why);
     }
@@ -1003,6 +1006,7 @@ fn held(bead: &Bead, comments: &[Comment]) -> bool {
 /// reminder every 72 hours; for the rest, one reminder from
 /// `remind_at` and, when the deadline has passed, one mail to the Mayor that
 /// it passed.
+#[allow(clippy::too_many_arguments)]
 fn run_clock(
     watch: &Watch,
     store: &Store,
@@ -1011,6 +1015,7 @@ fn run_clock(
     slug: &str,
     comments: &[Comment],
     open: usize,
+    liaison: &Liaison,
 ) -> Result<(), (&'static str, String)> {
     let proposal: Proposal = channel::recorded(bead)
         .ok_or(("reading the proposal", "it has no readable proposal".into()))?;
@@ -1041,9 +1046,7 @@ fn run_clock(
             .or_else(|| bead.meta_time(SENT_AT))
             .ok_or(("reading the time it was sent", "it has none".into()))?;
         if watch.now.since(since) >= WAITING_REMINDER_SECS {
-            // A deadline kept from before the line was taken out is named.
-            let kept = deadline.filter(|_| proposal.waits_for_word());
-            remind(watch, store, carrier, bead, &proposal, kept, open, 0)?;
+            remind(watch, store, carrier, bead, open, liaison, 0)?;
         }
         return Ok(());
     }
@@ -1058,45 +1061,28 @@ fn run_clock(
         && !bead.metadata.contains_key(REMINDED_AT)
     {
         let left = u64::try_from(deadline.since(watch.now)).unwrap_or(0);
-        remind(
-            watch,
-            store,
-            carrier,
-            bead,
-            &proposal,
-            Some(deadline),
-            open,
-            left,
-        )?;
+        remind(watch, store, carrier, bead, open, liaison, left)?;
     }
     Ok(())
 }
 
 /// Send the reminder to the escalation check and mark it.
-#[allow(clippy::too_many_arguments)]
 fn remind(
     watch: &Watch,
     store: &Store,
     carrier: Option<&Healthchecks>,
     bead: &Bead,
-    proposal: &Proposal,
-    deadline: Option<Utc>,
     open: usize,
+    liaison: &Liaison,
     left_secs: u64,
 ) -> Result<(), (&'static str, String)> {
     // Without the check's file the condition has failed already.
     let Some(carrier) = carrier else {
         return Ok(());
     };
-    let text = render_reminder(
-        proposal,
-        &Rendering {
-            deadline,
-            open,
-            city: watch.city,
-        },
-        left_secs,
-    );
+    let line = watch.settings.autonomy.proposal_deadline.as_ref();
+    let text = channel::reminder_to_send(bead, line, open, liaison.running, left_secs)
+        .ok_or(("sending the reminder", "it cannot be rendered".into()))?;
     carrier
         .send(&text)
         .map_err(|error| ("sending the reminder", error.to_string()))?;

@@ -3,7 +3,6 @@
 
 use std::collections::HashMap;
 use std::ffi::OsString;
-use std::path::Path;
 
 use regex::Regex;
 use serde_json::{Value, json};
@@ -12,8 +11,6 @@ use weforge_method::channel::message::{
     names_a_relative_day, render, render_reminder,
 };
 use weforge_method::clock::Utc;
-
-const CITY: &str = "/home/operator/cities/weforge";
 
 fn tool_input() -> Value {
     json!({
@@ -79,11 +76,25 @@ fn command() -> CommandArgs {
     }
 }
 
-fn rendering(deadline: Option<Utc>, open: usize) -> Rendering<'static> {
+fn rendering(deadline: Option<Utc>, open: usize) -> Rendering {
     Rendering {
         deadline,
         open,
-        city: Path::new(CITY),
+        due: None,
+        liaison: true,
+    }
+}
+
+/// The lines under the "How to answer:" heading.
+fn answer(text: &str) -> &str {
+    let (_, answer) = text.split_once("How to answer:\n").expect("an answer");
+    answer
+}
+
+/// The answer asks for no terminal and no store command.
+fn assert_no_command(text: &str) {
+    for command in ["gc ", "bd ", "comment <id>", "attach"] {
+        assert!(!text.contains(command), "{command} in\n{text}");
     }
 }
 
@@ -291,7 +302,7 @@ fn a_waiting_word_waits_for_an_answer_and_a_hand_on_a_hand() {
         "{reminded}"
     );
     let (sent, reminded) = text(waiting_input());
-    assert!(sent.contains("waits on a hand"), "{sent}");
+    assert!(sent.contains("waits on your hand"), "{sent}");
     assert!(reminded.contains("still waiting on a hand"), "{reminded}");
 }
 
@@ -688,7 +699,7 @@ fn the_first_line_is_the_preview_with_the_deadline_and_the_count() {
     let text = render(&proposal, &rendering(Some(deadline()), 3));
     assert_eq!(
         text.lines().next().unwrap(),
-        "[mayor-channel] Merge part 1a now. (by 2026-11-10 18:00 UTC | 3 open)"
+        "[mayor-channel] Merge part 1a now. (a word by 2026-11-10 18:00 UTC | 3 open)"
     );
 }
 
@@ -701,7 +712,7 @@ fn a_long_proposal_is_shortened_to_the_preview_limit_keeping_the_tail() {
     assert!(first.chars().count() < 141, "{}", first.chars().count());
     assert!(first.contains('…'));
     assert!(
-        first.ends_with("(by 2026-11-10 18:00 UTC | 12 open)"),
+        first.ends_with("(a word by 2026-11-10 18:00 UTC | 12 open)"),
         "{first}"
     );
     assert!(first.starts_with("[mayor-channel] x"));
@@ -724,6 +735,32 @@ fn a_slug_too_long_for_the_preview_is_still_cut_to_the_limit() {
 }
 
 #[test]
+fn what_a_hand_needs_and_what_silence_does_stand_ahead_of_the_body() {
+    let mut input = with(waiting_input(), "needs", json!("hand"));
+    input["takes_minutes"] = json!(5);
+    input["lapses_at"] = json!("2026-11-20T12:00:00Z");
+    let proposal = Proposal::from_tool(&input).unwrap();
+
+    let text = render(&proposal, &rendering(None, 1));
+
+    // Under the preview and ahead of the body.
+    let (_, below) = text.split_once('\n').unwrap();
+    let (first_screen, _) = below.split_once("Proposal:\n").expect("the body");
+    let first_screen = first_screen.to_lowercase();
+    for said in [
+        "your hand",
+        "5 minutes",
+        "never passes",
+        "2026-11-20 12:00 utc",
+    ] {
+        assert!(
+            first_screen.contains(said),
+            "{said} ahead of the body in\n{text}"
+        );
+    }
+}
+
+#[test]
 fn every_heading_is_present_and_the_first_option_is_marked_proposed() {
     let proposal = Proposal::from_tool(&tool_input()).unwrap();
     let text = render(&proposal, &rendering(Some(deadline()), 1));
@@ -742,13 +779,6 @@ fn every_heading_is_present_and_the_first_option_is_marked_proposed() {
     assert!(!text.contains("Wait a day (proposed)"));
     assert!(text.contains("It changes no public contract."));
     assert!(text.contains("The review found nothing open."));
-}
-
-#[test]
-fn the_answer_command_passes_the_text_after_two_dashes_so_that_minus_one_is_not_a_flag() {
-    let proposal = Proposal::from_tool(&tool_input()).unwrap();
-    let text = render(&proposal, &rendering(Some(deadline()), 1));
-    assert!(text.contains("comment <id> -- \"<+1, -1 and why"), "{text}");
 }
 
 #[test]
@@ -800,7 +830,7 @@ fn a_waiting_proposal_says_it_waits_and_has_no_deadline() {
     let text = render(&proposal, &rendering(None, 2));
     assert_eq!(
         text.lines().next().unwrap(),
-        "[mayor-channel] Restart metal-1 after the deploy. (waits on a hand | 2 open)"
+        "[mayor-channel] Restart metal-1 after the deploy. (waits on your hand | 2 open)"
     );
     assert!(text.contains("never passes by silence"));
     assert!(!text.contains("consent"));
@@ -813,28 +843,65 @@ fn a_waiting_proposal_says_it_waits_and_has_no_deadline() {
 }
 
 #[test]
-fn the_attach_line_names_no_machine() {
+fn a_word_is_answered_in_a_few_words_to_the_liaison_or_else_the_mayor() {
     let proposal = Proposal::from_tool(&tool_input()).unwrap();
-    let text = render(&proposal, &rendering(Some(deadline()), 1));
-    let line = text
-        .lines()
-        .find(|line| line.contains("gc session attach"))
-        .expect("the attach line");
-    assert_eq!(
-        line,
-        "Attach to the Mayor's session with `gc session attach mayor`."
-    );
+    for (liaison, to, not) in [(true, "liaison", "Mayor"), (false, "Mayor", "liaison")] {
+        let text = render(
+            &proposal,
+            &Rendering {
+                liaison,
+                ..rendering(Some(deadline()), 1)
+            },
+        );
+        let answer = answer(&text);
+        assert!(answer.contains(to), "{text}");
+        assert!(!answer.contains(not), "{text}");
+        assert!(
+            answer.contains("Yes, an option number, no, or later"),
+            "{text}"
+        );
+        assert_no_command(&text);
+    }
 }
 
 #[test]
-fn how_to_answer_names_the_city_in_its_commands() {
-    let proposal = Proposal::from_tool(&tool_input()).unwrap();
-    let text = render(&proposal, &rendering(Some(deadline()), 1));
-    assert!(text.contains("gc session attach mayor"));
-    assert!(text.contains(&format!(
-        "gc bd --city {CITY} list --label escalation --label mayor-channel"
-    )));
-    assert!(text.contains(&format!("gc bd --city {CITY} comment ")));
+fn a_hand_is_told_what_to_send_back_only_where_the_item_says() {
+    let paste = "The code on your phone: the city cannot read it.";
+    let proposal = Proposal::from_tool(&with(waiting_input(), "send_back", json!(paste))).unwrap();
+    let text = render(&proposal, &rendering(None, 1));
+    assert!(answer(&text).contains(paste), "{text}");
+    assert!(answer(&text).contains("liaison"), "{text}");
+    assert!(!text.contains("option number"), "{text}");
+    assert_no_command(&text);
+
+    let proposal = Proposal::from_tool(&waiting_input()).unwrap();
+    let text = render(&proposal, &rendering(None, 1));
+    assert!(answer(&text).contains("Nothing to send back"), "{text}");
+    assert_no_command(&text);
+}
+
+#[test]
+fn the_preview_names_the_need_where_it_waits() {
+    let word = with(waiting_input(), "needs", json!("word"));
+    let text = render(&Proposal::from_tool(&word).unwrap(), &rendering(None, 1));
+    let first = text.lines().next().unwrap();
+    assert!(first.contains("a word"), "{first}");
+    assert!(first.contains("waits for your answer"), "{first}");
+}
+
+#[test]
+fn a_due_date_that_was_moved_is_the_lapse_that_is_shown() {
+    let input = with(tool_input(), "lapses_at", json!("2026-11-20T12:00:00Z"));
+    let proposal = Proposal::from_tool(&input).unwrap();
+    let text = render(
+        &proposal,
+        &Rendering {
+            due: Some(Utc::parse("2026-11-25T08:00:00Z").unwrap()),
+            ..rendering(Some(deadline()), 1)
+        },
+    );
+    assert!(text.contains("2026-11-25 08:00 UTC"), "{text}");
+    assert!(!text.contains("2026-11-20 12:00 UTC"), "{text}");
 }
 
 #[test]
@@ -843,7 +910,7 @@ fn a_reminder_says_the_time_left_in_minutes_under_two_hours() {
     let text = render_reminder(&proposal, &rendering(Some(deadline()), 2), 1200);
     assert_eq!(
         text.lines().next().unwrap(),
-        "[mayor-channel] 20 minutes left: Merge part 1a now. (by 2026-11-10 18:00 UTC | 2 open)"
+        "[mayor-channel] 20 minutes left: Merge part 1a now. (a word by 2026-11-10 18:00 UTC | 2 open)"
     );
     let text = render_reminder(&proposal, &rendering(Some(deadline()), 2), 7199);
     assert!(text.lines().next().unwrap().contains("120 minutes left"));

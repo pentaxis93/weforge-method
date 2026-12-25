@@ -11,11 +11,11 @@ pub mod store;
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::fmt;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use crate::clock::Utc;
 use carrier::{Carrier, CarrierError, Healthchecks, PingFileError, read_ping_file};
-use message::{Alert, Invalid, Proposal, Rendering, render};
+use message::{Alert, Invalid, Proposal, Rendering, render, render_reminder};
 use store::{Bead, Store, StoreError};
 
 use crate::settings::{self, Span};
@@ -190,10 +190,15 @@ pub fn send(proposal: &Proposal, context: &Context) -> Result<Receipt, SendError
 ///    (`liaison_mailed_at`) and the receipt is `liaison`, with nothing sent to
 ///    the carrier. When none runs, or the mail fails, the next step follows.
 /// 4. The carrier, unless the bead, read again just before, says it was
-///    pinged meanwhile; on success the record (`pinged_at`, `delivered_by`) is
-///    set. A ping that fails leaves the bead
-///    and the receipt `queued`. With no ping file nothing is pinged, and the
-///    receipt is `recorded`.
+///    pinged meanwhile or is no longer open; on success the record
+///    (`pinged_at`, `delivered_by`) is set. A ping that fails leaves the bead
+///    and the receipt `queued`. With no ping file, or for a bead closed
+///    meanwhile, nothing is pinged, and the receipt is `recorded`.
+///
+/// Whoever is sent the proposal is sent the bead as it then stands: its
+/// record, its dates, the open count, and an answer to the liaison where one
+/// runs, else to the Mayor. The text stored on the bead is the first such
+/// rendering, for a reader of the store.
 pub fn send_with(
     proposal: &Proposal,
     context: &Context,
@@ -227,15 +232,22 @@ pub fn send_with(
             .check_new(context.now)
             .map_err(SendError::Invalid)?;
     }
+    let liaison_runs = || liaison::running(&context.city, &context.env, None);
+    // Read once before the first rendering, and not at all for a proposal
+    // that needs none.
+    let mut runs = None;
     let (id, held) = match existing {
         Some(bead) => (bead.id.clone(), bead),
         None => {
+            let running = liaison_runs();
+            runs = Some(running);
             let rendering = render(
                 proposal,
                 &Rendering {
                     deadline: proposal.window.secs().map(|secs| context.now.plus(secs)),
                     open: open.len() + 1,
-                    city: &context.city,
+                    due: proposal.lapses_at,
+                    liaison: running,
                 },
             );
             let priority = store
@@ -303,44 +315,49 @@ pub fn send_with(
         ))
         .into());
     }
-    // With the line taken out, a clocked proposal keeps its deadline on the
-    // bead, and the text names it as not running.
-    let kept = held
-        .meta_time(DEADLINE)
-        .filter(|_| proposal.waits_for_word());
-    let message = render(
-        proposal,
-        &Rendering {
-            deadline: deadline.or(kept),
-            open: open.len() + usize::from(created),
-            city: &context.city,
-        },
-    );
-    if liaison::running(&context.city, &context.env, None) {
-        let body = format!(
-            "{message}\n\nTo find it: gc bd --city {} list --label escalation --label {}",
-            context.city.display(),
-            proposal.slug
-        );
-        let dedup = format!("weforge-channel:{}:{sent}:liaison", proposal.slug);
-        if liaison::mail(&context.city, &context.env, &title, &body, &dedup).is_ok() {
-            store.set_metadata(&id, &[(LIAISON_MAILED_AT, &context.now.to_string())])?;
-            return Ok(receipt(Delivery::Liaison));
+    // The bead as it stands, and how many are open: what is sent is rendered
+    // from these.
+    let current = || -> Result<(Option<Bead>, usize), StoreError> {
+        let open = store.open_escalations()?;
+        let count = open.len();
+        Ok((open.into_iter().find(|bead| bead.id == id), count))
+    };
+    let mut runs = runs.unwrap_or_else(liaison_runs);
+    if runs {
+        let (row, count) = current()?;
+        let message = row
+            .filter(|row| !row.metadata.contains_key(PINGED_AT))
+            .and_then(|row| text_to_send(&row, line.as_ref(), count, true));
+        if let Some(message) = message {
+            let body = format!(
+                "{message}\n\nTo find it: gc bd --city {} list --label escalation --label {}",
+                context.city.display(),
+                proposal.slug
+            );
+            let dedup = format!("weforge-channel:{}:{sent}:liaison", proposal.slug);
+            if liaison::mail(&context.city, &context.env, &title, &body, &dedup).is_ok() {
+                store.set_metadata(&id, &[(LIAISON_MAILED_AT, &context.now.to_string())])?;
+                return Ok(receipt(Delivery::Liaison));
+            }
+            runs = liaison_runs();
         }
     }
     // The liaison calls above can take a minute and a half, in which the
-    // watchdog or the button may have delivered: read the bead again, and send
-    // only when it still holds no `pinged_at`.
-    let delivered = store
-        .open_escalations()?
-        .iter()
-        .any(|bead| bead.id == id && bead.metadata.contains_key(PINGED_AT));
-    if delivered {
+    // watchdog or the button may have delivered, or the item been answered:
+    // read the bead again, and send only what is still open and undelivered.
+    let (row, count) = current()?;
+    let Some(row) = row else {
+        return Ok(receipt(Delivery::Recorded));
+    };
+    if row.metadata.contains_key(PINGED_AT) {
         return Ok(receipt(Delivery::Delivered));
     }
     if context.ping_file.is_none() {
         return Ok(receipt(Delivery::Recorded));
     }
+    let Some(message) = text_to_send(&row, line.as_ref(), count, runs) else {
+        return Ok(receipt(Delivery::Queued));
+    };
     match carrier.send(&message) {
         Ok(()) => {
             store.set_metadata(
@@ -502,7 +519,8 @@ pub fn alert_with(
     let line = settings::load_or_report(&context.city)
         .autonomy
         .proposal_deadline;
-    let text = text_to_send(&bead, line.as_ref(), open, &context.city);
+    // The button is the liaison's alone, so the answer is too.
+    let text = text_to_send(&bead, line.as_ref(), open, true);
     carrier
         .send(&alert.message(text.as_deref()))
         .map_err(AlertError::Carrier)?;
@@ -633,18 +651,42 @@ pub(crate) fn recorded(bead: &Bead) -> Option<Proposal> {
 }
 
 /// What an open proposal's bead is sent as now: its record under the city's
-/// setting, with its deadline as it stands. Nothing where there is no record
+/// setting, with its dates as they stand. Nothing where there is no record
 /// that reads, a due date that is not a time, or no deadline by which the
 /// watchdog could pass it; the watchdog fails its condition on such a bead.
 pub(crate) fn text_to_send(
     bead: &Bead,
     line: Option<&Span>,
     open: usize,
-    city: &Path,
+    liaison: bool,
 ) -> Option<String> {
+    let (proposal, rendering) = as_it_stands(bead, line, open, liaison)?;
+    Some(render(&proposal, &rendering))
+}
+
+/// The reminder of an open proposal's bead, read as [`text_to_send`] reads it.
+pub(crate) fn reminder_to_send(
+    bead: &Bead,
+    line: Option<&Span>,
+    open: usize,
+    liaison: bool,
+    left_secs: u64,
+) -> Option<String> {
+    let (proposal, rendering) = as_it_stands(bead, line, open, liaison)?;
+    Some(render_reminder(&proposal, &rendering, left_secs))
+}
+
+fn as_it_stands(
+    bead: &Bead,
+    line: Option<&Span>,
+    open: usize,
+    liaison: bool,
+) -> Option<(Proposal, Rendering)> {
     let mut proposal = recorded(bead)?;
-    bead.lapse(proposal.lapses_at).ok()?;
+    let due = bead.lapse(proposal.lapses_at).ok()?;
     proposal.waits = bead.meta_bool(WAITS).unwrap_or(proposal.waits);
+    // With the line taken out, a clocked proposal keeps its deadline on the
+    // bead, and the text names it as not running.
     let deadline = bead.meta_time(DEADLINE);
     if line.is_none() {
         proposal = proposal.under(None).ok()?;
@@ -652,12 +694,11 @@ pub(crate) fn text_to_send(
     if !proposal.waits && deadline.is_none() {
         return None;
     }
-    Some(render(
-        &proposal,
-        &Rendering {
-            deadline,
-            open,
-            city,
-        },
-    ))
+    let rendering = Rendering {
+        deadline,
+        open,
+        due,
+        liaison,
+    };
+    Some((proposal, rendering))
 }

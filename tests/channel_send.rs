@@ -683,7 +683,8 @@ fn a_send_creates_the_bead_pings_twice_and_records_it() {
         &Rendering {
             deadline: Some(deadline),
             open: 1,
-            city: &fixture.city.path,
+            due: None,
+            liaison: false,
         },
     );
     assert_eq!(bead.description, rendering);
@@ -820,7 +821,7 @@ fn a_proposal_that_waits_has_no_deadline_and_no_reminder() {
             .lines()
             .next()
             .unwrap()
-            .contains("waits on a hand"),
+            .contains("waits on your hand"),
         "{}",
         fail.body
     );
@@ -975,6 +976,27 @@ impl StubGc {
             &self.dir.path().join("mail-hook"),
             &format!(
                 "cd '{}'\nid=$(bd list --label escalation --status open --json \\\n  | grep -o '\"id\": *\"[^\"]*\"' | head -1 | sed 's/.*: *\"\\(.*\\)\"/\\1/')\nbd update \"$id\" --set-metadata 'weforge.escalation.pinged_at=2026-11-15T00:00:00Z' --set-metadata 'weforge.escalation.delivered_by=watchdog' --json >/dev/null\n",
+                city.display()
+            ),
+        );
+        write(&self.dir.path().join("mail-fails"), "");
+    }
+
+    /// The liaison is gone by the time `gc mail send` fails.
+    fn liaison_leaves_as_the_mail_fails(&self) {
+        write(
+            &self.dir.path().join("mail-hook"),
+            &format!("printf '%s' '{NO_SESSIONS}' > \"$here/sessions\"\n"),
+        );
+        write(&self.dir.path().join("mail-fails"), "");
+    }
+
+    /// The open escalation is closed while `gc mail send` runs, which fails.
+    fn proposal_is_closed_as_the_mail_fails(&self, city: &Path) {
+        write(
+            &self.dir.path().join("mail-hook"),
+            &format!(
+                "cd '{}'\nid=$(bd list --label escalation --status open --json \\\n  | grep -o '\"id\": *\"[^\"]*\"' | head -1 | sed 's/.*: *\"\\(.*\\)\"/\\1/')\nbd close \"$id\" --reason 'answered' --json >/dev/null\n",
                 city.display()
             ),
         );
@@ -1864,4 +1886,99 @@ fn a_recorded_ask_that_names_a_relative_day_is_sent_again_as_it_stands() {
     assert_eq!(receipt.bead, id);
     assert_eq!(receipt.delivery, Delivery::Delivered);
     assert!(last_sent(&fixture).contains("Merge part 1a today."));
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn the_answer_goes_to_the_liaison_where_it_runs_and_else_the_mayor() {
+    // Mailed to the running liaison: the mail and the stored text name it.
+    let fixture = Fixture::new();
+    let gc = StubGc::new();
+    gc.sessions(LIAISON_RUNNING);
+    fixture.send_with_gc(&gc, &proposal()).unwrap();
+    let body = after(&gc.mails()[0], "-m").to_string();
+    assert!(body.contains("Tell the liaison:"), "{body}");
+    let stored = fixture.only_bead().description;
+    assert!(stored.contains("Tell the liaison:"), "{stored}");
+
+    let delivered = |prepare: &dyn Fn(&StubGc)| {
+        let fixture = Fixture::new();
+        let gc = StubGc::new();
+        prepare(&gc);
+        let receipt = fixture.send_with_gc(&gc, &proposal()).unwrap();
+        assert_eq!(receipt.delivery, Delivery::Delivered);
+        last_sent(&fixture)
+    };
+    let sent = delivered(&|gc| gc.sessions(NO_SESSIONS));
+    assert!(sent.contains("Tell the Mayor:"), "{sent}");
+
+    // The mail failed and the liaison still runs.
+    let sent = delivered(&|gc| {
+        gc.sessions(LIAISON_RUNNING);
+        gc.mail_fails_saying("gc: the mail store is down");
+    });
+    assert!(sent.contains("Tell the liaison:"), "{sent}");
+
+    // It was gone by then.
+    let sent = delivered(&|gc| {
+        gc.sessions(LIAISON_RUNNING);
+        gc.liaison_leaves_as_the_mail_fails();
+    });
+    assert!(sent.contains("Tell the Mayor:"), "{sent}");
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn a_proposal_closed_before_it_could_be_delivered_is_not_sent() {
+    let fixture = Fixture::new();
+    let gc = StubGc::new();
+    gc.sessions(LIAISON_RUNNING);
+    gc.proposal_is_closed_as_the_mail_fails(&fixture.city.path);
+
+    let receipt = fixture.send_with_gc(&gc, &proposal()).unwrap();
+
+    assert_eq!(gc.mails().len(), 1, "the mail was tried");
+    assert_eq!(receipt.delivery, Delivery::Recorded);
+    assert!(fixture.stub.requests().is_empty(), "nothing is sent");
+    assert!(fixture.store().open_escalations().unwrap().is_empty());
+}
+
+/// A queued item whose due date was then moved, with a second proposal opened
+/// beside it, and the carrier answering again.
+fn queued_and_moved(fixture: &Fixture, ask: &Proposal) -> String {
+    fixture.stub.answer_always(500);
+    let first = fixture.send(ask).unwrap();
+    assert_eq!(first.delivery, Delivery::Queued);
+    fixture.city.bd_as(
+        "channel-test",
+        &["update", &first.bead, "--due", "2026-11-18T00:00:00Z"],
+    );
+    fixture.send(&waiting()).unwrap();
+    fixture.stub.answer_always(200);
+    first.bead
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn what_is_sent_reads_the_due_date_and_the_count_as_they_stand() {
+    let ask = item(json!({"lapses_at": LAPSE}));
+
+    // Sent again by the Mayor.
+    let fixture = Fixture::new();
+    queued_and_moved(&fixture, &ask);
+    fixture.send(&ask).unwrap();
+    let sent = last_sent(&fixture);
+    assert!(sent.contains("Lapses: 2026-11-18 00:00 UTC."), "{sent}");
+    assert!(
+        sent.lines().next().unwrap().ends_with("| 2 open)"),
+        "{sent}"
+    );
+
+    // Pressed by the liaison, to whom the answer goes.
+    let fixture = Fixture::new();
+    let bead = queued_and_moved(&fixture, &ask);
+    let (_, sent) = pressed(&fixture, &bead);
+    assert!(sent.contains("Lapses: 2026-11-18 00:00 UTC."), "{sent}");
+    assert!(sent.contains("| 2 open)"), "{sent}");
+    assert!(sent.contains("Tell the liaison:"), "{sent}");
 }

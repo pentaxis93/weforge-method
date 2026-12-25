@@ -884,7 +884,8 @@ impl Life {
             &Rendering {
                 deadline: bead.meta_time(DEADLINE),
                 open,
-                city: &self.city.path,
+                due: None,
+                liaison: false,
             },
             left_secs,
         )
@@ -1340,11 +1341,11 @@ impl Life {
     /// The carrier's pings after the first `from`, as `(path, body)`, when
     /// the watchdog delivered the proposal: the success ping, then `/fail`
     /// with the proposal's rendering.
-    fn assert_delivered_since(&self, from: usize, bead: &Bead) {
-        let delivered = vec![
-            (success(), String::new()),
-            (fail(), bead.description.clone()),
-        ];
+    fn assert_delivered_since(&self, from: usize, bead: &Bead, to: &str) {
+        let text = bead
+            .description
+            .replace("Tell the Mayor:", &format!("Tell {to}:"));
+        let delivered = vec![(success(), String::new()), (fail(), text)];
         assert_eq!(self.carrier_since(from), delivered, "the carrier's pings");
     }
 
@@ -1385,7 +1386,7 @@ fn with_a_liaison_running_a_proposal_past_the_bound_is_delivered_once() {
 
     let outcome = life.run_with_a_liaison(&[]);
     assert_held(&outcome);
-    life.assert_delivered_since(before, &bead);
+    life.assert_delivered_since(before, &bead, "the liaison");
     life.assert_delivered_by("watchdog", life.clock);
 
     // Once: the next run, a liaison still running, sends nothing.
@@ -1413,7 +1414,7 @@ fn the_settings_file_alone_sets_the_liaison_s_bound() {
     life.assert_undelivered(before);
     life.after(21 * MINUTE);
     assert_held(&life.run_with_a_liaison(&[]));
-    life.assert_delivered_since(before, &bead);
+    life.assert_delivered_since(before, &bead, "the liaison");
 }
 
 #[test]
@@ -1426,7 +1427,7 @@ fn with_no_liaison_an_undelivered_proposal_is_delivered_at_once() {
 
     let outcome = life.run_expecting(&[]);
     assert_held(&outcome);
-    life.assert_delivered_since(before, &bead);
+    life.assert_delivered_since(before, &bead, "the Mayor");
     life.assert_delivered_by("watchdog", life.clock);
 }
 
@@ -1478,7 +1479,8 @@ fn a_half_made_bead_is_never_delivered_promising_silence() {
         &Rendering {
             deadline: Some(now().plus(72 * HOUR)),
             open: 1,
-            city: &life.city.path,
+            due: None,
+            liaison: false,
         },
     );
     life.store()
@@ -1628,7 +1630,7 @@ fn an_unreadable_session_list_applies_no_bound() {
             "{}",
             outcome.escalations()
         );
-        life.assert_delivered_since(before, &bead);
+        life.assert_delivered_since(before, &bead, "the Mayor");
         life.assert_delivered_by("watchdog", life.clock);
     }
 }
@@ -1657,7 +1659,7 @@ fn the_bound_is_read_from_its_variable_and_defaults_to_fifteen_minutes() {
 
         life.after(due);
         assert_held(&life.run_with_a_liaison(&[]));
-        life.assert_delivered_since(before, &bead);
+        life.assert_delivered_since(before, &bead, "the liaison");
         life.assert_delivered_by("watchdog", life.clock);
     }
 }
@@ -1693,7 +1695,7 @@ fn an_unreadable_bound_fails_the_condition_naming_it() {
             let line = outcome.escalations();
             assert!(line.contains(BOUND_VARIABLE), "{value:?}: {line}");
         }
-        life.assert_delivered_since(before, &bead);
+        life.assert_delivered_since(before, &bead, "the liaison");
         life.assert_delivered_by("watchdog", life.clock);
     }
 }
@@ -1774,4 +1776,47 @@ fn a_due_date_that_is_not_a_time_is_reported_and_neither_delivered_nor_passed() 
     assert!(life.mails_sent().is_empty(), "{:?}", life.mails_sent());
     life.assert_undelivered(before);
     assert!(life.bead_for(SLUG).meta_time(PASSED_MAILED_AT).is_none());
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn a_delivery_and_a_reminder_read_the_item_as_it_stands() {
+    let mut life = Life::new();
+    let mut asked = proposal(SLUG, "Merge part 1b now.");
+    asked.lapses_at = Some(now().plus(30 * 24 * HOUR));
+    assert_eq!(life.send(&asked, 500), Delivery::Queued);
+    let bead = life.bead_for(SLUG);
+    life.city.bd_as(
+        "channel-test",
+        &["update", &bead.id, "--due", "2026-12-01T00:00:00Z"],
+    );
+    life.send(&proposal("other-change", "Merge part 2 now."), 200);
+    let before = life.carrier.requests().len();
+
+    // Past the bound a running liaison has: the watchdog delivers, naming it.
+    life.after(16 * MINUTE);
+    life.run_with_a_liaison(&[]);
+    let pings = life.carrier_since(before);
+    let delivered = &pings.last().expect("a delivery").1;
+    assert!(delivered.contains("| 2 open)"), "{delivered}");
+    assert!(
+        delivered.contains("Lapses: 2026-12-01 00:00 UTC."),
+        "{delivered}"
+    );
+    assert!(delivered.contains("Tell the liaison:"), "{delivered}");
+
+    let before = life.carrier.requests().len();
+    life.after(48 * HOUR);
+    life.run_with_a_liaison(&[]);
+    let reminders = life.carrier_since(before);
+    let reminder = &reminders
+        .iter()
+        .find(|(_, body)| body.starts_with(&format!("[{SLUG}] 24 hours left")))
+        .expect("the reminder")
+        .1;
+    assert!(
+        reminder.contains("Lapses: 2026-12-01 00:00 UTC."),
+        "{reminder}"
+    );
+    assert!(reminder.contains("Tell the liaison:"), "{reminder}");
 }

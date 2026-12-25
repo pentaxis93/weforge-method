@@ -14,7 +14,7 @@ The method is `weforge-method.derivation`: the brief, the spec's form, the
 review's brief and checks, how a finding is checked, and what the approver
 weighs. Read it whole before anything else. Whatever you send, to the app, to a
 reviewer, or into a spec, a bead, or a mail, goes only as its part "What may go
-where" allows. The packet's cut and audit are
+where" allows. The packet's cut is
 `weforge-method.packet`. Each harness's read-only form and run record are
 `weforge-method.harnesses`. This skill says only what is the hand's.
 
@@ -80,14 +80,10 @@ review, triage, session record, and approval.
 
 1. Write the derivation brief, as part 1 of the derivation skill says, to a
    file under `<scratch>/<slug>/`.
-2. Cut the packet by `weforge-method.packet` once its design kinds work, with
-   a public `--dest` and never `--allow-private`. Until then, cut it by hand
-   by these rules: public tracked files only, at pinned commits, each headed
-   with its repository, path, and commit; `skills/derivation/SKILL.md` whole,
-   with its commit; the standing decisions' record whole, with store IDs
-   redacted; and no private material or personal detail.
-3. Send its files to the operator's phone:
-   `tailscale file cp <packet-file>... <target>:`. `<city>/AGENTS.md` says
+2. Cut the packet by `weforge-method.packet`, with a public `--dest` and never
+   `--allow-private`.
+3. Send it to the operator's phone:
+   `tailscale file cp <packet-file> <target>:`. `<city>/AGENTS.md` says
    where the target is named; read it there, and write it into no
    bead, mail, commit, or file of a public repository.
 4. Note on `<bead>` the packet's name, its pinned commits, and its path, so
@@ -233,8 +229,7 @@ Nor is a run that exited other than 0 or left its report incomplete.
    `Status:`, and commit.
 5. Where the revision changed the design beyond what the findings asked, have
    it reviewed again, excluding the author's family and yours.
-6. Where the packet builder cut the packet, run `gc weforge-method packet audit`
-   and record misses with `gc weforge-method packet miss add`, as
+6. Where the design had a packet, file what it left out, as
    `weforge-method.packet` says.
 
 A finding that raises a question which is the operator's sends that question
@@ -326,7 +321,7 @@ Slug: <slug>
 Date: <YYYY-MM-DD>
 Route: app | in-city | pinch
 Designer model: <the model run in the app, or the verified model of the in-city or pinch run>
-Packet: <packet name (files, estimated tokens) | hand-cut | none>
+Packet: <packet name (files, estimated tokens) | none>
 App limit note (Option D): <none | the operator's note>
 Review #<n>: <verified reviewer model> (<family>) | <verdict> | blocking=<N> should-fix=<N> minor=<N> | taken=<N> other=<N> declined=<N>
 Spec: <home>:<path> @ <commit>

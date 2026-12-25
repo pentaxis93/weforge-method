@@ -44,6 +44,4 @@ before any file is refused. The command's help states the numbers and the order.
 
 A designer may have to ask for a file the packet names, and a question over
 very large repositories may reach its reader with much of the enforcing code
-left out. Such a question is narrowed, or cut for fewer repositories. A file
-left out is a miss like any other, put down to the size, and a precision miss
-does not close because the size left the item out.
+left out. Such a question is narrowed, or cut for fewer repositories.

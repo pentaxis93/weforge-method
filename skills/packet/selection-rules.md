@@ -13,7 +13,6 @@ first.
 - `scan.json`, what the program found without judgment: the repositories and
   their commits, the question's direct hits, rule documents with the code that
   enforces them, the reading-list entry points, and the decisions on record;
-- `matrix-row.toml`, the steps this kind of question takes;
 - `selection-rules.md`, these rules;
 - `README.md`, what each of these is.
 
@@ -37,9 +36,8 @@ commit. A file that is not here is not yours to read or to select.
    and read the older record as well. Do not widen by guessing a name no
    repository uses.
 3. **Order by relatedness; do not cut.** Select every file the question
-   needs, and give each one a slice and a rank. Select whole files. Give a
-   `lines` range only for a generated or very large file where the whole adds
-   only noise. The program holds the packet to its reader's size: it takes the
+   needs, and give each one a slice and a rank. A file is carried whole. The
+   program holds the packet to its reader's size: it takes the
    rules, the enforcing code and the direct hits first, then the rest, each in
    your rank and then in the order you list them, and names what does not fit
    as left out. So rank strictly, and within a rank list what the question
@@ -60,8 +58,7 @@ commit. A file that is not here is not yours to read or to select.
       "path": "<path or glob>",
       "slice": "domain-concept",
       "rank": 3,
-      "reason": "<one sentence>",
-      "lines": "120-240"
+      "reason": "<one sentence>"
     }
   ],
   "extra_dep_patterns": ["<token>"],
@@ -84,7 +81,6 @@ commit. A file that is not here is not yours to read or to select.
   widened context.
 - `reason` is one sentence saying why the question needs the file. Say what
   the file is for, never what it says: do not quote it.
-- `lines` is optional: `<from>-<to>`, counted from one, both ends included.
 - `extra_dep_patterns` is optional. List in it a name the question changes
   that you found by reading and that the program has not already searched for
   readers. The program searches for each one before the packet is made.

@@ -8,6 +8,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
+use sha2::{Digest, Sha256};
 
 use super::glob::Glob;
 use super::{Env, PacketError, git};
@@ -21,7 +22,6 @@ struct RawConfig {
     dir: PathBuf,
     out_dir: Option<PathBuf>,
     selector_timeout_seconds: Option<u64>,
-    derivation_method_file: Option<PathBuf>,
     #[serde(default)]
     repos: BTreeMap<String, RawRepo>,
     #[serde(default)]
@@ -35,8 +35,6 @@ struct RawRepo {
     public: bool,
     #[serde(default)]
     always: bool,
-    #[serde(default)]
-    local_dep_scan: bool,
     #[serde(default)]
     reading_lists: BTreeMap<String, Vec<String>>,
 }
@@ -54,8 +52,6 @@ struct RawPrivacy {
 #[serde(deny_unknown_fields)]
 struct RawAppReachable {
     path: PathBuf,
-    #[serde(default)]
-    local_dep_scan: bool,
     stage_boundary: Option<String>,
     #[serde(default)]
     allow: Vec<RawAllow>,
@@ -81,7 +77,6 @@ pub struct RepoEntry {
     pub path: PathBuf,
     pub public: bool,
     pub always: bool,
-    pub local_dep_scan: bool,
     pub reading_lists: BTreeMap<String, Vec<String>>,
 }
 
@@ -97,7 +92,6 @@ pub struct Allow {
 #[derive(Debug, Clone)]
 pub struct AppReachable {
     pub path: PathBuf,
-    pub local_dep_scan: bool,
     pub stage_boundary: Option<String>,
     pub allow: Vec<Allow>,
 }
@@ -130,14 +124,11 @@ pub struct Repo {
 /// The configuration read from `packets.toml`.
 #[derive(Debug)]
 pub struct Config {
-    /// The file read.
-    pub source: PathBuf,
     /// The SHA-256 of the file read, as lowercase hexadecimal.
     pub sha256: String,
     pub dir: PathBuf,
     pub out_dir: PathBuf,
     pub selector_timeout_seconds: u64,
-    pub derivation_method_file: Option<PathBuf>,
     pub repos: BTreeMap<String, RepoEntry>,
     pub never_include: Vec<PathBuf>,
     pub app_reachable: BTreeMap<String, AppReachable>,
@@ -196,12 +187,6 @@ impl Config {
         for (name, repo) in &raw.repos {
             absolute(&repo.path, &format!("the path of {name}"))?;
         }
-        for path in &raw.privacy.never_include {
-            absolute(path, "a never_include path")?;
-        }
-        if let Some(path) = &raw.derivation_method_file {
-            absolute(path, "derivation_method_file")?;
-        }
         let mut app_reachable = BTreeMap::new();
         for (name, entry) in raw.privacy.app_reachable {
             absolute(&entry.path, &format!("the path of {name}"))?;
@@ -230,7 +215,6 @@ impl Config {
                 name,
                 AppReachable {
                     path: entry.path,
-                    local_dep_scan: entry.local_dep_scan,
                     stage_boundary: entry.stage_boundary,
                     allow,
                 },
@@ -250,12 +234,10 @@ impl Config {
             .map(resolve)
             .unwrap_or_else(|| dir.join("packets"));
         Ok(Config {
-            source,
             sha256,
             dir,
             out_dir,
             selector_timeout_seconds: raw.selector_timeout_seconds.unwrap_or(300),
-            derivation_method_file: raw.derivation_method_file,
             repos: raw
                 .repos
                 .into_iter()
@@ -266,7 +248,6 @@ impl Config {
                             path: repo.path,
                             public: repo.public,
                             always: repo.always,
-                            local_dep_scan: repo.local_dep_scan,
                             reading_lists: repo.reading_lists,
                         },
                     )
@@ -349,19 +330,6 @@ pub fn city_commit(city: &Path, env: &Env) -> String {
     head_of(city, env).unwrap_or_else(|| "none".to_string())
 }
 
-/// The commit of the pack the city runs: the `packs.lock` pin of its import of
-/// the pack, else the `HEAD` of `WEFORGE_PACK_DIR`, else `unknown`.
-pub fn pack_commit(city: &Path, env: &Env) -> String {
-    let pin = crate::benchmark::reading::pack_pin(city);
-    if pin != "unknown" {
-        return pin;
-    }
-    env.get(OsStr::new("WEFORGE_PACK_DIR"))
-        .filter(|dir| !dir.is_empty())
-        .and_then(|dir| head_of(Path::new(dir), env))
-        .unwrap_or_else(|| "unknown".to_string())
-}
-
 fn head_of(repo: &Path, env: &Env) -> Option<String> {
     let output = git::git(env, repo, &["rev-parse", "HEAD"], None, &[128]).ok()?;
     let text = String::from_utf8(output.stdout).ok()?;
@@ -369,73 +337,13 @@ fn head_of(repo: &Path, env: &Env) -> Option<String> {
     (output.code == 0 && !head.is_empty()).then(|| head.to_string())
 }
 
-const K: [u32; 64] = [
-    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
-    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
-    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
-    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
-    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
-    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
-    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
-    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
-];
-
 /// The SHA-256 of `data` as lowercase hexadecimal, the digest `sha256sum`
-/// prints. The crate has no hashing dependency, so this is its own.
+/// prints.
 pub fn sha256_hex(data: &[u8]) -> String {
-    let mut state: [u32; 8] = [
-        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
-        0x5be0cd19,
-    ];
-    let mut message = data.to_vec();
-    message.push(0x80);
-    while message.len() % 64 != 56 {
-        message.push(0);
-    }
-    message.extend_from_slice(&((data.len() as u64) * 8).to_be_bytes());
-    for block in message.as_chunks::<64>().0 {
-        let mut w = [0u32; 64];
-        for (index, word) in block.as_chunks::<4>().0.iter().enumerate() {
-            w[index] = u32::from_be_bytes(*word);
-        }
-        for index in 16..64 {
-            let s0 = w[index - 15].rotate_right(7)
-                ^ w[index - 15].rotate_right(18)
-                ^ (w[index - 15] >> 3);
-            let s1 = w[index - 2].rotate_right(17)
-                ^ w[index - 2].rotate_right(19)
-                ^ (w[index - 2] >> 10);
-            w[index] = w[index - 16]
-                .wrapping_add(s0)
-                .wrapping_add(w[index - 7])
-                .wrapping_add(s1);
-        }
-        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h] = state;
-        for index in 0..64 {
-            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
-            let choose = (e & f) ^ (!e & g);
-            let t1 = h
-                .wrapping_add(s1)
-                .wrapping_add(choose)
-                .wrapping_add(K[index])
-                .wrapping_add(w[index]);
-            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
-            let majority = (a & b) ^ (a & c) ^ (b & c);
-            let t2 = s0.wrapping_add(majority);
-            h = g;
-            g = f;
-            f = e;
-            e = d.wrapping_add(t1);
-            d = c;
-            c = b;
-            b = a;
-            a = t1.wrapping_add(t2);
-        }
-        for (slot, value) in state.iter_mut().zip([a, b, c, d, e, f, g, h]) {
-            *slot = slot.wrapping_add(value);
-        }
-    }
-    state.iter().map(|word| format!("{word:08x}")).collect()
+    Sha256::digest(data)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
 }
 
 #[cfg(test)]
@@ -473,24 +381,10 @@ allow = ["docs/**", { pattern = "notes/*.md", kind = "note" }]
 "#;
 
     #[test]
-    fn the_sha256_matches_known_vectors() {
-        // FIPS 180-2: the empty message, "abc" and the 448-bit message.
-        assert_eq!(
-            sha256_hex(b""),
-            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-        );
+    fn the_digest_is_the_one_sha256sum_prints() {
         assert_eq!(
             sha256_hex(b"abc"),
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-        );
-        assert_eq!(
-            sha256_hex(b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"),
-            "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
-        );
-        // A message spanning two blocks once padded.
-        assert_eq!(
-            sha256_hex(&[b'a'; 64]),
-            "ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb"
         );
     }
 
@@ -567,7 +461,6 @@ allow = ["docs/**", { pattern = "notes/*.md", kind = "note" }]
     fn a_relative_repository_path_and_an_unknown_boundary_are_refused() {
         for text in [
             "dir = \"/l\"\n[repos.a]\npath = \"a\"\npublic = true\n",
-            "dir = \"/l\"\n[privacy]\nnever_include = [\"a\"]\n",
             "dir = \"/l\"\n[privacy.app_reachable.a]\npath = \"/a\"\nstage_boundary = \"other\"\n",
             "dir = \"/l\"\n[privacy.app_reachable.a]\npath = \"/a\"\nallow = [\"{x\"]\n",
             "",
@@ -636,6 +529,5 @@ allow = ["docs/**", { pattern = "notes/*.md", kind = "note" }]
         let dir = tempfile::tempdir().unwrap();
         let env: Env = std::env::vars_os().collect();
         assert_eq!(city_commit(dir.path(), &env), "none");
-        assert_eq!(pack_commit(dir.path(), &Env::new()), "unknown");
     }
 }

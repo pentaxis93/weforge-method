@@ -75,7 +75,7 @@ configuration names the file and its packets carry it.
 - A lesson from a derivation run becomes a change to this skill, reviewed as
   any change is, and reaches every later run.
 - Specs derived by the method share one form, including the `Mid-session
-  asks` list that the packet builder reads to count what its packets missed.
+  asks` list, which shows what a packet lacked.
 - The liaison's packets stop carrying their own rewrite of the method once a
   packet builder carries this file, which this change leaves to that
   builder.

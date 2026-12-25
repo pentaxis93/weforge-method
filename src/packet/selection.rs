@@ -54,9 +54,6 @@ pub struct Item {
     /// `1` to `4`: `1` is the mandatory core.
     pub rank: u8,
     pub reason: String,
-    /// `<from>-<to>`, one-based and inclusive. Checked where the file is read.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub lines: Option<String>,
 }
 
 /// The selector's whole reply.
@@ -117,7 +114,7 @@ mod tests {
         "dest": "site",
         "items": [
             {"repo": "site", "path": "docs/*.md", "slice": "domain-concept",
-             "rank": 3, "reason": "Why the question needs it.", "lines": "1-9"}
+             "rank": 3, "reason": "Why the question needs it."}
         ],
         "extra_dep_patterns": ["token"],
         "notes": "kept in the manifest"
@@ -128,7 +125,6 @@ mod tests {
         let selection = Selection::parse(GOOD.as_bytes()).unwrap();
         assert_eq!(selection.dest, "site");
         assert_eq!(selection.items[0].slice, Slice::DomainConcept);
-        assert_eq!(selection.items[0].lines.as_deref(), Some("1-9"));
         assert_eq!(selection.extra_dep_patterns, ["token"]);
     }
 

@@ -266,9 +266,8 @@ pub fn parse_reply(reply: &str) -> Result<(Selection, Vec<String>), PacketError>
     Ok((selection, actual))
 }
 
-/// Add what the selector's own search patterns find to `scan.json`: each public
-/// reader as a direct hit, each repository outside the cut that holds one, and
-/// the flag when a reader lies out of reach.
+/// Add what the selector's own search patterns find to `scan.json`: each reader
+/// as a direct hit, and each repository outside the cut that holds one.
 fn widen(
     env: &Env,
     config: &Config,
@@ -328,13 +327,10 @@ fn widen(
             repos.push(json!({
                 "name": pinned.name, "commit": pinned.commit,
                 "public": !member.private, "target": member.target,
-                "dirty": pinned.dirty, "files": pinned.files.len(),
+                "files": pinned.files.len(),
             }));
             repos.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
         }
-    }
-    if readers.out_of_reach {
-        scan["out_of_reach_readers_detected"] = Value::Bool(true);
     }
     let mut text = serde_json::to_string_pretty(&scan).expect("scan.json is serializable");
     text.push('\n');

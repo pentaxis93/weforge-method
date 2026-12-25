@@ -268,8 +268,8 @@ repository before it builds.
 When you have to ask for source material that you were not given, list each
 request as one item of a Markdown list under the heading `## Mid-session
 asks`, or write `None` there. A question you put to the operator is not an
-ask. The marks and this list are counted, to measure what the designer was
-not given, so that whatever carries the next design can carry it.
+ask. The marks and this list show what the designer was not given, so that
+whatever carries the next design can carry it.
 
 ### Answer from silence, and say so
 

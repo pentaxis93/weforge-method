@@ -828,8 +828,6 @@ fn the_packet_record_and_the_documents_describe_the_builder() {
         "capacity.toml",
         "default-deny",
         "standing decisions",
-        "recall",
-        "precision",
     ] {
         assert!(text.contains(entry), "the packet's record omits {entry}");
     }
@@ -870,9 +868,10 @@ fn the_packet_record_and_the_documents_describe_the_builder() {
         assert!(delivery.contains(entry), "docs/delivery.md omits {entry}");
     }
     let roadmap = document("docs/roadmap.md");
-    for entry in ["gc weforge-method packet", "miss"] {
-        assert!(roadmap.contains(entry), "docs/roadmap.md omits {entry}");
-    }
+    assert!(
+        roadmap.contains("gc weforge-method packet"),
+        "docs/roadmap.md omits the packet command"
+    );
 }
 
 #[test]

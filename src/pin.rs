@@ -46,8 +46,11 @@ pub type Env = HashMap<OsString, OsString>;
 /// The paths Babbie builds the programs from; the installed build and the head
 /// are level when nothing differs between them under these.
 /// `docs/delivery.md` states the same list.
-pub const PROGRAM_PATHS: [&str; 7] = [
+pub const PROGRAM_PATHS: [&str; 9] = [
     "src/",
+    // Compiled into the packet program.
+    "skills/derivation/SKILL.md",
+    "skills/packet/selection-rules.md",
     "Cargo.toml",
     "Cargo.lock",
     "flake.nix",

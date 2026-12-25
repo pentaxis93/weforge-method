@@ -9,7 +9,6 @@ use std::fmt;
 
 pub mod adr;
 pub mod assemble;
-pub mod audit;
 pub mod beads;
 pub mod config;
 pub mod deps;
@@ -17,8 +16,6 @@ pub mod git;
 pub mod glob;
 pub mod inventory;
 pub mod ledger;
-pub mod matrix;
-pub mod miss;
 pub mod privacy;
 pub mod redact;
 pub mod rules;
@@ -26,7 +23,56 @@ pub mod scan;
 pub mod selection;
 pub mod selector;
 pub mod stage;
-pub mod stats;
+
+/// The kind of question a cut answers, which decides the steps the cut takes.
+/// Every kind pairs the rule documents with the code that enforces them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, clap::ValueEnum)]
+#[serde(rename_all = "kebab-case")]
+pub enum Kind {
+    DesignChange,
+    SchemaAndRules,
+    RenameOrCutover,
+    Formulation,
+}
+
+impl Kind {
+    /// The kind's name as `--kind` and `packets.toml` spell it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Kind::DesignChange => "design-change",
+            Kind::SchemaAndRules => "schema-and-rules",
+            Kind::RenameOrCutover => "rename-or-cutover",
+            Kind::Formulation => "formulation",
+        }
+    }
+
+    /// A formulation is written by the craft's own reading list, so a cut
+    /// without one is refused.
+    pub fn needs_reading_list(self) -> bool {
+        self == Kind::Formulation
+    }
+
+    /// A rename is nothing without the names it changes.
+    pub fn needs_names(self) -> bool {
+        self == Kind::RenameOrCutover
+    }
+
+    /// A formulation changes no name, so it searches for no reader.
+    pub fn searches_names(self) -> bool {
+        self != Kind::Formulation
+    }
+
+    /// Whether the commit history of the changed paths is carried.
+    pub fn reads_history(self) -> bool {
+        self == Kind::RenameOrCutover
+    }
+
+    /// Whether the packet carries the derivation method: a design is derived by
+    /// it, and a formulation is not.
+    pub fn carries_method(self) -> bool {
+        self != Kind::Formulation
+    }
+}
 
 /// The environment a call runs in: the process's, or a test's own.
 pub type Env = HashMap<OsString, OsString>;

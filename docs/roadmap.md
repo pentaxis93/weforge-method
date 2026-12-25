@@ -89,10 +89,7 @@ merge and delivery.
   and the output's destination, and has one read-only selector, on the model
   `capacity.toml` gives the `research` kind, widen the selection from a staged
   workspace. A packet is held to its reader's size and names what it leaves
-  out. Every cut is logged with its manifest. `packet audit`, `packet miss`
-  and `packet stats` count recall misses apart from precision waste, sliced by
-  material and traced to the steps that caused them, and `packet miss close`
-  closes a miss as fixed only on a checked rerun or a passing test.
+  out. Every cut is logged with its manifest.
 - The benchmark (`weforge-benchmark`): counts of a command's config loads and of
   the bd processes a hook and a tick start, a process ledger, a timed reading of
   the city under normal load that is judged against the figures and kept as one

@@ -17,7 +17,6 @@ use serde_json::{Value, json};
 use support::{Harness, stand_in};
 use weforge_method::packet::config::{Config, Repo, sha256_hex};
 use weforge_method::packet::inventory::{Pinned, Reach};
-use weforge_method::packet::matrix::{Deps, Kind, Matrix, Method, ReadingLists, Rules};
 use weforge_method::packet::privacy::{self, Admitted, Resolved};
 use weforge_method::packet::redact::Redactor;
 use weforge_method::packet::selection::Selection;
@@ -110,7 +109,6 @@ impl Cut {
             .env_clear()
             .envs(self.harness.env())
             .env("HOME", home)
-            .env("WEFORGE_PACK_DIR", env!("CARGO_MANIFEST_DIR"))
             .env_remove("XDG_STATE_HOME");
         command
     }
@@ -139,22 +137,6 @@ dir = "/unused/ledger"
 path = "/unused/site"
 public = true
 "#;
-
-#[test]
-fn the_sha256_matches_known_vectors() {
-    assert_eq!(
-        sha256_hex(b""),
-        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    );
-    assert_eq!(
-        sha256_hex(b"abc"),
-        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-    );
-    assert_eq!(
-        sha256_hex(b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"),
-        "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
-    );
-}
 
 #[test]
 fn packets_toml_refuses_unknown_keys_and_model_keys() {
@@ -196,9 +178,6 @@ fn a_configuration_error_exits_2_whichever_subcommand_was_asked() {
             question.as_str(),
         ],
         vec!["deps", "--repo", "site", "pattern"],
-        vec!["audit", "pkt-1", "--spec", "spec.md"],
-        vec!["miss", "list"],
-        vec!["stats"],
     ] {
         let output = cut
             .command()
@@ -224,7 +203,7 @@ fn a_configuration_error_exits_2_whichever_subcommand_was_asked() {
 #[test]
 fn a_name_in_repos_and_app_reachable_is_refused() {
     let cut = Cut::new(&format!(
-        "{SITE}\n[privacy.app_reachable.site]\npath = \"/unused/site\"\nlocal_dep_scan = true\n"
+        "{SITE}\n[privacy.app_reachable.site]\npath = \"/unused/site\"\n"
     ));
     let output = cut.scan();
     assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
@@ -264,83 +243,16 @@ fn a_missing_city_or_packets_toml_is_a_usage_error() {
         .arg(&cut.city)
         .arg("--config")
         .arg(&elsewhere)
-        .args(["stats"])
+        .args(["deps", "--repo", "site", "pattern"])
         .output()
         .unwrap();
     assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
 }
 
 #[test]
-fn every_subcommand_is_built() {
-    let cut = Cut::new(SITE);
-    for args in [&["stats"][..], &["miss", "list"]] {
-        let output = cut
-            .command()
-            .arg("--city")
-            .arg(&cut.city)
-            .args(args)
-            .output()
-            .unwrap();
-        assert_eq!(
-            output.status.code(),
-            Some(0),
-            "{args:?}: {}",
-            stderr(&output)
-        );
-        assert!(!stderr(&output).contains("not built yet"), "{args:?}");
-    }
-}
-
-#[test]
-fn the_command_passes_the_pack_root() {
-    let harness = Harness::new();
-    stand_in(
-        &harness.bin.join("weforge-packet"),
-        "printf '%s\\n' \"$WEFORGE_PACK_DIR\"\n",
-    );
-    let launcher = root().join("commands/packet/run.sh");
-    let run = |pack_dir: Option<&str>| {
-        let mut command = Command::new("sh");
-        command
-            .arg(&launcher)
-            .current_dir(harness.root.path())
-            .env_clear()
-            .envs(harness.env());
-        if let Some(dir) = pack_dir {
-            command.env("WEFORGE_PACK_DIR", dir);
-        }
-        let output = command.output().unwrap();
-        assert!(output.status.success(), "{}", stderr(&output));
-        String::from_utf8_lossy(&output.stdout).trim().to_string()
-    };
-
-    // Unset, the launcher prints the repository's own root.
-    let printed = fs::canonicalize(run(None)).unwrap();
-    assert_eq!(printed, fs::canonicalize(root()).unwrap());
-    // Set, it keeps the value it was given.
-    assert_eq!(run(Some("/given/pack/dir")), "/given/pack/dir");
-
-    let mode = fs::metadata(&launcher).unwrap().permissions().mode();
-    assert_eq!(mode & 0o111, 0o111, "run.sh is executable: {mode:o}");
-    let text = fs::read_to_string(&launcher).unwrap();
-    assert!(text.starts_with("#!/bin/sh\n"));
-    assert!(text.trim_end().ends_with("exec weforge-packet \"$@\""));
-}
-
-#[test]
 fn the_help_names_every_subcommand_and_exit_code() {
     let help = fs::read_to_string(root().join("commands/packet/help.md")).unwrap();
-    for name in [
-        "scan",
-        "deps",
-        "build",
-        "assemble",
-        "audit",
-        "miss add",
-        "miss close",
-        "miss list",
-        "stats",
-    ] {
+    for name in ["scan", "deps", "build", "assemble"] {
         assert!(help.contains(name), "help.md names {name}");
     }
     for code in ["`0`", "`1`", "`2`", "`3`"] {
@@ -356,165 +268,11 @@ fn the_program_reports_its_version_and_lists_its_subcommands() {
         .unwrap();
     assert!(output.status.success());
     let help = String::from_utf8_lossy(&output.stdout);
-    for name in [
-        "scan", "deps", "build", "assemble", "audit", "miss", "stats",
-    ] {
+    for name in ["scan", "deps", "build", "assemble"] {
         assert!(help.contains(name), "--help names {name}: {help}");
     }
     for flag in ["--city", "--config"] {
         assert!(help.contains(flag), "--help names {flag}: {help}");
-    }
-}
-
-/// The shipped matrix, read from the pack the way the program reads it.
-fn shipped_matrix() -> Matrix {
-    Matrix::load(&root()).expect("the shipped skills/packet/matrix.toml reads")
-}
-
-#[test]
-fn the_matrix_parses_and_has_every_kind() {
-    let text = fs::read_to_string(root().join("skills/packet/matrix.toml")).unwrap();
-    let raw: toml::Value = toml::from_str(&text).unwrap();
-    let mut names: Vec<&str> = raw["kinds"]
-        .as_table()
-        .unwrap()
-        .keys()
-        .map(String::as_str)
-        .collect();
-    names.sort_unstable();
-    assert_eq!(
-        names,
-        [
-            "design-change",
-            "formulation",
-            "rename-or-cutover",
-            "schema-and-rules"
-        ],
-        "the matrix holds exactly the four kinds"
-    );
-
-    let matrix = shipped_matrix();
-    for kind in Kind::ALL {
-        // Every kind has a row, and the four kinds are the only ones.
-        let _ = matrix.row(kind);
-    }
-    assert_eq!(Kind::ALL.len(), 4);
-
-    let formulation = matrix.row(Kind::Formulation);
-    assert_eq!(formulation.rules, Rules::Required);
-    assert_eq!(formulation.reading_lists, ReadingLists::Required);
-    assert_eq!(formulation.deps, Deps::Off);
-    assert!(!formulation.git_log);
-    assert_eq!(formulation.method, Method::Off);
-
-    let rename = matrix.row(Kind::RenameOrCutover);
-    assert_eq!(rename.rules, Rules::Required);
-    assert_eq!(rename.reading_lists, ReadingLists::IfConfigured);
-    assert_eq!(rename.deps, Deps::Required);
-    assert!(rename.git_log);
-    assert_eq!(rename.method, Method::Required);
-
-    for kind in [Kind::DesignChange, Kind::SchemaAndRules] {
-        let row = matrix.row(kind);
-        assert_eq!(row.rules, Rules::Required);
-        assert_eq!(row.reading_lists, ReadingLists::IfConfigured);
-        assert_eq!(row.deps, Deps::IfNamed);
-        assert!(!row.git_log);
-        assert_eq!(row.method, Method::Required);
-    }
-}
-
-#[test]
-fn an_unknown_matrix_key_or_value_is_a_usage_error() {
-    // Every case starts from the complete shipped matrix and changes one thing,
-    // so each rejection is the change's own and not a missing kind's.
-    let valid = fs::read_to_string(root().join("skills/packet/matrix.toml")).unwrap();
-    Matrix::parse(&valid).expect("the shipped matrix is complete and valid");
-
-    let first_row = "[kinds.design-change]\n";
-    let last_row = valid.find("[kinds.formulation]").expect("the last row");
-    for (what, text, says) in [
-        (
-            "an unknown value",
-            valid.replacen("\"if-configured\"", "\"sometimes\"", 1),
-            "sometimes",
-        ),
-        (
-            "an unknown key in a row",
-            valid.replacen(first_row, &format!("{first_row}repo = \"site\"\n"), 1),
-            "repo",
-        ),
-        (
-            "an unknown top-level key",
-            format!("stray = 1\n{valid}"),
-            "stray",
-        ),
-        (
-            "an unknown kind",
-            format!(
-                "{valid}\n[kinds.weekly-digest]\n{}",
-                &valid[valid.find(first_row).unwrap() + first_row.len()
-                    ..valid.find("[kinds.schema-and-rules]").unwrap()]
-            ),
-            "weekly-digest",
-        ),
-        (
-            "a missing kind",
-            valid[..last_row].to_string(),
-            "formulation",
-        ),
-    ] {
-        let error = Matrix::parse(&text).expect_err(what);
-        assert_eq!(error.exit_code(), 2, "{what}: {error}");
-        assert!(error.to_string().contains(says), "{what}: {error}");
-    }
-}
-
-#[test]
-fn the_matrix_names_no_repository_and_no_file() {
-    // The fixture's repositories, as `packets.toml` names them.
-    let config: toml::Value = toml::from_str(&format!(
-        "{SITE}\n[repos.commons]\npath = \"/unused/commons\"\npublic = true\n\
-         [repos.infra]\npath = \"/unused/infra\"\npublic = false\n\
-         [repos.workings]\npath = \"/unused/workings\"\npublic = false\n"
-    ))
-    .unwrap();
-    let repos: Vec<String> = config["repos"]
-        .as_table()
-        .unwrap()
-        .keys()
-        .cloned()
-        .collect();
-    assert!(
-        repos.len() >= 4,
-        "the fixture names repositories: {repos:?}"
-    );
-
-    let enum_strings = ["required", "off", "if-configured", "if-named"];
-    let text = fs::read_to_string(root().join("skills/packet/matrix.toml")).unwrap();
-    let raw: toml::Value = toml::from_str(&text).unwrap();
-    for (kind, row) in raw["kinds"].as_table().unwrap() {
-        for (key, value) in row.as_table().unwrap() {
-            for word in [kind.as_str(), key.as_str()] {
-                assert!(!word.contains('/'), "{word} holds a path");
-                assert!(
-                    !repos.iter().any(|name| name == word),
-                    "{word} names a repository"
-                );
-            }
-            match value {
-                toml::Value::Boolean(_) => {}
-                toml::Value::String(text) => {
-                    assert!(
-                        enum_strings.contains(&text.as_str()),
-                        "{kind}.{key} = {text:?} is not one of the enum strings"
-                    );
-                    assert!(!text.contains('/'));
-                    assert!(!repos.iter().any(|name| name == text));
-                }
-                other => panic!("{kind}.{key} is {other:?}, neither a string nor a boolean"),
-            }
-        }
     }
 }
 
@@ -888,11 +646,9 @@ public = true
 [repos.infra]
 path = "{base}/infra"
 public = false
-local_dep_scan = true
 
 [privacy.app_reachable.workings]
 path = "{base}/workings"
-local_dep_scan = true
 stage_boundary = "circle-opening"
 allow = [
   {{ pattern = "research/**", kind = "research note" }},
@@ -928,7 +684,6 @@ allow = [
             .env_clear()
             .envs(self.harness.env())
             .env("HOME", home)
-            .env("WEFORGE_PACK_DIR", env!("CARGO_MANIFEST_DIR"))
             .env_remove("XDG_STATE_HOME")
             .env("STUB_FIXTURE", &self.fixture)
             .env("STUB_LOG", &self.harness.log)
@@ -1074,9 +829,6 @@ fn scan_pins_every_repository() {
     }
     let site = pinned.iter().find(|r| r["name"] == "site").unwrap();
     assert_eq!(site["target"], true);
-    assert_eq!(site["dirty"], serde_json::json!(["docs/site.md"]));
-    let commons = pinned.iter().find(|r| r["name"] == "commons").unwrap();
-    assert_eq!(commons["dirty"], serde_json::json!([]));
     // Tracked files that are not symbolic links or submodules.
     let tracked = git(&repos.site, &["ls-files", "-s"])
         .lines()
@@ -1086,32 +838,10 @@ fn scan_pins_every_repository() {
 }
 
 #[test]
-fn a_staged_rename_leaves_the_head_path_dirty() {
-    let repos = Repos::new();
-    git(
-        &repos.site,
-        &[
-            "mv",
-            "tools/site/src/check.rs",
-            "tools/site/src/check_moved.rs",
-        ],
-    );
-    let pinned = Pinned::read(&repos.env(), "site", &repos.site, &Reach::Public).unwrap();
-    assert!(
-        pinned
-            .dirty
-            .contains(&"tools/site/src/check.rs".to_string()),
-        "the path at HEAD is no longer in the working tree: {:?}",
-        pinned.dirty
-    );
-}
-
-#[test]
 fn the_inventory_holds_tracked_files_alone() {
     let repos = Repos::new();
     let pinned = Pinned::read(&repos.env(), "site", &repos.site, &Reach::Public).unwrap();
     assert_eq!(pinned.commit, git(&repos.site, &["rev-parse", "HEAD"]));
-    assert!(pinned.dirty.is_empty());
 
     let held = paths(&pinned);
     for tracked in [
@@ -1499,132 +1229,49 @@ fn lines(output: &Output) -> BTreeSet<String> {
         .collect()
 }
 
-/// What `deps` prints when some repository out of reach holds a reader.
-const OUT_OF_REACH: &str = "out-of-reach: readers detected";
-
 #[test]
 fn deps_finds_every_public_reader() {
     let repos = Repos::new();
+    // A path no cut may read is no reader.
+    let secret = format!("{READ_BY_MANY}=1\n");
+    put(&repos.site, "secrets/.env", &secret);
+    commit_all(&repos.site, "Add a secret");
     let output = repos.deps(&["site"], &[], &[READ_BY_MANY]);
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     // The readers in `site` and `pkgs`, one `<repo>:<path>` line each, and
-    // nothing of `infra`, which is not public: its reader is only said to exist.
-    let mut printed = lines(&output);
-    assert!(printed.remove(OUT_OF_REACH));
-    assert_eq!(printed, strings(&["pkgs:module.nix", "site:tools/take.sh"]));
-}
-
-/// Every file under `dir`, with its text.
-fn texts_under(dir: &Path) -> Vec<(PathBuf, String)> {
-    let mut found = Vec::new();
-    let mut pending = vec![dir.to_path_buf()];
-    while let Some(next) = pending.pop() {
-        for entry in fs::read_dir(&next).unwrap() {
-            let path = entry.unwrap().path();
-            if path.is_dir() {
-                pending.push(path);
-            } else {
-                found.push((
-                    path.clone(),
-                    String::from_utf8_lossy(&fs::read(&path).unwrap()).into_owned(),
-                ));
-            }
-        }
-    }
-    found
+    // nothing of `infra`, which is not public.
+    assert_eq!(
+        lines(&output),
+        strings(&["pkgs:module.nix", "site:tools/take.sh"])
+    );
 }
 
 #[test]
-fn readers_out_of_reach_are_only_said_to_exist() {
+fn a_repository_the_cut_may_not_read_is_not_searched() {
     let repos = Repos::new();
-    let out = repos.harness.root.path().join("scan-dir/scan.json");
-    let mut command = repos.command();
-    command
-        .args([
-            "scan",
-            "--kind",
-            "rename-or-cutover",
-            "--dest",
-            "site",
-            "--repo",
-            "site",
-            "--rename",
-            READ_BY_MANY,
-        ])
-        .arg("--question")
-        .arg(&repos.question)
-        .arg("--out")
-        .arg(&out);
-    let scan_output = command.output().unwrap();
-    assert_eq!(
-        scan_output.status.code(),
-        Some(0),
-        "{}",
-        stderr(&scan_output)
-    );
-    let deps_output = repos.deps(&["site"], &[], &[READ_BY_MANY]);
-    assert_eq!(
-        deps_output.status.code(),
-        Some(0),
-        "{}",
-        stderr(&deps_output)
-    );
-
-    // The run says only that readers exist.
-    assert!(lines(&deps_output).contains(OUT_OF_REACH));
-    let scan: Value = serde_json::from_slice(&fs::read(&out).unwrap()).unwrap();
-    assert_eq!(scan["out_of_reach_readers_detected"], true);
-
-    // Nothing of `infra` is in what either run printed or wrote.
-    let mut everything: Vec<(String, String)> = vec![
-        (
-            "scan standard output".into(),
-            String::from_utf8_lossy(&scan_output.stdout).into_owned(),
-        ),
-        ("scan standard error".into(), stderr(&scan_output)),
-        (
-            "deps standard output".into(),
-            String::from_utf8_lossy(&deps_output.stdout).into_owned(),
-        ),
-        ("deps standard error".into(), stderr(&deps_output)),
-    ];
-    for (path, text) in texts_under(out.parent().unwrap()) {
-        everything.push((path.display().to_string(), text));
-    }
-    assert!(
-        everything.len() > 4,
-        "scan.json and the decisions were written"
-    );
-    for (place, text) in &everything {
-        let line = format!("{{ name = \"{READ_BY_MANY}\"; }}");
-        for secret in ["infra", "deploy.nix", "Start infra", line.as_str()] {
-            assert!(!text.contains(secret), "{place} names {secret}");
-        }
-    }
-}
-
-#[test]
-fn an_unauthorized_app_reachable_repository_is_scanned_whole() {
-    let repos = Repos::new();
-    // A public cut: the hit in the allow-listed `working.toml` sets the flag
-    // and names nothing.
+    let rename = |dest: &str, extra: &[&str]| {
+        repos.write_stores();
+        repos.scanned("rename-or-cutover", dest, &["site"], extra)
+    };
+    // A public cut: nothing of the private or the app-reachable repository is
+    // in what it prints or writes.
     let output = repos.deps(&["site"], &[], &[READ_IN_WORKINGS]);
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    assert_eq!(lines(&output), strings(&[OUT_OF_REACH]));
+    assert_eq!(lines(&output), strings(&[]));
+    let scan = rename("site", &["--rename", READ_BY_MANY]);
+    let written = scan.to_string() + &repos.decisions(&scan);
+    for secret in ["infra", "deploy.nix", "Start infra", "workings"] {
+        assert!(!written.contains(secret), "the cut names {secret}");
+    }
 
-    // A private cut with `workings` authorized: the allow-listed hit is
-    // recorded, with its templated reason in `scan.json`.
-    let output = repos.deps(
-        &["site"],
-        &["--dest", "workings", "--allow-private", "workings"],
-        &[READ_IN_WORKINGS],
-    );
+    // A private cut with `workings` authorized: the allow-listed reader is
+    // recorded, with its templated reason.
+    let private_cut = ["--dest", "workings", "--allow-private", "workings"];
+    let output = repos.deps(&["site"], &private_cut, &[READ_IN_WORKINGS]);
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     assert!(lines(&output).contains("workings:workings/draft-one/working.toml"));
-    let scan = repos.scanned(
-        "rename-or-cutover",
+    let scan = rename(
         "workings",
-        &["site"],
         &["--allow-private", "workings", "--rename", READ_IN_WORKINGS],
     );
     assert!(direct(&scan, "workings").contains(&hit(
@@ -1633,155 +1280,11 @@ fn an_unauthorized_app_reachable_repository_is_scanned_whole() {
         "outside-readers: working record"
     )));
 
-    // The third name is read only outside the allow-list: the flag alone.
-    let output = repos.deps(
-        &["site"],
-        &["--dest", "workings", "--allow-private", "workings"],
-        &[READ_OUTSIDE_THE_ALLOW_LIST],
-    );
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    assert_eq!(lines(&output), strings(&[OUT_OF_REACH]));
-    let scan = repos.scanned(
-        "rename-or-cutover",
-        "workings",
-        &["site"],
-        &[
-            "--allow-private",
-            "workings",
-            "--rename",
-            READ_OUTSIDE_THE_ALLOW_LIST,
-        ],
-    );
-    assert_eq!(scan["out_of_reach_readers_detected"], true);
-    assert!(
-        scan["direct"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .all(|item| item["slice"] != "outside-readers")
-    );
-}
-
-#[test]
-fn without_local_dep_scan_nothing_out_of_reach_is_read() {
-    let repos = Repos::new();
-    let config = repos.city.join("packets.toml");
-    let text = fs::read_to_string(&config).unwrap();
-    let on = "public = false\nlocal_dep_scan = true\n";
-    assert!(text.contains(on));
-    fs::write(
-        &config,
-        text.replace(on, "public = false\nlocal_dep_scan = false\n"),
-    )
-    .unwrap();
-
-    let output = repos.deps(&["site"], &[], &[READ_BY_MANY]);
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    assert_eq!(
-        lines(&output),
-        strings(&["pkgs:module.nix", "site:tools/take.sh"])
-    );
-}
-
-#[test]
-fn an_authorized_repository_without_local_dep_scan_sets_no_flag() {
-    let repos = Repos::new();
-    let config = repos.city.join("packets.toml");
-    let text = fs::read_to_string(&config).unwrap();
-    let on = "\nlocal_dep_scan = true\nstage_boundary";
-    assert!(text.contains(on));
-    let private_cut = ["--dest", "workings", "--allow-private", "workings"];
-
-    // With the search set, a reader outside the allow-list is only said to exist.
-    let output = repos.deps(&["site"], &private_cut, &[READ_OUTSIDE_THE_ALLOW_LIST]);
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    assert_eq!(lines(&output), strings(&[OUT_OF_REACH]));
-
-    // With it unset, the authorized repository is read for its inventory alone.
-    fs::write(
-        &config,
-        text.replace(on, "\nlocal_dep_scan = false\nstage_boundary"),
-    )
-    .unwrap();
+    // A reader outside the allow-list is not there at all.
     let output = repos.deps(&["site"], &private_cut, &[READ_OUTSIDE_THE_ALLOW_LIST]);
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     assert_eq!(lines(&output), strings(&[]));
-    let scan = repos.scanned(
-        "rename-or-cutover",
-        "workings",
-        &["site"],
-        &[
-            "--allow-private",
-            "workings",
-            "--rename",
-            READ_OUTSIDE_THE_ALLOW_LIST,
-        ],
-    );
-    assert_eq!(scan["out_of_reach_readers_detected"], false);
-
-    // The allow-listed reader is still recorded.
-    let output = repos.deps(&["site"], &private_cut, &[READ_IN_WORKINGS]);
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    assert!(lines(&output).contains("workings:workings/draft-one/working.toml"));
 }
-
-#[test]
-fn a_path_the_gate_refuses_is_no_reader_out_of_reach() {
-    let repos = Repos::new();
-    let secret = "oldname_delta";
-    put(
-        &repos.workings,
-        "workings/draft-one/.env",
-        &format!("{secret}=1\n"),
-    );
-    commit_all(&repos.workings, "Add a secret");
-    let private_cut = ["--dest", "workings", "--allow-private", "workings"];
-
-    // A path no cut may read, in an authorized repository whose search is set,
-    // is neither recorded nor counted, as in a public repository.
-    let output = repos.deps(&["site"], &private_cut, &[secret]);
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    assert_eq!(lines(&output), strings(&[]));
-}
-
-#[test]
-fn a_searched_repository_inside_a_never_included_place_is_refused() {
-    let repos = Repos::new();
-    let config = repos.city.join("packets.toml");
-    let text = fs::read_to_string(&config).unwrap();
-    let infra = repos.harness.root.path().join("infra");
-    fs::write(
-        &config,
-        text.replace(
-            "[privacy.app_reachable.workings]",
-            &format!(
-                "[privacy]\nnever_include = [\"{}\"]\n\n[privacy.app_reachable.workings]",
-                infra.display()
-            ),
-        ),
-    )
-    .unwrap();
-
-    // `infra` is searched beyond reach (`local_dep_scan`), so the cut that would
-    // search it is refused, whatever it finds and whether or not an earlier
-    // repository already found a reader. Nothing of `infra` is said.
-    for patterns in [&[READ_BY_MANY][..], &[READ_IN_WORKINGS][..]] {
-        let output = repos.deps(&["site"], &[], patterns);
-        assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
-        assert!(!stderr(&output).contains("infra"), "{}", stderr(&output));
-        assert!(lines(&output).is_empty());
-    }
-    let output = repos.scan(
-        "rename-or-cutover",
-        "site",
-        &["site"],
-        &["--rename", READ_BY_MANY],
-    );
-    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
-    assert!(!stderr(&output).contains("infra"), "{}", stderr(&output));
-    assert!(!repos.out().exists(), "nothing was written");
-}
-
 #[test]
 fn a_rename_cut_requires_a_name() {
     let repos = Repos::new();
@@ -1798,6 +1301,15 @@ fn a_rename_cut_requires_a_name() {
         &["--symbol", "take"],
     );
     repos.scanned("design-change", "site", &["site"], &[]);
+    // A formulation changes no name, so it searches for none it is given.
+    repos.write_stores();
+    let scan = repos.scanned(
+        "formulation",
+        "site",
+        &["site"],
+        &["--rename", READ_BY_MANY],
+    );
+    assert!(direct_paths(&scan, "site", "outside-readers").is_empty());
 
     // A pattern that would match everything is refused.
     let output = repos.scan("rename-or-cutover", "site", &["site"], &["--rename", ""]);
@@ -1874,7 +1386,7 @@ fn history_is_recorded_for_a_rename() {
 }
 
 #[test]
-fn the_history_of_the_questions_paths_is_recorded_when_the_row_asks() {
+fn the_history_of_the_questions_paths_is_recorded_when_the_kind_reads_history() {
     let repos = Repos::new();
     repos.question("Rename the function in `tools/site/src/other.rs`.\n");
     let scan = repos.scanned(
@@ -1890,7 +1402,7 @@ fn the_history_of_the_questions_paths_is_recorded_when_the_row_asks() {
     assert_eq!(lines.len(), 1);
     assert!(lines[0].as_str().unwrap().ends_with(" Start the site"));
 
-    // A kind whose row does not ask for the log records none.
+    // A kind that does not take the log records none.
     let scan = repos.scanned("design-change", "site", &["site"], &[]);
     assert_eq!(scan["history"], serde_json::json!([]));
 }
@@ -2491,30 +2003,146 @@ fn every_refusal_is_decided_by_the_gate() {
         refusal(&repos, "inside", result),
     );
 
-    // The derivation method's file.
-    let methods = [
+    assert_eq!(rows.len(), 24, "every row of the table ran: {rows:#?}");
+}
+
+#[test]
+fn no_way_of_writing_a_place_lets_its_file_out() {
+    let (repos, _) = gate_fixture();
+    let site = repos.site.canonicalize().unwrap();
+    let root = site.parent().unwrap();
+    let worktree = root.join("site-worktree");
+    put(&site, "sub/vault/s.md", "kept\n");
+    commit_all(&site, "Track a second vault");
+    git(
+        &site,
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "--detach",
+            worktree.to_str().unwrap(),
+        ],
+    );
+    // `into` enters the repository below its root, and what it names there is
+    // a link to elsewhere in the working tree.
+    symlink(site.join("sub"), root.join("into")).unwrap();
+    fs::rename(site.join("sub"), root.join("moved-sub")).unwrap();
+    symlink(root.join("moved-sub"), site.join("sub")).unwrap();
+
+    let under = |path: PathBuf| path.display().to_string();
+    let mut relative = gate_env(&repos, None);
+    relative.insert("WEFORGE_LIAISON_NOTEBOOK".into(), "vault".into());
+    let plain = gate_env(&repos, None);
+    for (label, env, place, repo, file, expect) in [
         (
-            "a method file in a private repository",
-            repos.harness.root.path().join("infra/ops.md"),
+            "a link to a link",
+            &plain,
+            under(root.join("into/vault")),
+            &site,
+            "sub/vault/s.md",
+            "never_include entry 1 ",
         ),
         (
-            "a method file in no configured repository",
-            repos.harness.root.path().join("elsewhere/m.md"),
+            "`..` past a directory that is not there",
+            &plain,
+            under(site.join("missing/../vault")),
+            &site,
+            "vault/v.md",
+            "never_include entry 1 ",
         ),
-        ("a method file that is a secret", repos.site.join(".env")),
-    ];
-    for (label, file) in methods {
-        let config = reconfigure(
-            &repos,
-            &format!("derivation_method_file = \"{}\"", file.display()),
-            "",
+        (
+            "a link to elsewhere, with a slash after it",
+            &plain,
+            under(site.join("sub")) + "/",
+            &site,
+            "sub/vault/s.md",
+            "never_include entry 1 ",
+        ),
+        (
+            "a notebook that is not absolute",
+            &relative,
+            under(root.join("elsewhere")),
+            &site,
+            "vault/v.md",
+            "WEFORGE_LIAISON_NOTEBOOK",
+        ),
+        (
+            "a place in the main checkout, read from a linked worktree",
+            &plain,
+            under(site.join("vault")),
+            &worktree,
+            "vault/v.md",
+            "never-included place",
+        ),
+        (
+            "a place in a linked worktree, read from the main checkout",
+            &plain,
+            under(worktree.join("vault")),
+            &site,
+            "vault/v.md",
+            "never-included place",
+        ),
+        (
+            "a never-included repository, read from a linked worktree",
+            &plain,
+            under(site.clone()),
+            &worktree,
+            "vault/v.md",
+            "never-included place",
+        ),
+        (
+            "a repository's path below its root",
+            &plain,
+            under(site.join("vault")),
+            &site.join("docs"),
+            "vault/v.md",
+            "repos.site.path",
+        ),
+    ] {
+        repos.write_config("docs/site.md");
+        let written = repos.city.join("packets.toml");
+        let text = fs::read_to_string(&written).unwrap();
+        let text = text.replace(
+            &format!("path = \"{}\"", repos.site.display()),
+            &format!("path = \"{}\"", repo.display()),
         );
-        let admitted = admit(&repos, &config, &env, Some("site"), &["site"], &[]).unwrap();
-        let message = refusal(&repos, label, privacy::method(&config, &admitted));
-        row(label, "derivation method not configured", message);
+        fs::write(
+            &written,
+            format!("{text}\n[privacy]\nnever_include = [\"{place}\"]\n"),
+        )
+        .unwrap();
+        let config = Config::load(&repos.city, None).unwrap();
+        let result = gate(
+            &repos,
+            &config,
+            env,
+            "site",
+            &["site"],
+            &[],
+            &plan("site", &[("site", file)]),
+        );
+        let message = refusal(&repos, label, result);
+        assert!(message.contains(expect), "{label}: {message}");
     }
 
-    assert_eq!(rows.len(), 27, "every row of the table ran: {rows:#?}");
+    // The liaison's store is a place like any other.
+    repos.write_config("docs/site.md");
+    let config = Config::load(&repos.city, None).unwrap();
+    symlink(
+        root.join("elsewhere"),
+        repos.city.join(".gc/weforge-liaison-moved"),
+    )
+    .unwrap();
+    fs::remove_dir_all(repos.city.join(".gc/weforge-liaison")).unwrap();
+    fs::rename(
+        repos.city.join(".gc/weforge-liaison-moved"),
+        repos.city.join(".gc/weforge-liaison"),
+    )
+    .unwrap();
+    let result = admit(&repos, &config, &plain, Some("site"), &["site"], &[]);
+    let message = refusal(&repos, "a linked store", result);
+    assert!(message.contains("the liaison's store"), "{message}");
 }
 
 #[test]
@@ -2555,24 +2183,6 @@ fn a_plan_resolves_what_the_gate_admits() {
     // A public repository keeps the selector's reason.
     assert_eq!(resolved[0].reason, "Why the question needs it.");
     assert_eq!(resolved[0].rank, 2);
-
-    // The method's file, in an admitted repository.
-    let with_method = reconfigure(
-        &repos,
-        &format!(
-            "derivation_method_file = \"{}\"",
-            repos.site.join("docs/site.md").display()
-        ),
-        "",
-    );
-    let admitted = admit(&repos, &with_method, &env, Some("site"), &["site"], &[]).unwrap();
-    let method = privacy::method(&with_method, &admitted).unwrap().unwrap();
-    assert_eq!(
-        (method.repo.as_str(), method.path.as_str()),
-        ("site", "docs/site.md")
-    );
-    let admitted = admit(&repos, &config, &env, Some("site"), &["site"], &[]).unwrap();
-    assert!(privacy::method(&config, &admitted).unwrap().is_none());
 }
 
 #[test]
@@ -2673,7 +2283,6 @@ fn the_selection_rules_give_the_schema_the_program_reads() {
     let selection = Selection::parse(block.as_bytes()).unwrap();
     assert_eq!(selection.schema, 1);
     assert_eq!(selection.items.len(), 1);
-    assert!(selection.items[0].lines.is_some());
 }
 
 #[test]
@@ -2703,77 +2312,7 @@ fn a_malformed_glob_reads_nothing() {
     assert!(resolved.is_empty(), "{resolved:?}");
 }
 
-#[test]
-fn the_methods_file_keeps_to_the_allow_list_and_the_deepest_repository() {
-    let repos = Repos::new();
-    let env = gate_env(&repos, None);
-    let base = repos.harness.root.path().to_path_buf();
-    // `aaa` sorts before `workings` and its directory holds it.
-    let enclosing = format!(
-        "[repos.aaa]\npath = \"{}\"\npublic = true\n",
-        base.display()
-    );
-    for (label, file, outcome) in [
-        ("a file the allow-list names", "research/r.md", true),
-        (
-            "a file it does not name",
-            "workings/draft-one/crafting-notes.md",
-            false,
-        ),
-    ] {
-        let file = repos.workings.join(file);
-        let config = reconfigure(
-            &repos,
-            &format!("derivation_method_file = \"{}\"", file.display()),
-            &enclosing,
-        );
-        let admitted = admit(
-            &repos,
-            &config,
-            &env,
-            Some("infra"),
-            &["site"],
-            &["workings"],
-        )
-        .unwrap();
-        let result = privacy::method(&config, &admitted);
-        if outcome {
-            let method = result.unwrap().unwrap();
-            assert_eq!(method.repo, "workings", "{label}");
-        } else {
-            let message = refusal(&repos, label, result);
-            assert!(
-                message.contains("outside its allow-list"),
-                "{label}: {message}"
-            );
-        }
-    }
-}
-
-/// The text the fixture's derivation method holds.
-const METHOD_TEXT: &str = "The derivation method, in plain words.\n";
-
 impl Repos {
-    /// Track a derivation method file in `pkgs` (public, so admitted on every
-    /// cut) and name it in `packets.toml`.
-    fn with_method(&self) {
-        let base = self.harness.root.path();
-        put(&self.harness_pkgs(), "method/derivation.md", METHOD_TEXT);
-        commit_all(&self.harness_pkgs(), "Add the method");
-        reconfigure(
-            self,
-            &format!(
-                "derivation_method_file = \"{}\"",
-                base.join("pkgs/method/derivation.md").display()
-            ),
-            "",
-        );
-    }
-
-    fn harness_pkgs(&self) -> PathBuf {
-        self.harness.root.path().join("pkgs")
-    }
-
     /// `build --no-model` of `kind` landing in `dest`, over `targets`, with
     /// `extra` arguments.
     fn build(&self, kind: &str, dest: &str, targets: &[&str], extra: &[&str]) -> Output {
@@ -2860,7 +2399,6 @@ fn labeled(output: &Output, label: &str) -> String {
 #[test]
 fn build_without_a_model_carries_every_direct_hit() {
     let repos = Repos::new();
-    repos.with_method();
     let scan = repos.scanned("schema-and-rules", "site", &["site"], &[]);
 
     let output = repos.build("schema-and-rules", "site", &["site"], &[]);
@@ -2903,20 +2441,9 @@ fn build_without_a_model_carries_every_direct_hit() {
     }
 }
 
-/// The packet's parts, in order, of the cut `output` summarized.
-fn parts_of(output: &Output) -> Vec<String> {
-    let manifest: Value =
-        serde_json::from_slice(&fs::read(labeled(output, "manifest:")).unwrap()).unwrap();
-    let dir = Path::new(&labeled(output, "path:"))
-        .parent()
-        .unwrap()
-        .to_path_buf();
-    manifest["parts"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|name| fs::read_to_string(dir.join(name.as_str().unwrap())).unwrap())
-        .collect()
+/// The packet of the cut `output` summarized.
+fn packet_of(output: &Output) -> String {
+    fs::read_to_string(labeled(output, "path:")).unwrap()
 }
 
 fn manifest_of(output: &Output) -> Value {
@@ -2937,12 +2464,11 @@ const SLICES: [&str; 8] = [
 #[test]
 fn the_packet_has_its_sections_in_order() {
     let repos = Repos::new();
-    repos.with_method();
     let scan = repos.scanned("schema-and-rules", "site", &["site"], &[]);
     let standing = repos.decisions(&scan);
     let output = repos.build("schema-and-rules", "site", &["site"], &[]);
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    let text = parts_of(&output).concat();
+    let text = packet_of(&output);
 
     let headings = [
         "## 1. Packet Header",
@@ -2994,189 +2520,85 @@ fn the_packet_has_its_sections_in_order() {
 }
 
 #[test]
-fn the_summary_is_eight_lines() {
+fn the_cli_prints_a_short_summary_without_the_body() {
     let repos = Repos::new();
-    repos.with_method();
     let output = repos.build("schema-and-rules", "site", &["site"], &[]);
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
-    let lines: Vec<&str> = stdout.lines().collect();
-    let labels: Vec<&str> = lines
-        .iter()
-        .map(|line| line.split_once(':').unwrap().0)
-        .collect();
-    assert_eq!(
-        labels,
-        [
-            "packet", "path", "manifest", "files", "repos", "selector", "boundary", "warnings"
-        ]
-    );
+    assert!(stdout.lines().count() < 10, "{stdout}");
+    for body in ["## ", "=== ", "Plain words."] {
+        assert!(!stdout.contains(body), "the body is printed: {stdout}");
+    }
     assert_eq!(labeled(&output, "selector:"), "none (--no-model)");
-    assert_eq!(labeled(&output, "boundary:"), "none");
     assert_eq!(labeled(&output, "warnings:"), "none");
     assert!(labeled(&output, "packet:").starts_with("pkt-20261218-schema-and-rules-"));
+    labeled(&output, "files:");
+    labeled(&output, "repos:");
 }
 
 #[test]
-fn design_kinds_refuse_without_the_method() {
+fn the_command_runs_the_program() {
+    let program = Path::new(env!("CARGO_BIN_EXE_weforge-packet"));
+    let output = Command::new(Path::new(env!("CARGO_MANIFEST_DIR")).join("commands/packet/run.sh"))
+        .arg("--version")
+        .env("PATH", program.parent().unwrap())
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(String::from_utf8_lossy(&output.stdout).starts_with("weforge-packet "));
+}
+#[test]
+fn a_design_packet_carries_the_shipped_method_whole() {
     let repos = Repos::new();
-    let kinds = [
+    let method = fs::read_to_string(root().join("skills/derivation/SKILL.md")).unwrap();
+    for (kind, extra) in [
         ("design-change", vec![]),
         ("schema-and-rules", vec![]),
         ("rename-or-cutover", vec!["--rename", READ_BY_MANY]),
-    ];
-    // With no derivation_method_file, and with one naming an untracked file.
-    put(
-        &repos.harness_pkgs(),
-        "method/untracked.md",
-        "Not committed.\n",
-    );
-    for configured in [false, true] {
-        if configured {
-            reconfigure(
-                &repos,
-                &format!(
-                    "derivation_method_file = \"{}\"",
-                    repos.harness_pkgs().join("method/untracked.md").display()
-                ),
-                "",
-            );
-        }
-        for (kind, extra) in &kinds {
-            repos.write_stores();
-            let output = repos.build(kind, "site", &["site"], extra);
-            assert_eq!(output.status.code(), Some(3), "{kind}: {}", stderr(&output));
-            assert!(
-                stderr(&output).contains("derivation method not configured"),
-                "{kind}: {}",
-                stderr(&output)
-            );
-            repos.assert_nothing_written(kind);
-        }
+    ] {
+        repos.write_stores();
+        let output = repos.build(kind, "site", &["site"], &extra);
+        assert_eq!(output.status.code(), Some(0), "{kind}: {}", stderr(&output));
+        assert!(packet_of(&output).contains(&method), "{kind}");
     }
-
-    // A formulation has no method, and succeeds without one.
+    // A formulation is not derived, so it carries none.
     repos.write_stores();
     let output = repos.build("formulation", "site", &["site"], &[]);
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    let text = parts_of(&output).concat();
-    assert!(!text.contains("## 3. Method"));
-    assert!(manifest_of(&output)["method"].is_null());
-
-    // A formulation does not look at the configured file at all: it succeeds
-    // with one the gate refuses for a design kind, and with none.
-    for file in [
-        Some(repos.harness.root.path().join("infra/ops.md")),
-        Some(repos.harness.root.path().join("elsewhere/m.md")),
-        Some(repos.site.join(".env")),
-        None,
-    ] {
-        let top = file.map_or(String::new(), |file| {
-            format!("derivation_method_file = \"{}\"", file.display())
-        });
-        reconfigure(&repos, &top, "");
-        repos.write_stores();
-        let output = repos.build("formulation", "site", &["site"], &[]);
-        assert_eq!(output.status.code(), Some(0), "{top}: {}", stderr(&output));
-        assert!(manifest_of(&output)["method"].is_null(), "{top}");
-    }
-
-    // With a tracked method file, a design packet carries it verbatim and its
-    // manifest names the commit.
-    repos.write_stores();
-    repos.with_method();
-    let output = repos.build("design-change", "site", &["site"], &[]);
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    let text = parts_of(&output).concat();
-    assert!(text.contains(METHOD_TEXT));
-    let method = &manifest_of(&output)["method"];
-    assert_eq!(method["repo"], "pkgs");
-    assert_eq!(method["path"], "method/derivation.md");
-    assert_eq!(
-        method["commit"],
-        git(&repos.harness_pkgs(), &["rev-parse", "HEAD"])
-    );
-    assert_eq!(method["sha256"], sha256_hex(METHOD_TEXT.as_bytes()));
+    assert!(!packet_of(&output).contains("## 3. Method"));
 }
-
 #[test]
-fn a_dirty_file_is_marked_or_refused() {
+fn the_packet_holds_the_committed_text_whatever_the_working_tree_holds() {
     let repos = Repos::new();
     let scan = repos.scanned("formulation", "site", &["site"], &[]);
-    let path = "docs/site.md";
-    assert!(direct_paths(&scan, "site", "reading-list").contains(path));
-    let mut changed = fs::read_to_string(repos.site.join(path)).unwrap();
-    changed += "An uncommitted line.\n";
-    fs::write(repos.site.join(path), &changed).unwrap();
+    assert!(direct_paths(&scan, "site", "reading-list").contains("docs/site.md"));
+    let committed = fs::read_to_string(repos.site.join("docs/site.md")).unwrap();
 
+    // An uncommitted line; a tracked file that became a link out of the
+    // repository; and a tracked directory that became a link to another.
+    let outside = repos.harness.root.path().join("outside.md");
+    fs::write(repos.site.join("docs/site.md"), "An uncommitted line.\n").unwrap();
+    fs::remove_file(repos.site.join("AGENTS.md")).unwrap();
+    symlink(&outside, repos.site.join("AGENTS.md")).unwrap();
+    fs::rename(repos.site.join("craft"), repos.site.join("craft-moved")).unwrap();
+    let elsewhere = repos.harness.root.path().join("elsewhere");
+    fs::create_dir_all(elsewhere.join("voice")).unwrap();
+    fs::write(elsewhere.join("voice/voice.md"), "Not in the repository.\n").unwrap();
+    symlink(&elsewhere, repos.site.join("craft")).unwrap();
+
+    repos.write_stores();
     let output = repos.build("formulation", "site", &["site"], &[]);
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    let manifest = manifest_of(&output);
-    let file = manifest["files"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|file| file["path"] == path)
-        .unwrap();
-    assert_eq!(file["dirty"], true);
-    assert_eq!(file["sha256"], sha256_hex(changed.as_bytes()).as_str());
-    let text = parts_of(&output).concat();
-    assert!(text.contains("An uncommitted line."));
-    assert!(text.contains(&format!("{path} [dirty working tree]")));
-    assert!(labeled(&output, "warnings:").contains("dirty working tree"));
-
-    // Under --strict-clean the cut is refused, and nothing is written.
-    let other = Repos::new();
-    other.scanned("formulation", "site", &["site"], &[]);
-    fs::write(other.site.join(path), &changed).unwrap();
-    let output = other.build("formulation", "site", &["site"], &["--strict-clean"]);
-    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
-    other.assert_nothing_written("strict-clean");
-}
-
-#[test]
-fn parts_split_at_file_boundaries() {
-    let repos = Repos::new();
-    repos.with_method();
-    let whole = parts_of(&repos.build("schema-and-rules", "site", &["site"], &[]));
-    assert_eq!(whole.len(), 1);
-    let front = whole[0].find("## 6. Repository Files").unwrap();
-    let limit = front + 400;
-    assert!(
-        whole[0].len() > limit + 200,
-        "the fixture packet is too small"
-    );
-
-    let output = repos.build(
-        "schema-and-rules",
-        "site",
-        &["site"],
-        &["--max-file-bytes", &limit.to_string()],
-    );
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    let parts = parts_of(&output);
-    assert!(parts.len() > 1);
-    assert!(parts[0].contains("## 1. Packet Header") && parts[0].contains("## 4. Manifest"));
-    let files = manifest_of(&output)["files"].as_array().unwrap().len();
-    let mut starts = 0;
-    for (number, part) in parts.iter().enumerate() {
-        assert!(part.starts_with(&format!("Part {} of {}", number + 1, parts.len())));
-        let opened = part.matches("=== FILE: ").count();
-        assert_eq!(
-            opened,
-            part.matches("=== END FILE: ").count(),
-            "a file is split"
-        );
-        assert!(part.len() <= limit || opened <= 1, "part {}", number + 1);
-        starts += opened;
+    let text = packet_of(&output);
+    assert!(text.contains(&committed), "{text}");
+    assert!(text.contains("Plain words."), "{text}");
+    for uncommitted in ["An uncommitted line.", "Not in the repository."] {
+        assert!(!text.contains(uncommitted), "{uncommitted}: {text}");
     }
-    assert_eq!(starts, files);
 }
-
 #[test]
 fn ids_count_up_under_the_lock() {
     let repos = Repos::new();
-    repos.with_method();
     let slug = ["--slug", "demo"];
     let first = repos.build("schema-and-rules", "site", &["site"], &slug);
     let second = repos.build("schema-and-rules", "site", &["site"], &slug);
@@ -3231,81 +2653,6 @@ fn a_repository_that_moved_since_the_scan_is_refused() {
 }
 
 #[test]
-fn a_tracked_file_replaced_by_a_link_is_refused() {
-    let repos = Repos::new();
-    let scan = repos.scanned("formulation", "site", &["site"], &[]);
-    let path = "docs/site.md";
-    assert!(direct_paths(&scan, "site", "reading-list").contains(path));
-    fs::remove_file(repos.site.join(path)).unwrap();
-    let outside = repos.harness.root.path().join("outside.md");
-    symlink(&outside, repos.site.join(path)).unwrap();
-
-    let output = repos.assemble(
-        &repos.out(),
-        &json!({"schema": 1, "dest": "site", "items": []}),
-        "site",
-        &[],
-    );
-    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
-    repos.assert_nothing_written("link");
-    let output = repos.build("formulation", "site", &["site"], &[]);
-    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
-    repos.assert_nothing_written("link, built");
-    assert!(
-        texts_under(repos.harness.root.path())
-            .iter()
-            .filter(|(file, _)| file.starts_with(repos.ledger()))
-            .all(|(_, text)| !text.contains("Not in the repository"))
-    );
-}
-
-#[test]
-fn a_tracked_file_under_a_linked_directory_is_refused_though_the_link_stays_inside() {
-    let repos = Repos::new();
-    let scan = repos.scanned("formulation", "site", &["site"], &[]);
-    let path = "docs/site.md";
-    assert!(direct_paths(&scan, "site", "reading-list").contains(path));
-    // `docs` becomes a link to another directory of the same repository, which
-    // holds a regular file at the same name.
-    fs::rename(repos.site.join("docs"), repos.site.join("docs-moved")).unwrap();
-    symlink("docs-moved", repos.site.join("docs")).unwrap();
-    assert!(repos.site.join(path).is_file());
-
-    let output = repos.assemble(
-        &repos.out(),
-        &json!({"schema": 1, "dest": "site", "items": []}),
-        "site",
-        &[],
-    );
-    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
-    repos.assert_nothing_written("a linked directory");
-    let output = repos.build("formulation", "site", &["site"], &[]);
-    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
-    repos.assert_nothing_written("a linked directory, built");
-}
-
-#[test]
-fn a_relative_method_file_is_a_usage_error() {
-    let repos = Repos::new();
-    repos.write_config("docs/site.md");
-    let path = repos.city.join("packets.toml");
-    let text = fs::read_to_string(&path).unwrap();
-    let (first, rest) = text.split_once('\n').unwrap();
-    fs::write(
-        &path,
-        format!("{first}\nderivation_method_file = \"method/derivation.md\"\n{rest}"),
-    )
-    .unwrap();
-    let output = repos.scan("formulation", "site", &["site"], &[]);
-    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
-    assert!(
-        stderr(&output).contains("derivation_method_file is not an absolute path"),
-        "{}",
-        stderr(&output)
-    );
-}
-
-#[test]
 fn a_store_id_in_a_commit_subject_is_redacted_in_the_history() {
     let repos = Repos::new();
     repos.question("Rename the function in `tools/site/src/other.rs`.\n");
@@ -3324,50 +2671,13 @@ fn a_store_id_in_a_commit_subject_is_redacted_in_the_history() {
 }
 
 #[test]
-fn a_dirty_method_file_is_marked_or_refused() {
+fn the_commit_chronology_is_in_the_decisions_section_when_the_kind_reads_history() {
     let repos = Repos::new();
-    repos.with_method();
-    let file = repos.harness_pkgs().join("method/derivation.md");
-    let changed = format!("{METHOD_TEXT}An uncommitted line.\n");
-    fs::write(&file, &changed).unwrap();
-
-    // Under --strict-clean the cut is refused, and nothing is written.
-    let output = repos.build("schema-and-rules", "site", &["site"], &["--strict-clean"]);
-    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
-    assert!(
-        stderr(&output).contains("--strict-clean"),
-        "{}",
-        stderr(&output)
-    );
-    repos.assert_nothing_written("strict-clean, method");
-
-    // Without it the method is carried and marked.
-    let output = repos.build("schema-and-rules", "site", &["site"], &[]);
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    let text = parts_of(&output).concat();
-    assert!(text.contains("An uncommitted line."));
-    assert!(text.contains("[dirty working tree] ==="), "{text}");
-    let method = &manifest_of(&output)["method"];
-    assert_eq!(method["dirty"], true);
-    assert_eq!(method["sha256"], sha256_hex(changed.as_bytes()).as_str());
-    assert!(labeled(&output, "warnings:").contains("dirty working tree"));
-
-    // A method as committed is not marked, and passes --strict-clean.
-    fs::write(&file, METHOD_TEXT).unwrap();
-    let output = repos.build("schema-and-rules", "site", &["site"], &["--strict-clean"]);
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    assert_eq!(manifest_of(&output)["method"]["dirty"], false);
-}
-
-#[test]
-fn the_commit_chronology_is_in_the_decisions_section_when_the_row_asks() {
-    let repos = Repos::new();
-    repos.with_method();
     repos.write_stores();
     let rename = ["--rename", READ_BY_MANY];
     let output = repos.build("rename-or-cutover", "site", &["site"], &rename);
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    let text = parts_of(&output).concat();
+    let text = packet_of(&output);
     let section = text
         .split("## 5. Standing Decisions and Beads Context")
         .nth(1)
@@ -3380,16 +2690,15 @@ fn the_commit_chronology_is_in_the_decisions_section_when_the_row_asks() {
     assert!(section.contains(" Start the site\n"), "{section}");
     assert!(section.contains(" Start pkgs\n"), "{section}");
 
-    // A kind whose row does not ask for the log has no chronology.
+    // A kind that does not take the log has no chronology.
     let output = repos.build("schema-and-rules", "site", &["site"], &[]);
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    assert!(!parts_of(&output).concat().contains("Commit chronology"));
+    assert!(!packet_of(&output).contains("Commit chronology"));
 }
 
 #[test]
 fn a_store_id_in_the_commit_chronology_is_refused() {
     let repos = Repos::new();
-    repos.with_method();
     repos.write_stores();
     let rename = ["--rename", READ_BY_MANY];
     let scan = repos.scanned("rename-or-cutover", "site", &["site"], &rename);
@@ -3410,71 +2719,6 @@ fn a_store_id_in_the_commit_chronology_is_refused() {
     );
     assert!(!stderr(&output).contains("hq-12ab"), "{}", stderr(&output));
     repos.assert_nothing_written("a store ID in the history");
-}
-
-/// What the packet embeds of `repo:path` under `slice`.
-fn block_of<'a>(text: &'a str, repo: &str, path: &str, slice: &str) -> &'a str {
-    let start = format!("=== FILE: {repo}:{path} @ ");
-    text.split(&start)
-        .skip(1)
-        .find(|rest| {
-            rest.split_once('\n')
-                .is_some_and(|(head, _)| head.contains(&format!("[{slice}]")))
-        })
-        .and_then(|rest| rest.split_once('\n').map(|(_, rest)| rest))
-        .and_then(|rest| {
-            rest.split(&format!("=== END FILE: {repo}:{path} ==="))
-                .next()
-        })
-        .unwrap()
-}
-
-#[test]
-fn a_line_range_embeds_those_lines_alone() {
-    let repos = Repos::new();
-    repos.scanned("formulation", "site", &["site"], &[]);
-    let path = "docs/adr/0002-b.md";
-    let plan = |lines: &str| {
-        json!({"schema": 1, "dest": "site", "items": [
-            {"repo": "site", "path": path, "slice": "decision-history", "rank": 2,
-             "reason": "Why.", "lines": lines}
-        ]})
-    };
-
-    let output = repos.assemble(&repos.out(), &plan("3-5"), "site", &[]);
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    let text = parts_of(&output).concat();
-    let block = block_of(&text, "site", path, "decision-history");
-    assert_eq!(block, "## Status\n\nAccepted\n");
-    let manifest = manifest_of(&output);
-    let file = manifest["files"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|file| file["path"] == path && file["slice"] == "decision-history")
-        .unwrap();
-    assert_eq!(file["lines"], "3-5");
-    assert_eq!(file["bytes"], "## Status\n\nAccepted\n".len());
-
-    // A `to` past the end is clipped.
-    let output = repos.assemble(&repos.out(), &plan("7-999"), "site", &[]);
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    let text = parts_of(&output).concat();
-    assert_eq!(
-        block_of(&text, "site", path, "decision-history"),
-        "Amended 2026-12-16 by\n[ADR 0001](0001-a.md) for its rule.\n"
-    );
-
-    // The rest are failures, and write nothing more.
-    let before = fs::read_to_string(repos.ledger().join("packets.jsonl")).unwrap();
-    for bad in ["0-2", "3-2", "x", "99-100"] {
-        let output = repos.assemble(&repos.out(), &plan(bad), "site", &[]);
-        assert_eq!(output.status.code(), Some(1), "{bad}: {}", stderr(&output));
-    }
-    assert_eq!(
-        fs::read_to_string(repos.ledger().join("packets.jsonl")).unwrap(),
-        before
-    );
 }
 
 #[test]
@@ -3512,7 +2756,7 @@ fn a_file_named_by_a_path_and_by_a_glob_is_in_the_packet_once() {
     assert_eq!(named.len(), 1, "{named:?}");
     assert_eq!(named[0]["rank"], 1);
     assert_eq!(named[0]["restored"], false);
-    let text = parts_of(&output).concat();
+    let text = packet_of(&output);
     let blocks = text
         .lines()
         .filter(|line| {
@@ -3564,53 +2808,31 @@ fn the_boundary_note_asks_for_unverified_marks_and_asks() {
     let repos = Repos::new();
     let output = repos.build("formulation", "site", &["site"], &[]);
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    let text = parts_of(&output).concat();
+    let text = packet_of(&output);
     let note = text.split("## 7. Scope Boundary Note").nth(1).unwrap();
     assert!(note.contains("[unverified]"));
     assert!(note.contains("\"Mid-session asks\""));
-    assert!(!note.contains("Incoming readers of the changed names exist"));
 }
 
 #[test]
-fn the_ledger_line_matches_the_manifest() {
+fn the_ledger_names_each_cuts_packet_and_manifest() {
     let repos = Repos::new();
-    repos.with_method();
     let output = repos.build("schema-and-rules", "site", &["site"], &["--slug", "demo"]);
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    let manifest = manifest_of(&output);
     let ledger = fs::read_to_string(repos.ledger().join("packets.jsonl")).unwrap();
     assert_eq!(ledger.lines().count(), 1);
     let line: Value = serde_json::from_str(ledger.lines().next().unwrap()).unwrap();
-    for key in [
-        "packet",
-        "cut_at",
-        "kind",
-        "slug",
-        "dest",
-        "pack_commit",
-        "binary_commit",
-        "city_commit",
-        "packets_toml_sha256",
-        "repos",
-        "parts",
-    ] {
-        assert_eq!(line[key], manifest[key], "{key}");
-    }
     assert_eq!(
-        line["files_count"],
-        manifest["files"].as_array().unwrap().len()
+        line,
+        json!({"packet": labeled(&output, "packet:"),
+               "manifest": labeled(&output, "manifest:"),
+               "path": labeled(&output, "path:")})
     );
-    assert_eq!(line["status"], "cut");
-    assert!(line.get("files").is_none());
-    assert_eq!(line["manifest"], labeled(&output, "manifest:").as_str());
-    assert_eq!(line["path"], labeled(&output, "path:").as_str());
-    assert_eq!(line["private_repos"], json!([]));
+    assert_eq!(manifest_of(&output)["packet"], line["packet"]);
 }
-
 #[test]
 fn the_boundary_note_withholds_names() {
     let repos = Repos::new();
-    repos.with_method();
     let output = repos.build(
         "rename-or-cutover",
         "site",
@@ -3618,13 +2840,8 @@ fn the_boundary_note_withholds_names() {
         &["--rename", READ_BY_MANY],
     );
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    assert!(labeled(&output, "boundary:").contains("details withheld"));
-    assert_eq!(manifest_of(&output)["out_of_reach_readers_detected"], true);
-    let text = parts_of(&output).concat();
+    let text = packet_of(&output);
     let note = text.split("## 7. Scope Boundary Note").nth(1).unwrap();
-    assert!(note.contains(
-        "Incoming readers of the changed names exist in repositories or paths outside this packet's reach; paths and contents are withheld, and the cross-family review against the live repositories covers them"
-    ));
     for private in ["infra", "workings", "deploy.nix"] {
         assert!(!note.contains(private), "{private}");
     }
@@ -3715,6 +2932,33 @@ fn every_refusal_writes_nothing() {
         );
         repos.assert_nothing_written(label);
     }
+
+    // A never-included directory that the working tree has turned into a link
+    // refuses the cut, which would read the committed files under it.
+    let vault = repos.site.join("vault");
+    fs::rename(&vault, repos.site.join("vault-moved")).unwrap();
+    symlink("vault-moved", &vault).unwrap();
+    for (label, output) in [
+        (
+            "a never_include path behind a link, by scan",
+            repos.scan("formulation", "site", &["site"], &[]),
+        ),
+        (
+            "a never_include path behind a link, by build",
+            repos.build("formulation", "site", &["site"], &[]),
+        ),
+    ] {
+        assert_eq!(
+            output.status.code(),
+            Some(3),
+            "{label}: {}",
+            stderr(&output)
+        );
+        assert!(stderr(&output).contains("never_include entry 1 "));
+        repos.assert_nothing_written(label);
+    }
+    fs::remove_file(&vault).unwrap();
+    fs::rename(repos.site.join("vault-moved"), &vault).unwrap();
 
     // (e) What is never read: the liaison's notebook and store.
     repos.scanned("formulation", "site", &["site", "home", "cityrepo"], &[]);
@@ -3865,41 +3109,11 @@ fn every_refusal_writes_nothing() {
         assert!(stderr(&output).contains("never-included place"));
         repos.assert_nothing_written(label);
     }
-
-    // The derivation method's file, through `build`.
-    for (label, file) in [
-        (
-            "a method file in a private repository",
-            repos.harness.root.path().join("infra/ops.md"),
-        ),
-        (
-            "a method file in no configured repository",
-            repos.harness.root.path().join("elsewhere/m.md"),
-        ),
-        ("a method file that is a secret", repos.site.join(".env")),
-    ] {
-        reconfigure(
-            &repos,
-            &format!("derivation_method_file = \"{}\"", file.display()),
-            "",
-        );
-        repos.write_stores();
-        let output = repos.build("design-change", "site", &["site"], &[]);
-        assert_eq!(
-            output.status.code(),
-            Some(3),
-            "{label}: {}",
-            stderr(&output)
-        );
-        assert!(stderr(&output).contains("derivation method not configured"));
-        repos.assert_nothing_written(label);
-    }
 }
 
 #[test]
 fn build_reads_a_question_from_standard_input_once() {
     let repos = Repos::new();
-    repos.with_method();
     let brief = "Does the packet carry this very brief, read from standard input?\n";
     let mut child = repos
         .command()
@@ -3920,7 +3134,7 @@ fn build_reads_a_question_from_standard_input_once() {
     let output = child.wait_with_output().unwrap();
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
 
-    let text = parts_of(&output).concat();
+    let text = packet_of(&output);
     let section = text
         .split("## 2. Question and Operator Decisions")
         .nth(1)
@@ -4010,7 +3224,6 @@ impl Repos {
 #[test]
 fn the_selector_runs_read_confined_in_the_staged_workspace() {
     let repos = Repos::new();
-    repos.with_method();
     repos.claude_prints_the_fixture_reply();
 
     let output = repos.build_selected("schema-and-rules", "site", &["site"], &[]);
@@ -4153,7 +3366,6 @@ impl Repos {
 #[test]
 fn the_workspace_holds_authorized_tracked_files_alone() {
     let repos = Repos::new();
-    repos.with_method();
     // A tracked file with a change not committed: the workspace holds the
     // committed bytes. `scratch.md` and `.beads/` are untracked, and
     // `outside-link.md` is a tracked link.
@@ -4180,7 +3392,6 @@ fn the_workspace_holds_authorized_tracked_files_alone() {
     // `site`'s and `commons`'s tracked files at its pinned commit.
     let inputs: BTreeSet<String> = [
         "README.md",
-        "matrix-row.toml",
         "question.md",
         "scan.json",
         "selection-rules.md",
@@ -4348,7 +3559,6 @@ impl Repos {
 #[test]
 fn the_model_comes_from_capacity_toml_alone() {
     let repos = Repos::new();
-    repos.with_method();
     let model_of = |repos: &Repos| {
         let arguments = repos.claude_args();
         let at = arguments.iter().position(|a| a == "--model").unwrap();
@@ -4471,7 +3681,6 @@ fn the_reply_parses_canned_and_recorded() {
 #[test]
 fn direct_hits_survive_the_selection() {
     let repos = Repos::new();
-    repos.with_method();
     // A kind that reads the reading list and the dependency search, so the scan
     // holds a rule, an enforcer, a dependency hit and a reading-list document.
     let path = repos.city.join("packets.toml");
@@ -4531,7 +3740,6 @@ fn direct_hits_survive_the_selection() {
 #[test]
 fn the_model_is_read_back() {
     let repos = Repos::new();
-    repos.with_method();
     let output = repos.selected_cut();
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     assert_eq!(
@@ -4742,7 +3950,6 @@ enum Reply {
 #[test]
 fn extra_patterns_are_searched_mechanically() {
     let repos = Repos::new();
-    repos.with_method();
     let mut selection = selecting(&[("site", "site/glossary.toml", "rules")]);
     selection["extra_dep_patterns"] = json!([READ_BY_MANY]);
     repos.claude_prints(&canned(&selection, &["model-mid"]));
@@ -4766,16 +3973,11 @@ fn extra_patterns_are_searched_mechanically() {
             .iter()
             .any(|file| file["repo"] == "site" && file["path"] == "tools/take.sh")
     );
-    // `infra` holds a reader too, but out of reach: only the flag says so.
-    assert_eq!(manifest["out_of_reach_readers_detected"], true);
-    assert_eq!(
-        labeled(&output, "boundary:"),
-        "out-of-reach incoming readers detected (details withheld)"
-    );
-    let packet = parts_of(&output).concat();
+    // `infra` holds a reader too, and is not searched.
+    let packet = packet_of(&output);
     assert!(!packet.contains("deploy.nix"));
 
-    // A name nobody reads adds nothing and sets no flag.
+    // A name nobody reads adds nothing.
     repos.restart("claude", CAPACITY_TABLE);
     selection["extra_dep_patterns"] = json!(["a_name_nobody_reads"]);
     repos.claude_prints(&canned(&selection, &["model-mid"]));
@@ -4783,1132 +3985,14 @@ fn extra_patterns_are_searched_mechanically() {
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     let manifest: Value =
         serde_json::from_slice(&fs::read(labeled(&output, "manifest:")).unwrap()).unwrap();
-    assert_eq!(manifest["out_of_reach_readers_detected"], false);
     assert!(manifest["repos"].get("pkgs").is_none());
-    assert_eq!(labeled(&output, "boundary:"), "none");
-}
-
-impl Repos {
-    /// `miss add` against `packet`, a recall miss on `site/glossary.toml` from
-    /// the designer's `[unverified]` line, with `extra` arguments after the
-    /// ones every miss takes (its causes, its kind and its source).
-    fn miss_add(&self, packet: &str, extra: &[&str]) -> Output {
-        self.miss_add_item(packet, "site:site/glossary.toml", extra)
-    }
-
-    /// `miss_add`, for a miss on `item` of `rules`.
-    fn miss_add_item(&self, packet: &str, item: &str, extra: &[&str]) -> Output {
-        self.command()
-            .env("WEFORGE_NOW", CUT_AT)
-            .args(["miss", "add", packet])
-            .args(["--material", "rules", "--item", item])
-            .args(extra)
-            .output()
-            .unwrap()
-    }
-
-    /// The events `misses.jsonl` holds, in order, or none when it is absent.
-    fn miss_events(&self) -> Vec<Value> {
-        fs::read_to_string(self.ledger().join("misses.jsonl"))
-            .map(|text| {
-                text.lines()
-                    .map(|line| serde_json::from_str(line).unwrap())
-                    .collect()
-            })
-            .unwrap_or_default()
-    }
-}
-
-#[test]
-fn misses_record_every_cause() {
-    let repos = Repos::new();
-    repos.with_method();
-    let cut = repos.build("schema-and-rules", "site", &["site"], &[]);
-    assert_eq!(cut.status.code(), Some(0), "{}", stderr(&cut));
-    let packet = labeled(&cut, "packet:");
-
-    // A miss with two causes keeps both, and prints its id.
-    let output = repos.miss_add(
-        &packet,
-        &[
-            "--kind",
-            "recall",
-            "--source",
-            "designer-unverified",
-            "--cause",
-            "scan:deps",
-            "--cause",
-            "config:packets",
-            "--note",
-            "the designer had to ask",
-        ],
-    );
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    assert_eq!(labeled(&output, "miss:"), "miss-20261218-001");
-    let events = repos.miss_events();
-    assert_eq!(events.len(), 1, "{events:?}");
-    let event = &events[0];
-    assert_eq!(event["event"], "add");
-    assert_eq!(event["miss"], "miss-20261218-001");
-    assert_eq!(event["packet"], packet.as_str());
-    assert_eq!(event["kind"], "recall");
-    assert_eq!(event["source"], "designer-unverified");
-    assert_eq!(event["material"], "rules");
-    assert_eq!(event["item"], "site:site/glossary.toml");
-    assert_eq!(event["causes"], json!(["scan:deps", "config:packets"]));
-    assert_eq!(event["note"], "the designer had to ask");
-
-    // Each of these is a usage error and appends nothing.
-    let refused: [(&str, &str, Vec<&str>); 5] = [
-        (
-            "an unknown cause",
-            &packet,
-            vec![
-                "--kind",
-                "recall",
-                "--source",
-                "review-missing",
-                "--cause",
-                "scan:nothing",
-            ],
-        ),
-        (
-            "a precision source on a recall miss",
-            &packet,
-            vec![
-                "--kind",
-                "recall",
-                "--source",
-                "unused",
-                "--cause",
-                "scan:deps",
-            ],
-        ),
-        (
-            "a recall source on a precision miss",
-            &packet,
-            vec![
-                "--kind",
-                "precision",
-                "--source",
-                "review-missing",
-                "--cause",
-                "scan:deps",
-            ],
-        ),
-        (
-            "an unknown packet",
-            "pkt-20261218-nothing-01",
-            vec![
-                "--kind",
-                "recall",
-                "--source",
-                "review-missing",
-                "--cause",
-                "scan:deps",
-            ],
-        ),
-        (
-            "a cause among good ones",
-            &packet,
-            vec![
-                "--kind",
-                "recall",
-                "--source",
-                "recipe-diff",
-                "--cause",
-                "scan:deps",
-                "--cause",
-                "select:nothing",
-            ],
-        ),
-    ];
-    for (label, id, args) in refused {
-        let output = repos.miss_add(id, &args);
-        assert_eq!(
-            output.status.code(),
-            Some(2),
-            "{label}: {}",
-            stderr(&output)
-        );
-        assert_eq!(repos.miss_events().len(), 1, "{label} appended an event");
-    }
-}
-
-/// A repository standing for the pack, with the fix history the closure tests
-/// check against: `root`, a documentation fix, a program fix under `src/`,
-/// a later change, and a merge whose merged branch touched `src/`.
-struct Pack {
-    dir: PathBuf,
-    root: String,
-    docs: String,
-    program: String,
-    later: String,
-    merge: String,
-    side: String,
-}
-
-impl Repos {
-    /// Make the repository `pack` and name it in `packets.toml`.
-    fn with_pack(&self) -> Pack {
-        let base = self.harness.root.path();
-        let dir = base.join("pack");
-        fs::create_dir(&dir).unwrap();
-        git(&dir, &["init", "-q"]);
-        let head = |dir: &Path| git(dir, &["rev-parse", "HEAD"]);
-        put(&dir, "README.md", "the pack\n");
-        commit_all(&dir, "root");
-        let root = head(&dir);
-        put(&dir, "docs/note.md", "a note\n");
-        commit_all(&dir, "docs fix");
-        let docs = head(&dir);
-        put(&dir, "src/main.rs", "fn main() {}\n");
-        commit_all(&dir, "program fix");
-        let program = head(&dir);
-        put(&dir, "README.md", "the pack, later\n");
-        commit_all(&dir, "later");
-        let later = head(&dir);
-        git(&dir, &["checkout", "-q", "-b", "side", &root]);
-        put(&dir, "src/side.rs", "pub fn side() {}\n");
-        commit_all(&dir, "side program change");
-        let side = head(&dir);
-        git(&dir, &["checkout", "-q", "main"]);
-        git(
-            &dir,
-            &["merge", "-q", "--no-ff", "side", "-m", "merge side"],
-        );
-        let merge = head(&dir);
-
-        let config = self.city.join("packets.toml");
-        let mut text = fs::read_to_string(&config).unwrap();
-        text.push_str(&format!(
-            "\n[repos.pack]\npath = \"{}\"\npublic = true\n",
-            dir.display()
-        ));
-        fs::write(config, text).unwrap();
-        Pack {
-            dir,
-            root,
-            docs,
-            program,
-            later,
-            merge,
-            side,
-        }
-    }
-
-    /// Write the manifest of packet `id`, as a cut would have.
-    fn manifest(&self, id: &str, manifest: &Value) {
-        let dir = self.ledger().join("manifests");
-        fs::create_dir_all(&dir).unwrap();
-        fs::write(dir.join(format!("{id}.json")), manifest.to_string()).unwrap();
-    }
-
-    /// Record a miss of `kind` with `source` (a recall miss of `rules`, put
-    /// down to `scan:deps`) on `item` of the packet `packet`, and return its id.
-    fn add_miss(&self, packet: &str, kind: &str, source: &str, item: &str) -> String {
-        let output = self.miss_add_item(
-            packet,
-            item,
-            &["--kind", kind, "--source", source, "--cause", "scan:deps"],
-        );
-        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-        labeled(&output, "miss:")
-    }
-
-    /// `miss close` of `miss` with `args`, with `pack` as the pack.
-    fn miss_close(&self, pack: &Pack, miss: &str, args: &[&str]) -> Output {
-        self.command()
-            .env("WEFORGE_NOW", CUT_AT)
-            .env("WEFORGE_PACK_DIR", &pack.dir)
-            .args(["miss", "close", miss])
-            .args(args)
-            .output()
-            .unwrap()
-    }
-
-    /// The disposition `miss` was closed with in the ledger, if it was.
-    fn closed_as(&self, miss: &str) -> Option<String> {
-        self.miss_events()
-            .iter()
-            .find(|event| event["event"] == "close" && event["miss"] == miss)
-            .map(|event| event["disposition"].as_str().unwrap().to_string())
-    }
-}
-
-/// The manifest of a rerun that cut `pack_commit` of the pack and held `files`.
-fn rerun(pack_commit: &str, binary_commit: &str, files: &[(&str, &str)]) -> Value {
-    json!({
-        "schema": 1, "packet": "rerun", "kind": "schema-and-rules",
-        "pack_commit": pack_commit, "binary_commit": binary_commit,
-        "city_commit": "none", "packets_toml_clean": true,
-        "out_of_reach_readers_detected": false, "repos": {},
-        "files": files.iter().map(|(repo, path)| json!({
-            "repo": repo, "path": path, "slice": "rules",
-        })).collect::<Vec<_>>(),
-    })
-}
-
-const FIRST: &str = "pkt-20261218-first-01";
-const RERUN: &str = "pkt-20261218-rerun-01";
-
-/// A closing of `miss` as fixed at `fix` by the rerun `RERUN`.
-fn fixed_by_rerun(fix: &str) -> [&str; 6] {
-    [
-        "--disposition",
-        "fixed",
-        "--fix-commit",
-        fix,
-        "--verified-rerun",
-        RERUN,
-    ]
-}
-
-#[test]
-fn audit_lists_candidates_without_writing() {
-    let repos = Repos::new();
-    repos.with_method();
-    let cut = repos.build("schema-and-rules", "site", &["site"], &[]);
-    assert_eq!(cut.status.code(), Some(0), "{}", stderr(&cut));
-    let packet = labeled(&cut, "packet:");
-    let manifest = manifest_of(&cut);
-    let files: Vec<(String, String)> = manifest["files"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|file| {
-            (
-                file["repo"].as_str().unwrap().to_string(),
-                file["path"].as_str().unwrap().to_string(),
-            )
-        })
-        .collect();
-    assert!(files.len() >= 2, "{files:?}");
-    let (cited_repo, cited_path) = &files[0];
-
-    let spec = repos.harness.root.path().join("spec.md");
-    fs::write(
-        &spec,
-        format!(
-            "# The design\n\nThe rule lives in `{cited_path}`.\n\
-             The voice is plain [unverified].\n\
-             The glossary has eight fields [unverified] and no more.\n\n\
-             ## Mid-session asks\n\n- the voice passages\n- the old plan\n\n## Next\n\n- not an ask\n"
-        ),
-    )
-    .unwrap();
-    let before = snapshot(&repos.ledger());
-
-    let output = repos
-        .command()
-        .args(["audit", &packet, "--spec"])
-        .arg(&spec)
-        .output()
-        .unwrap();
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    let found = lines(&output);
-    assert!(
-        found.contains("unverified: The voice is plain [unverified]."),
-        "{found:?}"
-    );
-    assert!(
-        found.contains("unverified: The glossary has eight fields [unverified] and no more."),
-        "{found:?}"
-    );
-    assert!(found.contains("ask: the voice passages"), "{found:?}");
-    assert!(found.contains("ask: the old plan"), "{found:?}");
-    assert!(!found.contains("ask: not an ask"));
-    assert!(
-        found.contains(&format!("cited: {cited_repo}:{cited_path}")),
-        "{found:?}"
-    );
-    for (repo, path) in files.iter().filter(|(_, path)| !spec_names(&spec, path)) {
-        assert!(
-            found.contains(&format!("uncited: {repo}:{path}")),
-            "{found:?}"
-        );
-    }
-    assert_eq!(
-        found
-            .iter()
-            .filter(|line| line.starts_with("unverified:"))
-            .count(),
-        2
-    );
-    assert_eq!(
-        found.iter().filter(|line| line.starts_with("ask:")).count(),
-        2
-    );
-    // It writes nothing: no file under the ledger directory changed.
-    assert_eq!(snapshot(&repos.ledger()), before);
-    // A packet with no manifest, and a spec that is not there, are usage errors.
-    let missing = repos
-        .command()
-        .args(["audit", "pkt-20261218-nothing-01", "--spec"])
-        .arg(&spec)
-        .output()
-        .unwrap();
-    assert_eq!(missing.status.code(), Some(2), "{}", stderr(&missing));
-    let unread = repos
-        .command()
-        .args(["audit", &packet, "--spec", "/no/such/spec.md"])
-        .output()
-        .unwrap();
-    assert_eq!(unread.status.code(), Some(2), "{}", stderr(&unread));
-}
-
-/// Whether the spec's text names `path`.
-fn spec_names(spec: &Path, path: &str) -> bool {
-    fs::read_to_string(spec).unwrap().contains(path)
-}
-
-/// Every file under `dir` with its bytes, to tell whether anything changed.
-fn snapshot(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
-    fn walk(dir: &Path, found: &mut Vec<(PathBuf, Vec<u8>)>) {
-        let Ok(entries) = fs::read_dir(dir) else {
-            return;
-        };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.is_dir() {
-                walk(&path, found);
-            } else {
-                found.push((path.clone(), fs::read(&path).unwrap()));
-            }
-        }
-    }
-    let mut found = Vec::new();
-    walk(dir, &mut found);
-    found.sort();
-    found
-}
-
-#[test]
-fn a_rerun_cut_before_the_fix_cannot_close() {
-    let repos = Repos::new();
-    let pack = repos.with_pack();
-    repos.manifest(FIRST, &rerun(&pack.root, "unknown", &[]));
-    let item = "site:site/glossary.toml";
-    let miss = repos.add_miss(FIRST, "recall", "review-missing", item);
-    let events = repos.miss_events().len();
-
-    // Cut before the fix (the documentation fix follows the root): refused.
-    repos.manifest(
-        RERUN,
-        &rerun(&pack.root, "unknown", &[("site", "site/glossary.toml")]),
-    );
-    let output = repos.miss_close(&pack, &miss, &fixed_by_rerun(&pack.docs));
-    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
-    assert_eq!(repos.miss_events().len(), events);
-
-    // Cut after the fix, but without the item: refused.
-    repos.manifest(
-        RERUN,
-        &rerun(&pack.later, "unknown", &[("site", "site/other.toml")]),
-    );
-    let output = repos.miss_close(&pack, &miss, &fixed_by_rerun(&pack.docs));
-    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
-    assert_eq!(repos.miss_events().len(), events);
-
-    // Cut at the fix and holding the item: closes. A fix outside `src/` asks
-    // nothing of the installed build, whatever it records.
-    repos.manifest(
-        RERUN,
-        &rerun(&pack.docs, "unknown", &[("site", "site/glossary.toml")]),
-    );
-    let output = repos.miss_close(&pack, &miss, &fixed_by_rerun(&pack.docs));
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    assert_eq!(labeled(&output, "closed:"), format!("{miss} fixed"));
-    assert_eq!(repos.closed_as(&miss).as_deref(), Some("fixed"));
-    let event = repos.miss_events().pop().unwrap();
-    assert_eq!(event["fix_commit"], pack.docs.as_str());
-    assert_eq!(event["fix_repo"], "pack");
-    assert_eq!(event["verified_rerun"], RERUN);
-
-    // A rerun at a later commit that holds the item closes another miss.
-    let other = repos.add_miss(FIRST, "recall", "recipe-diff", item);
-    repos.manifest(
-        RERUN,
-        &rerun(&pack.later, "unknown", &[("site", "site/glossary.toml")]),
-    );
-    let output = repos.miss_close(&pack, &other, &fixed_by_rerun(&pack.docs));
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-
-    // `fixed` needs a fix commit and exactly one verification.
-    let third = repos.add_miss(FIRST, "recall", "recipe-diff", item);
-    for args in [
-        vec!["--disposition", "fixed", "--verified-rerun", RERUN],
-        vec!["--disposition", "fixed", "--fix-commit", pack.docs.as_str()],
-        vec![
-            "--disposition",
-            "fixed",
-            "--fix-commit",
-            pack.docs.as_str(),
-            "--verified-rerun",
-            RERUN,
-            "--verified-test",
-            "a_test",
-        ],
-        vec![
-            "--disposition",
-            "fixed",
-            "--fix-commit",
-            "--oops",
-            "--verified-rerun",
-            RERUN,
-        ],
-    ] {
-        let output = repos.miss_close(&pack, &third, &args);
-        assert_eq!(
-            output.status.code(),
-            Some(2),
-            "{args:?}: {}",
-            stderr(&output)
-        );
-    }
-}
-
-#[test]
-fn a_program_fix_needs_the_installed_build() {
-    let repos = Repos::new();
-    let pack = repos.with_pack();
-    repos.manifest(FIRST, &rerun(&pack.root, "unknown", &[]));
-    let held = [("site", "site/glossary.toml")];
-    let item = "site:site/glossary.toml";
-
-    // The program fix touches `src/`: the build must be at it or after it.
-    let miss = repos.add_miss(FIRST, "recall", "review-missing", item);
-    for (label, binary) in [
-        ("an installed build before the fix", pack.docs.as_str()),
-        ("an installed build that is unknown", "unknown"),
-        ("an installed build that is none", "none"),
-    ] {
-        repos.manifest(RERUN, &rerun(&pack.later, binary, &held));
-        let output = repos.miss_close(&pack, &miss, &fixed_by_rerun(&pack.program));
-        assert_eq!(
-            output.status.code(),
-            Some(3),
-            "{label}: {}",
-            stderr(&output)
-        );
-    }
-    repos.manifest(RERUN, &rerun(&pack.later, &pack.program, &held));
-    let output = repos.miss_close(&pack, &miss, &fixed_by_rerun(&pack.program));
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-
-    // A merge commit has no changed paths of its own: the merged branch's
-    // `src/` change counts.
-    let merged = repos.add_miss(FIRST, "recall", "review-missing", item);
-    repos.manifest(RERUN, &rerun(&pack.merge, &pack.later, &held));
-    let output = repos.miss_close(&pack, &merged, &fixed_by_rerun(&pack.merge));
-    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
-    repos.manifest(RERUN, &rerun(&pack.merge, &pack.merge, &held));
-    let output = repos.miss_close(&pack, &merged, &fixed_by_rerun(&pack.merge));
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    assert!(!pack.side.is_empty());
-}
-
-#[test]
-fn a_precision_miss_closes_when_the_item_is_gone() {
-    let repos = Repos::new();
-    let pack = repos.with_pack();
-    repos.manifest(FIRST, &rerun(&pack.root, "unknown", &[]));
-    let miss = repos.add_miss(FIRST, "precision", "unused", "site:docs/site.md");
-
-    repos.manifest(
-        RERUN,
-        &rerun(&pack.later, "unknown", &[("site", "docs/site.md")]),
-    );
-    let output = repos.miss_close(&pack, &miss, &fixed_by_rerun(&pack.docs));
-    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
-    assert_eq!(repos.closed_as(&miss), None);
-
-    repos.manifest(
-        RERUN,
-        &rerun(&pack.later, "unknown", &[("site", "site/other.toml")]),
-    );
-    let output = repos.miss_close(&pack, &miss, &fixed_by_rerun(&pack.docs));
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    assert_eq!(repos.closed_as(&miss).as_deref(), Some("fixed"));
-}
-
-#[test]
-fn a_closed_or_neutral_miss_does_not_close_by_rerun() {
-    let repos = Repos::new();
-    let pack = repos.with_pack();
-    repos.manifest(FIRST, &rerun(&pack.root, "unknown", &[]));
-    repos.manifest(
-        RERUN,
-        &rerun(&pack.later, "unknown", &[("site", "site/glossary.toml")]),
-    );
-
-    // A closed miss closes no more, by any disposition.
-    let miss = repos.add_miss(FIRST, "recall", "review-missing", "site:site/glossary.toml");
-    let output = repos.miss_close(&pack, &miss, &fixed_by_rerun(&pack.docs));
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    let output = repos.miss_close(&pack, &miss, &fixed_by_rerun(&pack.docs));
-    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
-    let output = repos.miss_close(
-        &pack,
-        &miss,
-        &["--disposition", "wontfix", "--reason", "late"],
-    );
-    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
-    assert_eq!(
-        repos
-            .miss_events()
-            .iter()
-            .filter(|event| event["event"] == "close")
-            .count(),
-        1
-    );
-
-    // A miss under a neutral description closes by a test or as `wontfix`.
-    let neutral = repos.add_miss(
-        FIRST,
-        "recall",
-        "designer-unverified",
-        "the glossary's rule",
-    );
-    let output = repos.miss_close(&pack, &neutral, &fixed_by_rerun(&pack.docs));
-    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
-    assert_eq!(repos.closed_as(&neutral), None);
-    let output = repos.miss_close(&pack, &neutral, &["--disposition", "wontfix"]);
-    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
-    let output = repos.miss_close(
-        &pack,
-        &neutral,
-        &[
-            "--disposition",
-            "wontfix",
-            "--reason",
-            "the designer had it already",
-        ],
-    );
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    assert_eq!(labeled(&output, "closed:"), format!("{neutral} wontfix"));
-    let event = repos.miss_events().pop().unwrap();
-    assert_eq!(event["reason"], "the designer had it already");
-    assert!(event.get("verified_rerun").is_none());
-
-    // The ledger lists them as closed, and an unknown miss is a usage error.
-    let listed = repos.command().args(["miss", "list"]).output().unwrap();
-    assert_eq!(listed.status.code(), Some(0), "{}", stderr(&listed));
-    let found = lines(&listed);
-    assert!(
-        found.contains(&format!(
-            "{miss} closed {FIRST} recall rules site:site/glossary.toml"
-        )),
-        "{found:?}"
-    );
-    let open = repos
-        .command()
-        .args(["miss", "list", "--open"])
-        .output()
-        .unwrap();
-    assert!(lines(&open).is_empty());
-    let unknown = repos.miss_close(
-        &pack,
-        "miss-20261218-999",
-        &["--disposition", "wontfix", "--reason", "x"],
-    );
-    assert_eq!(unknown.status.code(), Some(2), "{}", stderr(&unknown));
-}
-
-#[test]
-fn a_city_fix_needs_a_clean_packets_toml() {
-    let repos = Repos::new();
-    let pack = repos.with_pack();
-    // The city is a repository of its own, with the fix in its history.
-    git(&repos.city, &["init", "-q"]);
-    commit_all(&repos.city, "the city");
-    put(&repos.city, "orders/a.toml", "a = 1\n");
-    commit_all(&repos.city, "an order, the fix");
-    let fix = git(&repos.city, &["rev-parse", "HEAD"]);
-    put(&repos.city, "orders/b.toml", "b = 1\n");
-    commit_all(&repos.city, "a later order");
-    let later = git(&repos.city, &["rev-parse", "HEAD"]);
-    let before = git(&repos.city, &["rev-parse", "HEAD~2"]);
-
-    repos.manifest(FIRST, &rerun(&pack.root, "unknown", &[]));
-    let miss = repos.add_miss(FIRST, "recall", "review-missing", "site:site/glossary.toml");
-    let city_rerun = |city_commit: &str, clean: bool| {
-        let mut manifest = rerun(&pack.root, "unknown", &[("site", "site/glossary.toml")]);
-        manifest["city_commit"] = json!(city_commit);
-        manifest["packets_toml_clean"] = json!(clean);
-        manifest
-    };
-
-    // A dirty `packets.toml` makes the recorded commit mean nothing.
-    repos.manifest(RERUN, &city_rerun(&later, false));
-    let output = repos.miss_close(&pack, &miss, &fixed_by_rerun(&fix));
-    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
-    // A clean one cut before the fix, or with no commit, does not either.
-    for commit in [before.as_str(), "none"] {
-        repos.manifest(RERUN, &city_rerun(commit, true));
-        let output = repos.miss_close(&pack, &miss, &fixed_by_rerun(&fix));
-        assert_eq!(
-            output.status.code(),
-            Some(3),
-            "{commit}: {}",
-            stderr(&output)
-        );
-    }
-    assert_eq!(repos.closed_as(&miss), None);
-    // Clean, and at or after the fix: closes.
-    repos.manifest(RERUN, &city_rerun(&later, true));
-    let output = repos.miss_close(&pack, &miss, &fixed_by_rerun(&fix));
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    assert_eq!(repos.miss_events().pop().unwrap()["fix_repo"], "city");
-    // Named, the city is the same.
-    let named = repos.add_miss(FIRST, "recall", "recipe-diff", "site:site/glossary.toml");
-    repos.manifest(RERUN, &city_rerun(&fix, true));
-    let mut args = fixed_by_rerun(&fix).to_vec();
-    args.extend(["--fix-repo", "city"]);
-    let output = repos.miss_close(&pack, &named, &args);
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-}
-
-#[test]
-fn a_target_fix_checks_that_repository() {
-    let repos = Repos::new();
-    let pack = repos.with_pack();
-    let site = repos.site.clone();
-    let before = git(&site, &["rev-parse", "HEAD"]);
-    put(&site, "site/fixed.toml", "[fixed]\n");
-    commit_all(&site, "the fix");
-    let fix = git(&site, &["rev-parse", "HEAD"]);
-
-    repos.manifest(FIRST, &rerun(&pack.root, "unknown", &[]));
-    let miss = repos.add_miss(FIRST, "recall", "review-missing", "site:site/glossary.toml");
-    let site_rerun = |commit: Option<&str>| {
-        let mut manifest = rerun(&pack.root, "unknown", &[("site", "site/glossary.toml")]);
-        if let Some(commit) = commit {
-            manifest["repos"] = json!({"site": {"commit": commit, "public": true}});
-        }
-        manifest
-    };
-    // The cut read `site` before the fix, or did not read it at all: refused.
-    for commit in [Some(before.as_str()), None] {
-        repos.manifest(RERUN, &site_rerun(commit));
-        let output = repos.miss_close(&pack, &miss, &fixed_by_rerun(&fix));
-        assert_eq!(
-            output.status.code(),
-            Some(3),
-            "{commit:?}: {}",
-            stderr(&output)
-        );
-    }
-    // Named as another repository, `site` does not hold the fix's commit.
-    repos.manifest(RERUN, &site_rerun(Some(&fix)));
-    let mut args = fixed_by_rerun(&fix).to_vec();
-    args.extend(["--fix-repo", "commons"]);
-    let output = repos.miss_close(&pack, &miss, &args);
-    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
-    assert_eq!(repos.closed_as(&miss), None);
-    // The cut read `site` at the fix: closes, and records the repository.
-    let output = repos.miss_close(&pack, &miss, &fixed_by_rerun(&fix));
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    assert_eq!(repos.miss_events().pop().unwrap()["fix_repo"], "site");
-}
-
-#[test]
-fn a_test_closes_only_on_a_clean_checkout_with_the_fix() {
-    let repos = Repos::new();
-    let pack = repos.with_pack();
-    repos.manifest(FIRST, &rerun(&pack.root, "unknown", &[]));
-    let item = "site:site/glossary.toml";
-    let cargo_log = repos.harness.root.path().join("cargo");
-    let cargo = |result: &str| {
-        stand_in(
-            &repos.harness.bin.join("cargo"),
-            &format!(
-                "printf '%s\\n' \"$@\" > '{log}.args'\npwd > '{log}.cwd'\necho '{result}'\n",
-                log = cargo_log.display()
-            ),
-        );
-    };
-    let passes = "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 90 filtered out";
-    let by_test = |fix: &str| {
-        [
-            "--disposition",
-            "fixed",
-            "--fix-commit",
-            fix,
-            "--verified-test",
-            "a_fixed_behavior",
-        ]
-        .map(str::to_string)
-    };
-    let close = |miss: &str, fix: &str, more: &[&str]| {
-        let mut args = by_test(fix).to_vec();
-        args.extend(more.iter().map(|arg| arg.to_string()));
-        let args: Vec<&str> = args.iter().map(String::as_str).collect();
-        repos.miss_close(&pack, miss, &args)
-    };
-    let miss = repos.add_miss(FIRST, "recall", "review-missing", item);
-
-    // Each of these refuses, and the test does not run where it says so.
-    cargo(passes);
-    fs::write(pack.dir.join("untracked.txt"), "x\n").unwrap();
-    let output = close(&miss, &pack.docs, &[]);
-    assert_eq!(
-        output.status.code(),
-        Some(3),
-        "a dirty checkout: {}",
-        stderr(&output)
-    );
-    assert!(!repos.harness.root.path().join("cargo.args").exists());
-    fs::remove_file(pack.dir.join("untracked.txt")).unwrap();
-
-    git(&pack.dir, &["checkout", "-q", "--detach", &pack.root]);
-    let output = close(&miss, &pack.docs, &[]);
-    assert_eq!(
-        output.status.code(),
-        Some(3),
-        "a HEAD before the fix: {}",
-        stderr(&output)
-    );
-    git(&pack.dir, &["checkout", "-q", "main"]);
-
-    // A real fix, in a repository that is not the pack's: refused because the
-    // test closes the pack's own fixes only, not because the commit is missing.
-    put(&repos.site, "site/fixed.toml", "[fixed]\n");
-    commit_all(&repos.site, "the fix");
-    let site_fix = git(&repos.site, &["rev-parse", "HEAD"]);
-    let output = close(&miss, &site_fix, &["--fix-repo", "site"]);
-    assert_eq!(
-        output.status.code(),
-        Some(3),
-        "a fix in another repository: {}",
-        stderr(&output)
-    );
-    assert!(
-        stderr(&output).contains("pack's repository"),
-        "a fix in another repository: {}",
-        stderr(&output)
-    );
-    assert!(!repos.harness.root.path().join("cargo.args").exists());
-
-    for (label, result) in [
-        (
-            "no test ran",
-            "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 91 filtered out",
-        ),
-        (
-            "a test failed",
-            "test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 90 filtered out",
-        ),
-    ] {
-        cargo(result);
-        let output = close(&miss, &pack.docs, &[]);
-        assert_eq!(
-            output.status.code(),
-            Some(3),
-            "{label}: {}",
-            stderr(&output)
-        );
-    }
-    assert_eq!(repos.closed_as(&miss), None);
-
-    // A clean checkout holding the fix, and one passing test: closes.
-    cargo(passes);
-    let output = close(&miss, &pack.docs, &[]);
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    assert_eq!(repos.closed_as(&miss).as_deref(), Some("fixed"));
-    let event = repos.miss_events().pop().unwrap();
-    assert_eq!(event["verified_test"], "a_fixed_behavior");
-    assert_eq!(event["fix_repo"], "pack");
-    let args = fs::read_to_string(repos.harness.root.path().join("cargo.args")).unwrap();
-    assert_eq!(
-        args.lines().collect::<Vec<_>>(),
-        [
-            "test",
-            "--test",
-            "packet",
-            "--",
-            "--exact",
-            "a_fixed_behavior"
-        ]
-    );
-    let cwd = fs::read_to_string(repos.harness.root.path().join("cargo.cwd")).unwrap();
-    assert_eq!(
-        fs::canonicalize(cwd.trim()).unwrap(),
-        fs::canonicalize(&pack.dir).unwrap()
-    );
-    assert!(!pack.later.is_empty());
-}
-
-#[test]
-fn stats_keep_recall_and_precision_apart() {
-    let repos = Repos::new();
-    let line = |id: &str, kind: &str, files: u64, cut_at: &str| json!({"packet": id, "kind": kind, "files_count": files, "cut_at": cut_at});
-    let packets = [
-        line(
-            "pkt-20261201-a-01",
-            "schema-and-rules",
-            4,
-            "2026-12-01T10:00:00Z",
-        ),
-        line(
-            "pkt-20261217-b-01",
-            "formulation",
-            10,
-            "2026-12-17T10:00:00Z",
-        ),
-        line(
-            "pkt-20261218-c-01",
-            "schema-and-rules",
-            5,
-            "2026-12-18T10:00:00Z",
-        ),
-    ];
-    fs::create_dir_all(repos.ledger()).unwrap();
-    fs::write(
-        repos.ledger().join("packets.jsonl"),
-        packets
-            .iter()
-            .map(|line| format!("{line}\n"))
-            .collect::<String>(),
-    )
-    .unwrap();
-    for packet in &packets {
-        repos.manifest(
-            packet["packet"].as_str().unwrap(),
-            &rerun("none", "none", &[]),
-        );
-    }
-    let add = |packet: &str, kind: &str, source: &str, material: &str, causes: &[&str]| {
-        let mut args = vec!["--kind", kind, "--source", source, "--item", "site:x.toml"];
-        for cause in causes {
-            args.extend(["--cause", cause]);
-        }
-        let output = repos
-            .command()
-            .env("WEFORGE_NOW", CUT_AT)
-            .args(["miss", "add", packet, "--material", material])
-            .args(args)
-            .output()
-            .unwrap();
-        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-        labeled(&output, "miss:")
-    };
-    add(
-        "pkt-20261201-a-01",
-        "recall",
-        "review-missing",
-        "rules",
-        &["scan:deps", "config:packets"],
-    );
-    add(
-        "pkt-20261217-b-01",
-        "recall",
-        "recipe-diff",
-        "rules",
-        &["scan:deps"],
-    );
-    add(
-        "pkt-20261217-b-01",
-        "recall",
-        "recipe-diff",
-        "reading-list",
-        &["scan:reading-list"],
-    );
-    add(
-        "pkt-20261217-b-01",
-        "precision",
-        "unused",
-        "enforcing-code",
-        &["select:matrix"],
-    );
-    let fixed = add(
-        "pkt-20261218-c-01",
-        "precision",
-        "unused",
-        "rules",
-        &["select:matrix", "scan:deps"],
-    );
-    // Close one, so that it is no longer open.
-    let closed = repos
-        .command()
-        .env("WEFORGE_NOW", CUT_AT)
-        .args([
-            "miss",
-            "close",
-            &fixed,
-            "--disposition",
-            "wontfix",
-            "--reason",
-            "kept on purpose",
-        ])
-        .output()
-        .unwrap();
-    assert_eq!(closed.status.code(), Some(0), "{}", stderr(&closed));
-
-    let stats = |args: &[&str]| {
-        repos
-            .command()
-            .env("WEFORGE_NOW", "2026-12-19T10:00:00Z")
-            .arg("stats")
-            .args(args)
-            .output()
-            .unwrap()
-    };
-    let output = stats(&[]);
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    let found = lines(&output);
-    for expected in [
-        "packet pkt-20261201-a-01 schema-and-rules files=4 recall_misses=1 precision_misses=0 precision_ratio=0.00",
-        "packet pkt-20261217-b-01 formulation files=10 recall_misses=2 precision_misses=1 precision_ratio=0.10",
-        "packet pkt-20261218-c-01 schema-and-rules files=5 recall_misses=0 precision_misses=1 precision_ratio=0.20",
-        "recall rules 2",
-        "recall reading-list 1",
-        "cause scan:deps packets=3 misses=3",
-    ] {
-        assert!(found.contains(expected), "{expected}\n{found:?}");
-    }
-    // Precision's material is not recall's: `enforcing-code` was never lacked.
-    assert!(
-        !found
-            .iter()
-            .any(|line| line.starts_with("recall enforcing-code"))
-    );
-    // Causes come in order of the packets they recur in, then by name.
-    let ordered = |output: &Output, prefix: &str| -> Vec<String> {
-        String::from_utf8_lossy(&output.stdout)
-            .lines()
-            .filter(|line| line.starts_with(prefix))
-            .map(str::to_string)
-            .collect()
-    };
-    assert_eq!(
-        ordered(&output, "cause "),
-        [
-            "cause scan:deps packets=3 misses=3",
-            "cause select:matrix packets=2 misses=2",
-            "cause config:packets packets=1 misses=1",
-            "cause scan:reading-list packets=1 misses=1",
-        ]
-    );
-    // The open misses are the ones not closed.
-    assert_eq!(ordered(&output, "open ").len(), 4);
-    assert!(
-        !ordered(&output, "open ")
-            .iter()
-            .any(|line| line.contains(&fixed))
-    );
-    // Nothing sums the two.
-    assert!(!found.iter().any(|line| line.contains("total")));
-
-    // `--json` gives the same as one object.
-    let output = stats(&["--json"]);
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
-    let keys: BTreeSet<&str> = report
-        .as_object()
-        .unwrap()
-        .keys()
-        .map(String::as_str)
-        .collect();
-    assert_eq!(
-        keys,
-        BTreeSet::from(["packets", "recall_by_material", "causes", "open_misses"])
-    );
-    let second = &report["packets"][1];
-    assert_eq!(second["packet"], "pkt-20261217-b-01");
-    assert_eq!(second["recall_misses"], 2);
-    assert_eq!(second["precision_misses"], 1);
-    assert_eq!(second["precision_ratio"], 0.1);
-    let packet_keys: BTreeSet<&str> = second
-        .as_object()
-        .unwrap()
-        .keys()
-        .map(String::as_str)
-        .collect();
-    assert_eq!(
-        packet_keys,
-        BTreeSet::from([
-            "packet",
-            "kind",
-            "files",
-            "recall_misses",
-            "precision_misses",
-            "precision_ratio"
-        ])
-    );
-    assert_eq!(
-        report["recall_by_material"],
-        json!({"rules": 2, "reading-list": 1})
-    );
-    assert_eq!(
-        report["causes"][0],
-        json!({"cause": "scan:deps", "packets": 3, "misses": 3})
-    );
-    assert_eq!(report["open_misses"].as_array().unwrap().len(), 4);
-
-    // `--kind` keeps one kind's packets and their misses; `--since` the recent.
-    let output = stats(&["--kind", "formulation"]);
-    let only = lines(&output);
-    assert!(
-        only.iter()
-            .any(|line| line.starts_with("packet pkt-20261217-b-01 "))
-    );
-    assert!(
-        !only
-            .iter()
-            .any(|line| line.contains("pkt-20261201-a-01") || line.contains("pkt-20261218-c-01"))
-    );
-    assert!(only.contains("cause scan:deps packets=1 misses=1"));
-    let output = stats(&["--since", "3d"]);
-    let recent = lines(&output);
-    assert!(!recent.iter().any(|line| line.contains("pkt-20261201-a-01")));
-    assert!(
-        recent
-            .iter()
-            .any(|line| line.starts_with("packet pkt-20261218-c-01 "))
-    );
-    assert!(recent.contains("cause scan:deps packets=2 misses=2"));
-    let output = stats(&["--since", "30"]);
-    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
-    // A window too long to hold in seconds reaches back past every cut.
-    let output = stats(&["--since", "999999999999999999d"]);
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    assert!(
-        lines(&output)
-            .iter()
-            .any(|line| line.starts_with("packet pkt-20261201-a-01 "))
-    );
-}
-
-#[test]
-fn the_pack_commit_is_the_factory_s_in_a_city_with_the_link() {
-    let repos = Repos::new();
-    repos.with_method();
-    let factory = repos.harness.root.path().join("factory");
-    let revision = "f".repeat(40);
-    put(
-        &factory,
-        "share/weforge-factory/release.toml",
-        &format!("revision = \"{revision}\"\n"),
-    );
-    std::os::unix::fs::symlink(&factory, repos.city.join("factory")).unwrap();
-
-    let output = repos.build("schema-and-rules", "site", &["site"], &["--slug", "demo"]);
-
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    assert_eq!(manifest_of(&output)["pack_commit"], revision.as_str());
 }
 
 /// The estimate the program holds a packet to: a token for every four bytes of
 /// ASCII and one for every other character.
-fn estimated(parts: &[String]) -> u64 {
-    parts
-        .iter()
-        .map(|part| {
-            let ascii = part.bytes().filter(u8::is_ascii).count() as u64;
-            ascii.div_ceil(4) + part.chars().filter(|c| !c.is_ascii()).count() as u64
-        })
-        .sum()
+fn estimated(packet: &str) -> u64 {
+    let ascii = packet.bytes().filter(u8::is_ascii).count() as u64;
+    ascii.div_ceil(4) + packet.chars().filter(|c| !c.is_ascii()).count() as u64
 }
 
 /// The `(repo, path)` pairs under `key` of the manifest.
@@ -5946,15 +4030,14 @@ fn ranked(items: &[(&str, u8)]) -> Value {
 #[test]
 fn a_cut_past_200_000_tokens_is_held_to_it_and_says_what_it_left_out() {
     let repos = Repos::new();
-    repos.with_method();
     put(&repos.site, "site/big.md", &"word ".repeat(180_000));
     commit_all(&repos.site, "Add a large file");
     repos.question("What does `site/big.md` decide?\n");
 
     let output = repos.build("schema-and-rules", "site", &["site"], &[]);
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    let parts = parts_of(&output);
-    assert!(estimated(&parts) <= 200_000, "{}", estimated(&parts));
+    let text = packet_of(&output);
+    assert!(estimated(&text) <= 200_000, "{}", estimated(&text));
 
     let manifest = manifest_of(&output);
     let big = site_file("site/big.md");
@@ -5965,7 +4048,6 @@ fn a_cut_past_200_000_tokens_is_held_to_it_and_says_what_it_left_out() {
     assert_eq!(left[0]["slice"], "changed-target");
 
     // The designer is told, and so is who cut it.
-    let text = parts.concat();
     assert!(text.contains("### Left out"), "{text}");
     assert!(
         text.contains("- site:site/big.md [changed-target]"),
@@ -5983,7 +4065,6 @@ fn a_cut_past_200_000_tokens_is_held_to_it_and_says_what_it_left_out() {
 #[test]
 fn the_size_takes_the_direct_hits_first_and_then_the_plans_order() {
     let repos = Repos::new();
-    repos.with_method();
     // About 60,000 tokens each: three fit, four do not.
     for name in ["a", "b", "c", "d"] {
         put(
@@ -6020,25 +4101,23 @@ fn the_size_takes_the_direct_hits_first_and_then_the_plans_order() {
         );
         assert!(files.contains(&hit), "{hit:?}");
     }
-    assert!(estimated(&parts_of(&cut)) <= 200_000);
+    assert!(estimated(&packet_of(&cut)) <= 200_000);
 }
 
 #[test]
 fn a_file_two_slices_name_is_carried_once_and_never_also_left_out() {
     let repos = Repos::new();
-    repos.with_method();
     // About 150,000 tokens: room for it once, and not twice.
     put(&repos.site, "big/a.md", &"word ".repeat(120_000));
     commit_all(&repos.site, "Add a file");
     repos.question("What does `big/a.md` decide?\n");
     repos.scanned("schema-and-rules", "site", &["site"], &[]);
     repos.write_stores();
-    // The scan holds the file as a direct hit under another slice, and a range
-    // that is the whole file is the same lines.
+    // The scan holds the file as a direct hit under another slice.
     let mut plan = ranked(&[("big/a.md", 1)]);
     plan["items"].as_array_mut().unwrap().push(json!(
         {"repo": "site", "path": "big/a.md", "slice": "reading-list", "rank": 1,
-         "reason": "Named.", "lines": "1-1"}
+         "reason": "Named."}
     ));
 
     let cut = repos.assemble(&repos.out(), &plan, "site", &[]);
@@ -6054,7 +4133,7 @@ fn a_file_two_slices_name_is_carried_once_and_never_also_left_out() {
     // The copy kept is the one the taking order reaches first: the plan's.
     assert_eq!(carried[0]["slice"], "domain-concept");
     assert_eq!(named_under(&manifest, "left_out"), []);
-    let text = parts_of(&cut).concat();
+    let text = packet_of(&cut);
     assert_eq!(text.matches("=== FILE: site:big/a.md").count(), 1);
     assert!(!text.contains("### Left out"));
 }
@@ -6062,7 +4141,6 @@ fn a_file_two_slices_name_is_carried_once_and_never_also_left_out() {
 #[test]
 fn the_size_counts_a_character_that_is_not_ascii_as_a_token() {
     let repos = Repos::new();
-    repos.with_method();
     // 250,000 characters of three bytes: 187,500 tokens by the bytes.
     put(&repos.site, "site/sanskrit.md", &"ॐ".repeat(250_000));
     commit_all(&repos.site, "Add a text");
@@ -6080,7 +4158,6 @@ fn the_size_counts_a_character_that_is_not_ascii_as_a_token() {
 #[test]
 fn a_size_that_cannot_be_kept_is_refused() {
     let repos = Repos::new();
-    repos.with_method();
     // About 212,500 tokens of question, before any file.
     repos.question(&"word ".repeat(170_000));
     let output = repos.build("schema-and-rules", "site", &["site"], &[]);
@@ -6096,29 +4173,8 @@ fn a_size_that_cannot_be_kept_is_refused() {
 }
 
 #[test]
-fn a_packet_is_at_most_ten_files() {
-    let repos = Repos::new();
-    repos.with_method();
-    for number in 0..12 {
-        put(&repos.site, &format!("many/{number:02}.md"), "One.\n");
-    }
-    commit_all(&repos.site, "Add twelve files");
-    repos.question("Read `many/*.md`.\n");
-    let output = repos.build(
-        "schema-and-rules",
-        "site",
-        &["site"],
-        &["--max-file-bytes", "1"],
-    );
-    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
-    assert!(stderr(&output).contains("10"), "{}", stderr(&output));
-    repos.assert_nothing_written("more than ten parts");
-}
-
-#[test]
 fn a_pattern_the_matcher_cannot_read_is_named_and_the_rest_of_the_reply_is_used() {
     let repos = Repos::new();
-    repos.with_method();
     repos.claude_prints(&canned(
         &selecting(&[
             ("site", "site/wheel/[1-4]-*.toml", "domain-concept"),
@@ -6141,7 +4197,6 @@ fn a_pattern_the_matcher_cannot_read_is_named_and_the_rest_of_the_reply_is_used(
 #[test]
 fn a_reply_the_cut_refuses_is_kept_beside_the_ledger() {
     let repos = Repos::new();
-    repos.with_method();
     let reply = canned(
         &selecting(&[("site", "docs/nothing.md", "rules")]),
         &["model-mid"],
@@ -6186,7 +4241,6 @@ fn outside_the_files(text: &str) -> String {
 #[test]
 fn a_public_cut_names_no_private_repository_whoever_brought_the_name() {
     let repos = Repos::new();
-    repos.with_method();
     // A public file that reads the private repository's name.
     put(&repos.site, "tools/push.sh", "#!/bin/sh\nexec push infra\n");
     commit_all(&repos.site, "Add a push");
@@ -6217,7 +4271,7 @@ fn a_public_cut_names_no_private_repository_whoever_brought_the_name() {
     let told = format!(
         "{}{}{}",
         String::from_utf8_lossy(&output.stdout),
-        outside_the_files(&parts_of(&output).concat()),
+        outside_the_files(&packet_of(&output)),
         fs::read_to_string(repos.ledger().join("packets.jsonl")).unwrap()
     );
     let mut written = manifest.clone();
@@ -6235,13 +4289,12 @@ fn a_public_cut_names_no_private_repository_whoever_brought_the_name() {
         }
     }
     // A longer word that only holds the name is left as it is.
-    assert!(parts_of(&output).concat().contains("the infrastructure?"));
+    assert!(packet_of(&output).contains("the infrastructure?"));
 }
 
 #[test]
 fn a_private_name_in_the_slug_is_refused_and_a_private_cut_keeps_names() {
     let repos = Repos::new();
-    repos.with_method();
     let output = repos.build(
         "schema-and-rules",
         "site",
@@ -6255,13 +4308,12 @@ fn a_private_name_in_the_slug_is_refused_and_a_private_cut_keeps_names() {
     repos.question("How should the site reach infra?\n");
     let output = repos.build("schema-and-rules", "infra", &["site"], &[]);
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    assert!(parts_of(&output).concat().contains("reach infra?"));
+    assert!(packet_of(&output).contains("reach infra?"));
 }
 
 #[test]
 fn a_scan_and_its_standing_decisions_name_no_private_repository_on_a_public_cut() {
     let repos = Repos::new();
-    repos.with_method();
     put(&repos.site, "tools/push.sh", "#!/bin/sh\nexec push infra\n");
     commit_all(&repos.site, "Add a push");
     // A branch may be named for the private repository too.
@@ -6296,7 +4348,7 @@ fn a_scan_and_its_standing_decisions_name_no_private_repository_on_a_public_cut(
     repos.write_stores();
     let output = repos.assemble(&repos.out(), &ranked(&[("docs/site.md", 1)]), "site", &[]);
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    let packet = parts_of(&output).concat();
+    let packet = packet_of(&output);
     assert!(
         packet.contains("Move it to [private repository]."),
         "{packet}"
@@ -6327,11 +4379,10 @@ fn a_bracket_or_an_open_brace_does_not_get_a_path_past_the_gate() {
 #[test]
 fn a_private_name_is_not_hidden_by_a_longer_one_or_made_by_an_id() {
     let repos = Repos::new();
-    repos.with_method();
     let base = repos.harness.root.path().display().to_string();
     reconfigure(
         &repos,
-        &format!("derivation_method_file = \"{base}/pkgs/method/derivation.md\""),
+        "",
         &format!(
             "[repos.secret-ops]\npath = \"{base}/secret-ops\"\npublic = false\n\
              [repos.infra-config]\npath = \"{base}/infra-config\"\npublic = false\n"
@@ -6341,7 +4392,7 @@ fn a_private_name_is_not_hidden_by_a_longer_one_or_made_by_an_id() {
     repos.question("What of infra-configs?\n");
     let output = repos.build("schema-and-rules", "site", &["site"], &[]);
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    let packet = parts_of(&output).concat();
+    let packet = packet_of(&output);
     assert!(
         packet.contains("What of [private repository]-configs?"),
         "{packet}"
@@ -6362,7 +4413,6 @@ fn a_private_name_is_not_hidden_by_a_longer_one_or_made_by_an_id() {
 #[test]
 fn a_scans_history_of_a_repository_outside_the_cut_is_refused() {
     let repos = Repos::new();
-    repos.with_method();
     let mut scan = repos.scanned("schema-and-rules", "site", &["site"], &[]);
     scan["history"] = json!([{"repo": "infra", "lines": ["abc1234 Fix the layout"]}]);
     fs::write(repos.out(), scan.to_string()).unwrap();

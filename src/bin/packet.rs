@@ -2,33 +2,9 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use clap::builder::PossibleValuesParser;
-use clap::{Parser, Subcommand, ValueEnum};
+use clap::{Parser, Subcommand};
 use weforge_method::packet::config::{Config, resolve_city};
-use weforge_method::packet::{
-    Env, PacketError, assemble, audit, deps, matrix, miss, privacy, scan, selector, stats,
-};
-
-/// The question kinds a cut is made for.
-#[derive(Clone, Copy, ValueEnum)]
-#[value(rename_all = "kebab-case")]
-enum Kind {
-    DesignChange,
-    SchemaAndRules,
-    RenameOrCutover,
-    Formulation,
-}
-
-impl Kind {
-    fn matrix(self) -> matrix::Kind {
-        match self {
-            Kind::DesignChange => matrix::Kind::DesignChange,
-            Kind::SchemaAndRules => matrix::Kind::SchemaAndRules,
-            Kind::RenameOrCutover => matrix::Kind::RenameOrCutover,
-            Kind::Formulation => matrix::Kind::Formulation,
-        }
-    }
-}
+use weforge_method::packet::{Env, Kind, PacketError, assemble, deps, privacy, scan, selector};
 
 #[derive(Parser)]
 #[command(
@@ -111,11 +87,7 @@ enum Act {
         #[arg(long)]
         no_model: bool,
         #[arg(long)]
-        strict_clean: bool,
-        #[arg(long)]
         strict_model: bool,
-        #[arg(long, value_name = "N")]
-        max_file_bytes: Option<u64>,
         #[arg(long, value_name = "DIR")]
         out: Option<PathBuf>,
     },
@@ -135,80 +107,8 @@ enum Act {
         allow_private: Vec<String>,
         #[arg(long, value_name = "NAME")]
         active_working: Option<String>,
-        #[arg(long)]
-        strict_clean: bool,
-        #[arg(long, value_name = "N")]
-        max_file_bytes: Option<u64>,
         #[arg(long, value_name = "DIR")]
         out: Option<PathBuf>,
-    },
-    /// Check a finished spec against the packet it came from.
-    Audit {
-        packet_id: String,
-        #[arg(long, value_name = "FILE")]
-        spec: PathBuf,
-    },
-    /// Record, close and list the packets' misses.
-    Miss {
-        #[command(subcommand)]
-        act: MissAct,
-    },
-    /// Count the packets and their misses.
-    Stats {
-        #[arg(long, value_name = "DURATION")]
-        since: Option<String>,
-        #[arg(long, value_enum)]
-        kind: Option<Kind>,
-        #[arg(long)]
-        json: bool,
-    },
-}
-
-#[derive(Subcommand)]
-enum MissAct {
-    /// Record a miss against a packet.
-    Add {
-        packet_id: String,
-        #[arg(long, value_parser = PossibleValuesParser::new(["recall", "precision"]))]
-        kind: String,
-        #[arg(long, value_parser = PossibleValuesParser::new([
-            "designer-unverified", "review-missing", "recipe-diff", "unused",
-        ]))]
-        source: String,
-        #[arg(long, value_parser = PossibleValuesParser::new([
-            "rules", "enforcing-code", "outside-readers", "decision-history",
-            "domain-concept", "reading-list", "live-state",
-        ]))]
-        material: String,
-        #[arg(long, value_name = "PATH-OR-NAME")]
-        item: String,
-        #[arg(long, value_name = "STEP", required = true)]
-        cause: Vec<String>,
-        #[arg(long)]
-        note: Option<String>,
-    },
-    /// Close a miss once its fix is verified.
-    Close {
-        miss_id: String,
-        #[arg(long, value_parser = PossibleValuesParser::new(["fixed", "wontfix"]))]
-        disposition: String,
-        #[arg(long, value_name = "SHA")]
-        fix_commit: Option<String>,
-        #[arg(long, value_name = "NAME")]
-        fix_repo: Option<String>,
-        #[arg(long, value_name = "PACKET-ID", conflicts_with = "verified_test")]
-        verified_rerun: Option<String>,
-        #[arg(long, value_name = "TEST-NAME")]
-        verified_test: Option<String>,
-        #[arg(long)]
-        reason: Option<String>,
-    },
-    /// List the misses.
-    List {
-        #[arg(long)]
-        open: bool,
-        #[arg(long, value_name = "PACKET-ID")]
-        packet: Option<String>,
     },
 }
 
@@ -231,7 +131,7 @@ fn run(cli: Cli, env: &Env) -> Result<(), PacketError> {
             out,
         } => {
             let args = scan::Args {
-                kind: kind.matrix(),
+                kind,
                 dest,
                 slug,
                 repos: repo,
@@ -263,9 +163,6 @@ fn run(cli: Cli, env: &Env) -> Result<(), PacketError> {
             for line in readers.lines() {
                 println!("{line}");
             }
-            if readers.out_of_reach {
-                println!("out-of-reach: readers detected");
-            }
             Ok(())
         }
         Act::Build {
@@ -281,9 +178,7 @@ fn run(cli: Cli, env: &Env) -> Result<(), PacketError> {
             decisions,
             provider,
             no_model,
-            strict_clean,
             strict_model,
-            max_file_bytes,
             out,
         } => {
             // The scan's files live in a directory of the cut's own, which is
@@ -293,7 +188,7 @@ fn run(cli: Cli, env: &Env) -> Result<(), PacketError> {
             // Standard input is read once, for every stage of the cut.
             let question = work.question(&question)?;
             let args = scan::Args {
-                kind: kind.matrix(),
+                kind,
                 dest: dest.clone(),
                 slug,
                 repos: repo,
@@ -355,8 +250,6 @@ fn run(cli: Cli, env: &Env) -> Result<(), PacketError> {
                     decisions,
                     allow_private,
                     active_working,
-                    strict_clean,
-                    max_file_bytes,
                     out,
                 },
             )
@@ -364,7 +257,7 @@ fn run(cli: Cli, env: &Env) -> Result<(), PacketError> {
                 Some(reply) => selector::keep_reply(&config, reply, error),
                 None => error,
             })?;
-            for line in summary.lines() {
+            for line in summary {
                 println!("{line}");
             }
             Ok(())
@@ -377,8 +270,6 @@ fn run(cli: Cli, env: &Env) -> Result<(), PacketError> {
             decisions,
             allow_private,
             active_working,
-            strict_clean,
-            max_file_bytes,
             out,
         } => {
             let summary = assemble::run(
@@ -394,103 +285,11 @@ fn run(cli: Cli, env: &Env) -> Result<(), PacketError> {
                     decisions,
                     allow_private,
                     active_working,
-                    strict_clean,
-                    max_file_bytes,
                     out,
                 },
             )?;
-            for line in summary.lines() {
+            for line in summary {
                 println!("{line}");
-            }
-            Ok(())
-        }
-        Act::Audit { packet_id, spec } => {
-            for line in audit::run(&config, &packet_id, &spec)? {
-                println!("{line}");
-            }
-            Ok(())
-        }
-        Act::Miss {
-            act:
-                MissAct::Add {
-                    packet_id,
-                    kind,
-                    source,
-                    material,
-                    item,
-                    cause,
-                    note,
-                },
-        } => {
-            let id = miss::add(
-                env,
-                &config,
-                &miss::Add {
-                    packet: &packet_id,
-                    kind: &kind,
-                    source: &source,
-                    material: &material,
-                    item: &item,
-                    causes: &cause,
-                    note: note.as_deref(),
-                },
-            )?;
-            println!("miss: {id}");
-            Ok(())
-        }
-        Act::Miss {
-            act:
-                MissAct::Close {
-                    miss_id,
-                    disposition,
-                    fix_commit,
-                    fix_repo,
-                    verified_rerun,
-                    verified_test,
-                    reason,
-                },
-        } => {
-            let closed = miss::close(
-                env,
-                &city,
-                &config,
-                &miss::Close {
-                    miss: &miss_id,
-                    disposition: &disposition,
-                    fix_commit: fix_commit.as_deref(),
-                    fix_repo: fix_repo.as_deref(),
-                    verified_rerun: verified_rerun.as_deref(),
-                    verified_test: verified_test.as_deref(),
-                    reason: reason.as_deref(),
-                },
-            )?;
-            println!("{closed}");
-            Ok(())
-        }
-        Act::Miss {
-            act: MissAct::List { open, packet },
-        } => {
-            for line in miss::list(&config, open, packet.as_deref())? {
-                println!("{line}");
-            }
-            Ok(())
-        }
-        Act::Stats { since, kind, json } => {
-            let since_days = since.as_deref().map(stats::parse_since).transpose()?;
-            let report = stats::run(
-                env,
-                &config,
-                &stats::Args {
-                    since_days,
-                    kind: kind.map(|kind| kind.matrix().name()),
-                },
-            )?;
-            if json {
-                println!("{}", report.to_json());
-            } else {
-                for line in report.lines() {
-                    println!("{line}");
-                }
             }
             Ok(())
         }

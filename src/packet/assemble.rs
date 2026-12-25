@@ -1,47 +1,38 @@
 //! `assemble`: the third stage. It reads `scan.json` and a plan (`selection.json`,
 //! or the scan's direct hits alone), admits and pins the cut again, checks every
-//! file before reading a byte, renders the packet in memory and then, in the
-//! ledger's one locked section, writes the packet's parts, its manifest and its
-//! ledger line.
+//! item before reading its bytes from the pinned commit, renders the packet in
+//! memory and then, in the ledger's one locked section, writes the packet, its
+//! manifest and its ledger line.
 //!
 //! Every refusal happens before anything is written.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::config::{Config, pack_commit, sha256_hex};
-use super::inventory::Pinned;
+use super::config::{Config, sha256_hex};
+use super::inventory::{Entry, Pinned};
 use super::ledger;
-use super::matrix::{Kind, Matrix, Method};
-use super::privacy::{self, Admitted, Member, Resolution, Resolved, Unread};
+use super::privacy::{self, Admitted, Resolution, Resolved, Unread};
 use super::redact::{self, Redactor};
-use super::scan::{pack_dir, read_question};
+use super::scan::read_question;
 use super::selection::{Item, SCHEMA, Selection, Slice};
 use super::selector::Readback;
-use super::{Env, PacketError};
+use super::{Env, Kind, PacketError};
 
-/// The text of the Scope Boundary Note's sentence on readers out of reach.
-const OUT_OF_REACH_NOTE: &str = "Incoming readers of the changed names exist in repositories or paths outside this packet's reach; paths and contents are withheld, and the cross-family review against the live repositories covers them.";
-
-/// The words the summary's `selector:` and `boundary:` lines use.
-const NO_SELECTOR: &str = "none (--no-model)";
-const BOUNDARY_FLAG: &str = "out-of-reach incoming readers detected (details withheld)";
-
-/// What the part label `Part <k> of <n>` and its blank line may take, reserved
-/// in every part's size.
-const LABEL_RESERVE: usize = 24;
+/// The derivation method a design's packet carries whole.
+const METHOD: &str = include_str!("../../skills/derivation/SKILL.md");
+const METHOD_NAME: &str = "weforge-method.derivation";
 
 /// What the app that reads a packet takes: an estimated number of tokens for
-/// the whole of it, well inside the reader's window, in at most so many files.
+/// the whole of it, well inside the reader's window.
 const PACKET_TOKENS: u64 = 200_000;
-const PACKET_FILES: usize = 10;
 
-/// Reserved in the size for what the estimate is made without: the part labels,
-/// and the digits of the id and of the header's totals.
+/// Reserved in the size for what the estimate is made without: the digits of
+/// the id and of the header's totals.
 const TOKEN_RESERVE: u64 = 200;
 
 /// An estimate of `text`'s tokens, with no tokenizer at hand: four bytes of
@@ -66,54 +57,7 @@ pub struct Args {
     pub decisions: Option<PathBuf>,
     pub allow_private: Vec<String>,
     pub active_working: Option<String>,
-    pub strict_clean: bool,
-    pub max_file_bytes: Option<u64>,
     pub out: Option<PathBuf>,
-}
-
-/// The cut, as the summary tells it.
-#[derive(Debug)]
-pub struct Summary {
-    pub id: String,
-    pub path: PathBuf,
-    pub manifest: PathBuf,
-    pub files: usize,
-    pub est_tokens: u64,
-    pub bytes: u64,
-    /// `<name>@<short sha>` for each repository of the cut.
-    pub repos: Vec<String>,
-    pub selector: String,
-    pub boundary: bool,
-    pub warnings: Vec<String>,
-}
-
-impl Summary {
-    /// The eight labeled lines `build` and `assemble` print.
-    pub fn lines(&self) -> Vec<String> {
-        vec![
-            format!("packet: {}", self.id),
-            format!("path: {}", self.path.display()),
-            format!("manifest: {}", self.manifest.display()),
-            format!(
-                "files: {} (est. {} tokens, {} bytes)",
-                self.files, self.est_tokens, self.bytes
-            ),
-            format!("repos: {}", self.repos.join(", ")),
-            format!("selector: {}", self.selector),
-            format!(
-                "boundary: {}",
-                if self.boundary { BOUNDARY_FLAG } else { "none" }
-            ),
-            format!(
-                "warnings: {}",
-                if self.warnings.is_empty() {
-                    "none".to_string()
-                } else {
-                    self.warnings.join("; ")
-                }
-            ),
-        ]
-    }
 }
 
 /// A directory of the cut's own under `<city>/.gc/tmp/weforge-packet/`, removed
@@ -191,8 +135,8 @@ struct Hit {
     why: String,
 }
 
-/// The commits `scan` recorded of one repository's paths, when the kind's row
-/// asks for the history.
+/// The commits `scan` recorded of one repository's paths, when the kind
+/// reads history.
 #[derive(Deserialize)]
 struct ScanHistory {
     repo: String,
@@ -204,20 +148,17 @@ struct ScanHistory {
 #[derive(Deserialize)]
 struct ScanFile {
     schema: u32,
-    kind: String,
+    kind: Kind,
     #[serde(default)]
     slug: Option<String>,
     dest: String,
     city_commit: String,
     packets_toml_sha256: String,
-    packets_toml_clean: bool,
     repos: Vec<ScanRepo>,
     direct: Vec<Hit>,
     decisions: String,
     #[serde(default)]
     history: Vec<ScanHistory>,
-    #[serde(default)]
-    out_of_reach_readers_detected: bool,
 }
 
 fn read_scan(path: &Path) -> Result<ScanFile, PacketError> {
@@ -253,21 +194,18 @@ fn hit_item(hit: &Hit) -> Item {
         slice: hit.slice,
         rank: 1,
         reason: hit.why.clone(),
-        lines: None,
     }
 }
 
-/// An item of the packet and what is read of it.
+/// A file of the packet.
 struct Taken {
     repo: String,
     path: String,
     slice: Slice,
     rank: u8,
     reason: String,
-    lines: Option<String>,
     restored: bool,
     commit: String,
-    dirty: bool,
     /// What the packet embeds.
     text: String,
     bytes: u64,
@@ -277,15 +215,6 @@ struct Taken {
 impl Taken {
     fn est_tokens(&self) -> u64 {
         est_tokens(&self.text)
-    }
-
-    /// The path on one line, with the lines taken when not the whole file.
-    fn path_taken(&self) -> String {
-        let mut path = one_line(&self.path);
-        if let Some(lines) = &self.lines {
-            path += &format!(" (lines {lines})");
-        }
-        path
     }
 
     /// The file between its delimiters.
@@ -302,13 +231,10 @@ impl Taken {
 
     /// The file's row of the manifest table.
     fn row(&self, number: usize) -> String {
-        let mut path = self.path_taken();
-        if self.dirty {
-            path += " [dirty working tree]";
-        }
         format!(
-            "| {number} | {} | {path} | {} | {} | {} | {} |\n",
+            "| {number} | {} | {} | {} | {} | {} | {} |\n",
             self.repo,
+            one_line(&self.path),
             short(&self.commit),
             self.slice.name(),
             self.est_tokens(),
@@ -321,7 +247,7 @@ impl Taken {
         format!(
             "- {}:{} [{}] (est. {} tokens)\n",
             self.repo,
-            self.path_taken(),
+            one_line(&self.path),
             self.slice.name(),
             self.est_tokens()
         )
@@ -332,119 +258,53 @@ fn refuse(message: impl Into<String>) -> PacketError {
     PacketError::Refused(message.into())
 }
 
-/// The file of `member` at `path`, read from the working tree: a regular file,
-/// never a link and under no linked directory, whose canonical path is the
-/// repository's root joined with `path`.
-fn read_checked(member: &Member, path: &str) -> Result<Vec<u8>, PacketError> {
-    let file = member.path.join(path);
-    let regular = fs::symlink_metadata(&file).is_ok_and(|meta| meta.is_file());
-    if !regular {
-        return Err(refuse(format!(
-            "a tracked file of {} is not a regular file in the working tree",
-            member.name
-        )));
-    }
-    // A tracked path is normalized, so a file that is no link and has no
-    // linked directory above it canonicalizes to the root joined with the path.
-    // A link on the way, even one that stays inside the repository, changes it.
-    let inside = match (fs::canonicalize(&file), fs::canonicalize(&member.path)) {
-        (Ok(file), Ok(root)) => file == root.join(path),
-        _ => false,
-    };
-    if !inside {
-        return Err(refuse(format!(
-            "a tracked file of {} is not at its own path in the repository",
-            member.name
-        )));
-    }
-    fs::read(&file).map_err(|_| {
-        PacketError::Failed(format!(
-            "a tracked file of {} cannot be read from the working tree",
-            member.name
-        ))
-    })
-}
-
-/// `<from>-<to>`, one-based and inclusive.
-fn parse_range(spec: &str, repo: &str) -> Result<(usize, usize), PacketError> {
-    let invalid = || PacketError::Failed(format!("invalid line range for an item of {repo}"));
-    let (from, to) = spec.split_once('-').ok_or_else(invalid)?;
-    let number = |text: &str| -> Result<usize, PacketError> {
-        if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
-            return Err(invalid());
-        }
-        text.parse().map_err(|_| invalid())
-    };
-    let (from, to) = (number(from)?, number(to)?);
-    if from < 1 || from > to {
-        return Err(invalid());
-    }
-    Ok((from, to))
-}
-
-/// Lines `from` to `to` of `bytes`, `to` clipped to the last line.
-fn lines_of(bytes: &[u8], from: usize, to: usize, repo: &str) -> Result<Vec<u8>, PacketError> {
-    let lines: Vec<&[u8]> = bytes.split_inclusive(|byte| *byte == b'\n').collect();
-    if from > lines.len() {
-        return Err(PacketError::Failed(format!(
-            "invalid line range for an item of {repo}"
-        )));
-    }
-    Ok(lines[from - 1..to.min(lines.len())].concat())
-}
-
-/// Everything the packet needs of one resolved item, read after the gate.
+/// The resolved items as the packet carries them, in their order, each file's
+/// bytes read from the commit pinned, never from the working tree. Each item
+/// says whether it was restored.
 fn take(
-    resolved: &Resolved,
-    restored: bool,
-    members: &[(&Member, &Pinned)],
-    strict_clean: bool,
-) -> Result<Taken, PacketError> {
-    let (member, pinned) = members
-        .iter()
-        .find(|(member, _)| member.name == resolved.repo)
-        .ok_or_else(|| refuse(format!("{} was not read on this cut", resolved.repo)))?;
-    let range = resolved
-        .lines
-        .as_deref()
-        .map(|spec| parse_range(spec, &resolved.repo))
-        .transpose()?;
-    let dirty = pinned.dirty.iter().any(|path| path == &resolved.path);
-    if dirty && strict_clean {
-        return Err(refuse(format!(
-            "a file of {} has uncommitted changes and --strict-clean is set",
-            resolved.repo
-        )));
+    env: &Env,
+    items: Vec<(Resolved, bool)>,
+    pinned: &[Pinned],
+) -> Result<Vec<Taken>, PacketError> {
+    let mut read = BTreeMap::new();
+    for repo in pinned {
+        let wanted: BTreeSet<&str> = items
+            .iter()
+            .filter(|(item, _)| item.repo == repo.name)
+            .map(|(item, _)| item.path.as_str())
+            .collect();
+        let entries: Vec<&Entry> = repo
+            .files
+            .iter()
+            .filter(|file| wanted.contains(file.path.as_str()))
+            .collect();
+        for (entry, bytes) in entries.iter().zip(repo.read_blobs(env, &entries)?) {
+            read.insert(
+                (repo.name.clone(), entry.path.clone()),
+                (&repo.commit, bytes),
+            );
+        }
     }
-    let whole = read_checked(member, &resolved.path)?;
-    let embedded = match range {
-        Some((from, to)) => lines_of(&whole, from, to, &resolved.repo)?,
-        None => whole,
-    };
-    Ok(Taken {
-        repo: resolved.repo.clone(),
-        path: resolved.path.clone(),
-        slice: resolved.slice,
-        rank: resolved.rank,
-        reason: resolved.reason.clone(),
-        lines: resolved.lines.clone(),
-        restored,
-        commit: pinned.commit.clone(),
-        dirty,
-        bytes: embedded.len() as u64,
-        sha256: sha256_hex(&embedded),
-        text: String::from_utf8_lossy(&embedded).into_owned(),
-    })
-}
-
-/// The derivation method's text, carried verbatim.
-struct MethodText {
-    repo: String,
-    path: String,
-    commit: String,
-    sha256: String,
-    text: String,
-    dirty: bool,
+    items
+        .into_iter()
+        .map(|(item, restored)| {
+            let (commit, bytes) = read
+                .get(&(item.repo.clone(), item.path.clone()))
+                .ok_or_else(|| refuse(format!("{} was not read on this cut", item.repo)))?;
+            Ok(Taken {
+                repo: item.repo,
+                path: item.path,
+                slice: item.slice,
+                rank: item.rank,
+                reason: item.reason,
+                restored,
+                commit: (*commit).clone(),
+                text: String::from_utf8_lossy(bytes).into_owned(),
+                bytes: bytes.len() as u64,
+                sha256: sha256_hex(bytes),
+            })
+        })
+        .collect()
 }
 
 fn short(commit: &str) -> &str {
@@ -469,18 +329,15 @@ struct Packet<'a> {
     kind: Kind,
     dest: &'a str,
     dest_public: bool,
-    pack_commit: &'a str,
     binary_commit: &'a str,
     scan: &'a ScanFile,
     question: &'a str,
     decisions_given: Option<&'a str>,
     standing: &'a str,
-    method: Option<&'a MethodText>,
     selector: Option<&'a Readback>,
     files: &'a [Taken],
     /// What the size left out, in the packet's order.
     left_out: &'a [Taken],
-    max_file_bytes: Option<u64>,
 }
 
 impl Packet<'_> {
@@ -506,7 +363,6 @@ impl Packet<'_> {
                 "private"
             }
         );
-        text += &format!("- Pack commit: {}\n", self.pack_commit);
         text += &format!("- Binary commit: {}\n", self.binary_commit);
         text += &format!("- City commit: {}\n", self.scan.city_commit);
         text += &format!(
@@ -545,24 +401,13 @@ impl Packet<'_> {
     }
 
     fn method_section(&self) -> String {
-        let Some(method) = self.method else {
+        if !self.kind.carries_method() {
             return String::new();
-        };
-        let mut text = String::from("## 3. Method\n\n");
-        text += &format!(
-            "=== METHOD: {}:{} @ {}{} ===\n",
-            method.repo,
-            method.path,
-            short(&method.commit),
-            if method.dirty {
-                " [dirty working tree]"
-            } else {
-                ""
-            }
-        );
-        text += &with_newline(&method.text);
-        text += &format!("=== END METHOD: {}:{} ===\n\n", method.repo, method.path);
-        text
+        }
+        format!(
+            "## 3. Method\n\n=== METHOD: {METHOD_NAME} ===\n{}=== END METHOD: {METHOD_NAME} ===\n\n",
+            with_newline(METHOD)
+        )
     }
 
     fn manifest_section(&self) -> String {
@@ -611,16 +456,6 @@ impl Packet<'_> {
         text
     }
 
-    fn file_blocks(&self) -> Vec<String> {
-        let mut blocks: Vec<String> = self.files.iter().map(Taken::block).collect();
-        let heading = "## 6. Repository Files\n\n";
-        match blocks.first_mut() {
-            Some(first) => first.insert_str(0, heading),
-            None => blocks.push(format!("{heading}(no files)\n\n")),
-        }
-        blocks
-    }
-
     fn boundary_note(&self) -> String {
         let public: Vec<&str> = self
             .scan
@@ -639,19 +474,14 @@ impl Packet<'_> {
         }
         text +=
             "Private repositories not authorized for this cut were excluded and are not named.\n";
-        if self.scan.out_of_reach_readers_detected {
-            text += OUT_OF_REACH_NOTE;
-            text.push('\n');
-        }
         text += "Mark any claim the files of the manifest do not support `[unverified]`.\n";
         text += "List any material you ask for during the session, in the spec, under a heading \"Mid-session asks\".\n";
         text
     }
 
-    /// The packet's text, in parts: part 1 holds the header and the manifest
-    /// table, and every block goes whole into a part.
-    fn parts(&self, id: &str) -> Vec<String> {
-        let front = [
+    /// The packet's text.
+    fn text(&self, id: &str) -> String {
+        let mut text = [
             self.header(id),
             self.question_section(),
             self.method_section(),
@@ -659,29 +489,14 @@ impl Packet<'_> {
             self.standing_section(),
         ]
         .concat();
-        let mut blocks = self.file_blocks();
-        blocks.push(self.boundary_note());
-        let limit = self
-            .max_file_bytes
-            .map(|bytes| usize::try_from(bytes).unwrap_or(usize::MAX));
-
-        let mut len = LABEL_RESERVE + front.len();
-        let mut parts: Vec<Vec<String>> = vec![vec![front]];
-        for block in blocks {
-            let fits = limit.is_none_or(|limit| len + block.len() <= limit);
-            if !fits {
-                parts.push(Vec::new());
-                len = LABEL_RESERVE;
-            }
-            len += block.len();
-            parts.last_mut().expect("a part").push(block);
+        text += "## 6. Repository Files\n\n";
+        if self.files.is_empty() {
+            text += "(no files)\n\n";
         }
-        let count = parts.len();
-        parts
-            .into_iter()
-            .enumerate()
-            .map(|(index, blocks)| format!("Part {} of {count}\n\n{}", index + 1, blocks.concat()))
-            .collect()
+        for file in self.files {
+            text += &file.block();
+        }
+        text + &self.boundary_note()
     }
 }
 
@@ -711,20 +526,13 @@ fn priority(
     (later, file.rank, file.restored, class)
 }
 
-/// Put `files` in the order they are taken, one entry to a slice of a file and
-/// one to a text of it: the one the order reaches first.
+/// Put `files` in the order they are taken, one entry to a file: the one the
+/// order reaches first.
 fn take_once(files: &mut Vec<Taken>, direct: &BTreeSet<(&str, &str)>, plan_given: bool) {
     // The sort is stable, so the plan's order breaks a tie.
     files.sort_by_key(|file| priority(file, direct, plan_given));
-    let mut slices = BTreeSet::new();
-    let mut texts = BTreeSet::new();
-    files.retain(|file| {
-        let slice = (file.repo.clone(), file.path.clone(), file.slice);
-        let text = (file.repo.clone(), file.path.clone(), file.sha256.clone());
-        // An entry that is dropped keeps no other out.
-        let new = !slices.contains(&slice) && !texts.contains(&text);
-        new && slices.insert(slice) && texts.insert(text)
-    });
+    let mut held = BTreeSet::new();
+    files.retain(|file| held.insert((file.repo.clone(), file.path.clone())));
 }
 
 /// The packet's order: by slice, then rank, then path.
@@ -751,7 +559,7 @@ fn fit(
         .collect();
     take_once(&mut files, &direct, plan_given);
     // The packet rendered with no file, under a stand-in id.
-    let front = est_tokens(&packet.parts("pkt-00000000").concat()) + TOKEN_RESERVE;
+    let front = est_tokens(&packet.text("pkt-00000000")) + TOKEN_RESERVE;
     // What each file costs carried.
     let costs: Vec<u64> = files
         .iter()
@@ -913,98 +721,9 @@ fn resolve_items(
     Ok((resolved, restored))
 }
 
-/// The method of a design kind, before any file is read. A formulation has no
-/// method and does not look at the configured file.
-fn load_method(
-    env: &Env,
-    config: &Config,
-    admitted: &Admitted,
-    pinned: &[Pinned],
-    method: Method,
-    active_working: Option<&str>,
-    strict_clean: bool,
-) -> Result<Option<MethodText>, PacketError> {
-    let configured = match method {
-        Method::Off => return Ok(None),
-        Method::Required => privacy::method(config, admitted)?,
-    };
-    let Some(file) = configured else {
-        return Err(refuse(
-            "derivation method not configured: set derivation_method_file once derivation-method lands",
-        ));
-    };
-    let member = admitted.member(&file.repo).ok_or_else(|| {
-        refuse("derivation method not configured: its repository is not admitted on this cut")
-    })?;
-    let held = match pinned.iter().find(|repo| repo.name == file.repo) {
-        Some(repo) => repo.clone(),
-        None => admitted.pin_member(env, config, member, active_working)?,
-    };
-    if !held.has(&file.path) {
-        return Err(refuse(format!(
-            "derivation method not configured: its file is not tracked at the HEAD of {}",
-            file.repo
-        )));
-    }
-    let dirty = held.dirty.iter().any(|path| path == &file.path);
-    if dirty && strict_clean {
-        return Err(refuse(format!(
-            "the derivation method file of {} has uncommitted changes and --strict-clean is set",
-            file.repo
-        )));
-    }
-    let bytes = read_checked(member, &file.path)?;
-    Ok(Some(MethodText {
-        dirty,
-        repo: file.repo.clone(),
-        path: file.path.clone(),
-        commit: held.commit.clone(),
-        sha256: sha256_hex(&bytes),
-        text: String::from_utf8_lossy(&bytes).into_owned(),
-    }))
-}
-
-/// The names of the packet's parts: one packet file, or a numbered file each.
-fn part_names(id: &str, count: usize) -> Vec<String> {
-    if count == 1 {
-        vec![format!("{id}-packet.md")]
-    } else {
-        (1..=count)
-            .map(|number| format!("{id}-part{number}.md"))
-            .collect()
-    }
-}
-
-/// Write the cut's parts and its manifest, and give the manifest's path.
-fn write_cut(
-    out_dir: &Path,
-    manifests: &Path,
-    id: &str,
-    parts: &[String],
-    names: &[String],
-    manifest: &Value,
-) -> Result<PathBuf, PacketError> {
-    fs::create_dir_all(out_dir)
-        .and_then(|()| fs::create_dir_all(manifests))
-        .map_err(|error| {
-            PacketError::Failed(format!(
-                "the output directory cannot be made ({})",
-                error.kind().to_string().to_lowercase()
-            ))
-        })?;
-    for (text, part) in parts.iter().zip(names) {
-        ledger::write_whole(&out_dir.join(part), text.as_bytes())?;
-    }
-    let path = manifests.join(format!("{id}.json"));
-    let mut rendered = serde_json::to_string_pretty(manifest).expect("a manifest serializes");
-    rendered.push('\n');
-    ledger::write_whole(&path, rendered.as_bytes())?;
-    Ok(path)
-}
-
 impl Packet<'_> {
-    /// The cut's manifest, once its id and its parts' names are known.
-    fn manifest(&self, id: &str, names: &[String], notes: Option<&str>) -> Value {
+    /// The cut's manifest, once its id is known.
+    fn manifest(&self, id: &str, notes: Option<&str>) -> Value {
         let files: Vec<Value> = self
             .files
             .iter()
@@ -1013,8 +732,7 @@ impl Packet<'_> {
                     "repo": file.repo, "path": file.path, "commit": file.commit,
                     "sha256": file.sha256, "bytes": file.bytes,
                     "est_tokens": file.est_tokens(), "slice": file.slice.name(),
-                    "rank": file.rank, "reason": file.reason, "lines": file.lines,
-                    "dirty": file.dirty, "restored": file.restored,
+                    "rank": file.rank, "reason": file.reason, "restored": file.restored,
                 })
             })
             .collect();
@@ -1029,102 +747,36 @@ impl Packet<'_> {
                 )
             })
             .collect();
-        let method = self.method.map(|method| {
-            json!({"repo": method.repo, "path": method.path,
-                   "commit": method.commit, "sha256": method.sha256,
-                   "dirty": method.dirty})
-        });
         let left_out: Vec<Value> = self
             .left_out
             .iter()
             .map(|file| {
                 json!({
                     "repo": file.repo, "path": file.path, "slice": file.slice.name(),
-                    "rank": file.rank, "lines": file.lines,
-                    "est_tokens": file.est_tokens(),
+                    "rank": file.rank, "est_tokens": file.est_tokens(),
                 })
             })
             .collect();
         json!({
             "schema": 1, "packet": id, "cut_at": self.cut_at, "kind": self.kind.name(),
             "slug": self.scan.slug, "dest": self.dest, "dest_public": self.dest_public,
-            "pack_commit": self.pack_commit, "binary_commit": self.binary_commit,
-            "city_commit": self.scan.city_commit,
-            "packets_toml_sha256": self.scan.packets_toml_sha256,
-            "packets_toml_clean": self.scan.packets_toml_clean,
-            "out_of_reach_readers_detected": self.scan.out_of_reach_readers_detected,
-            "repos": repos, "method": method,
+            "binary_commit": self.binary_commit, "city_commit": self.scan.city_commit,
+            "packets_toml_sha256": self.scan.packets_toml_sha256, "repos": repos,
             "selector": self.selector.map_or(Value::Null, Readback::to_json),
-            "files": files, "parts": names, "notes": notes,
-            "left_out": left_out,
+            "files": files, "notes": notes, "left_out": left_out,
         })
-    }
-
-    /// The ledger's line: the manifest without its files, and the totals.
-    fn ledger_line(&self, manifest: &Value, manifest_path: &Path, first: &Path) -> Value {
-        let mut line = manifest.clone();
-        let object = line.as_object_mut().expect("a manifest is an object");
-        object.remove("files");
-        object.remove("left_out");
-        object.insert("left_out_count".into(), json!(self.left_out.len()));
-        object.insert("files_count".into(), json!(self.files.len()));
-        object.insert("bytes".into(), json!(self.bytes()));
-        object.insert("est_tokens".into(), json!(self.est_tokens()));
-        object.insert(
-            "private_repos".into(),
-            json!(
-                self.scan
-                    .repos
-                    .iter()
-                    .filter(|repo| !repo.public)
-                    .map(|repo| repo.name.as_str())
-                    .collect::<Vec<_>>()
-            ),
-        );
-        object.insert("manifest".into(), json!(manifest_path.to_string_lossy()));
-        object.insert("path".into(), json!(first.to_string_lossy()));
-        object.insert("status".into(), json!("cut"));
-        line
-    }
-
-    fn summary(
-        &self,
-        id: &str,
-        path: PathBuf,
-        manifest: PathBuf,
-        selector: &str,
-        warnings: Vec<String>,
-    ) -> Summary {
-        Summary {
-            id: id.to_string(),
-            path,
-            manifest,
-            files: self.files.len(),
-            est_tokens: self.est_tokens(),
-            bytes: self.bytes(),
-            repos: self
-                .scan
-                .repos
-                .iter()
-                .map(|repo| format!("{}@{}", repo.name, short(&repo.commit)))
-                .collect(),
-            selector: selector.to_string(),
-            boundary: self.scan.out_of_reach_readers_detected,
-            warnings,
-        }
     }
 }
 
-/// Run `assemble` and give the cut's summary.
-pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<Summary, PacketError> {
+/// Run `assemble` and give the lines of the cut's summary.
+pub fn run(
+    env: &Env,
+    city: &Path,
+    config: &Config,
+    args: &Args,
+) -> Result<Vec<String>, PacketError> {
     let mut scan = read_scan(&args.scan)?;
-    let kind = Kind::ALL
-        .into_iter()
-        .find(|kind| kind.name() == scan.kind)
-        .ok_or_else(|| {
-            PacketError::Failed("scan.json is not valid: its kind is not one of the four".into())
-        })?;
-    let row = *Matrix::load(&pack_dir(env)?)?.row(kind);
+    let kind = scan.kind;
     if scan.dest != args.dest {
         return Err(refuse("the scan's dest is not this cut's --dest"));
     }
@@ -1188,29 +840,21 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<Summa
         .map(|repo| config.target(&repo.name))
         .collect::<Result<Vec<_>, _>>()?;
     let admitted = privacy::admit(env, city, config, Some(&dest), &named, &args.allow_private)?;
-    let active = args.active_working.as_deref();
-    let pinned = repin(env, config, &admitted, &scan, active)?;
-    let (resolved, restored) = resolve_items(config, &admitted, &pinned, &scan, &plan)?;
-    let method = load_method(
+    let pinned = repin(
         env,
         config,
         &admitted,
-        &pinned,
-        row.method,
-        active,
-        args.strict_clean,
+        &scan,
+        args.active_working.as_deref(),
     )?;
-
-    let members: Vec<(&Member, &Pinned)> = pinned
-        .iter()
-        .filter_map(|repo| admitted.member(&repo.name).map(|member| (member, repo)))
+    let (resolved, restored) = resolve_items(config, &admitted, &pinned, &scan, &plan)?;
+    let items = resolved
+        .items
+        .into_iter()
+        .map(|item| (item, false))
+        .chain(restored.items.into_iter().map(|item| (item, true)))
         .collect();
-    let mut files = Vec::new();
-    for (items, was_restored) in [(&resolved.items, false), (&restored.items, true)] {
-        for item in items {
-            files.push(take(item, was_restored, &members, args.strict_clean)?);
-        }
-    }
+    let mut files = take(env, items, &pinned)?;
     for file in &mut files {
         file.reason = veil.template(&file.reason);
     }
@@ -1228,7 +872,6 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<Summa
         .map_err(|error| PacketError::Failed(format!("the clock: {error}")))?;
     let cut_at = now.to_string();
     let date = cut_at[..10].replace('-', "");
-    let pack = pack_commit(city, env);
     let name = scan
         .slug
         .as_deref()
@@ -1239,17 +882,14 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<Summa
         kind,
         dest: &args.dest,
         dest_public: dest.public,
-        pack_commit: &pack,
         binary_commit: crate::version::COMMIT,
         scan: &scan,
         question: &question,
         decisions_given: decisions_given.as_deref(),
         standing: &standing,
-        method: method.as_ref(),
         selector: args.readback.as_ref(),
         files: &[],
         left_out: &[],
-        max_file_bytes: args.max_file_bytes,
     };
     let (files, left_out) = fit(&packet, files, plan_given)?;
     let packet = Packet {
@@ -1257,30 +897,15 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<Summa
         left_out: &left_out,
         ..packet
     };
-    let dirty = files.iter().filter(|file| file.dirty).count()
-        + usize::from(method.as_ref().is_some_and(|method| method.dirty));
-    let mut warnings: Vec<String> = match dirty {
-        0 => Vec::new(),
-        count => vec![format!("{count} file(s) marked [dirty working tree]")],
-    };
+    let mut warnings = Vec::new();
     warnings.extend(args.readback.as_ref().and_then(Readback::warning));
     warnings.extend(unread_warning(&unread, &scan.repos));
     warnings.extend(size_warning(&left_out));
     let selector = match &args.readback {
         Some(readback) => readback.line(),
         None if plan_given => "a plan was given (its model is not checked here)".to_string(),
-        None => NO_SELECTOR.to_string(),
+        None => "none (--no-model)".to_string(),
     };
-    let out_dir = args.out.clone().unwrap_or_else(|| config.out_dir.clone());
-    let manifests = config.dir.join("manifests");
-
-    // Told before the ledger is touched, so a refusal writes nothing.
-    let count = packet.parts(&format!("pkt-{date}-{name}-000")).len();
-    if count > PACKET_FILES {
-        return Err(PacketError::Usage(format!(
-            "--max-file-bytes would cut the packet into {count} files, over the {PACKET_FILES} the app takes: give a larger one"
-        )));
-    }
 
     // Templated above; refused here, before anything is written, should a
     // name be left in the brief or anywhere in the manifest but a public
@@ -1293,23 +918,54 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<Summa
         .chain(scan.history.iter().flat_map(|entry| &entry.lines))
         .chain(unread.iter().map(|item| &item.pattern))
         .try_for_each(|text| veil.check(text))?;
-    let mut told = packet.manifest("", &[], notes.as_deref());
+    let mut told = packet.manifest("", notes.as_deref());
     for key in ["files", "left_out"] {
         for file in told[key].as_array_mut().into_iter().flatten() {
             file.as_object_mut().map(|file| file.remove("path"));
         }
     }
-    told.as_object_mut().map(|told| told.remove("method"));
     veil.check_value(&told)?;
 
+    let out_dir = args.out.clone().unwrap_or_else(|| config.out_dir.clone());
+    let manifests = config.dir.join("manifests");
     ledger::record(&config.dir, &date, &name, |id| {
-        let parts = packet.parts(id);
-        let names = part_names(id, parts.len());
-        let manifest = packet.manifest(id, &names, notes.as_deref());
-        let manifest_path = write_cut(&out_dir, &manifests, id, &parts, &names, &manifest)?;
-        let first = out_dir.join(&names[0]);
-        let line = packet.ledger_line(&manifest, &manifest_path, &first);
-        let summary = packet.summary(id, first, manifest_path, &selector, warnings);
+        fs::create_dir_all(&out_dir)
+            .and_then(|()| fs::create_dir_all(&manifests))
+            .map_err(|error| ledger::io_failure("the output directory cannot be made", &error))?;
+        let path = out_dir.join(format!("{id}-packet.md"));
+        ledger::write_whole(&path, packet.text(id).as_bytes())?;
+        let manifest = manifests.join(format!("{id}.json"));
+        let mut rendered = serde_json::to_string_pretty(&packet.manifest(id, notes.as_deref()))
+            .expect("a manifest serializes");
+        rendered.push('\n');
+        ledger::write_whole(&manifest, rendered.as_bytes())?;
+        let line = json!({"packet": id, "manifest": manifest, "path": path});
+        let repos: Vec<String> = scan
+            .repos
+            .iter()
+            .map(|repo| format!("{}@{}", repo.name, short(&repo.commit)))
+            .collect();
+        let summary = vec![
+            format!("packet: {id}"),
+            format!("path: {}", path.display()),
+            format!("manifest: {}", manifest.display()),
+            format!(
+                "files: {} (est. {} tokens, {} bytes)",
+                packet.files.len(),
+                packet.est_tokens(),
+                packet.bytes()
+            ),
+            format!("repos: {}", repos.join(", ")),
+            format!("selector: {selector}"),
+            format!(
+                "warnings: {}",
+                if warnings.is_empty() {
+                    "none".to_string()
+                } else {
+                    warnings.join("; ")
+                }
+            ),
+        ];
         Ok((summary, line))
     })
 }
@@ -1318,17 +974,15 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<Summa
 mod tests {
     use super::*;
 
-    fn taken(repo: &str, path: &str, slice: Slice, rank: u8, restored: bool) -> Taken {
+    fn taken(path: &str, slice: Slice, rank: u8, restored: bool) -> Taken {
         Taken {
-            repo: repo.into(),
+            repo: "r".into(),
             path: path.into(),
             slice,
             rank,
             reason: String::new(),
-            lines: None,
             restored,
             commit: "c".into(),
-            dirty: false,
             text: String::new(),
             bytes: 0,
             sha256: String::new(),
@@ -1336,22 +990,13 @@ mod tests {
     }
 
     #[test]
-    fn a_file_named_twice_in_a_slice_is_kept_once_at_its_lowest_rank() {
-        // The text stands for the lines taken.
-        let with = |path, slice, rank, restored, text: &str| Taken {
-            sha256: text.into(),
-            ..taken("r", path, slice, rank, restored)
-        };
+    fn a_file_named_twice_is_kept_once_at_its_lowest_rank() {
         let mut files = vec![
-            with("a.md", Slice::Rules, 2, false, "1-2"),
-            with("b.md", Slice::Rules, 2, false, "whole"),
-            with("c.md", Slice::Rules, 1, false, "whole"),
-            with("b.md", Slice::Rules, 1, true, "whole"),
-            with("a.md", Slice::ReadingList, 3, false, "whole"),
-            with("b.md", Slice::Rules, 1, false, "1-2"),
-            // Dropped from the rules, which leaves its text to the next slice.
-            with("c.md", Slice::Rules, 2, false, "3-4"),
-            with("c.md", Slice::ReadingList, 3, false, "3-4"),
+            taken("b.md", Slice::Rules, 2, false),
+            taken("c.md", Slice::Rules, 1, false),
+            taken("b.md", Slice::Rules, 1, true),
+            taken("a.md", Slice::ReadingList, 3, false),
+            taken("c.md", Slice::ReadingList, 3, false),
         ];
         take_once(&mut files, &BTreeSet::new(), true);
         in_packet_order(&mut files);
@@ -1363,60 +1008,10 @@ mod tests {
             got,
             vec![
                 ("a.md", Slice::ReadingList, 3, false),
-                ("c.md", Slice::ReadingList, 3, false),
-                ("b.md", Slice::Rules, 1, false),
+                ("b.md", Slice::Rules, 1, true),
                 ("c.md", Slice::Rules, 1, false),
-                ("a.md", Slice::Rules, 2, false),
             ]
         );
-    }
-
-    #[test]
-    fn a_range_is_one_based_and_inclusive() {
-        assert_eq!(parse_range("2-3", "r").unwrap(), (2, 3));
-        assert_eq!(parse_range("1-1", "r").unwrap(), (1, 1));
-        for bad in ["0-2", "3-2", "x", "1-", "-2", "1-x", "1 -2", "1-2-3", ""] {
-            assert_eq!(parse_range(bad, "r").unwrap_err().exit_code(), 1, "{bad}");
-        }
-    }
-
-    #[test]
-    fn lines_are_cut_whole_and_clipped_at_the_end() {
-        let text = b"one\ntwo\nthree\nfour";
-        assert_eq!(lines_of(text, 2, 3, "r").unwrap(), b"two\nthree\n");
-        assert_eq!(lines_of(text, 3, 99, "r").unwrap(), b"three\nfour");
-        assert_eq!(lines_of(text, 5, 6, "r").unwrap_err().exit_code(), 1);
-    }
-
-    #[test]
-    fn the_summary_is_eight_labeled_lines() {
-        let summary = Summary {
-            id: "pkt-1".into(),
-            path: "/p".into(),
-            manifest: "/m".into(),
-            files: 2,
-            est_tokens: 5,
-            bytes: 20,
-            repos: vec!["a@1234567".into(), "b@7654321".into()],
-            selector: NO_SELECTOR.into(),
-            boundary: true,
-            warnings: Vec::new(),
-        };
-        let lines = summary.lines();
-        let labels: Vec<&str> = lines
-            .iter()
-            .map(|line| line.split(':').next().unwrap())
-            .collect();
-        assert_eq!(
-            labels,
-            [
-                "packet", "path", "manifest", "files", "repos", "selector", "boundary", "warnings"
-            ]
-        );
-        assert_eq!(lines[3], "files: 2 (est. 5 tokens, 20 bytes)");
-        assert_eq!(lines[4], "repos: a@1234567, b@7654321");
-        assert!(lines[6].contains("details withheld"));
-        assert_eq!(lines[7], "warnings: none");
     }
 
     #[test]

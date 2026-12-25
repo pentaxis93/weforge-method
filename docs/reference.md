@@ -339,20 +339,19 @@ from, with `weforge-packet`, run as `gc weforge-method packet`
 A design derived in the city has no packet, since its designer reads the
 repositories itself. The program's mechanics, which pin each repository's
 commit, inventory its tracked files, pair a rule with its enforcer, find the
-readers of a renamed name, carry the standing
-decisions whole with store IDs redacted, gate every file by default-deny and
-write the packet, its manifest and a ledger line, run without a model. One
+readers of a renamed name in the repositories the cut may read, carry the standing
+decisions whole with store IDs redacted, gate every file by default-deny, read
+each from the pinned commit, and write the packet, its manifest and a ledger
+line, run without a model. One
 read-only selector, on the model the city's `capacity.toml` gives the `research`
 kind and run in a staged workspace on a read-confined harness, does the judgment.
 A packet is held to the size its reader takes, and names what it leaves out
 ([ADR 0063](adr/0063-a-packet-is-held-to-the-size-its-reader-takes-and-names-what-it-leaves-out.md)).
-`packet audit`, `packet miss` and `packet stats` count what a packet left out
-apart from what it carried for nothing, and `packet miss close` closes a miss as
-fixed only on a checked rerun or a passing test. The skill `weforge-method.packet`
-says how a packet is cut and its misses are counted, and the
-[command's help](../commands/packet/help.md) holds the acts and exit codes. The
-city's `packets.toml` holds its repositories, their privacy and the file the
-derivation method is read from.
+A design's packet carries the derivation method as the program's build ships it.
+The skill `weforge-method.packet` says how a packet is cut and what is done when
+one left something out, and the [command's help](../commands/packet/help.md)
+holds the acts and exit codes. The city's `packets.toml` holds its repositories
+and their privacy.
 
 The liaison keeps a notebook of its own: a git repository of markdown notes on
 the city's host, outside every checkout so that no patch can carry it. It may

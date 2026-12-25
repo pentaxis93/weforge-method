@@ -21,11 +21,10 @@ use super::deps;
 use super::git::git;
 use super::glob::Glob;
 use super::inventory::Pinned;
-use super::matrix::{Deps, Kind, Matrix, ReadingLists, Rules as RulesStep};
 use super::privacy::{self, Member};
 use super::redact::{self, Redactor};
 use super::rules::{self, RulePair};
-use super::{Env, PacketError};
+use super::{Env, Kind, PacketError};
 use crate::clock::Utc;
 
 /// What a cut asks `scan` for.
@@ -41,15 +40,6 @@ pub struct Args {
     /// The question brief's file, or `-` for standard input.
     pub question: PathBuf,
     pub out: Option<PathBuf>,
-}
-
-pub(super) fn pack_dir(env: &Env) -> Result<PathBuf, PacketError> {
-    env.get(OsStr::new("WEFORGE_PACK_DIR"))
-        .filter(|dir| !dir.is_empty())
-        .map(PathBuf::from)
-        .ok_or_else(|| {
-            PacketError::Usage("the pack's directory is not known: set WEFORGE_PACK_DIR".into())
-        })
 }
 
 pub(super) fn read_question(question: &Path) -> Result<String, PacketError> {
@@ -146,14 +136,12 @@ impl Direct {
 
 /// Run `scan` and give the path of the `scan.json` it wrote.
 pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<PathBuf, PacketError> {
-    let matrix = Matrix::load(&pack_dir(env)?)?;
-    let row = *matrix.row(args.kind);
-    let patterns = if row.deps == Deps::Off {
-        Vec::new()
-    } else {
+    let patterns = if args.kind.searches_names() {
         args.patterns.clone()
+    } else {
+        Vec::new()
     };
-    if row.deps == Deps::Required && patterns.is_empty() {
+    if args.kind.needs_names() && patterns.is_empty() {
         return Err(PacketError::Usage(format!(
             "a {} cut needs the names it changes: give --rename or --symbol",
             args.kind.name()
@@ -182,17 +170,15 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<PathB
     let mut rule_pairs: Vec<(String, RulePair)> = Vec::new();
     let mut adrs: Vec<(String, Adr)> = Vec::new();
     for repo in &pinned {
-        if row.rules == RulesStep::Required {
-            let found = rules::find(env, repo)?;
-            for document in &found.documents {
-                direct.hit(config, &repo.name, document, "rules", "rule document");
+        let found = rules::find(env, repo)?;
+        for document in &found.documents {
+            direct.hit(config, &repo.name, document, "rules", "rule document");
+        }
+        for pair in found.pairs {
+            for (path, hop) in &pair.enforcers {
+                direct.hit(config, &repo.name, path, "enforcing-code", hop.why());
             }
-            for pair in found.pairs {
-                for (path, hop) in &pair.enforcers {
-                    direct.hit(config, &repo.name, path, "enforcing-code", hop.why());
-                }
-                rule_pairs.push((repo.name.clone(), pair));
-            }
+            rule_pairs.push((repo.name.clone(), pair));
         }
         for adr in adr::index(env, repo)? {
             adrs.push((repo.name.clone(), adr));
@@ -200,41 +186,39 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<PathB
     }
 
     let mut reading_lists = Vec::new();
-    if row.reading_lists != ReadingLists::Off {
-        for repo in &pinned {
-            let Some(paths) = config
-                .repos
-                .get(&repo.name)
-                .and_then(|entry| entry.reading_lists.get(args.kind.name()))
-            else {
-                continue;
-            };
-            for path in paths {
-                if !repo.has(path) {
-                    return Err(PacketError::Refused(format!(
-                        "reading-list entry point not tracked in {}: {path}",
-                        repo.name
-                    )));
-                }
-                direct.hit(
-                    config,
-                    &repo.name,
-                    path,
-                    "reading-list",
-                    "reading-list entry point",
-                );
-                reading_lists.push(json!({"repo": repo.name, "path": path}));
+    for repo in &pinned {
+        let Some(paths) = config
+            .repos
+            .get(&repo.name)
+            .and_then(|entry| entry.reading_lists.get(args.kind.name()))
+        else {
+            continue;
+        };
+        for path in paths {
+            if !repo.has(path) {
+                return Err(PacketError::Refused(format!(
+                    "reading-list entry point not tracked in {}: {path}",
+                    repo.name
+                )));
             }
-        }
-        if row.reading_lists == ReadingLists::Required && reading_lists.is_empty() {
-            return Err(PacketError::Refused(format!(
-                "no reading list is configured for {} in the repositories of this cut",
-                args.kind.name()
-            )));
+            direct.hit(
+                config,
+                &repo.name,
+                path,
+                "reading-list",
+                "reading-list entry point",
+            );
+            reading_lists.push(json!({"repo": repo.name, "path": path}));
         }
     }
+    if args.kind.needs_reading_list() && reading_lists.is_empty() {
+        return Err(PacketError::Refused(format!(
+            "no reading list is configured for {} in the repositories of this cut",
+            args.kind.name()
+        )));
+    }
 
-    // The paths whose history a `git_log` row records, by repository.
+    // The paths whose history is recorded, by repository.
     let mut logged: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
 
     let readers = deps::search(
@@ -273,7 +257,7 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<PathB
         logged.entry(repo.name.clone()).or_default().extend(named);
     }
     let mut history: Vec<(String, Vec<String>)> = Vec::new();
-    if row.git_log {
+    if args.kind.reads_history() {
         for (name, paths) in &logged {
             let (Some(member), false) = (admitted.member(name), paths.is_empty()) else {
                 continue;
@@ -352,15 +336,6 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<PathB
         .to_string();
     let decisions_name = format!("{stem}.standing-decisions.md");
 
-    let clean = config.source == city.join("packets.toml")
-        && git(
-            env,
-            city,
-            &["status", "--porcelain", "--", "packets.toml"],
-            None,
-            &[128],
-        )
-        .is_ok_and(|status| status.code == 0 && status.stdout.is_empty());
     // The cut's repositories, and each other one that holds a dependency hit,
     // pinned at the commit the hit was read at; by name.
     let mut repos: Vec<(&str, Value)> = pinned
@@ -375,7 +350,6 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<PathB
                     "commit": repo.commit,
                     "public": !member.private,
                     "target": member.target,
-                    "dirty": repo.dirty,
                     "files": repo.files.len(),
                 }),
             )
@@ -391,7 +365,6 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<PathB
         "dest_public": dest.public,
         "city_commit": city_commit(city, env),
         "packets_toml_sha256": config.sha256,
-        "packets_toml_clean": clean,
         "repos": repos,
         "direct": direct.to_json(&veil),
         "rule_pairs": rule_pairs
@@ -416,7 +389,6 @@ pub fn run(env: &Env, city: &Path, config: &Config, args: &Args) -> Result<PathB
             .collect::<Vec<_>>(),
         "history": history,
         "decisions": decisions_name,
-        "out_of_reach_readers_detected": readers.out_of_reach,
     });
 
     let cannot = |error: std::io::Error| {

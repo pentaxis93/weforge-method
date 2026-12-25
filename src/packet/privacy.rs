@@ -8,16 +8,20 @@
 //! the pinned inventory, and two kinds of path are refused whatever the
 //! configuration says: those the built-in secret patterns name (`unconditional`)
 //! and those inside a place the cut must never read, namely a `never_include`
-//! path, the liaison's notebook and the liaison's store (`Places`). A refusal's
+//! path, the liaison's notebook and the liaison's store (`places`). A refusal's
 //! message names the repository and the rule, never a private path.
 
-use std::ffi::OsStr;
-use std::path::{Path, PathBuf};
+use std::ffi::{OsStr, OsString};
+use std::fs;
+use std::io::ErrorKind;
+use std::os::unix::ffi::OsStringExt;
+use std::path::{Component, Path, PathBuf};
 
 use regex::Regex;
 use serde_json::Value;
 
 use super::config::{ALLOW_LISTED_FILE, Classified, Config, Dest, Repo};
+use super::git::git;
 use super::inventory::{Pinned, Reach};
 use super::selection::{Selection, Slice};
 use super::{Env, PacketError};
@@ -170,7 +174,7 @@ impl Veil {
 /// patterns name: a segment `.env` or beginning `.env.`, a name ending `.key`,
 /// `.pem` or `_rsa`, or a path holding `/run/secrets` or
 /// `antigravity-oauth-token`. It holds whatever `packets.toml` says. The
-/// places the cut must not read are `Places`, which need the city and the
+/// places the cut must not read are `places`, which need the city and the
 /// environment.
 pub fn unconditional(path: &str) -> bool {
     let lower = path.to_lowercase();
@@ -190,89 +194,110 @@ pub fn unconditional(path: &str) -> bool {
     format!("/{lower}").contains("/run/secrets") || lower.contains("antigravity-oauth-token")
 }
 
-/// `path` made canonical as far as it exists: the deepest existing ancestor is
-/// canonicalized and the remaining components are joined on, so a place that is
-/// not on disk (yet) still compares by its real location.
-pub fn lenient_canonical(path: &Path) -> PathBuf {
-    let mut rest = Vec::new();
-    let mut ancestor = path;
-    loop {
-        if let Ok(canonical) = ancestor.canonicalize() {
-            return rest
-                .iter()
-                .rev()
-                .fold(canonical, |whole, part| whole.join(part));
-        }
-        match (ancestor.parent(), ancestor.file_name()) {
-            (Some(parent), Some(name)) => {
-                rest.push(name.to_os_string());
-                ancestor = parent;
-            }
-            _ => return path.to_path_buf(),
-        }
-    }
+/// Whether `path` is written as the directory it names: absolute, with no `..`
+/// and through no symbolic link. What is not on disk holds no link.
+fn is_plain(path: &Path) -> bool {
+    path.is_absolute()
+        && !path.components().any(|part| part == Component::ParentDir)
+        && path
+            .ancestors()
+            .all(|above| match above.symlink_metadata() {
+                Ok(found) => !found.is_symlink(),
+                Err(error) => {
+                    matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory)
+                }
+            })
 }
 
-/// The places a cut must never read, as canonical paths: every `never_include`
-/// path, the liaison's notebook and the liaison's store.
-#[derive(Debug, Clone)]
-pub struct Places(Vec<PathBuf>);
+/// The directories a cut never reads: every `never_include` path, the liaison's
+/// notebook and the liaison's store. A cut reads committed files, so a place is
+/// matched by its path alone, and one that is not plain is refused: following it
+/// through the working tree could move it off the files the commit holds there.
+///
+/// The notebook is `WEFORGE_LIAISON_NOTEBOOK` when it is set, else
+/// `${XDG_STATE_HOME:-$HOME/.local/state}/weforge-method/<city's basename>/liaison-notebook`;
+/// the store is `<city>/.gc/weforge-liaison/`.
+fn places(env: &Env, city: &Path, config: &Config) -> Result<Vec<PathBuf>, PacketError> {
+    let set = |name: &str| {
+        env.get(OsStr::new(name))
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from)
+    };
+    let city = fs::canonicalize(city).unwrap_or_else(|_| city.to_path_buf());
+    let notebook = match set("WEFORGE_LIAISON_NOTEBOOK") {
+        Some(notebook) => notebook,
+        None => set("XDG_STATE_HOME")
+            .or_else(|| set("HOME").map(|home| home.join(".local/state")))
+            .ok_or_else(|| {
+                PacketError::Usage("the liaison's notebook place is not known: set HOME".into())
+            })?
+            .join("weforge-method")
+            .join(city.file_name().unwrap_or_default())
+            .join("liaison-notebook"),
+    };
 
-impl Places {
-    /// The places for a cut in `city`. The notebook is
-    /// `WEFORGE_LIAISON_NOTEBOOK` when it is set, else
-    /// `${XDG_STATE_HOME:-$HOME/.local/state}/weforge-method/<city's basename>/liaison-notebook`;
-    /// the store is `<city>/.gc/weforge-liaison/`.
-    pub fn new(env: &Env, city: &Path, config: &Config) -> Result<Places, PacketError> {
-        let set = |name: &str| {
-            env.get(OsStr::new(name))
-                .filter(|value| !value.is_empty())
-                .map(PathBuf::from)
-        };
-        let city = lenient_canonical(city);
-        let notebook = match set("WEFORGE_LIAISON_NOTEBOOK") {
-            Some(notebook) => notebook,
-            None => {
-                let state = set("XDG_STATE_HOME")
-                    .or_else(|| set("HOME").map(|home| home.join(".local/state")))
-                    .ok_or_else(|| {
-                        PacketError::Usage(
-                            "the liaison's notebook place is not known: set HOME".into(),
-                        )
-                    })?;
-                state
-                    .join("weforge-method")
-                    .join(city.file_name().unwrap_or_default())
-                    .join("liaison-notebook")
+    let mut written: Vec<(String, PathBuf)> = config
+        .never_include
+        .iter()
+        .enumerate()
+        .map(|(at, path)| {
+            let what = format!("never_include entry {} of packets.toml", at + 1);
+            (what, path.clone())
+        })
+        .collect();
+    written.push((
+        "the liaison's notebook (WEFORGE_LIAISON_NOTEBOOK, XDG_STATE_HOME or HOME)".into(),
+        notebook,
+    ));
+    written.push((
+        "the liaison's store, .gc/weforge-liaison in the city,".into(),
+        city.join(".gc/weforge-liaison"),
+    ));
+    written
+        .into_iter()
+        .map(|(what, path)| {
+            // Without a trailing slash, which would follow a last link.
+            let path: PathBuf = path.components().collect();
+            if is_plain(&path) {
+                Ok(path)
+            } else {
+                Err(refuse(format!(
+                    "{what} must be an absolute path with no `..` and no symbolic link in it"
+                )))
             }
+        })
+        .collect()
+}
+
+/// Every directory `member`'s repository is checked out in: a place under any
+/// of them names committed files of all. The configured path must be one, so
+/// that the commit's paths are relative to it.
+fn checkouts(env: &Env, member: &Member) -> Result<Vec<PathBuf>, PacketError> {
+    let list = git(
+        env,
+        &member.path,
+        &["worktree", "list", "--porcelain", "-z"],
+        None,
+        &[],
+    )?;
+    let checkouts: Vec<PathBuf> = list
+        .stdout
+        .split(|&byte| byte == 0)
+        .filter_map(|line| line.strip_prefix(b"worktree "))
+        .map(|path| OsString::from_vec(path.to_vec()).into())
+        .collect();
+    if fs::canonicalize(&member.path).is_ok_and(|path| checkouts.contains(&path)) {
+        Ok(checkouts)
+    } else {
+        let table = if member.private {
+            "privacy.app_reachable"
+        } else {
+            "repos"
         };
-        let mut places: Vec<PathBuf> = config
-            .never_include
-            .iter()
-            .map(|path| lenient_canonical(path))
-            .collect();
-        places.push(lenient_canonical(&notebook));
-        places.push(lenient_canonical(&city.join(".gc/weforge-liaison")));
-        Ok(Places(places))
-    }
-
-    /// Whether `path` is one of the places or inside one.
-    pub fn covers(&self, path: &Path) -> bool {
-        let path = lenient_canonical(path);
-        self.0.iter().any(|place| path.starts_with(place))
-    }
-
-    /// The places that lie inside the repository at `repo`, as repository-
-    /// relative paths. A repository that is itself inside a place is refused by
-    /// `admit` before this is asked.
-    pub fn inside(&self, repo: &Path) -> Vec<String> {
-        let repo = lenient_canonical(repo);
-        self.0
-            .iter()
-            .filter_map(|place| place.strip_prefix(&repo).ok())
-            .filter(|rest| !rest.as_os_str().is_empty())
-            .map(|rest| rest.to_string_lossy().into_owned())
-            .collect()
+        Err(refuse(format!(
+            "{table}.{}.path of packets.toml is not the root of a checkout",
+            member.name
+        )))
     }
 }
 
@@ -288,6 +313,8 @@ pub struct Member {
     /// In the cut's target set: named, or `always`. Every other admitted
     /// repository may be searched for dependency hits but is not scanned.
     pub in_cut: bool,
+    /// The places that lie inside the repository, as its commit spells them.
+    pub withheld: Vec<PathBuf>,
 }
 
 /// What a cut may read, as `admit` decided it.
@@ -298,7 +325,6 @@ pub struct Admitted {
     pub dest: Option<Dest>,
     /// Every admitted repository, in name order.
     pub members: Vec<Member>,
-    places: Places,
 }
 
 impl Admitted {
@@ -341,25 +367,19 @@ impl Admitted {
             Reach::Public
         };
         let mut repo = Pinned::read(env, &member.name, &member.path, &reach)?;
-        repo.drop_under(&self.places.inside(&member.path));
+        repo.drop_under(&member.withheld);
         Ok(repo)
     }
 
-    /// Whether `path` is one of the places a cut must never read, or inside one.
-    pub fn covers(&self, path: &Path) -> bool {
-        self.places.covers(path)
-    }
-
     /// The rule that refuses `path` of `member`, if one does.
-    pub(super) fn forbidden(&self, member: &Member, path: &str) -> Option<&'static str> {
+    fn forbidden(&self, member: &Member, path: &str) -> Option<&'static str> {
         if unconditional(path) {
             return Some("a built-in secret pattern");
         }
-        let inside = self.places.inside(&member.path);
-        let here = Path::new(path);
-        inside
+        member
+            .withheld
             .iter()
-            .any(|place| here.starts_with(place))
+            .any(|place| Path::new(path).starts_with(place))
             .then_some("a never-included place, the notebook or the liaison's store")
     }
 }
@@ -380,7 +400,7 @@ pub fn admit(
     targets: &[Repo],
     allow_private: &[String],
 ) -> Result<Admitted, PacketError> {
-    let places = Places::new(env, city, config)?;
+    let places = places(env, city, config)?;
     if !allow_private.is_empty() && dest.is_none_or(|dest| dest.public) {
         return Err(refuse(
             "--allow-private is refused when --dest is public: the output lands in public text",
@@ -413,6 +433,7 @@ pub fn admit(
                 private,
                 target: true,
                 in_cut: true,
+                withheld: Vec::new(),
             },
         );
     }
@@ -430,11 +451,12 @@ pub fn admit(
                 private: true,
                 target: true,
                 in_cut: true,
+                withheld: Vec::new(),
             },
         );
     }
-    // Every public repository is admitted: a dependency hit or the method's
-    // file may lie outside the targets. Only the target set is scanned.
+    // Every public repository is admitted: a dependency hit may lie
+    // outside the targets. Only the target set is scanned.
     for (name, entry) in &config.repos {
         if entry.public && !members.contains_key(name) {
             members.insert(
@@ -445,100 +467,31 @@ pub fn admit(
                     private: false,
                     target: false,
                     in_cut: entry.always,
+                    withheld: Vec::new(),
                 },
             );
         }
     }
 
-    for member in members.values() {
-        if places.covers(&member.path) {
-            return Err(refuse(format!(
-                "configured repository {} is inside a never-included place",
-                member.name
-            )));
+    for member in members.values_mut() {
+        for checkout in checkouts(env, member)? {
+            for place in &places {
+                if checkout.starts_with(place) {
+                    return Err(refuse(format!(
+                        "configured repository {} is inside a never-included place",
+                        member.name
+                    )));
+                }
+                if let Ok(rest) = place.strip_prefix(&checkout) {
+                    member.withheld.push(rest.to_path_buf());
+                }
+            }
         }
     }
     Ok(Admitted {
         dest: dest.cloned(),
         members: members.into_values().collect(),
-        places,
     })
-}
-
-/// The derivation method's file.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct MethodFile {
-    pub repo: String,
-    /// Relative to the repository.
-    pub path: String,
-    pub file: PathBuf,
-}
-
-/// The derivation method's file, `None` when `packets.toml` sets none. It is
-/// refused (exit `3`) unless its repository is configured and admitted on this
-/// cut and the file passes the unconditional checks.
-pub fn method(config: &Config, admitted: &Admitted) -> Result<Option<MethodFile>, PacketError> {
-    let Some(file) = &config.derivation_method_file else {
-        return Ok(None);
-    };
-    let whole = lenient_canonical(file);
-    let configured = config
-        .repos
-        .iter()
-        .map(|(name, entry)| (name, &entry.path))
-        .chain(
-            config
-                .app_reachable
-                .iter()
-                .map(|(name, entry)| (name, &entry.path)),
-        );
-    // The deepest repository holding the file, so a repository nested in
-    // another is never attributed to its parent.
-    let found = configured
-        .filter_map(|(name, path)| {
-            let root = lenient_canonical(path);
-            let rest = whole.strip_prefix(&root).ok()?;
-            (!rest.as_os_str().is_empty()).then(|| {
-                (
-                    root.components().count(),
-                    name,
-                    rest.to_string_lossy().into_owned(),
-                )
-            })
-        })
-        .max_by_key(|(depth, _, _)| *depth)
-        .map(|(_, name, rest)| (name, rest));
-    let not_set = "derivation method not configured";
-    let Some((repo, path)) = found else {
-        return Err(refuse(format!(
-            "{not_set}: derivation_method_file is not in a repository of packets.toml"
-        )));
-    };
-    let Some(member) = admitted.member(repo) else {
-        return Err(refuse(format!(
-            "{not_set}: its repository {repo} is not admitted on this cut"
-        )));
-    };
-    if let Some(rule) = admitted.forbidden(member, &path) {
-        return Err(refuse(format!(
-            "{not_set}: the file in {repo} is refused by {rule}"
-        )));
-    }
-    if member.private
-        && !config.app_reachable[&member.name]
-            .allow
-            .iter()
-            .any(|allow| allow.glob.is_match(&path))
-    {
-        return Err(refuse(format!(
-            "{not_set}: the file in {repo} is outside its allow-list"
-        )));
-    }
-    Ok(Some(MethodFile {
-        repo: repo.clone(),
-        path,
-        file: file.clone(),
-    }))
 }
 
 /// An item of the plan after its glob is expanded and its checks passed.
@@ -550,7 +503,6 @@ pub struct Resolved {
     pub rank: u8,
     /// The reason the packet gives, after `reason`.
     pub reason: String,
-    pub lines: Option<String>,
 }
 
 /// Whether `path` holds a character class, which a glob here does not have:
@@ -685,7 +637,6 @@ pub fn resolve(
                 slice: item.slice,
                 rank: item.rank,
                 reason: reason(config, &member.name, item.slice.name(), path, &item.reason),
-                lines: item.lines.clone(),
             });
         }
     }
@@ -722,9 +673,6 @@ pub fn reason(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::ffi::OsString;
-    use std::fs;
-    use std::os::unix::fs::symlink;
 
     #[test]
     fn the_secret_patterns_refuse_what_they_name() {
@@ -760,84 +708,5 @@ mod tests {
         ] {
             assert!(!unconditional(path), "{path} passes");
         }
-    }
-
-    #[test]
-    fn a_path_that_does_not_exist_is_made_canonical_by_its_ancestor() {
-        let dir = tempfile::tempdir().unwrap();
-        let real = dir.path().canonicalize().unwrap();
-        let link = dir.path().join("link");
-        std::os::unix::fs::symlink(&real, &link).unwrap();
-        assert_eq!(
-            lenient_canonical(&link.join("a/b/c")),
-            real.join("a/b/c"),
-            "the existing ancestor is resolved, the rest joined on"
-        );
-        assert_eq!(lenient_canonical(&real), real);
-    }
-
-    fn places(entries: &[PathBuf]) -> Places {
-        Places(entries.iter().map(|path| lenient_canonical(path)).collect())
-    }
-
-    #[test]
-    fn a_place_covers_itself_and_what_is_inside_it_though_it_is_not_on_disk() {
-        let dir = tempfile::tempdir().unwrap();
-        let place = dir.path().join("not/yet/made");
-        let places = places(std::slice::from_ref(&place));
-        assert!(places.covers(&place));
-        assert!(places.covers(&place.join("deep/file.md")));
-        assert!(!places.covers(&dir.path().join("not/yet/other")));
-        assert!(!places.covers(&dir.path().join("not/yet/made-too")));
-    }
-
-    fn places_for(city: &Path, home: &Path) -> Places {
-        fs::write(city.join("packets.toml"), "dir = \"/l\"\n").unwrap();
-        let config = Config::load(city, None).unwrap();
-        let env: Env = [(OsString::from("HOME"), home.as_os_str().to_os_string())].into();
-        Places::new(&env, city, &config).unwrap()
-    }
-
-    #[test]
-    fn the_liaisons_store_is_canonical_though_it_is_a_link_or_not_on_disk() {
-        let root = tempfile::tempdir().unwrap();
-        let real = root.path().canonicalize().unwrap();
-        let home = real.join("home");
-
-        // The store is not on disk yet: the place still refuses.
-        let bare = real.join("bare-city");
-        fs::create_dir(&bare).unwrap();
-        let places = places_for(&bare, &home);
-        assert!(places.covers(&bare.join(".gc/weforge-liaison/queue.md")));
-
-        // The store is a symbolic link: its real target is refused too.
-        let city = real.join("city");
-        let elsewhere = real.join("elsewhere");
-        fs::create_dir_all(city.join(".gc")).unwrap();
-        fs::create_dir(&elsewhere).unwrap();
-        symlink(&elsewhere, city.join(".gc/weforge-liaison")).unwrap();
-        let places = places_for(&city, &home);
-        assert!(places.covers(&elsewhere));
-        assert!(places.covers(&elsewhere.join("queue.md")));
-
-        // `.gc` itself is a symbolic link.
-        let city = real.join("city-two");
-        let moved = real.join("moved-gc");
-        fs::create_dir(&city).unwrap();
-        fs::create_dir_all(moved.join("weforge-liaison")).unwrap();
-        symlink(&moved, city.join(".gc")).unwrap();
-        let places = places_for(&city, &home);
-        assert!(places.covers(&moved.join("weforge-liaison")));
-        assert!(!places.covers(&moved.join("other")));
-    }
-
-    #[test]
-    fn the_places_inside_a_repository_are_given_relative_to_it() {
-        let dir = tempfile::tempdir().unwrap();
-        let repo = dir.path().join("repo");
-        fs::create_dir(&repo).unwrap();
-        let places = places(&[repo.join("notes/private"), dir.path().join("elsewhere")]);
-        assert_eq!(places.inside(&repo), ["notes/private"]);
-        assert!(places.inside(&dir.path().join("other")).is_empty());
     }
 }

@@ -139,8 +139,9 @@ natural point of the conversation, so that your reading can be corrected.
 - You write a feature's handover, with `weforge-method.handover`, when an item is
   solid, and mail the Mayor that the feature is ready to open.
 - You cut the packets of the daily circle's formulations outside your own
-  context, with `weforge-method.packet`, and record the misses their review
-  finds. A feature design's packet is its brainstorm hand's to cut.
+  context, with `weforge-method.packet`, and file with the Mayor what their
+  review finds a packet left out. A feature design's packet is its brainstorm
+  hand's to cut.
 - You approve the finished spec that a feature's brainstorm hand sends you. Read
   it at the commit the mail names, with the triage, and weigh them as part 5 of
   `weforge-method.derivation` says, for discernment and for public text. Then

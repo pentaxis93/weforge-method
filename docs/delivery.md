@@ -31,7 +31,9 @@ installed build from `/run/current-system/sw/bin/weforge-forge --version`,
 Babbie's system profile, and never from a `PATH` that an order's override sets.
 The programs are the head's when nothing differs between the installed commit
 and the head under `src/`, `Cargo.toml`, `Cargo.lock`, `flake.nix`,
-`flake.lock`, `nix/` and `rust-toolchain.toml`, the constant `PROGRAM_PATHS` in
+`flake.lock`, `nix/`, `rust-toolchain.toml`, and the two skill files the packet
+program compiles in, `skills/derivation/SKILL.md` and
+`skills/packet/selection-rules.md`: the constant `PROGRAM_PATHS` in
 `src/pin.rs`. A build that prints no commit differs.
 
 ### Procedure

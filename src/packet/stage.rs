@@ -19,13 +19,14 @@ use serde::Deserialize;
 use super::assemble::Workdir;
 use super::config::Config;
 use super::inventory::Entry;
-use super::matrix::{Kind, Matrix};
 use super::privacy::{self, Admitted};
-use super::scan::pack_dir;
-use super::{Env, PacketError};
+use super::{Env, Kind, PacketError};
 
 /// The directory of the program's own inputs inside the workspace.
 pub const INPUTS: &str = "_packet";
+
+/// The rules the selector follows.
+const RULES: &str = include_str!("../../skills/packet/selection-rules.md");
 
 /// What a cut gives the workspace, besides `scan.json`'s repositories.
 pub struct Inputs<'a> {
@@ -60,7 +61,7 @@ struct ScanHit {
 /// The parts of `scan.json` the workspace is made from.
 #[derive(Deserialize)]
 struct ScanLite {
-    kind: String,
+    kind: Kind,
     repos: Vec<ScanRepo>,
     direct: Vec<ScanHit>,
 }
@@ -123,8 +124,7 @@ fn readme(kind: Kind, dest: &str, repos: &[String]) -> String {
          they were read at, the `direct` hits the program keeps whatever you choose, \
          the rule pairs, the reading lists, the ADRs and their links, and the history.\n\
          - `{INPUTS}/selection-rules.md`: the rules you follow, and the shape of the \
-         selection.\n\
-         - `{INPUTS}/matrix-row.toml`: the steps the question's kind takes.\n\n\
+         selection.\n\n\
          The cut's kind is `{}`; its destination is `{dest}`. Every other directory is \
          a repository, `<repository>/<path>`, with its tracked files at the pinned \
          commit: {}.\n\
@@ -150,21 +150,6 @@ pub fn make(
         ))
     })?;
     let scan: ScanLite = serde_json::from_slice(&text).map_err(|error| bad(error.to_string()))?;
-    let kind = Kind::ALL
-        .into_iter()
-        .find(|kind| kind.name() == scan.kind)
-        .ok_or_else(|| bad("its kind is not one of the four".into()))?;
-    let matrix = Matrix::load(&pack_dir(env)?)?;
-    let rules = fs::read(pack_dir(env)?.join("skills/packet/selection-rules.md")).map_err(
-        |error| {
-            PacketError::Usage(format!(
-                "the selection rules, skills/packet/selection-rules.md in the pack, cannot be read ({})",
-                error.kind().to_string().to_lowercase()
-            ))
-        },
-    )?;
-    let row = toml::to_string(matrix.row(kind)).expect("a row serializes");
-
     // What the cut may read, admitted again, and each repository read at the
     // commit the scan pinned.
     let dest = config.dest(inputs.dest);
@@ -216,16 +201,11 @@ pub fn make(
         write_file(root, &own("operator-decisions.md"), decisions.as_bytes())?;
     }
     write_file(root, &own("scan.json"), &text)?;
-    write_file(root, &own("selection-rules.md"), &rules)?;
-    write_file(
-        root,
-        &own("matrix-row.toml"),
-        format!("kind = \"{}\"\n{row}", kind.name()).as_bytes(),
-    )?;
+    write_file(root, &own("selection-rules.md"), RULES.as_bytes())?;
     write_file(
         root,
         &own("README.md"),
-        readme(kind, inputs.dest, &names).as_bytes(),
+        readme(scan.kind, inputs.dest, &names).as_bytes(),
     )?;
     Ok(Staged { dir, admitted })
 }

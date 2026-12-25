@@ -26,9 +26,7 @@ renamed, the history of a decision, and the destination a casting lands in.
 The liaison cut packets by hand inside its own conversation. That spent the
 liaison's tightest subscription pool, filled the conversation kept for the
 operator with source files, and gave each cut whatever the liaison happened to
-remember. Nothing counted what a packet missed, so a miss could not be traced
-to the step that caused it, and a fix to the cutting could not be shown to
-work.
+remember.
 
 The work has two kinds. Most of it is mechanical and has one right answer: pin
 each repository's commit, list its tracked files, pair a rule with its
@@ -67,22 +65,16 @@ These alternatives were weighed and declined:
 - **Parsing the newest standing decision of each kind.** It drops decisions
   that add to an earlier one, decisions withdrawn, and decisions with no
   header. The whole record, redacted, loses none of them.
-- **One count of misses.** A missing item and a surplus one have different
-  causes and different fixes, and a sum hides which to fix. They are counted
-  apart and never added.
-
 ## Decision
 
 The builder is a Rust program, `weforge-packet`, run as
 `gc weforge-method packet`, and a skill of this pack, `weforge-method.packet`,
-which holds the selection rules and a matrix of question kinds that names no
-repository. Both are in this repository, because the cutting is general craft
+which holds the selection rules and names no repository. Both are in this repository, because the cutting is general craft
 that any WeForge city can use, and the program and the skill reach the
 liaison by the surfaces its other commands and skills use
 ([ADR 0044](0044-the-liaison-s-items-are-beads-of-a-store-of-its-own-behind-one-command-and-its-note-is-removed.md)).
 Everything particular to a city (its repositories and their classification,
-their allow-lists, the file the derivation method is read from) is in the
-city's `packets.toml`, and the program names no repository.
+their allow-lists) is in the city's `packets.toml`, and the program names no repository.
 
 Mechanics run without a model. Judgment is done by one read-only selector,
 once per cut, on the model that the city's `capacity.toml` gives the `research`
@@ -109,6 +101,14 @@ a repository that is not declared public, whoever brought the name in: the name
 is templated, and a cut in which one would remain is refused. The public files
 a packet carries are left as they are, since what they name is public already.
 
+Some places are never read, whatever else is configured: each `never_include`
+path, the liaison's notebook and the liaison's store. A cut reads committed
+files, so the program matches a place by its path alone, against the commit's
+paths, in every checkout of each repository. A place written any other way than
+as it is, relative, with `..` or through a symbolic link, is refused rather than
+followed, since the working tree could move what it leads to off the files the
+commit holds.
+
 The selector runs on a read-confined harness, inside a staged workspace made
 for the cut. The workspace holds the scan, each admitted repository's tracked
 files at the pinned commit, and copies of the allow-listed private files when
@@ -116,54 +116,37 @@ the destination admits them, and it is removed at the end. No live checkout is
 reachable from it. A harness whose read confinement is not shown is refused.
 
 A repository the cut may not read can still hold readers of a renamed name.
-For a repository that `packets.toml` opts in, the program searches its whole
-tracked tree on the host and says in the packet only that such readers exist,
-with no path and no content.
+The program does not search it; the design's local review does.
 
 The reading lists and the derivation method stay in their own homes, and the
-pack holds no copy of either. The selector reads a repository's reading list
-where it lives, and the packet carries the method whole, from the file
-`packets.toml` names, with the commit it carried. A design kind refuses to
-build until that file is configured and clear of the gate.
+pack holds one copy of the method. The selector reads a repository's reading
+list where it lives, and the packet of a design kind carries the method whole,
+from the skill compiled into the program.
 
 The city's standing decisions are carried whole, as one record, with every
 store ID redacted. They are not parsed into a newest decision for each kind.
 
-Every cut is logged with its manifest. A miss is counted apart from waste: a
-recall miss is material the design needed and the packet lacked, and a
-precision miss is material the packet carried and the design never used. Each
-is sliced by the kind of material and traced to every builder step that
-caused it, and no figure sums the two. A miss closes as fixed only on a check
-the program makes itself: a rerun whose pinned commits, for the repository the
-fix belongs to, include the fix, with the installed program included when the
-fix touches it, and whose manifest holds the item for a recall miss and omits
-it for a precision miss; or, for a fix in the pack's own repository, a named
-test that passes on a clean checkout at or after the fix.
+Every cut is logged with its manifest. Material the designer needed and the
+packet lacked is filed as a bead, which links the review, the fix and its
+evidence.
 
 ## Consequences
 
 The liaison no longer reads candidate files or the finished packet. It writes
-a brief, runs one command and reads a summary of eight lines, so a cut costs
+a brief, runs one command and reads a short summary, so a cut costs
 the same of its context however large the packet is. The mechanical part is
 the same on every run and has tests; the part that varies is one bounded
 model call on a pool the capacity card already meters.
 
 The pack gains a program, so a merge that touches it needs the host's build
 deployed before the command answers, and the liaison's prompt gains one
-bullet that points to the skill. A city that cuts packets keeps a ledger, a
-set of manifests and a misses log of its own, outside git and outside
-scratch, and its `packets.toml` is part of what a miss can be traced to.
+bullet that points to the skill. A city that cuts packets keeps a ledger and a set of
+manifests of its own, outside git and outside scratch.
 
-A design kind cannot be cut until the derivation method has its home and the
-city names its file. That is a dependency of the design kinds alone; a
-formulation does not need it. Because the pack carries no copy, a change to
-the method or a reading list reaches the next cut without a change here.
+A change to a reading list reaches the next cut without a change here, and a
+change to the method reaches it once the installed program is built from it.
 
 When the model, tier or effort `capacity.toml` gives the `research` kind
 changes, the selector follows the table with no change to this program, on
 the harness the program already runs confined. A new harness is refused until
 the program is changed to show its read confinement.
-
-A fix is a hypothesis until a rerun or a test shows it, so a miss stays open
-while its fix is unshown, and recurring causes are visible across packets
-before they are fixed one packet at a time.

@@ -10,7 +10,6 @@ use super::PacketError;
 /// A compiled glob.
 #[derive(Debug, Clone)]
 pub struct Glob {
-    pattern: String,
     regex: Regex,
 }
 
@@ -22,18 +21,11 @@ impl Glob {
         source.push('$');
         let regex = Regex::new(&source)
             .map_err(|_| PacketError::Usage(format!("the glob {pattern:?} cannot be compiled")))?;
-        Ok(Glob {
-            pattern: pattern.to_string(),
-            regex,
-        })
+        Ok(Glob { regex })
     }
 
     pub fn is_match(&self, path: &str) -> bool {
         self.regex.is_match(path)
-    }
-
-    pub fn pattern(&self) -> &str {
-        &self.pattern
     }
 }
 

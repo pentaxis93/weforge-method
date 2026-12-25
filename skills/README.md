@@ -19,7 +19,7 @@ projects, and one that any documentation work can use
 | `weforge-method.handover` | found by its description | Write a feature's handover, whether as the liaison or the Mayor |
 | `weforge-method.harnesses` | found by its description | Run a coding harness's CLI, agy, codex or claude, with the model and effort meant, and keep what is learned about it |
 | `weforge-method.derivation` | found by its description | Derive a design whose principles are settled in one pass, review its spec by another family, and approve it; the method's one text, which whatever carries a design to its designer is to carry whole |
-| `weforge-method.packet` | found by its description | Cut a packet for a design or formulation outside the city's host, and count its misses |
+| `weforge-method.packet` | found by its description | Cut a packet for a design or formulation outside the city's host |
 | `weforge-method.design-desk` | found by its description | The brainstorm hand's: derive its feature's design, from the readiness test and the packet to the review, its triage, and the approval |
 
 Ship reviews with whatever practice the project's instructions name. In a city

@@ -13,7 +13,8 @@ in the session. Reviewed on 2026-12-25 by Gemini Neon (`gemini-4-neon-high`),
 approvable after revision; revised to the triage the same day. Returned by the
 liaison the same day with four corrections, three on the clearing of the
 tracking rows and one on whose decision the orders' pace is, and revised to
-them.
+them. Approved by the liaison on 2026-12-25 at
+5a1a1a27ea6b61c6a34d267bf266955f48801677.
 
 Sources read: weforge-method at c39e5462 (including
 `skills/derivation/SKILL.md`, the method followed here); weforge-commons at

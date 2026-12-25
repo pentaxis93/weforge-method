@@ -47,10 +47,9 @@ esac
 /// the benchmark started: `$$` is that process, since a stand-in runs in the
 /// shell the program was started as.
 const GC: &str = r#"
-{
-    echo "call $*"
-    echo "env GC_SESSION_ID=${GC_SESSION_ID-} GC_ALIAS=${GC_ALIAS-} GC_SESSION_NAME=${GC_SESSION_NAME-}"
-} >> "$GC_LOG"
+# Write the call and its identity in one append so parallel hook runs cannot interleave.
+printf 'call %s\tenv GC_SESSION_ID=%s GC_ALIAS=%s GC_SESSION_NAME=%s\n' \
+    "$*" "${GC_SESSION_ID-}" "${GC_ALIAS-}" "${GC_SESSION_NAME-}" >> "$GC_LOG"
 cmdline() { printf '%s\0' "$@"; }
 process() { # pid ppid start, then the command line
     pid=$1; ppid=$2; start=$3; shift 3
@@ -459,27 +458,34 @@ fn the_hook_count_runs_under_the_benchmarks_session() {
     // The hooks ran as the provider runs them, under the session's identity and
     // never another: both, and only they, carry it.
     let asked = fs::read_to_string(&f.gc_log).unwrap();
-    let hooks: Vec<&str> = asked
+    let entries: Vec<(&str, &str)> = asked
         .lines()
-        .filter(|line| line.starts_with("call ") && line.contains("hook run"))
+        .map(|line| {
+            line.split_once('\t')
+                .unwrap_or_else(|| panic!("expected call and env on one line: {line:?}\n{asked}"))
+        })
+        .collect();
+    let hooks: Vec<&str> = entries
+        .iter()
+        .map(|(call, _)| *call)
+        .filter(|call| call.starts_with("call ") && call.contains("hook run"))
         .collect();
     assert_eq!(hooks.len(), 2, "{asked}");
     for form in ["mail check --inject", "nudge drain --inject"] {
         assert!(
-            hooks.iter().any(|line| line.ends_with(&format!(
+            hooks.iter().any(|call| call.ends_with(&format!(
                 "hook run --timeout 15s --timeout-exit-code 0 -- {form}"
             ))),
             "{form}: {hooks:?}"
         );
     }
     let identity = "env GC_SESSION_ID=sess-1 GC_ALIAS=benchmark GC_SESSION_NAME=benchmark";
-    let lines: Vec<&str> = asked.lines().collect();
-    for (at, line) in lines.iter().enumerate() {
-        if line.contains("hook run") {
-            assert_eq!(lines[at + 1], identity, "{asked}");
-        } else if let Some(env) = line.strip_prefix("env ") {
-            assert!(
-                env == "GC_SESSION_ID= GC_ALIAS= GC_SESSION_NAME=" || line == &identity,
+    for (call, env) in entries {
+        if call.contains("hook run") {
+            assert_eq!(env, identity, "{asked}");
+        } else {
+            assert_eq!(
+                env, "env GC_SESSION_ID= GC_ALIAS= GC_SESSION_NAME=",
                 "{asked}"
             );
         }

@@ -10,7 +10,7 @@ It amends [ADR 0007](0007-capability-tiers-separate-work-from-models.md), [ADR 0
 
 Note (2026-12-25): the older `[groups]` table shape, its retired `gated` key, and `route set` are removed; `[policy]` and `[kinds.*]` are the table's sole shape.
 
-Amended 2026-12-25 by [ADR 0070](0070-a-model-line-takes-its-newest-release-and-keeps-its-proof.md): a proof belongs to a kind on a model line at its tier's effort, so a line's newer release keeps it.
+Amended 2026-12-25 by [ADR 0070](0070-a-model-line-takes-its-newest-release-and-keeps-its-proof.md): a proof belongs to a kind on a model line at its tier's effort, so a line's newer release keeps it. The Mayor takes that release by changing the line's ID in `capacity.toml` and running `policy apply`; a kind's tier, the kinds, and `[policy]` stay the operator's to change.
 
 ## Context
 

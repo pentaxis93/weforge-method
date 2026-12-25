@@ -363,7 +363,8 @@ bead, so it shows only whether it was used or lapsed, and what it bought is not
 there to read. Where moves of one kind in one direction recur, the kind's
 default, or its reason, may no longer fit the work: propose to the operator,
 through the liaison, that they review it, and give them the moves you read. The
-operator decides whether the table changes; you do not change it.
+operator decides whether a kind's tier, the kinds, or `[policy]` change; you do
+not change them.
 
 Read the meters for the briefing from the card, which reads each one as it
 runs. The readings file beside the stores is their record over time: a reading

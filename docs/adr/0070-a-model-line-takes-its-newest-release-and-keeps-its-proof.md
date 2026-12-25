@@ -9,7 +9,8 @@ Proposed
 Amends [ADR 0027](0027-a-route-s-proof-belongs-to-a-pair-and-is-kept-standing.md)
 and
 [ADR 0052](0052-which-model-does-a-kind-of-work-is-a-city-s-table-resolved-by-one-program-and-refused-at-the-harness-s-doors.md)
-on what a route's proof belongs to.
+on what a route's proof belongs to, and ADR 0052 on who changes the table: the
+Mayor changes a model line's ID there to take its newer release.
 
 ## Context
 

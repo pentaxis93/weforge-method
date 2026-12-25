@@ -782,6 +782,37 @@ fn a_chosen_model_not_proven_names_the_proof_to_run_and_changes_nothing() {
 }
 
 #[test]
+fn a_proof_of_an_older_release_assigns_without_a_new_proof() {
+    let mut a = Assign::new();
+    a.meter("claude", 20);
+    a.meter("codex", 60);
+    a.proofs(&["implement=claude-sonnet-5-4@high review=gpt-6-terra@high"]);
+    a.answer(
+        &[
+            "bd",
+            "--rig",
+            "workshop",
+            "comments",
+            "add",
+            "wk-abc",
+            "Assigned: implement claude-sonnet-5-5@high on claude, review gpt-6.1-terra@high on codex (2026-11-12T12:00:00Z)",
+        ],
+        json!({}),
+    );
+
+    let text = a.run(&["wk-abc"], 0);
+
+    assert!(!text.contains("prove:"), "{text}");
+    assert!(
+        text.contains(
+            "assigned: workshop implement claude-sonnet-5-5@high on claude, review gpt-6.1-terra@high on codex"
+        ),
+        "{text}"
+    );
+    assert!(a.saved()["assignments"]["workshop"].is_object(), "{text}");
+}
+
+#[test]
 fn a_named_provider_is_chosen_whatever_the_room_and_needs_a_reason() {
     let mut a = Assign::new();
     a.meter("claude", 20);

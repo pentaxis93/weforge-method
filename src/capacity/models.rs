@@ -89,7 +89,19 @@ fn timestamp(text: &str) -> Result<Utc, Failure> {
     Utc::parse(normalized.as_deref().unwrap_or(text)).map_err(|_| Failure::Shape)
 }
 
-fn claude_family(id: &str) -> Option<&str> {
+/// The model line an id belongs to, which every release of the line shares:
+/// its provider and the family the id names. An id no family is read from is
+/// a line of its own, in either long-window form.
+pub(crate) fn line_key(provider: &str, id: &str) -> String {
+    let family = match provider {
+        "claude" => claude_family(id),
+        "codex" => codex_family(id).map(|(family, _)| family),
+        _ => None,
+    };
+    format!("{provider}:{}", family.unwrap_or_else(|| base_id(id)))
+}
+
+pub(crate) fn claude_family(id: &str) -> Option<&str> {
     let (family, suffix) = id.strip_prefix("claude-")?.split_once('-')?;
     (!family.is_empty()
         && family.bytes().all(|c| c.is_ascii_lowercase())
@@ -132,7 +144,7 @@ fn claude_models(table: &Table, body: &str) -> Result<Vec<String>, Failure> {
 }
 
 /// A version's trailing zero components do not make it newer (6 == 6.0).
-fn codex_family(id: &str) -> Option<(&str, Vec<u64>)> {
+pub(crate) fn codex_family(id: &str) -> Option<(&str, Vec<u64>)> {
     let (version, family) = id.strip_prefix("gpt-")?.split_once('-')?;
     if family.is_empty() || !family.bytes().all(|c| c.is_ascii_lowercase() || c == b'-') {
         return None;

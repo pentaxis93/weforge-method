@@ -1009,13 +1009,10 @@ fn standing_contains_only_passing_pairs_and_a_city_run_has_no_merge() {
     );
     assert_eq!(map.len(), 2, "unproven pairs must not appear as proofs");
     assert_eq!(
-        map[&("implement".into(), "claude-sonnet-5-5".into())].merge,
+        map[&("implement".into(), "claude:sonnet".into())].merge,
         Some(MERGE.into())
     );
-    assert_eq!(
-        map[&("upkeep".into(), "claude-sonnet-5-5".into())].merge,
-        None
-    );
+    assert_eq!(map[&("upkeep".into(), "claude:sonnet".into())].merge, None);
 }
 
 #[test]
@@ -1039,9 +1036,11 @@ fn a_proof_requires_closed_status_and_evidence_and_a_different_effort_is_due() {
         }
         let map = standing(&table, &[p], &BTreeMap::new());
         if key == "pairs" {
-            let pair = &map[&("implement".into(), "claude-sonnet-5-5".into())];
-            assert_eq!(pair.due, ["effort medium to high"]);
-            assert!(!pair.recorded);
+            assert_eq!(
+                routes::usable(&table, &map, "implement", "claude-sonnet-5-5"),
+                Usable::Due(vec!["effort medium to high".to_owned()])
+            );
+            assert!(!map[&("implement".into(), "claude:sonnet".into())].recorded);
         } else {
             assert!(map.is_empty(), "{key}");
         }
@@ -1242,6 +1241,90 @@ fn a_proof_under_the_other_form_of_an_id_proves_the_model() {
         let proven = format!("  {held}@high  proven by cccccccccccc");
         assert!(text.lines().any(|line| line == proven), "{text}");
     }
+}
+
+#[test]
+fn a_proof_of_an_older_release_proves_the_lines_current_model() {
+    let mut r = Routes::new();
+    let proofs = [kind_proof(
+        "implement=claude-sonnet-5-4@high review=gpt-6-terra@high",
+    )];
+    r.reads(json!(proofs));
+    let table = table::load(&r.city).unwrap();
+    let standing = routes::standing(&table, &proofs, &std::collections::BTreeMap::new());
+    for (kind, id) in [
+        ("implement", "claude-sonnet-5-5"),
+        ("review", "gpt-6.1-terra"),
+    ] {
+        assert_eq!(
+            routes::usable(&table, &standing, kind, id),
+            Usable::Proven,
+            "{kind} {id}"
+        );
+    }
+    let text = r.run(&["show"], 0);
+    for id in ["claude-sonnet-5-5", "gpt-6.1-terra"] {
+        let proven = format!("  {id}@high  proven by cccccccccccc");
+        assert!(text.lines().any(|line| line == proven), "{text}");
+    }
+}
+
+#[test]
+fn a_proof_of_another_line_proves_nothing() {
+    let r = Routes::new();
+    let table = table::load(&r.city).unwrap();
+    let proofs = [kind_proof(
+        "implement=claude-opus-5-4@high review=gpt-6-sol@high",
+    )];
+    let standing = routes::standing(&table, &proofs, &std::collections::BTreeMap::new());
+    for (kind, id) in [
+        ("implement", "claude-sonnet-5-5"),
+        ("review", "gpt-6.1-terra"),
+    ] {
+        assert_eq!(
+            routes::usable(&table, &standing, kind, id),
+            Usable::Unproven,
+            "{kind} {id}"
+        );
+    }
+}
+
+#[test]
+fn an_older_releases_proof_is_due_on_an_effort_or_harness_change() {
+    let mut r = Routes::new();
+    let mut harness = kind_proof("review=gpt-6-terra@high");
+    harness["id"] = "proof-review".into();
+    harness["metadata"]["weforge.capacity.proof.harness"] = "codex=codex@0.166.0".into();
+    r.reads(json!([
+        kind_proof("implement=claude-sonnet-5-4@medium"),
+        harness
+    ]));
+    let text = r.run(&["show"], 0);
+    for due in [
+        "  claude-sonnet-5-5@high  smoke test due: effort medium to high, since cccccccccccc",
+        "  gpt-6.1-terra@high  smoke test due: codex version 0.166.0 to 0.167.0, since cccccccccccc",
+    ] {
+        assert!(text.lines().any(|line| line == due), "{text}");
+    }
+}
+
+#[test]
+fn a_line_at_two_efforts_holds_each_model_to_its_own() {
+    let r = Routes::with_table(&TABLE.replace(
+        r#"claude = { id = "claude-opus-5-5", name = "Opus", effort = "high" }"#,
+        r#"claude = { id = "claude-sonnet-5-6", name = "Sonnet", effort = "medium" }"#,
+    ));
+    let table = table::load(&r.city).unwrap();
+    let proofs = [kind_proof("implement=claude-sonnet-5-5@high")];
+    let standing = routes::standing(&table, &proofs, &std::collections::BTreeMap::new());
+    assert_eq!(
+        routes::usable(&table, &standing, "implement", "claude-sonnet-5-5"),
+        Usable::Proven
+    );
+    assert_eq!(
+        routes::usable(&table, &standing, "implement", "claude-sonnet-5-6"),
+        Usable::Due(vec!["effort high to medium".to_owned()])
+    );
 }
 
 #[test]

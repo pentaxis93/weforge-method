@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 
 use super::Env;
 use super::harness::{self, Harness};
+use super::models::line_key;
 use super::table::{Model, Table, same_model};
 use crate::clock::Utc;
 use crate::policy::fragment::{self as policy_fragment, Providers};
@@ -148,11 +149,14 @@ fn merge_id(text: &str) -> bool {
 }
 
 /// A pair's standing: its newest passing proof and what differs from it now.
+/// A pair is a kind and a model line, so a line's newer release keeps it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Standing {
     /// That proof's merge; None for the janitor's city run.
     pub merge: Option<String>,
-    /// What differs from that proof, in words; empty when the pair is proven.
+    /// The effort that proof ran at, which [`usable`] holds each model to.
+    pub effort: String,
+    /// What differs in the harness from that proof, in words.
     pub due: Vec<String>,
     /// Whether that proof recorded its harness.
     pub recorded: bool,
@@ -185,9 +189,7 @@ pub fn standing(
             let Some((id, effort)) = id_effort.rsplit_once('@') else {
                 continue;
             };
-            // A proof keeps the form of the id the table had when it was
-            // opened.
-            let Some(model) = table.model_named(id) else {
+            let Some(model) = proved_model(table, id) else {
                 continue;
             };
             let Some(kind) = kind_of_name(name) else {
@@ -202,12 +204,9 @@ pub fn standing(
             if merge.is_none() && !run {
                 continue;
             }
-            let key = (kind.to_owned(), model.id.clone());
+            let key = pair(kind, &model.provider, &model.id);
             if newest.get(&key).is_none_or(|old| at > *old) {
                 let mut due = Vec::new();
-                if effort != model.effort {
-                    due.push(format!("effort {effort} to {}", model.effort));
-                }
                 let recorded = record.get(&model.provider);
                 if let (Some(old), Some(current)) = (recorded, harness.get(&model.provider)) {
                     if old.command != current.command {
@@ -227,6 +226,7 @@ pub fn standing(
                     key.clone(),
                     Standing {
                         merge: merge.map(str::to_owned),
+                        effort: effort.to_owned(),
                         due,
                         recorded: recorded.is_some(),
                     },
@@ -236,6 +236,25 @@ pub fn standing(
         }
     }
     pairs
+}
+
+/// The key of a kind's standing on the line of a provider's model.
+fn pair(kind: &str, provider: &str, id: &str) -> (String, String) {
+    (kind.to_owned(), line_key(provider, id))
+}
+
+/// The model a proof's id stands for now: the one the table holds under it,
+/// else the table's model on the same line. A proof keeps the id the table
+/// had when it was opened.
+fn proved_model(table: &Table, id: &str) -> Option<Model> {
+    table.model_named(id).or_else(|| {
+        table
+            .classes
+            .values()
+            .flatten()
+            .find(|(provider, held)| line_key(provider, &held.id) == line_key(provider, id))
+            .and_then(|(_, held)| table.model(&held.id))
+    })
 }
 
 /// Whether a model may take a kind, by the proofs.
@@ -257,18 +276,29 @@ pub fn usable(
     kind: &str,
     model: &str,
 ) -> Usable {
-    if table.model(model).is_none() {
+    let Some(model) = table.model(model) else {
         return Usable::Unproven;
-    }
-    verdict(standing.get(&(kind.to_owned(), model.to_owned())))
+    };
+    verdict(
+        standing.get(&pair(kind, &model.provider, &model.id)),
+        &model.effort,
+    )
 }
 
-/// A pair's standing as one of the three answers.
-fn verdict(standing: Option<&Standing>) -> Usable {
-    match standing {
-        None => Usable::Unproven,
-        Some(proof) if proof.due.is_empty() => Usable::Proven,
-        Some(proof) => Usable::Due(proof.due.clone()),
+/// A pair's standing as one of the three answers, for a model at `effort`.
+fn verdict(standing: Option<&Standing>, effort: &str) -> Usable {
+    let Some(proof) = standing else {
+        return Usable::Unproven;
+    };
+    let mut due = Vec::new();
+    if proof.effort != effort {
+        due.push(format!("effort {} to {effort}", proof.effort));
+    }
+    due.extend_from_slice(&proof.due);
+    if due.is_empty() {
+        Usable::Proven
+    } else {
+        Usable::Due(due)
     }
 }
 
@@ -317,7 +347,7 @@ pub fn show(
             let Some(named) = crate::policy::resolve::model_at(table, tier, provider) else {
                 continue;
             };
-            let key = (kind.to_owned(), named.id.clone());
+            let key = pair(kind, provider, &named.id);
             text.push_str(&format!(
                 "  {}@{}  {}\n",
                 named.id,

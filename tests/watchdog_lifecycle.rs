@@ -266,8 +266,11 @@ impl Life {
     }
 
     /// The rest of the healthy fixture, with `gc session list --json`
-    /// answering `stdout` and exiting `code`.
+    /// answering `stdout` and exiting `code`. The sweep's last run completed
+    /// at the test's clock, so condition 4 holds however far that has moved.
     fn healthy_sessions(&mut self, stdout: &str, code: i64) {
+        let sweep = json!({"last_complete": self.clock.to_string()});
+        fs::write(self.state.join("wake-sweep.json"), sweep.to_string()).unwrap();
         self.gc(&["session", "list", "--json"], stdout, code);
         self.gc(
             &["mail", "inbox", "mayor", "--json"],

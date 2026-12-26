@@ -20,6 +20,9 @@ operator's and adds no second road. The cutover would also need a new design
 first, because on Babbie an installed factory does not outlast a restart as its
 plan assumes.
 
+The fault was found and mended later the same day, in `a49d5168`, which no
+restart had yet brought to Babbie when this was merged.
+
 | Option | Gains | Costs |
 | --- | --- | --- |
 | **1. Keep the road and mend the slow start (recommended)** | Every restart gets cheaper, those for Babbie itself too | The fault has to be found and mended. All 11 restarts stay, and how much shorter each gets is not known yet |

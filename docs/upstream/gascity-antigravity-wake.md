@@ -60,6 +60,19 @@ not appear before a turn's end. A pane that cannot be read, or whose footer says
 anything else, is left to the old rule. A release of agy that words the hint
 otherwise therefore brings the wait back, and types nothing where it should not.
 
+With the patch, on an agy session on 2026-12-26: a nudge queued to a session
+idle for 10 seconds opened a turn after 8; one queued during a turn waited for
+its end and opened the next; and a mail's notice waited 40 seconds behind an
+unsent line, leaving it as it was, and opened a turn 7 seconds after the line was
+cleared. The session ran a Claude model, `claude-sonnet-5-5-low`, since the
+account's Gemini allowance was short that day. The footer and the gate do not
+depend on the model, and turns on `gemini-4-hydrogen-low` showed the same footer
+that day.
+
+The hint also shows for about 3 seconds while a session starts, before agy runs
+the prompt it was started with. A line typed in that moment does not displace the
+prompt: agy ran the prompt first and the line after it.
+
 Two other readers of the same clock are left as they are, since neither is the
 nudge's path. The execution backstop (`sessionIsQuiet`, 90 seconds) never finds
 a pool session on agy quiet, and the idle timeout never finds one idle.

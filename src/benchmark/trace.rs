@@ -131,3 +131,21 @@ fn cycle(line: &str, from: Utc, now: Utc, cycles: &mut Cycles) -> Result<(), Str
     }
     Ok(())
 }
+
+/// The middle of sorted values; the mean of the two middle ones for an even count.
+pub fn median(sorted: &[f64]) -> Option<f64> {
+    let n = sorted.len();
+    match n {
+        0 => None,
+        _ if n % 2 == 1 => Some(sorted[n / 2]),
+        _ => Some((sorted[n / 2 - 1] + sorted[n / 2]) / 2.0),
+    }
+}
+
+/// The value at the `quantile`, by the nearest rank.
+pub fn nearest_rank(sorted: &[f64], quantile: f64) -> Option<f64> {
+    let rank = (quantile * sorted.len() as f64).ceil() as usize;
+    sorted
+        .get(rank.saturating_sub(1).min(sorted.len().saturating_sub(1)))
+        .copied()
+}

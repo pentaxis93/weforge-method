@@ -11,7 +11,8 @@
 
 use std::collections::HashMap;
 use std::ffi::OsString;
-use std::path::Path;
+use std::fs;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -19,7 +20,6 @@ use serde_json::{Value, json};
 use super::ledger::nudge;
 use super::sweep::{Out, Reads};
 use super::{CALL_BOUND, LIAISON, MAYOR, Wake, is_unread, last_active, save, text};
-use crate::benchmark::ledger::socket_of;
 use crate::clock::Utc;
 use crate::standing::{self, GRACE};
 
@@ -178,4 +178,71 @@ fn left_alone(wake: &Wake<'_>, session: &Value, now: Utc) -> bool {
         })
     };
     !clients.is_empty() && clients.lines().all(quiet)
+}
+
+/// The tmux socket of the city, as Gas City names it: `[session] socket` in its
+/// `city.toml`, else the workspace name. The workspace name is `workspace_name`
+/// in the site binding (`.gc/site.toml`), which Gas City reads first, else
+/// `[workspace] name` in `city.toml`, else the name of the city's directory
+/// (`cmd/gc/providers.go:87`, `internal/config/site_binding.go`).
+fn socket_of(city: &Path) -> String {
+    let table = |path: PathBuf| {
+        fs::read_to_string(path)
+            .ok()
+            .and_then(|text| text.parse::<toml::Table>().ok())
+    };
+    let text = |config: &Option<toml::Table>, table: Option<&str>, key: &str| {
+        let config = config.as_ref()?;
+        let holder = match table {
+            Some(table) => config.get(table)?.as_table()?,
+            None => config,
+        };
+        holder
+            .get(key)
+            .and_then(toml::Value::as_str)
+            .filter(|value| !value.is_empty())
+            .map(str::to_string)
+    };
+    let city_toml = table(city.join("city.toml"));
+    let site = table(city.join(".gc").join("site.toml"));
+    text(&city_toml, Some("session"), "socket")
+        .or_else(|| text(&site, None, "workspace_name"))
+        .or_else(|| text(&city_toml, Some("workspace"), "name"))
+        .or_else(|| {
+            city.file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+        })
+        .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_socket_is_the_site_bindings_workspace_name_before_the_cities_own() {
+        let dir = tempfile::tempdir().unwrap();
+        let city = dir.path().join("directory-name");
+        fs::create_dir_all(city.join(".gc")).unwrap();
+
+        // Without a config, the directory's name.
+        assert_eq!(socket_of(&city), "directory-name");
+        // The workspace's name in city.toml beats the directory's.
+        fs::write(city.join("city.toml"), "[workspace]\nname = \"in-city\"\n").unwrap();
+        assert_eq!(socket_of(&city), "in-city");
+        // The site binding beats city.toml's workspace name.
+        fs::write(
+            city.join(".gc/site.toml"),
+            "workspace_name = \"site-bound\"\n",
+        )
+        .unwrap();
+        assert_eq!(socket_of(&city), "site-bound");
+        // An explicit [session] socket beats them all.
+        fs::write(
+            city.join("city.toml"),
+            "[session]\nsocket = \"explicit\"\n[workspace]\nname = \"in-city\"\n",
+        )
+        .unwrap();
+        assert_eq!(socket_of(&city), "explicit");
+    }
 }

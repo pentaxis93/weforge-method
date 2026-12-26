@@ -59,14 +59,6 @@ fn an_exit_after_a_long_supervisor_message_is_counted() {
     .unwrap();
     fs::write(gc.join("events.jsonl"), "").unwrap();
     let mut env = h.env();
-    env.insert(
-        "WEFORGE_BENCHMARK_PROC".into(),
-        h.root.path().display().to_string(),
-    );
-    env.insert(
-        "WEFORGE_BENCHMARK_WATCH_SAMPLE_SECONDS".into(),
-        "0.001".into(),
-    );
     env.insert("GC_CITY".into(), city.display().to_string());
     env.insert("HOME".into(), h.root.path().display().to_string());
     env.insert("WEFORGE_NOW".into(), "2026-11-21T10:00:00Z".into());
@@ -138,50 +130,7 @@ fn a_fatal_exit_counts_once() {
         Some("fatal error: found pointer to free object")
     );
 }
-#[test]
-fn a_fallback_token_is_found_inside_the_message() {
-    let j = parse(&[
-        record("2026/11/21 16:11:44 WARN proxied_native_head_moved site=open"),
-        record("WARN proxied_native_post_open_unobserved site=read"),
-        record("proxied_native_success"),
-    ]);
-    assert_eq!(j.fallbacks.len(), 2);
-}
-#[test]
-fn an_order_failure_is_read_by_name() {
-    let j = parse(&[
-        record("gc: order exec wake-crashed failed: timeout"),
-        record("gc: order exec other failed: exit status 1"),
-    ]);
-    assert_eq!(
-        j.order_failures
-            .iter()
-            .map(|(_, n)| n.as_str())
-            .collect::<Vec<_>>(),
-        ["wake-crashed", "other"]
-    );
-}
 
-#[test]
-fn a_doubled_order_failure_is_counted_once() {
-    let dated_slightly_later = json!({
-        "MESSAGE": "2026/12/25 07:09:06 gc: order exec jsonl-export failed: context canceled",
-        "__REALTIME_TIMESTAMP": "1795253401000000"
-    });
-    let j = parse(&[
-        record("2026/12/25 07:09:06 gc: order exec jsonl-export failed: context canceled"),
-        record("gc: order exec jsonl-export failed: context canceled"),
-        record("gc: order exec jsonl-export failed: context canceled"),
-        dated_slightly_later,
-    ]);
-    assert_eq!(
-        j.order_failures
-            .iter()
-            .map(|(_, n)| n.as_str())
-            .collect::<Vec<_>>(),
-        ["jsonl-export", "jsonl-export"]
-    );
-}
 #[test]
 fn a_signal_exit_is_counted_and_other_process_fatals_are_not_attached() {
     let mut fatal = record("fatal error: other process");
@@ -219,7 +168,7 @@ fn a_changed_journal_is_an_error() {
     assert!(journal::parse("not json\n", "gascity").is_err());
     assert!(
         journal::parse(
-            &json!({"MESSAGE":"WARN proxied_native_head_moved"}).to_string(),
+            &json!({"MESSAGE":"fatal error: a record with no time"}).to_string(),
             "gascity"
         )
         .is_err()
@@ -280,15 +229,7 @@ fn a_host_with_another_supervisor_unit_has_its_journal_read() {
             "__REALTIME_TIMESTAMP": (at.0 * 1_000_000).to_string(),
             "MESSAGE": "gascity.service: Main process exited, code=exited, status=2/INVALIDARGUMENT"
         });
-        let fallback = json!({
-            "__REALTIME_TIMESTAMP": (at.0 * 1_000_000).to_string(),
-            "MESSAGE": "WARN proxied_native_head_moved site=open"
-        });
-        let order_failure = json!({
-            "__REALTIME_TIMESTAMP": (at.0 * 1_000_000).to_string(),
-            "MESSAGE": "gc: order exec wake-crashed failed: timeout"
-        });
-        let stdout = format!("{own_exit}\n{other_exit}\n{fallback}\n{order_failure}\n");
+        let stdout = format!("{own_exit}\n{other_exit}\n");
         let fixture = h.root.path().join("answers.json");
         fs::write(
             &fixture,
@@ -314,14 +255,6 @@ fn a_host_with_another_supervisor_unit_has_its_journal_read() {
         fs::write(gc.join("events.jsonl"), "").unwrap();
         let mut env = h.env();
         env.insert("GC_SUPERVISOR_SYSTEMD_UNIT".into(), unit.into());
-        env.insert(
-            "WEFORGE_BENCHMARK_PROC".into(),
-            h.root.path().display().to_string(),
-        );
-        env.insert(
-            "WEFORGE_BENCHMARK_WATCH_SAMPLE_SECONDS".into(),
-            "0.001".into(),
-        );
         env.insert("GC_CITY".into(), city.display().to_string());
         env.insert("HOME".into(), h.root.path().display().to_string());
         env.insert("WEFORGE_NOW".into(), "2026-11-21T10:00:00Z".into());
@@ -346,17 +279,10 @@ fn a_host_with_another_supervisor_unit_has_its_journal_read() {
             "{unit}: only the configured unit's exit counts: {exits:?}"
         );
         assert_eq!(exits[0]["status"], "2/INVALIDARGUMENT");
-        assert_eq!(state["fallbacks"].as_array().unwrap().len(), 1, "{unit}");
 
         let os_env: std::collections::HashMap<std::ffi::OsString, std::ffi::OsString> =
             env.into_iter().map(|(k, v)| (k.into(), v.into())).collect();
         let journal = weforge_method::benchmark::journal::read(&os_env, since).unwrap();
         assert_eq!(journal.exits.len(), 1, "{unit}");
-        assert_eq!(journal.fallbacks.len(), 1, "{unit}");
-        assert_eq!(
-            journal.order_failures,
-            [(at, "wake-crashed".into())],
-            "{unit}"
-        );
     }
 }

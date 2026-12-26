@@ -1,4 +1,4 @@
-//! The event log's tail: the one reader of it (city-performance's Decision 22).
+//! The event log's tail: the one reader of it.
 //!
 //! A caller names the kinds of event it wants: the benchmark's watch takes
 //! `hook.timed_out`, the watchdog an order's outcomes and the controller's

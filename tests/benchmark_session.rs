@@ -351,31 +351,6 @@ fn a_config_that_cannot_be_read_stops_before_the_bead_is_made() {
 }
 
 #[test]
-fn the_env_names_the_bead_and_the_alias() {
-    let f = Fixture::new();
-    assert!(f.create().status.success());
-
-    let output = f.run(&["session", "env", "--city", &f.city.display().to_string()]);
-
-    assert!(output.status.success(), "{output:?}");
-    assert_eq!(
-        String::from_utf8_lossy(&output.stdout),
-        "GC_SESSION_ID=sess-1\nGC_ALIAS=benchmark\nGC_SESSION_NAME=benchmark\n"
-    );
-    assert_eq!(f.calls().len(), 1, "the env makes no bd call of its own");
-}
-
-#[test]
-fn the_env_before_the_session_is_made_is_refused() {
-    let f = Fixture::new();
-
-    let output = f.run(&["session", "env", "--city", &f.city.display().to_string()]);
-
-    assert_eq!(output.status.code(), Some(2), "{output:?}");
-    assert!(f.calls().is_empty());
-}
-
-#[test]
 fn a_gone_bead_is_refused_and_not_remade() {
     for (status, state) in [("closed", "benchmark-fixture"), ("open", "active")] {
         let f = Fixture::new();

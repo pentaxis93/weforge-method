@@ -1,5 +1,6 @@
-//! `weforge-benchmark session`: the benchmark's session, the identity a reading
-//! runs its hook pair under, so that it never runs under a real session's.
+//! `weforge-benchmark session create`: the benchmark's session, the identity
+//! `counts --hook` runs its hook pair under, so that it never runs under a real
+//! session's.
 //!
 //! The session is one bead in the city's store, made once, of type `session`
 //! and labelled `gc:session`, in a state of its own, `benchmark-fixture`, which
@@ -11,15 +12,11 @@
 //! has no `template`, so no agent starts from it, and its alias, `benchmark`,
 //! must match no agent or named session the city configures: `session create`
 //! reads that from `gc config show`, the configuration with the packs' and the
-//! rigs' agents merged in, and refuses before it makes the bead. That identity
-//! rests on the reconciler skipping a state it does not know, so a Gas City bump
-//! repeats the scratch proof beside the counts (`docs/delivery.md`).
+//! rigs' agents merged in, and refuses before it makes the bead.
 //!
 //! `session create --city <dir>` makes the bead and keeps its ID in
 //! `<pack state>/benchmark/session`; with the file present it makes nothing, and
 //! checks that the bead is still there (a gone bead is refused, never remade).
-//! `session env --city <dir>` prints the variables a hook pair runs under, one
-//! `NAME=value` a line: `GC_SESSION_ID`, `GC_ALIAS` and `GC_SESSION_NAME`.
 //!
 //! Exit 0 done; 1 a command could not run; 2 refused, and nothing is made.
 
@@ -40,23 +37,9 @@ pub const ALIAS: &str = "benchmark";
 /// The state the bead is made in: one Gas City's reconciler does not know.
 pub const STATE: &str = "benchmark-fixture";
 
-/// What the command was asked for.
-pub enum Action {
-    Create,
-    Env,
-}
-
-pub struct Args {
-    pub city: PathBuf,
-    pub action: Action,
-}
-
-pub fn run(args: Args, env: &Env) -> i32 {
-    let result = match args.action {
-        Action::Create => create(&args.city, env),
-        Action::Env => print_env(&args.city),
-    };
-    match result {
+/// Run `session create`.
+pub fn run(city: &Path, env: &Env) -> i32 {
+    match create(city, env) {
         Ok(()) => 0,
         Err(Stop::Refused(message)) => {
             eprintln!("session: {message}");
@@ -163,7 +146,7 @@ fn create(city: &Path, env: &Env) -> Result<(), Stop> {
     .iter()
     .map(OsString::from)
     .collect();
-    let created = call_json(&super::in_store(env, &city), &city, "bd", &argv)?;
+    let created = call_json(&in_store(env, &city), &city, "bd", &argv)?;
     let id = bead_of(&created)
         .and_then(|bead| bead.get("id")?.as_str())
         .filter(|id| !id.is_empty())
@@ -184,6 +167,15 @@ fn create(city: &Path, env: &Env) -> Result<(), Stop> {
     Ok(())
 }
 
+/// `env` with `BEADS_DIR` naming `city`'s own beads. `bd` takes `BEADS_DIR`
+/// over its working directory, and every session in the city carries one, so a
+/// direct `bd` call that did not set it would answer from the caller's store.
+fn in_store(env: &Env, city: &Path) -> Env {
+    let mut env = env.clone();
+    env.insert("BEADS_DIR".into(), city.join(".beads").into_os_string());
+    env
+}
+
 /// The bead of a `bd ... --json` answer, which is the bead or a list of one.
 fn bead_of(answer: &Value) -> Option<&Value> {
     match answer {
@@ -192,8 +184,8 @@ fn bead_of(answer: &Value) -> Option<&Value> {
     }
 }
 
-/// Before a reading runs: the session is the city's, the bead is open and in
-/// its own state still. Returns the bead's ID; refuses otherwise.
+/// Before the session is used: it is the city's, the bead is open and in its
+/// own state still. Returns the bead's ID; refuses otherwise.
 pub fn check(city: &Path, env: &Env) -> Result<String, Stop> {
     let city = city_of(city);
     let id = kept_id(&city)?.ok_or_else(|| {
@@ -203,7 +195,7 @@ pub fn check(city: &Path, env: &Env) -> Result<String, Stop> {
         ))
     })?;
     let argv: Vec<OsString> = ["show", &id, "--json"].iter().map(OsString::from).collect();
-    let output = call(&super::in_store(env, &city), &city, "bd", &argv, &[])?;
+    let output = call(&in_store(env, &city), &city, "bd", &argv, &[])?;
     let shown: Value = serde_json::from_str(&output.stdout)
         .map_err(|error| Stop::Failed(format!("bd show: {error}")))?;
     let bead = bead_of(&shown).ok_or_else(|| gone(&id, "bd show answered with no bead"))?;
@@ -236,18 +228,4 @@ pub fn variables(id: &str) -> [(&'static str, String); 3] {
         ("GC_ALIAS", ALIAS.to_string()),
         ("GC_SESSION_NAME", ALIAS.to_string()),
     ]
-}
-
-fn print_env(city: &Path) -> Result<(), Stop> {
-    let city = city_of(city);
-    let id = kept_id(&city)?.ok_or_else(|| {
-        Stop::Refused(format!(
-            "the benchmark's session is not made in this city: run `session create --city {}`",
-            city.display()
-        ))
-    })?;
-    for (name, value) in variables(&id) {
-        say(&format!("{name}={value}"));
-    }
-    Ok(())
 }

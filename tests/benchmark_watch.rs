@@ -459,15 +459,15 @@ struct Watch {
     city: PathBuf,
 }
 
-/// A healthy hour: the tick is far under 75% of the default patrol of 30 s.
+/// A healthy hour: the tick is far under the line.
 const HEALTHY: [(&str, u64); 2] = [
     ("2026-11-21T09:40:00Z", 10_000),
     ("2026-11-21T09:50:00Z", 12_000),
 ];
-/// An hour with a tick over the line: 40 s and 50 s against 22.5 s.
+/// An hour with a tick over the line: 100 s and 120 s against 90 s.
 const SLOW: [(&str, u64); 2] = [
-    ("2026-11-21T09:40:00Z", 40_000),
-    ("2026-11-21T09:50:00Z", 50_000),
+    ("2026-11-21T09:40:00Z", 100_000),
+    ("2026-11-21T09:50:00Z", 120_000),
 ];
 
 impl Watch {
@@ -582,13 +582,6 @@ esac
     fn run_raw(&self, now: &str) -> Output {
         let mut env = self.h.env();
         env.insert("HOME".into(), self.h.root.path().display().to_string());
-        let proc = self.h.root.path().join("proc");
-        fs::create_dir_all(&proc).unwrap();
-        env.insert("WEFORGE_BENCHMARK_PROC".into(), proc.display().to_string());
-        env.insert(
-            "WEFORGE_BENCHMARK_WATCH_SAMPLE_SECONDS".into(),
-            "0.001".into(),
-        );
         env.insert("GC_CITY".into(), self.city.display().to_string());
         env.insert("WEFORGE_NOW".into(), now.into());
         env.insert(
@@ -626,37 +619,63 @@ esac
 }
 
 fn slow() -> Mail {
-    watch::breach_mail(&[Reason::TickOverLine {
-        p95: 50.0,
-        line: 22.5,
-    }])
+    watch::breach_mail(&[Reason::TickOverLine(120.0)])
 }
 
+/// The line is 90 s whatever the city's patrol, and it is the line passed, not
+/// reached: poke ticks count, and the orders phase does not.
 #[test]
-fn the_watch_judges_the_tick_p95() {
+fn the_watch_judges_the_tick_p95_against_ninety_seconds() {
     let t = Watch::new();
+    fs::write(
+        t.city.join("city.toml"),
+        "[daemon]\npatrol_interval = \"30s\"\n",
+    )
+    .unwrap();
     let write = |poke| {
         let records = [
             json!({"record_type": "cycle_result", "ts": "2026-11-21T09:30:00Z", "duration_ms": 10_000, "fields": {"phase": "tick", "trigger": "patrol"}}),
             json!({"record_type": "cycle_result", "ts": "2026-11-21T09:40:00Z", "duration_ms": poke, "fields": {"phase": "tick", "trigger": "poke"}}),
-            json!({"record_type": "cycle_result", "ts": "2026-11-21T09:50:00Z", "duration_ms": 120_000, "fields": {"phase": "orders"}}),
+            json!({"record_type": "cycle_result", "ts": "2026-11-21T09:59:00Z", "duration_ms": 200_000, "fields": {"phase": "orders"}}),
         ];
         let text: String = records.iter().map(|record| format!("{record}\n")).collect();
         fs::write(t.segment(), text).unwrap();
     };
-    write(12_000);
+    write(90_000);
     t.run("2026-11-21T10:00:00Z");
-    assert!(
-        t.keys().is_empty(),
-        "orders must not breach the tick figure"
-    );
-    write(40_000);
-    t.answer(&watch::breach_mail(&[Reason::TickOverLine {
-        p95: 40.0,
-        line: 22.5,
-    }]));
+    assert!(t.keys().is_empty(), "90 s is within the line");
+    write(91_000);
+    t.answer(&watch::breach_mail(&[Reason::TickOverLine(91.0)]));
     t.run("2026-11-21T10:00:00Z");
     assert_eq!(t.keys(), [watch::BREACH_KEY], "poke ticks must enter p95");
+}
+
+/// The order is off until the city's override turns it on: unset, or anything
+/// but `on`, `watch --order` calls and records nothing.
+#[test]
+fn the_order_is_off_without_the_override() {
+    let t = Watch::new();
+    let state = weforge_method::state::city_dir(&t.city).join("benchmark/watch.json");
+    let run = |switch: Option<&str>| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_weforge-benchmark"));
+        command
+            .args(["watch", "--order", "--city", t.city.to_str().unwrap()])
+            .env_clear()
+            .envs(t.h.env())
+            .env("HOME", t.h.root.path())
+            .env("WEFORGE_NOW", "2026-11-21T10:00:00Z");
+        if let Some(switch) = switch {
+            command.env("WEFORGE_BENCHMARK", switch);
+        }
+        assert_eq!(command.output().unwrap().status.code(), Some(0));
+    };
+    for off in [None, Some("off")] {
+        run(off);
+        assert!(!state.exists(), "{off:?}");
+        assert!(t.h.calls().is_empty(), "{off:?}: {:?}", t.h.calls());
+    }
+    run(Some("on"));
+    assert!(state.exists(), "the order that is on runs the watch");
 }
 
 /// While a breach holds, each run sends the same mail under one key; gc's dedup
@@ -889,13 +908,6 @@ printf '%s\n' '{"id":"notice","notified":true}'
         let fixture = self.h.root.path().join("answers.json");
         fs::write(&fixture, json!({key:[{"stdout":text}]}).to_string()).unwrap();
         let mut env = self.h.env();
-        let proc = self.h.root.path().join("proc");
-        fs::create_dir_all(&proc).unwrap();
-        env.insert("WEFORGE_BENCHMARK_PROC".into(), proc.display().to_string());
-        env.insert(
-            "WEFORGE_BENCHMARK_WATCH_SAMPLE_SECONDS".into(),
-            "0.001".into(),
-        );
         env.insert("GC_CITY".into(), self.city.display().to_string());
         env.insert("HOME".into(), self.h.root.path().display().to_string());
         env.insert("WEFORGE_NOW".into(), now.into());
@@ -1001,7 +1013,7 @@ fn a_planned_restart_is_not_counted() {
 #[test]
 fn a_stop_rule_wakes_while_the_tick_breach_holds() {
     let t = Stops::new();
-    t.tick("2026-11-21T10:00:00Z", "tick", "patrol", 50_000);
+    t.tick("2026-11-21T10:00:00Z", "tick", "patrol", 100_000);
     stdout(t.run("2026-11-21T10:00:00Z", &[]));
     let out = stdout(t.run(
         "2026-11-21T10:00:30Z",
@@ -1025,28 +1037,7 @@ fn poke_ticks_keep_the_tick_alive() {
         assert!(!stdout(t.run("2026-11-21T10:00:00Z", &[])).contains("stop: tick-stalled"));
     }
 }
-#[test]
-fn ten_fallbacks_do_not_stop_and_eleven_do() {
-    let t = Stops::new();
-    let lines = vec![
-        journal_line(
-            "2026-11-21T09:59:59Z",
-            "WARN proxied_native_head_moved site=open"
-        );
-        10
-    ];
-    assert!(!stdout(t.healthy("2026-11-21T10:00:00Z", &lines)).contains("stop: lane-fallbacks"));
-    assert!(
-        stdout(t.healthy(
-            "2026-11-21T10:01:00Z",
-            &[journal_line(
-                "2026-11-21T10:00:30Z",
-                "WARN proxied_native_post_open_unobserved site=open"
-            )]
-        ))
-        .contains("stop: lane-fallbacks")
-    );
-}
+
 #[test]
 fn a_file_in_the_spool_stops() {
     let t = Stops::new();
@@ -1069,39 +1060,9 @@ fn an_unreadable_journal_is_a_breach() {
         .envs(t.h.env())
         .env("WEFORGE_NOW", "2026-11-21T10:00:00Z")
         .env("HOME", t.h.root.path())
-        .env("WEFORGE_BENCHMARK_PROC", t.h.root.path())
-        .env("WEFORGE_BENCHMARK_WATCH_SAMPLE_SECONDS", "0.001")
         .output()
         .unwrap();
     assert!(stdout(out).contains("stop: journal-unreadable"));
-}
-#[test]
-fn a_heap_fault_names_9156_in_the_mail() {
-    let t = Stops::new();
-    let out = stdout(t.healthy(
-        "2026-11-21T10:00:00Z",
-        &[
-            journal_line(
-                "2026-11-21T09:59:58Z",
-                "fatal error: found pointer to free object",
-            ),
-            exit("2026-11-21T09:59:59Z"),
-        ],
-    ));
-    assert!(out.contains("#9156"));
-}
-
-#[test]
-fn bd_reads_over_the_line_stop() {
-    assert!(watch::lane_fallback_reason(0, Some(20.1), Some(20.0)).is_some());
-    assert!(watch::lane_fallback_reason(0, Some(20.0), Some(20.0)).is_none());
-}
-#[test]
-fn an_unset_line_is_not_judged() {
-    assert!(watch::lane_fallback_reason(0, Some(500.0), None).is_none());
-    assert!(watch::lane_fallback_reason(0, None, Some(20.0)).is_none());
-    let t = Stops::new();
-    assert!(stdout(t.healthy("2026-11-21T10:00:00Z", &[])).contains("not judged: lane bd reads"));
 }
 
 #[test]
@@ -1133,23 +1094,28 @@ fn a_fatal_boundary_reread_preserves_annotation_and_exit_multiplicity() {
     }
 }
 
+/// Two exits close enough to stop the supervisor-exits rule.
+fn two_exits() -> [Value; 2] {
+    [exit("2026-11-21T09:00:00Z"), exit("2026-11-21T09:30:00Z")]
+}
+
 #[test]
 fn each_stop_mails_once_on_entry_and_once_on_clear() {
     let t = Stops::new();
-    let lines = vec![journal_line("2026-11-21T09:59:59Z", "WARN proxied_native_head_moved"); 11];
-    stdout(t.healthy("2026-11-21T10:00:00Z", &lines));
+    stdout(t.healthy("2026-11-21T10:00:00Z", &two_exits()));
     stdout(t.healthy("2026-11-21T10:01:00Z", &[]));
     assert_eq!(
         t.keys(),
-        ["weforge.benchmark.stop.lane-fallbacks.2026-11-21T10:00:00Z"]
+        ["weforge.benchmark.stop.supervisor-exits.2026-11-21T10:00:00Z"]
     );
-    stdout(t.healthy("2026-11-21T11:00:01Z", &[]));
-    stdout(t.healthy("2026-11-21T11:01:00Z", &[]));
+    // A week on, the exits have aged out and the rule no longer holds.
+    stdout(t.healthy("2026-11-29T10:00:00Z", &[]));
+    stdout(t.healthy("2026-11-29T10:01:00Z", &[]));
     assert_eq!(
         t.keys(),
         [
-            "weforge.benchmark.stop.lane-fallbacks.2026-11-21T10:00:00Z",
-            "weforge.benchmark.stop.lane-fallbacks.2026-11-21T10:00:00Z.clear"
+            "weforge.benchmark.stop.supervisor-exits.2026-11-21T10:00:00Z",
+            "weforge.benchmark.stop.supervisor-exits.2026-11-21T10:00:00Z.clear"
         ]
     );
 }
@@ -1168,8 +1134,6 @@ fn a_journal_failure_cannot_clear_a_stop_or_advance_its_cursor() {
         .envs(t.h.env())
         .env("HOME", t.h.root.path())
         .env("WEFORGE_NOW", "2026-11-29T10:00:00Z")
-        .env("WEFORGE_BENCHMARK_PROC", t.h.root.path())
-        .env("WEFORGE_BENCHMARK_WATCH_SAMPLE_SECONDS", "0.001")
         .output()
         .unwrap();
     stdout(output);
@@ -1180,26 +1144,25 @@ fn a_journal_failure_cannot_clear_a_stop_or_advance_its_cursor() {
 #[test]
 fn a_pending_clear_waits_until_the_journal_is_readable_again() {
     let t = Stops::new();
-    let lines = vec![journal_line("2026-11-21T09:59:59Z", "WARN proxied_native_head_moved"); 11];
-    stdout(t.healthy("2026-11-21T10:00:00Z", &lines));
+    stdout(t.healthy("2026-11-21T10:00:00Z", &two_exits()));
     let gc = t.h.bin.join("gc");
     let mail_script = fs::read_to_string(support::stand_in_script(&gc)).unwrap();
     support::stand_in(&gc, "exit 1\n");
     assert_eq!(
-        t.healthy("2026-11-21T11:00:01Z", &[]).status.code(),
+        t.healthy("2026-11-29T10:00:00Z", &[]).status.code(),
         Some(1)
     );
-    let pending = t.state()["stops"]["lane-fallbacks"]["pending"].clone();
+    let pending = t.state()["stops"]["supervisor-exits"]["pending"].clone();
     assert!(pending["dedup"].as_str().unwrap().ends_with(".clear"));
 
     support::stand_in(&gc, &mail_script);
-    let out = stdout(t.healthy("2026-11-21T11:01:00Z", &[json!({})]));
+    let out = stdout(t.healthy("2026-11-29T10:01:00Z", &[json!({})]));
     assert!(out.contains("stop: journal-unreadable"));
-    assert_eq!(t.state()["stops"]["lane-fallbacks"]["pending"], pending);
+    assert_eq!(t.state()["stops"]["supervisor-exits"]["pending"], pending);
     assert!(!t.keys().iter().any(|key| key.ends_with(".clear")));
 
-    stdout(t.healthy("2026-11-21T11:02:00Z", &[]));
-    assert!(t.state()["stops"]["lane-fallbacks"].is_null());
+    stdout(t.healthy("2026-11-29T10:02:00Z", &[]));
+    assert!(t.state()["stops"]["supervisor-exits"].is_null());
     assert_eq!(
         t.keys()
             .iter()
@@ -1215,18 +1178,19 @@ fn a_pending_entry_is_retried_while_the_journal_is_unreadable() {
     let gc = t.h.bin.join("gc");
     let mail_script = fs::read_to_string(support::stand_in_script(&gc)).unwrap();
     support::stand_in(&gc, "exit 1\n");
-    let lines = vec![journal_line("2026-11-21T09:59:59Z", "WARN proxied_native_head_moved"); 11];
     assert_eq!(
-        t.healthy("2026-11-21T10:00:00Z", &lines).status.code(),
+        t.healthy("2026-11-21T10:00:00Z", &two_exits())
+            .status
+            .code(),
         Some(1)
     );
-    let pending = t.state()["stops"]["lane-fallbacks"]["pending"].clone();
+    let pending = t.state()["stops"]["supervisor-exits"]["pending"].clone();
     assert!(!pending["dedup"].as_str().unwrap().ends_with(".clear"));
 
     support::stand_in(&gc, &mail_script);
     stdout(t.healthy("2026-11-21T11:01:00Z", &[json!({})]));
-    assert!(t.state()["stops"]["lane-fallbacks"].is_object());
-    assert!(t.state()["stops"]["lane-fallbacks"]["pending"].is_null());
+    assert!(t.state()["stops"]["supervisor-exits"].is_object());
+    assert!(t.state()["stops"]["supervisor-exits"]["pending"].is_null());
     assert!(
         t.keys()
             .iter()

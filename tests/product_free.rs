@@ -116,12 +116,6 @@ const ALLOWED: &[(&[Kind], &str, &str)] = &[
     ),
     // The scanner that keeps a secret's path out of a packet names it.
     (&[Kind::Path], "src/packet/privacy.rs", "/run/secrets"),
-    // A benchmark's bound holds on the one machine it was set for.
-    (
-        &[Kind::Host],
-        "assets/benchmark/figures.toml",
-        "machine = \"babbie\"",
-    ),
     // The provenance record of the pack's skills.
     (
         &[

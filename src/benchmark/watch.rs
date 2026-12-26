@@ -1,9 +1,9 @@
-//! The watch reports performance breaches and independently tracks the move's
-//! stop rules. Performance mail repeats under one key until an hour of quiet;
-//! each stop mails once on entry and once on clear under its own episode key.
-//! It reads trace, events, journal, metrics spool and one minute of /proc. Its
-//! only gc calls send or nudge mail. Locked state retains cursors, histories,
-//! planned restart windows and unsent notifications across runs.
+//! The watch reports performance breaches and independently tracks its stop
+//! rules. Performance mail repeats under one key until an hour of quiet; each
+//! stop mails once on entry and once on clear under its own episode key.
+//! It reads trace, events, journal and metrics spool. Its only gc calls send or
+//! nudge mail. Locked state retains cursors, histories, planned restart windows
+//! and unsent notifications across runs.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ffi::{OsStr, OsString};
@@ -15,10 +15,8 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 
 use crate::benchmark::counts::patrol;
-use crate::benchmark::ledger::nearest_rank;
-use crate::benchmark::trace::{self, HOUR};
-use crate::benchmark::trigger;
-use crate::benchmark::{figures::Figures, journal, ledger::Ledger};
+use crate::benchmark::journal;
+use crate::benchmark::trace::{self, HOUR, nearest_rank};
 use crate::clock::Utc;
 use crate::events::{self, Cursor};
 use crate::outcome::{self, Outcome};
@@ -29,11 +27,12 @@ type Env = HashMap<OsString, OsString>;
 
 /// The key of a breach's mail, the same while the breach holds.
 pub const BREACH_KEY: &str = "weforge.benchmark.breach";
-/// The type of the event a hook's timeout records (city-performance's
-/// Decision 14).
+/// The type of the event a hook's timeout records.
 const TIMED_OUT: &str = "hook.timed_out";
-/// The share of the patrol interval a tick's p95 may take.
-const LINE: f64 = 0.75;
+/// The seconds a tick's p95 over an hour may take. It marks a city clearly
+/// slower than the one city-performance ended on, whatever its patrol, and is
+/// not a target: `docs/evidence/2026-12-city-performance-end.md`.
+const LINE: f64 = 90.0;
 /// The run's budget for the send and its nudge, inside the order's timeout.
 const BUDGET: Duration = Duration::from_secs(100);
 const LOCK_WAIT: Duration = Duration::from_secs(5);
@@ -42,7 +41,7 @@ const LOCK_WAIT: Duration = Duration::from_secs(5);
 pub struct Args {
     pub city: PathBuf,
     /// Run as the order does: only where the city's override turns the benchmark
-    /// on, and with the reading's trigger after the watch.
+    /// on.
     pub order: bool,
 }
 
@@ -52,11 +51,8 @@ pub const SWITCH: &str = "WEFORGE_BENCHMARK";
 /// Why a run found a breach.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Reason {
-    /// The last hour's tick p95 and the line, in seconds.
-    TickOverLine {
-        p95: f64,
-        line: f64,
-    },
+    /// The last hour's tick p95 in seconds, over the line.
+    TickOverLine(f64),
     TraceUnreadable,
     TraceEmpty,
     HookTimeouts(u64),
@@ -67,11 +63,9 @@ pub enum Reason {
 impl fmt::Display for Reason {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Reason::TickOverLine { p95, line } => write!(
+            Reason::TickOverLine(p95) => write!(
                 f,
-                "the tick's p95 over the last hour is {p95:.1} s, over the line of {line:.1} s, \
-                 which is {:.0}% of the patrol",
-                LINE * 100.0
+                "the tick's p95 over the last hour is {p95:.1} s, over the line of {LINE:.0} s"
             ),
             Reason::TraceUnreadable => write!(
                 f,
@@ -138,8 +132,6 @@ struct State {
     #[serde(default)]
     exits: Vec<journal::Exit>,
     #[serde(default)]
-    fallbacks: Vec<String>,
-    #[serde(default)]
     planned: Vec<Window>,
     #[serde(default)]
     stops: BTreeMap<String, Holding>,
@@ -196,31 +188,17 @@ pub fn run(args: Args, env: &Env) -> i32 {
             }
         };
     }
-    let mut status = match watch(&args, env) {
+    match watch(&args, env) {
         Ok(()) => 0,
         Err(message) => {
             eprintln!("watch: {message}");
             1
         }
-    };
-    // The trigger follows whatever the watch found: a breach it could not tell
-    // does not stop a reading that is due.
-    if args.order {
-        match trigger::run(&args.city, env) {
-            Ok(decision) => println!("{decision}"),
-            Err(message) => {
-                eprintln!("trigger: {message}");
-                status = 1;
-            }
-        }
     }
-    status
 }
 
 fn watch(args: &Args, env: &Env) -> Result<(), String> {
     let city = &args.city;
-    let figures = Figures::from_toml(include_str!("../../assets/benchmark/figures.toml"))
-        .map_err(|error| format!("the figures file does not parse: {error}"))?;
     let dir = state::city_dir(city).join("benchmark");
     fs::create_dir_all(&dir).map_err(|error| format!("{}: {error}", dir.display()))?;
     let Some(_lock) = wake::lock(&dir.join("watch.lock"), LOCK_WAIT)? else {
@@ -238,9 +216,8 @@ fn watch(args: &Args, env: &Env) -> Result<(), String> {
     };
     let now = Utc::now(env).map_err(|error| error.to_string())?;
     let interval = patrol(city).map_err(|error| format!("the city's patrol_interval: {error}"))?;
-    let line = interval.as_secs_f64() * LINE;
 
-    let reasons = reasons(city, now, line, &mut state);
+    let reasons = reasons(city, now, &mut state);
     let breach = !reasons.is_empty();
     if breach {
         let holding = state.holding.get_or_insert_with(|| Holding {
@@ -263,14 +240,7 @@ fn watch(args: &Args, env: &Env) -> Result<(), String> {
     }
 
     let deadline = Instant::now() + BUDGET;
-    let (rules, unknown_rules) = stop_rules(
-        city,
-        env,
-        now,
-        interval,
-        figures.lane_bd_reads_per_minute,
-        &mut state,
-    );
+    let (rules, unknown_rules) = stop_rules(city, env, now, interval, &mut state);
     for (rule, reason) in &rules {
         let holding = state.stops.entry(rule.clone()).or_insert_with(|| Holding {
             since: now.to_string(),
@@ -370,7 +340,7 @@ fn watch(args: &Args, env: &Env) -> Result<(), String> {
 }
 
 /// What this run found wrong, and the cursor moved on where the log was read.
-fn reasons(city: &Path, now: Utc, line: f64, state: &mut State) -> Vec<Reason> {
+fn reasons(city: &Path, now: Utc, state: &mut State) -> Vec<Reason> {
     let gc = city.join(".gc");
     let mut reasons = Vec::new();
     match trace::cycles(&gc.join(trace::ROOT), now) {
@@ -382,9 +352,9 @@ fn reasons(city: &Path, now: Utc, line: f64, state: &mut State) -> Vec<Reason> {
         Ok(mut cycles) => {
             cycles.sort_by(f64::total_cmp);
             if let Some(p95) = nearest_rank(&cycles, 0.95)
-                && p95 > line
+                && p95 > LINE
             {
-                reasons.push(Reason::TickOverLine { p95, line });
+                reasons.push(Reason::TickOverLine(p95));
             }
         }
     }
@@ -450,27 +420,11 @@ pub fn stop_mail(rule: &str, since: &str, reason: &str, clear: bool) -> Mail {
     }
 }
 
-/// A missing rate or unset line supplies no judgment. A measured excess or
-/// more than ten logged fallbacks is enough to stop, independently.
-pub fn lane_fallback_reason(count: usize, reads: Option<f64>, line: Option<f64>) -> Option<String> {
-    let rate = reads.zip(line).filter(|(r, l)| r > l);
-    (count > 10 || rate.is_some()).then(|| {
-        let mut reason = format!("{count} lane fallback lines in the last hour");
-        if let Some((reads, line)) = rate {
-            reason.push_str(&format!(
-                "; supervisor bd reads {reads:.1} per minute exceed {line:.1}"
-            ));
-        }
-        reason
-    })
-}
-
 fn stop_rules(
     city: &Path,
     env: &Env,
     now: Utc,
     interval: Duration,
-    line: Option<f64>,
     state: &mut State,
 ) -> (BTreeMap<String, String>, BTreeSet<&'static str>) {
     const WEEK: u64 = 7 * 86_400;
@@ -484,7 +438,7 @@ fn stop_rules(
     match journal::read(env, since) {
         Err(error) => {
             rules.insert("journal-unreadable".into(), error);
-            unknown.extend(["supervisor-exits", "lane-fallbacks"]);
+            unknown.insert("supervisor-exits");
         }
         Ok(journal) => {
             // --since is inclusive. Merge multiplicities rather than dropping
@@ -509,15 +463,6 @@ fn stop_rules(
                     None => state.exits.push(exit),
                 }
             }
-            let mut seen = BTreeMap::new();
-            for at in journal.fallbacks.into_iter().filter(|at| *at <= now) {
-                let key = at.to_string();
-                let incoming = seen.entry(key.clone()).or_insert(0usize);
-                *incoming += 1;
-                if *incoming > state.fallbacks.iter().filter(|at| **at == key).count() {
-                    state.fallbacks.push(key);
-                }
-            }
             state.journal_since = Some(journal.incomplete_since.unwrap_or(now).to_string());
         }
     }
@@ -531,9 +476,6 @@ fn stop_rules(
             })
     });
     state
-        .fallbacks
-        .retain(|s| Utc::parse(s).is_ok_and(|at| at.0 >= now.0.saturating_sub(HOUR)));
-    state
         .planned
         .retain(|w| Utc::parse(&w.to).is_ok_and(|to| to.0 >= now.0.saturating_sub(WEEK)));
     let day = state
@@ -541,15 +483,9 @@ fn stop_rules(
         .iter()
         .filter(|e| e.at.0 >= now.0.saturating_sub(86_400))
         .count();
-    let heap = state.exits.iter().any(|e| {
-        e.fatal
-            .as_deref()
-            .is_some_and(|s| s.contains("found pointer to free object"))
-    });
     let reason = format!(
-        "{day} supervisor exits in 24 hours, {} in seven days{}",
-        state.exits.len(),
-        if heap { "; heap fault #9156" } else { "" }
+        "{day} supervisor exits in 24 hours, {} in seven days",
+        state.exits.len()
     );
     if day >= 2 || state.exits.len() >= 3 {
         rules.insert("supervisor-exits".into(), reason);
@@ -595,42 +531,6 @@ fn stop_rules(
         }
         _ => {}
     }
-    // Production observes one minute even before the Mayor sets a line. Tests
-    // pair a recorded /proc tree with an explicit short sampling window.
-    let sample = env
-        .get(OsStr::new("WEFORGE_BENCHMARK_WATCH_SAMPLE_SECONDS"))
-        .filter(|_| env.contains_key(OsStr::new("WEFORGE_BENCHMARK_PROC")))
-        .and_then(|s| s.to_str())
-        .and_then(|s| s.parse::<f64>().ok())
-        .and_then(|s| Duration::try_from_secs_f64(s).ok())
-        .filter(|s| !s.is_zero())
-        .unwrap_or(Duration::from_secs(60));
-    let reads = {
-        let root = env
-            .get(OsStr::new("WEFORGE_BENCHMARK_PROC"))
-            .map_or_else(|| PathBuf::from("/proc"), PathBuf::from);
-        let mut ledger = Ledger::new(root);
-        match ledger.run_for(sample) {
-            Ok(()) => {
-                let home = env.get(OsStr::new("GC_HOME")).map(|s| s.to_string_lossy());
-                ledger
-                    .supervisor_bd_per_minute(home.as_deref())
-                    .map(|r| r.reads)
-            }
-            Err(error) => {
-                eprintln!("watch: cannot sample bd reads: {error}");
-                None
-            }
-        }
-    };
-    if let Some(reason) = lane_fallback_reason(state.fallbacks.len(), reads, line) {
-        rules.insert("lane-fallbacks".into(), reason);
-    }
-    if line.is_none() {
-        println!("not judged: lane bd reads line is unset");
-    } else if reads.is_none() {
-        println!("not judged: supervisor bd reads unavailable");
-    }
     if let Some(home) = env.get(OsStr::new("HOME")) {
         let from = state
             .last_run
@@ -665,14 +565,11 @@ fn stop_rules(
             }
         }
     }
-    if line.is_some() && reads.is_none() {
-        unknown.insert("lane-fallbacks");
-    }
     (rules, unknown)
 }
 
 /// Register the Mayor's planned interval under the same lock as observations.
-/// Registration makes no observation and starts no reading.
+/// Registration makes no observation.
 pub fn planned_restart(city: &Path, env: &Env, minutes: u64) -> Result<(), String> {
     if minutes == 0 {
         return Err("--planned-restart must be greater than zero".into());

@@ -3761,7 +3761,6 @@ fn the_model_is_read_back() {
 #[test]
 fn selector_failures_fail_the_cut() {
     let repos = Repos::new();
-    reconfigure(&repos, "selector_timeout_seconds = 1", "");
     let fails = |repos: &Repos, label: &str, code: i32, why: &str, output: Output| {
         assert_eq!(
             output.status.code(),
@@ -3863,6 +3862,14 @@ fn selector_failures_fail_the_cut() {
     ];
     for (label, code, why, reply) in cases {
         repos.restart("claude", CAPACITY_TABLE);
+        // Only the harness that sleeps is held to a second: on a loaded
+        // builder one that answers at once can take longer than that.
+        let bound = if why.starts_with("timed out") {
+            "selector_timeout_seconds = 1"
+        } else {
+            ""
+        };
+        reconfigure(&repos, bound, "");
         match reply {
             Reply::Script(script) => repos.claude_runs(script),
             Reply::Text(text) => repos.claude_prints(&text),

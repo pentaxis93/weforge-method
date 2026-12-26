@@ -1,0 +1,43 @@
+[
+  {
+    "number": 15,
+    "title": "App trial: change 4, which resolves an issue",
+    "body": "Change 4 of the trial. It adds one line of text.\n\nResolves #14.\n",
+    "state": "open",
+    "state_reason": null,
+    "created_at": "2026-12-26T08:08:57Z",
+    "updated_at": "2026-12-26T08:09:10Z",
+    "closed_at": null,
+    "comments": 1,
+    "author_association": "NONE",
+    "user": {
+      "login": "pentaxis93-weforge[bot]",
+      "id": 373789434,
+      "type": "Bot"
+    },
+    "closed_by": null,
+    "labels": [],
+    "pull_request": {
+      "merged_at": null
+    }
+  },
+  {
+    "number": 14,
+    "title": "App trial: an issue that is resolved by a pull request",
+    "body": "An issue of the App trial.",
+    "state": "open",
+    "state_reason": null,
+    "created_at": "2026-12-26T08:08:46Z",
+    "updated_at": "2026-12-26T08:08:59Z",
+    "closed_at": null,
+    "comments": 0,
+    "author_association": "NONE",
+    "user": {
+      "login": "pentaxis93-weforge[bot]",
+      "id": 373789434,
+      "type": "Bot"
+    },
+    "closed_by": null,
+    "labels": []
+  }
+]

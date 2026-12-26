@@ -1,0 +1,23 @@
+{
+  "number": 12,
+  "title": "App trial: an issue that is closed as completed",
+  "body": "An issue of the App trial.",
+  "state": "closed",
+  "state_reason": "completed",
+  "created_at": "2026-12-26T08:08:44Z",
+  "updated_at": "2026-12-26T08:09:00Z",
+  "closed_at": "2026-12-26T08:09:00Z",
+  "comments": 1,
+  "author_association": "NONE",
+  "user": {
+    "login": "pentaxis93-weforge[bot]",
+    "id": 373789434,
+    "type": "Bot"
+  },
+  "closed_by": {
+    "login": "pentaxis93-weforge[bot]",
+    "id": 373789434,
+    "type": "Bot"
+  },
+  "labels": []
+}

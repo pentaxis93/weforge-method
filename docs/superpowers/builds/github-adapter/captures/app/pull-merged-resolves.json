@@ -1,0 +1,28 @@
+{
+  "number": 15,
+  "state": "closed",
+  "merged": true,
+  "draft": false,
+  "title": "App trial: change 4, which resolves an issue",
+  "body": "Change 4 of the trial. It adds one line of text.\n\nResolves #14.\n",
+  "updated_at": "2026-12-26T08:11:34Z",
+  "merge_commit_sha": "1d62d09ca456658689257f5429c92c1385b49d20",
+  "user": {
+    "login": "pentaxis93-weforge[bot]",
+    "id": 373789434,
+    "type": "Bot"
+  },
+  "merged_by": {
+    "login": "pentaxis93-weforge[bot]",
+    "id": 373789434,
+    "type": "Bot"
+  },
+  "head": {
+    "sha": "b037cf19d2042c0b80426128228466277d513be3",
+    "ref": "app-trial-resolves"
+  },
+  "base": {
+    "ref": "main",
+    "sha": "ae530c3d87d3d9b9d089d880b3045687151de71a"
+  }
+}

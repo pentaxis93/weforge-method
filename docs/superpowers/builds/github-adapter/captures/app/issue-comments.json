@@ -1,0 +1,18 @@
+[
+  {
+    "id": 8088331456,
+    "body": "A comment on an issue of the App trial.",
+    "user": {
+      "login": "pentaxis93-weforge[bot]",
+      "id": 373789434,
+      "type": "Bot"
+    },
+    "author_association": "NONE",
+    "created_at": "2026-12-26T08:08:59Z",
+    "updated_at": "2026-12-26T08:08:59Z",
+    "performed_via_github_app": {
+      "id": 6401573,
+      "slug": "pentaxis93-weforge"
+    }
+  }
+]

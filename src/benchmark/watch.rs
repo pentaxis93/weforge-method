@@ -36,6 +36,10 @@ const LINE: f64 = 90.0;
 /// The run's budget for the send and its nudge, inside the order's timeout.
 const BUDGET: Duration = Duration::from_secs(100);
 const LOCK_WAIT: Duration = Duration::from_secs(5);
+/// How long the planned-restart mark waits for a watch that is running: past
+/// the order's timeout, which ends any watch, and inside a restart notice's
+/// five minutes.
+const MARK_WAIT: Duration = Duration::from_secs(125);
 
 /// What the run is for.
 pub struct Args {
@@ -580,9 +584,8 @@ pub fn planned_restart(city: &Path, env: &Env, minutes: u64) -> Result<(), Strin
         .ok_or("planned restart window is too long")?;
     let dir = state::city_dir(city).join("benchmark");
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    // A watch holds the lock while it sends its mail, and the restart that
-    // names this window stops where it fails.
-    let _lock = wake::lock(&dir.join("watch.lock"), BUDGET + LOCK_WAIT)?
+    // The restart that names this window stops where the mark fails.
+    let _lock = wake::lock(&dir.join("watch.lock"), MARK_WAIT)?
         .ok_or("another watch holds the state lock")?;
     let path = dir.join("watch.json");
     let mut state: State = match fs::read(&path) {

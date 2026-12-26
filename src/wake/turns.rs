@@ -4,9 +4,9 @@
 //! session's last activity (`standing::owed`). At 2 minutes owed an idle
 //! standing session is nudged once for a mail. At 15 minutes the Mayor is
 //! restarted, once for the oldest owed mail, unless it waits on a prompt, the
-//! prompts could not be read, or a terminal is attached to it and none is
-//! proven to have been left alone as long, for a restart would end what a
-//! person or a prompt holds open. The liaison's conversation belongs to the
+//! prompts could not be read, or a terminal attached to it is not proven to have
+//! been left alone as long, for a restart would end what a person or a prompt
+//! holds open. The liaison's conversation belongs to the
 //! operator, so the Mayor is told of it instead.
 
 use std::collections::HashMap;

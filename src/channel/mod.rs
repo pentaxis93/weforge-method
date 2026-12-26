@@ -335,7 +335,10 @@ pub fn send_with(
     if runs {
         let (row, count) = current()?;
         let message = row
-            .filter(|row| !row.metadata.contains_key(PINGED_AT))
+            .filter(|row| {
+                !row.metadata.contains_key(PINGED_AT)
+                    && handover(row, line.as_ref(), context.now, false) != Handover::Lapsed
+            })
             .and_then(|row| text_to_send(&row, line.as_ref(), count, true));
         if let Some(message) = message {
             let body = format!(
@@ -651,6 +654,14 @@ pub fn alert_with(
             .proposal_deadline
     };
     if alert.in_conversation {
+        // A due date that is not a time authorizes no delivery.
+        if let Err(written) = bead.lapse(recorded(&bead).and_then(|p| p.lapses_at)) {
+            return Err(StoreError::Unreadable(format!(
+                "the due date of {} is not a time: {written:?}",
+                bead.id
+            ))
+            .into());
+        }
         let handover = handover(&bead, line().as_ref(), context.now, true);
         record_delivery(&store, &bead.id, context.now, "conversation", &handover)?;
         return Ok(match handover {

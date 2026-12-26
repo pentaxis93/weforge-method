@@ -34,9 +34,9 @@ const ALERT: &str = "alert";
 
 const ALERT_DESCRIPTION: &str = "Push the button: send the operator's phone a line of your own, and optionally a proposal's rendering with it. \
 With bead (an open escalation bead's ID), the proposal is delivered with your line above it and recorded as delivered by you, once: a proposal already delivered sends nothing and says when and by whom. \
-Where the proposal's text promises a silence that its incomplete record cannot keep, only your line is sent, nothing is recorded and the answer says so. \
-With bead and in_conversation, you record that you put the proposal to the operator in the conversation, and nothing is sent. \
-Without bead, only your line is sent, for something worth the operator's attention that is no proposal. \
+Where its record or due date cannot be read, its text promises a silence and it holds no deadline, or it has lapsed, only your line is sent, nothing is recorded and the answer says so. \
+With bead and in_conversation, you record that you put the proposal to the operator in the conversation, and nothing is sent; where that renewed its deadline or left it waiting for their answer, the answer says so and you tell them in that turn. \
+Without bead, only your line is sent, for something worth the operator's attention that is no proposal; a line that names a relative day, such as today or tomorrow, is refused. \
 The line is one to six lines: what is asked and why it needs the operator.";
 
 const DOORS: &str = "For the three doors only: (1) a real trade-off the spec did not settle, whose wrong answer is costly to undo; \

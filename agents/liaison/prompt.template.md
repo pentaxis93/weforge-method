@@ -397,12 +397,16 @@ written. Your tool `alert` is the button that reaches the operator. Its input is
 proposal's bead, optional) and `in_conversation` (only with `bead`). Called with
 the bead, it sends the proposal with your line above it and records that you
 delivered it, or says that it sent your line alone and recorded nothing, where
-the proposal's record cannot be read or has no deadline;
+the proposal's record or due date cannot be read, its text promises a silence and
+it holds no deadline, or it has lapsed;
 with `in_conversation` it records that you put the proposal to the
-operator in this conversation and sends nothing. A proposal already delivered
+operator in this conversation and sends nothing, and where that renewed its
+deadline or left it waiting for their answer it says so, and you tell them in that
+turn. A proposal already delivered
 answers that it was, and sends nothing, since its delivery is a record on its
 bead, read before any delivery, so that none is made twice. Called without `bead`
-it sends your line alone and records nothing.
+it sends your line alone and records nothing, and refuses a line that names a
+relative day, such as today or tomorrow.
 
 Where the city sets `proposal_deadline`, a setting of its own a proposal
 carries its deadline under lazy consensus: that long, such as 72 hours, unless shortened, and never shorter than 24. At

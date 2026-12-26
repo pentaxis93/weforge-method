@@ -1003,6 +1003,17 @@ impl StubGc {
         write(&self.dir.path().join("mail-fails"), "");
     }
 
+    /// `context`, whose children find this `gc` first on `PATH`.
+    fn first_on_path(&self, mut context: Context) -> Context {
+        let path = std::env::join_paths(
+            std::iter::once(self.dir.path().to_path_buf())
+                .chain(std::env::split_paths(&context.env[&os("PATH")])),
+        )
+        .unwrap();
+        context.env.insert(os("PATH"), path);
+        context
+    }
+
     /// The calls made, each as its arguments.
     fn calls(&self) -> Vec<Vec<String>> {
         let Ok(log) = fs::read(self.dir.path().join("calls")) else {
@@ -1032,14 +1043,7 @@ impl StubGc {
 impl Fixture {
     /// A send whose children find `gc` first on `PATH`.
     fn send_with_gc(&self, gc: &StubGc, proposal: &Proposal) -> Result<Receipt, SendError> {
-        let mut context = self.ctx();
-        let path = std::env::join_paths(
-            std::iter::once(gc.dir.path().to_path_buf())
-                .chain(std::env::split_paths(&context.env[&os("PATH")])),
-        )
-        .unwrap();
-        context.env.insert(os("PATH"), path);
-        send_with(proposal, &context, &self.carrier())
+        send_with(proposal, &gc.first_on_path(self.ctx()), &self.carrier())
     }
 
     fn only_bead(&self) -> weforge_method::channel::store::Bead {
@@ -2108,4 +2112,78 @@ fn what_has_lapsed_is_not_sent_for_the_first_time() {
     assert_eq!(outcome, AlertOutcome::LineAlone);
     let bead = fixture.only_bead();
     assert!(!bead.metadata.contains_key("weforge.escalation.pinged_at"));
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn a_retry_after_the_lapse_mails_no_liaison_about_what_was_never_delivered() {
+    let fixture = Fixture::new();
+    fixture.stub.answer_always(500);
+    let asked = item(json!({"lapses_at": "2026-11-10T18:00:00Z"}));
+    fixture.send(&asked).unwrap();
+    let before = fixture.stub.requests().len();
+    let gc = StubGc::new();
+    gc.sessions(LIAISON_RUNNING);
+    let later = Context {
+        now: now().plus(73 * 3600),
+        ..fixture.ctx()
+    };
+
+    let receipt = send_with(&asked, &gc.first_on_path(later), &fixture.carrier()).unwrap();
+
+    assert_eq!(receipt.delivery, Delivery::Recorded);
+    assert!(gc.mails().is_empty(), "{:?}", gc.calls());
+    assert_eq!(fixture.stub.requests().len(), before);
+    let bead = fixture.only_bead();
+    assert!(
+        !bead
+            .metadata
+            .contains_key("weforge.escalation.liaison_mailed_at")
+    );
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn a_conversation_receipt_is_refused_where_the_due_date_is_not_a_time() {
+    let fixture = Fixture::new();
+    fixture.stub.answer_always(500);
+    let queued = fixture
+        .send(&item(json!({"lapses_at": "2026-11-20T09:30:00Z"})))
+        .unwrap();
+    // The real `bd`, but every due date it lists reads as a word.
+    let mut context = fixture.ctx();
+    let path = context.env[&os("PATH")].clone();
+    let real = std::env::split_paths(&path)
+        .map(|dir| dir.join("bd"))
+        .find(|bd| bd.is_file())
+        .expect("bd on PATH");
+    let double = TempDir::new().unwrap();
+    support::stand_in(
+        &double.path().join("bd"),
+        &format!(
+            "#!/bin/sh\nout=$('{}' \"$@\") || exit $?\nprintf '%s\\n' \"$out\" | sed 's/\"due_at\": *\"[^\"]*\"/\"due_at\": \"soon\"/g'\n",
+            real.display()
+        ),
+    );
+    let path = std::env::join_paths(
+        std::iter::once(double.path().to_path_buf()).chain(std::env::split_paths(&path)),
+    )
+    .unwrap();
+    context.env.insert(os("PATH"), path);
+    let told = Alert {
+        line: "This needs you.".into(),
+        bead: Some(queued.bead.clone()),
+        in_conversation: true,
+    };
+
+    let error = alert_with(&told, &context, &fixture.carrier()).unwrap_err();
+
+    assert!(error.to_string().contains("is not a time"), "{error}");
+    let bead = fixture.only_bead();
+    assert!(!bead.metadata.contains_key("weforge.escalation.pinged_at"));
+    assert!(
+        !bead
+            .metadata
+            .contains_key("weforge.escalation.delivered_by")
+    );
 }

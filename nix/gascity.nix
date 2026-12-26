@@ -134,8 +134,6 @@ rec {
     # The release line's 7873 patch dates a store's first reconcile from its
     # prime: its own case, the due time's upstream case and the test that holds
     # every cache field to be compared or exempt run by name.
-    # The antigravity-wake case, which reads an idle agy by its footer, runs by
-    # name on both lines.
     # Release's two skipped tests match the selection by name and resolve a provider
     # through /bin/echo. Main adds StagesUninstalledMergeableCodexHook with
     # the same provider fixture, so its skip also names that test.

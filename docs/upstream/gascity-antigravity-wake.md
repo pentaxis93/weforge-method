@@ -35,15 +35,19 @@ never passed 2 seconds, and each tick logged
 `--delivery immediate`, which does not ask for silence, opened a turn at once.
 
 `TestPollerSessionIdleEnoughReadsAntigravityFooter` holds the case without a
-terminal: a session active one second ago, with the footers agy shows.
+terminal: sessions active one second ago and, with a draft, a minute ago, with
+the footers agy shows.
 
 ## The fix
 
 [`nix/gascity-antigravity-wake.patch`](../../nix/gascity-antigravity-wake.patch),
 and [the same change on the main
 line](../../nix/gascity-main/gascity-antigravity-wake.patch): for a session of
-the antigravity family, the gate also opens when the last line of the pane
-starts with `? for shortcuts`.
+the antigravity family, the footer alone decides. The gate opens when the last
+line of the pane starts with `? for shortcuts`, and the activity clock is not
+read. tmux reports activity in whole seconds, so a write every 2.1 seconds can
+read as 3 seconds old, and a clock left beside the footer would now and then
+open the gate on a draft or a running turn.
 
 agy shows that hint only while its composer is empty and no turn runs:
 
@@ -57,17 +61,21 @@ agy shows that hint only while its composer is empty and no turn runs:
 So the sign keeps a nudge out of a running turn and out of a person's half-typed
 line. Sampled about every 50 ms through turns that called a tool, the hint did
 not appear before a turn's end. A pane that cannot be read, or whose footer says
-anything else, is left to the old rule. A release of agy that words the hint
-otherwise therefore brings the wait back, and types nothing where it should not.
+anything else, holds the nudge. A release of agy that words the hint otherwise
+therefore brings the wait back, and types nothing where it should not.
+
+Two limits remain. The footer is read just before the send and not during it, so
+a line a person begins in that moment goes out with the nudge. A session made
+from the provider alone, with no agent, names no family: it is judged by the
+clock as before, and waits.
 
 With the patch, on an agy session on 2026-12-26: a nudge queued to a session
 idle for 10 seconds opened a turn after 8; one queued during a turn waited for
 its end and opened the next; and a mail's notice waited 40 seconds behind an
 unsent line, leaving it as it was, and opened a turn 7 seconds after the line was
-cleared. The session ran a Claude model, `claude-sonnet-5-5-low`, since the
-account's Gemini allowance was short that day. The footer and the gate do not
-depend on the model, and turns on `gemini-4-hydrogen-low` showed the same footer
-that day.
+cleared. The session ran a Claude model, `claude-sonnet-5-5-low`. The footer and
+the gate do not depend on the model, and turns on `gemini-4-hydrogen-low` showed
+the same footer that day.
 
 The hint also shows for about 3 seconds while a session starts, before agy runs
 the prompt it was started with. A line typed in that moment does not displace the
@@ -88,6 +96,6 @@ a pool session on agy quiet, and the idle timeout never finds one idle.
 > the session idles. `gc mail send --notify` waits in the same way.
 > `idle_tracker.go` already meets a repainting idle screen, for Claude's idle
 > timeout. We carry a patch against v1.5.1, which also applies to `main` at
-> `ffd9f6b0` with its context adjusted: for the antigravity family the gate also
-> opens when the pane's last line starts with agy's `? for shortcuts`, which it
+> `ffd9f6b0` with its context adjusted: for the antigravity family the gate reads
+> the pane in place of the clock, and opens when the pane's last line starts with agy's `? for shortcuts`, which it
 > shows only for an empty composer with no turn running.

@@ -332,12 +332,14 @@ A nudge to a session (`gc session nudge`), and the notice of a mail sent with
 `--notify`, is queued: gc says "live delivery is unsupported for antigravity;
 the queued dispatcher delivers it". The dispatcher opens a turn with it once the
 session is idle. The city's series patch `antigravity-wake` reads that from
-agy's footer, the last line of the pane, which starts with `? for shortcuts`
-only while the composer is empty and no turn runs. While a turn runs or a menu
-is open it reads `esc to cancel`, and text typed and not sent leaves it without
-a hint, so a nudge waits for a person to send or clear their line. Without the
-patch an idle session is never woken: gc waits for 3 seconds without terminal
-output, and an idle agy writes 15 bytes every 2.1 seconds.
+agy's footer alone, the last line of the pane, which starts with
+`? for shortcuts` only while the composer is empty and no turn runs. While a
+turn runs or a menu is open it reads `esc to cancel`, and text typed and not
+sent leaves it without a hint, so a nudge waits for a person to send or clear
+their line. gc reads the footer just before it types and not while it types, so
+a line a person begins in that moment goes out with the nudge. Without the patch
+an idle session is never woken: gc waits for 3 seconds without terminal output,
+and an idle agy writes 15 bytes every 2.1 seconds.
 
 If nudges stop waking idle sessions after a move of agy's version, look at that
 line first (`tmux capture-pane -p`), since a new wording of the hint brings the
@@ -377,9 +379,12 @@ starts the server in the plugin's directory with the session's environment, so
 arrive with no `env` entry. The [first turn](#an-interactive-start) may lack the
 tool.
 
-To repeat it, give an agent of a scratch city the overlay, name a file holding a
-test URL as `[channel] escalation_ping` in that city's `weforge.toml`, start the
-session, and ask in a second turn for the tool.
+To repeat it, give a scratch city an agent named `liaison`, since the server
+offers `alert` to that one alone, on antigravity, with a named model and the
+overlay. Name a file holding a test URL as `[channel] escalation_ping` in that
+city's `weforge.toml`. `WEFORGE_CHANNEL_ESCALATION_PING` outranks the setting,
+so start the city's supervisor without that variable, or the alert reaches the
+operator. In the session's second turn, ask it to call `alert` with a `line`.
 
 An agent with no `work_dir` of its own also gets the plugin in its scope's root,
 where every agy session started there loads it. The channel offers its tools

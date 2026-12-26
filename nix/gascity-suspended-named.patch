@@ -1,0 +1,171 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: WeForge Gas City series <series@weforge.invalid>
+Date: Sat, 26 Dec 2026 22:43:19 +0000
+Subject: [PATCH] cmd/gc: let no tick start a suspended agent's named session
+
+ComputeAwakeSet asked whether a configured named session's agent is
+suspended by the session's name. Where that differs from the agent's (a
+named session "liaison" of the agent "pack.liaison") nothing was found,
+and an "always" session whose bead survived was started again. Ask by the
+backing template, as the on_demand branch did. A live session of such an
+agent now loses its named wake and drains, as one named like its agent
+already did; attach and a pending interaction still keep it.
+
+Under any name, other things ask for a start: a create claim, which mail
+with --notify leaves for the controller when it creates or reopens the
+session's bead; a pending restart; a ready session wait; an approval
+prompt left on a dead pane; and the recovery of assigned work under a
+heartbeat hold. Where the session is not running and the agent the
+configuration names for it is suspended, whatever agent its bead was made
+for, the decision is now to stay down. A session made by hand is
+untouched.
+
+Starts that no tick decides are unchanged: the HTTP API's wake, and its
+assignment of work to a named session with no open bead, start the
+runtime themselves, and so does materializing a session's first bead
+where gc reaches no controller.
+---
+ cmd/gc/compute_awake_set.go      | 20 ++++++--
+ cmd/gc/compute_awake_set_test.go | 80 ++++++++++++++++++++++++++++++++
+ 2 files changed, 96 insertions(+), 4 deletions(-)
+
+diff --git a/cmd/gc/compute_awake_set.go b/cmd/gc/compute_awake_set.go
+index 1ec84d163806a46860a7ce6525ff3994629a4f18..5bf4c1e685e577ad2d7b7768cf46f6e8538b8b55 100644
+--- a/cmd/gc/compute_awake_set.go
++++ b/cmd/gc/compute_awake_set.go
+@@ -181,7 +181,7 @@ func ComputeAwakeSet(input AwakeInput) map[string]AwakeDecision {
+ 	}
+ 	// Named sessions
+ 	for _, ns := range input.NamedSessions {
+-		if agent, ok := lookupAgent(ns.Identity); ok && agent.Suspended {
++		if agent, ok := lookupAgent(ns.Template); ok && agent.Suspended {
+ 			continue
+ 		}
+ 		switch ns.Mode {
+@@ -206,9 +206,6 @@ func ComputeAwakeSet(input AwakeInput) map[string]AwakeDecision {
+ 			default:
+ 				continue
+ 			}
+-			if agent, ok := agentsByName[ns.Template]; ok && agent.Suspended {
+-				continue
+-			}
+ 			if sn := resolveNamedSessionBeadName(input.SessionBeads, ns); sn != "" {
+ 				bead := findBeadBySessionName(input.SessionBeads, sn)
+ 				// Drained override. routed-demand wakes even a drained bead
+@@ -556,6 +553,21 @@ func ComputeAwakeSet(input AwakeInput) map[string]AwakeDecision {
+ 			decision.Reason = "quarantined"
+ 		}
+ 
++		// Suspension suppression: no tick starts a named session whose agent
++		// is suspended, whatever asks: a create claim, a pending restart, a
++		// ready wait, a prompt left on a dead pane or the recovery of assigned
++		// work, which is why the whole decision is dropped. The agent is the one
++		// the configuration names now, which an older bead may not. What keeps
++		// a live session awake is left alone.
++		for i, ns := range input.NamedSessions {
++			if input.RunningSessions[name] || !namedSessionMatches(input.NamedSessions[i:i+1], bead, ns.Mode) {
++				continue
++			}
++			if agent, ok := lookupAgent(ns.Template); ok && agent.Suspended {
++				decision = AwakeDecision{}
++			}
++		}
++
+ 		// NOTE: Dependency ordering is NOT enforced here. The reconciler's
+ 		// executePlannedStarts handles dependency-aware wave ordering via
+ 		// allDependenciesAliveForTemplate at wave boundaries. Applying
+diff --git a/cmd/gc/compute_awake_set_test.go b/cmd/gc/compute_awake_set_test.go
+index c04fc266fd9c0a0aa681579e8800bd585eb7e26d..d043fc5b9df9b573e5f32b5fbaa0534d1a895b94 100644
+--- a/cmd/gc/compute_awake_set_test.go
++++ b/cmd/gc/compute_awake_set_test.go
+@@ -5,6 +5,7 @@ import (
+ 	"testing"
+ 	"time"
+ 
++	"github.com/gastownhall/gascity/internal/beads"
+ 	"github.com/gastownhall/gascity/internal/config"
+ 	sessionpkg "github.com/gastownhall/gascity/internal/session"
+ 	"github.com/gastownhall/gascity/internal/suspensionstate"
+@@ -2570,3 +2571,82 @@ func TestAssignedWork_NoRecordedCurrent_FirstMatchAnchors(t *testing.T) {
+ 		t.Fatal("RequiresFreshCycle = true, want false — no recorded current means no divergence")
+ 	}
+ }
++
++// A named session need not carry its agent's name. Suspension is the agent's,
++// so no tick may start the session, whatever left its bead waiting.
++func TestSuspendedAgentNamedSessionOfAnotherNameIsNotStarted(t *testing.T) {
++	for name, meta := range map[string]map[string]string{
++		"asleep from before":      nil,
++		"drained":                 {"state": "drained"},
++		"notified without a bead": {"state": "start-pending", "pending_create_claim": "true", "pending_create_started_at": "2026-03-08T12:00:00Z"},
++		"restart pending":         {"continuation_reset_pending": "true", "reset_committed_at": "2026-03-08T12:00:00Z"},
++		"former agent's bead":     {"template": "pack.former", "state": "start-pending", "pending_create_claim": "true", "pending_create_started_at": "2026-03-08T12:00:00Z"},
++	} {
++		t.Run(name, func(t *testing.T) {
++			env := newReconcilerTestEnv()
++			env.cfg = &config.City{
++				Workspace: config.Workspace{Name: "test-city"},
++				Agents: []config.Agent{
++					{Name: "liaison", BindingName: "pack", StartCommand: "true", Suspended: true},
++					{Name: "former", BindingName: "pack", StartCommand: "true"},
++				},
++				NamedSessions: []config.NamedSession{{Name: "liaison", Template: "pack.liaison", Mode: "always"}},
++			}
++			sessionName := config.NamedSessionRuntimeName("test-city", env.cfg.Workspace, "liaison")
++			bead := env.createSessionBead(sessionName, "pack.liaison")
++			env.setSessionMetadata(&bead, map[string]string{
++				namedSessionMetadataKey:      "true",
++				namedSessionIdentityMetadata: "liaison",
++				namedSessionModeMetadata:     "always",
++			})
++			env.setSessionMetadata(&bead, meta)
++
++			env.reconcile([]beads.Bead{bead})
++
++			if env.sp.IsRunning(sessionName) {
++				t.Fatalf("session %q of a suspended agent was started", sessionName)
++			}
++		})
++	}
++}
++
++// Suspension refuses a start and leaves a live session what keeps it awake,
++// and the agent asked about is the one the configuration names now.
++func TestSuspendedAgentNamedSessionAwakeDecision(t *testing.T) {
++	for name, tc := range map[string]struct {
++		suspended, madeFor                           string
++		unstamped, running, prompt, readyWait, awake bool
++	}{
++		"ready wait":                    {suspended: "pack.liaison", madeFor: "pack.liaison", readyWait: true},
++		"ready wait, unstamped bead":    {suspended: "pack.liaison", madeFor: "pack.liaison", unstamped: true, readyWait: true},
++		"prompt on a dead pane":         {suspended: "pack.liaison", madeFor: "pack.liaison", prompt: true},
++		"work on a former agent's bead": {suspended: "pack.liaison", madeFor: "pack.former"},
++		"live session":                  {suspended: "pack.liaison", madeFor: "pack.liaison", running: true},
++		"prompt on a live session":      {suspended: "pack.liaison", madeFor: "pack.liaison", running: true, prompt: true, awake: true},
++		"moved off a suspended agent":   {suspended: "pack.former", madeFor: "pack.former", awake: true},
++	} {
++		t.Run(name, func(t *testing.T) {
++			identity := "liaison"
++			if tc.unstamped {
++				identity = ""
++			}
++			result := ComputeAwakeSet(AwakeInput{
++				Agents: []AwakeAgent{
++					{QualifiedName: "pack.liaison", Suspended: tc.suspended == "pack.liaison"},
++					{QualifiedName: "pack.former", Suspended: tc.suspended == "pack.former"},
++				},
++				NamedSessions:   []AwakeNamedSession{{Identity: "liaison", Template: "pack.liaison", Mode: "always", RuntimeName: "liaison"}},
++				SessionBeads:    []AwakeSessionBead{{ID: "mc-1", SessionName: "liaison", Template: tc.madeFor, NamedIdentity: identity, ConfiguredNamedSession: true}},
++				WorkBeads:       []AwakeWorkBead{{ID: "w-1", Assignee: "mc-1", Status: "in_progress"}},
++				RunningSessions: map[string]bool{"liaison": tc.running},
++				PendingSessions: map[string]bool{"liaison": tc.prompt},
++				ReadyWaitSet:    map[string]bool{"mc-1": tc.readyWait},
++				Now:             now,
++			})
++			// Recovery respawns on assigned work, so a refusal reports none.
++			if got := result["liaison"]; got.ShouldWake != tc.awake || got.HasAssignedWork {
++				t.Fatalf("decision = %+v, want ShouldWake %v and no assigned work", got, tc.awake)
++			}
++		})
++	}
++}

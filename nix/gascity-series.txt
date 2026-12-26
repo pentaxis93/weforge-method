@@ -13,3 +13,4 @@ rig-roster
 open-once
 doctor-reads
 7873
+suspended-named

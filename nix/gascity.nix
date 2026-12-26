@@ -127,7 +127,8 @@ rec {
     # test 7809 changed that holds every Bead field to be compared or exempt.
     # The release line's rig-roster case runs by name, and its config.LoadRigs
     # cases with internal/config; the open-once cases are in the `Demand`
-    # selection.
+    # selection. The suspended-named cases are in the `NamedSession` selection,
+    # on both lines.
     # The release line's doctor-reads patch is upstream's #7340: its memo's
     # cases and those of the two checks it changed run by name.
     # The release line's 7873 patch dates a store's first reconcile from its

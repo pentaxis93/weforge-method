@@ -96,11 +96,7 @@ impl Bead {
             }
             None => None,
         };
-        let due_at = row.get("due_at").filter(|due| !due.is_null()).map(|due| {
-            due.as_str()
-                .and_then(|time| Utc::parse(time).ok())
-                .ok_or_else(|| due.as_str().map_or_else(|| due.to_string(), str::to_string))
-        });
+        let due_at = lenient_time(row, "due_at");
         Ok(Bead {
             id: required("id")?,
             title: required("title")?,
@@ -132,12 +128,7 @@ impl Bead {
     /// A metadata value as text: a string as it is, and a boolean or a number
     /// (bd types what looks like one) as it is written.
     pub fn meta_text(&self, key: &str) -> Option<String> {
-        match self.metadata.get(key)? {
-            Value::String(text) => Some(text.clone()),
-            Value::Bool(value) => Some(value.to_string()),
-            Value::Number(value) => Some(value.to_string()),
-            _ => None,
-        }
+        meta_text(&self.metadata, key)
     }
 
     /// A metadata value as a boolean: bd stores `false` as a boolean, and a
@@ -160,6 +151,65 @@ impl Bead {
             Value::String(text) => Utc::parse(text).ok(),
             _ => None,
         }
+    }
+}
+
+fn meta_text(metadata: &Map<String, Value>, key: &str) -> Option<String> {
+    match metadata.get(key)? {
+        Value::String(text) => Some(text.clone()),
+        Value::Bool(value) => Some(value.to_string()),
+        Value::Number(value) => Some(value.to_string()),
+        _ => None,
+    }
+}
+
+/// The row's time at `key`: none when the row has none, and `Err` holding one
+/// that is not a time.
+fn lenient_time(row: &Value, key: &str) -> Option<Result<Utc, String>> {
+    let written = row.get(key).filter(|written| !written.is_null())?;
+    Some(
+        written
+            .as_str()
+            .and_then(|time| Utc::parse(time).ok())
+            .ok_or_else(|| {
+                written
+                    .as_str()
+                    .map_or_else(|| written.to_string(), str::to_string)
+            }),
+    )
+}
+
+/// An escalation as the reading of what was asked takes it: nothing that is
+/// absent or does not read refuses the row.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Row {
+    pub status: String,
+    pub metadata: Map<String, Value>,
+    pub created_at: Option<Result<Utc, String>>,
+    pub closed_at: Option<Result<Utc, String>>,
+}
+
+impl Row {
+    fn from_json(row: &Value) -> Row {
+        Row {
+            status: row
+                .get("status")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string(),
+            metadata: row
+                .get("metadata")
+                .and_then(Value::as_object)
+                .cloned()
+                .unwrap_or_default(),
+            created_at: lenient_time(row, "created_at"),
+            closed_at: lenient_time(row, "closed_at"),
+        }
+    }
+
+    /// A metadata value as text, as [`Bead::meta_text`] reads one.
+    pub fn meta_text(&self, key: &str) -> Option<String> {
+        meta_text(&self.metadata, key)
     }
 }
 
@@ -246,15 +296,26 @@ impl Store {
             .map_err(|error| unreadable(format!("bd {} answered no JSON: {error}", args[0])))
     }
 
-    /// `bd list <args>`: every row, as beads.
-    fn list(&self, args: &[&str]) -> Result<Vec<Bead>, StoreError> {
+    /// The rows of `bd list <args>`.
+    fn rows(&self, args: &[&str]) -> Result<Vec<Value>, StoreError> {
         let mut all = vec!["list"];
         all.extend_from_slice(args);
         match self.bd(&all)? {
-            Value::Array(rows) => rows.iter().map(Bead::from_json).collect(),
+            Value::Array(rows) => Ok(rows),
             Value::Null => Ok(Vec::new()),
             other => Err(unreadable(format!("bd list answered a non-list: {other}"))),
         }
+    }
+
+    /// `bd list <args>`: every row, as beads.
+    fn list(&self, args: &[&str]) -> Result<Vec<Bead>, StoreError> {
+        self.rows(args)?.iter().map(Bead::from_json).collect()
+    }
+
+    /// Every escalation, open and closed, however much of each row reads.
+    pub fn every_escalation(&self) -> Result<Vec<Row>, StoreError> {
+        let rows = self.rows(&["--label", "escalation", "--all", "-n", "0"])?;
+        Ok(rows.iter().map(Row::from_json).collect())
     }
 
     /// The open escalation with this slug whose title is `title`, if any: a
@@ -388,8 +449,7 @@ impl Store {
     /// The priority of the change's epic: the one open epic labelled `slug`
     /// that has no parent. None when there is none or there are several.
     pub fn epic_priority(&self, slug: &str) -> Result<Option<u32>, StoreError> {
-        let rows = match self.bd(&[
-            "list",
+        let rows = self.rows(&[
             "--label",
             slug,
             "--type",
@@ -399,13 +459,7 @@ impl Store {
             OPEN,
             "-n",
             "0",
-        ])? {
-            Value::Array(rows) => rows,
-            Value::Null => Vec::new(),
-            other => {
-                return Err(unreadable(format!("bd list answered a non-list: {other}")));
-            }
-        };
+        ])?;
         match rows.as_slice() {
             [only] => Ok(only
                 .get("priority")

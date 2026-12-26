@@ -19,10 +19,10 @@ enabled = true
 window_tokens = 1000000
 [[patches.agent.context_advisory.tiers]]
 threshold = 35
-message = 'Context {{.UsedK}}/{{.WindowK}} (~{{printf "%.0f" .Pct}}%): a handoff is due. Take the next seam, a moment when nothing is in your own hands for any feature; make what is not yet a record a record, then gc handoff. Not in the middle of an exchange with the operator.'
+message = 'Context {{.UsedK}}/{{.WindowK}} (~{{printf "%.0f" .Pct}}%): a handoff is due. Take the next seam, a moment when nothing is in your own hands for any feature; make what is not yet a record a record, then gc handoff. Never between a message from a person and your reply to it: give the reply, say in it that a handoff follows, and take the seam.'
 [[patches.agent.context_advisory.tiers]]
 threshold = 40
-message = 'Context {{.UsedK}}/{{.WindowK}} (~{{printf "%.0f" .Pct}}%): the handoff is overdue. Take the next point at which nothing of your own is half-done, make it a record, then gc handoff.'
+message = 'Context {{.UsedK}}/{{.WindowK}} (~{{printf "%.0f" .Pct}}%): the handoff is overdue. Take the next point at which nothing of your own is half-done, make it a record, then gc handoff. Never between a message from a person and your reply to it: give the reply, say in it that a handoff follows, and hand off.'
 
 [[patches.agent]]
 name = "weforge-method.liaison"
@@ -32,10 +32,10 @@ enabled = true
 window_tokens = 1000000
 [[patches.agent.context_advisory.tiers]]
 threshold = 35
-message = 'Context {{.UsedK}}/{{.WindowK}} (~{{printf "%.0f" .Pct}}%): a fresh start is due. Take it at the next change of subject, never in the middle of an exchange with the operator: write the notebook, the items and any mail first, then the fresh-start skill.'
+message = 'Context {{.UsedK}}/{{.WindowK}} (~{{printf "%.0f" .Pct}}%): a fresh start is due. Take it at the next change of subject, never between a message from the operator and your reply to it: give the reply and say in it that you restart. Write the notebook, the items and any mail first, then the fresh-start skill.'
 [[patches.agent.context_advisory.tiers]]
 threshold = 40
-message = 'Context {{.UsedK}}/{{.WindowK}} (~{{printf "%.0f" .Pct}}%): the fresh start is overdue. Take the next point at which nothing is half-done: write the notebook, the items and any mail, then the fresh-start skill.'
+message = 'Context {{.UsedK}}/{{.WindowK}} (~{{printf "%.0f" .Pct}}%): the fresh start is overdue. Take the next point at which nothing is half-done, never between a message from the operator and your reply to it: give the reply and say in it that you restart. Write the notebook, the items and any mail, then the fresh-start skill.'
 
 # The Dolt pack's maintenance dog starts without its startup nudge. Its prompt
 # starts its first turn and already tells it to claim its hook. On Gas City

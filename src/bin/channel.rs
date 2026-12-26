@@ -1,6 +1,6 @@
 //! `weforge-channel`: the Mayor's escalation program. Its subcommand
 //! `escalate` is the same escalation as the Mayor's tool, for a caller that is
-//! not a session.
+//! not a session, and `asked` reads back what was asked of the operator.
 
 use std::collections::HashMap;
 use std::ffi::OsString;
@@ -9,7 +9,8 @@ use std::process::ExitCode;
 
 use clap::{Args, Parser, Subcommand};
 use weforge_method::channel::message::{Choice, CommandArgs, Proposal};
-use weforge_method::channel::{Context, PING_VARIABLE, SendError, mcp, send};
+use weforge_method::channel::store::Store;
+use weforge_method::channel::{Context, PING_VARIABLE, SendError, asked, mcp, send};
 use weforge_method::{clock, settings};
 
 const ESCALATE_LONG: &str = "\
@@ -41,6 +42,25 @@ Exit status:
 
 WEFORGE_NOW (YYYY-MM-DDTHH:MM:SSZ) fixes the clock; it is for tests.";
 
+const ASKED_LONG: &str = "\
+Print what was asked of the operator: the proposals in the city's store, over a window of days that ends now and, in brackets, over the window before it. It writes nothing to the store and sends nothing. Through gc:
+
+  gc weforge-method asked [--days <n>] [--city <path>]
+
+The city is --city, else GC_CITY. A window is seven days unless --days says another whole number of days, and holds the proposals made in it. Open now counts every open proposal, however old. What a record does not say is counted as not stated.
+
+Causes are the tags the proposals carry. Choose from workstation-deploy, sign-in-or-key, workstation-act, outside-account and decision; a tag outside the list is counted under its own name.
+
+The report's figures are the city's records. Minutes is the Mayor's estimate, Rings is a floor, and City waited is the city's wait, not the operator's time.
+
+Exit status:
+
+  0  printed
+  1  failed: the city's store, or WEFORGE_NOW
+  2  invalid arguments, or no city
+
+WEFORGE_NOW (YYYY-MM-DDTHH:MM:SSZ) fixes the clock; it is for tests.";
+
 #[derive(Parser)]
 #[command(
     name = "weforge-channel",
@@ -58,6 +78,9 @@ enum Command {
     /// Send a proposal to the operator: for the lifecycle's drill, and nothing else.
     #[command(long_about = ESCALATE_LONG, term_width = 0)]
     Escalate(Box<Escalate>),
+    /// Print what was asked of the operator, over a window of days and the one before it.
+    #[command(long_about = ASKED_LONG, term_width = 0)]
+    Asked(Asked),
     /// Serve the Mayor's `escalate` tool over MCP on standard input and output.
     ///
     /// The Mayor's session loads it from the pack's declaration for the Mayor's
@@ -118,11 +141,27 @@ struct Escalate {
     city: Option<PathBuf>,
 }
 
+#[derive(Args)]
+struct Asked {
+    /// The length of each window, in whole days, 1 or more.
+    #[arg(
+        long,
+        value_name = "N",
+        default_value_t = 7,
+        allow_negative_numbers = true
+    )]
+    days: u64,
+    /// The city, when GC_CITY (which gc sets for a pack command) does not name it.
+    #[arg(long, value_name = "PATH")]
+    city: Option<PathBuf>,
+}
+
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let env: HashMap<OsString, OsString> = std::env::vars_os().collect();
     let status = match cli.command {
         Command::Escalate(args) => escalate(*args, env),
+        Command::Asked(args) => report(args, env),
         Command::Serve => match mcp::serve(std::io::stdin().lock(), std::io::stdout().lock(), &env)
         {
             Ok(()) => 0,
@@ -135,6 +174,38 @@ fn main() -> ExitCode {
 fn fail(status: u8, message: impl std::fmt::Display) -> u8 {
     eprintln!("weforge-channel: {message}");
     status
+}
+
+/// The city the flag names, else the one `GC_CITY` does.
+fn city_of(flag: Option<PathBuf>, env: &HashMap<OsString, OsString>) -> Option<PathBuf> {
+    flag.or_else(|| {
+        env.get(&OsString::from("GC_CITY"))
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from)
+    })
+}
+
+fn report(args: Asked, env: HashMap<OsString, OsString>) -> u8 {
+    let Some(city) = city_of(args.city, &env) else {
+        return fail(2, "no city: give --city or set GC_CITY");
+    };
+    let now = match clock::now(&env) {
+        Ok(now) => now,
+        Err(error) => return fail(1, error),
+    };
+    let Some(window) = asked::window(args.days, now) else {
+        return fail(
+            2,
+            format!("--days: {} days cannot be counted back from now", args.days),
+        );
+    };
+    match Store::new(&city, &env).every_escalation() {
+        Ok(rows) => {
+            print!("{}", asked::report(&rows, now, window));
+            0
+        }
+        Err(error) => fail(1, format!("the city's store: {error}")),
+    }
 }
 
 /// Split each `--option` at its first ": ".
@@ -157,14 +228,7 @@ fn escalate(args: Escalate, env: HashMap<OsString, OsString>) -> u8 {
         Ok(options) => options,
         Err(message) => return fail(2, format!("invalid proposal: {message}")),
     };
-    let non_empty = |name: &str| {
-        env.get(&OsString::from(name))
-            .filter(|value| !value.is_empty())
-            .cloned()
-    };
-    let city = args
-        .city
-        .or_else(|| non_empty("GC_CITY").map(PathBuf::from));
+    let city = city_of(args.city, &env);
     // In a city with no line a deadline that is asked for is dropped before it
     // could be refused.
     let unclocked = city.as_deref().is_some_and(|city| {

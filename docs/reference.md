@@ -441,8 +441,8 @@ orders ([ADR 0068](adr/0068-the-watch-tells-what-became-true-in-one-letter-and-n
   liaison otherwise;
 - a blocked step no lane mailed, and pool work that two runs in a row find
   unattended, no running worker holding it and its lease run out;
-- a dated check or an item of the liaison's come due, and work whose last wait
-  is met;
+- a dated check, an item of the liaison's or a proposal come due, a proposal
+  in progress too, and work whose last wait is met;
 - a health check that is down, and a credit pool latched on a 402;
 - mail a session holding work has left unread for fifteen minutes, and counts of
   the mail no session will take and of the beads that wait on nothing, which
@@ -455,7 +455,9 @@ run finds new; once anything told is six hours old, the letter names all that
 still stands. Letters name slugs, rigs and aliases and say where to read the
 rest, and no store ID. The sweep also nudges an idle Mayor or liaison, once, for
 mail from others it has left unread for two minutes, restarts a Mayor whose turn
-has been owed for fifteen, tells the Mayor of a liaison that owes one that long,
+has been owed for fifteen, unless a terminal is attached to it and the sweep
+cannot show that no key was pressed there in those fifteen, tells the Mayor of a
+liaison that owes one that long,
 and starts the Wheel's entry hands where the city names its checkouts: on a
 sealing once its working's Field Notes are closed, or for a song that answers a
 face on its wear and Field Notes closes. It acts on nothing else.
@@ -622,6 +624,26 @@ With neither, the proposal is recorded and nothing is pinged. The Mayor's fragme
 lifecycle runs, and [ADR
 0021](adr/0021-the-mayor-s-interface-is-an-mcp-server-in-the-pack-and-healthchecks-is-its-first-carrier.md)
 records the design.
+
+A proposal says what it needs of the operator, and the message is laid out from
+that. `escalate` takes five optional fields, as tool arguments and as the flags
+of the command: `needs`, a `word` or a `hand`, a hand only with `waits`;
+`takes_minutes`; `cause`, a kebab-case tag, chosen from `workstation-deploy`,
+`sign-in-or-key`, `workstation-act`, `outside-account` and `decision` or given
+anew; `lapses_at`, the UTC time after which it is worth nothing, which is also
+the bead's due date; and `send_back`, what they must return and why the city
+cannot read it. A new ask that names a relative day, such as today or tonight,
+is refused, and so is an `alert` with such a day and no bead: give the UTC date.
+The message is rendered from the record at each send, its first screen the
+need, the minutes, what silence does and any lapse, and its end a few words to
+send the liaison, or the Mayor where none runs ([ADR
+0066](adr/0066-proposals-carry-their-needs-render-for-a-phone-and-support-one-read-only-report.md)).
+
+`gc weforge-method asked` prints what the proposals asked of the operator over
+a window of days, seven unless `--days` says otherwise, beside the window before
+it: how many, of which need, at how many minutes, with how many rings, by which
+causes and how long the city waited. It reads the city's store and writes
+nothing ([help](../commands/asked/help.md)).
 
 The `watchdog` order runs `weforge-watchdog` every five minutes, and reaches the
 operator when the Mayor cannot act. Each run checks, in order, that the Mayor's

@@ -1,7 +1,8 @@
 //! The Mayor's escalation channel: a proposal, its rendering, its record in
-//! the city's store and its delivery to the operator, and in later modules
-//! its two faces.
+//! the city's store and its delivery to the operator, its two faces, and the
+//! reading of what was asked of the operator.
 
+pub mod asked;
 pub mod carrier;
 pub mod liaison;
 pub mod mcp;

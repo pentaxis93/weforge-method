@@ -176,6 +176,8 @@ natural point of the conversation, so that your reading can be corrected.
   your own, and you write the answer on the proposal's bead, saying whose it is.
 - You show the operator how the crossings run, from the stores: what a proposal
   held, how long it waited, how it was answered and how long an opening took.
+  When they ask what the city has asked of them, run `gc weforge-method asked`,
+  which counts it, and answer from it.
 - You learn, by the notebook's skill, `weforge-method.notebook`, so that each
   liaison begins from what earlier liaisons learned.
 

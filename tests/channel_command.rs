@@ -13,7 +13,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-use support::{RealCity, StubEndpoint};
+use support::{RealCity, StubEndpoint, stand_in};
 use tempfile::TempDir;
 use weforge_method::channel::store::Store;
 use weforge_method::clock::Utc;
@@ -60,8 +60,12 @@ impl Caller {
     }
 
     fn run(&self, args: &[&str]) -> Output {
+        self.run_launcher(&launcher(), args)
+    }
+
+    fn run_launcher(&self, launcher: &Path, args: &[&str]) -> Output {
         let output = Command::new("sh")
-            .arg(launcher())
+            .arg(launcher)
             .args(args)
             .current_dir(self.dir.path())
             .env_clear()
@@ -161,6 +165,11 @@ const HELP_SAYS: &[&str] = &[
     "--deadline-hours",
     "--deadline-reason",
     "--waits",
+    "--needs",
+    "--takes-minutes",
+    "--cause",
+    "--lapses-at",
+    "--send-back",
     "--city",
     "GC_CITY",
     "bead:",
@@ -735,4 +744,406 @@ fn an_ask_that_names_a_relative_day_exits_2_and_creates_nothing() {
     assert!(stderr(&output).contains("UTC date"), "{}", stderr(&output));
     assert!(sending.store().open_escalations().unwrap().is_empty());
     assert!(sending.stub.requests().is_empty());
+}
+
+// The reading of what was asked of the operator. Its cases give the program a
+// `bd` that answers the rows they write, since a real store dates a bead at its
+// making. The clock is 2026-11-07T18:00:00Z: with seven days, the window starts
+// at 10-31T18:00:00Z and the one before it at 10-24T18:00:00Z.
+
+/// A time inside the window, and one inside the window before it.
+const IN_WINDOW: &str = "2026-11-05T12:00:00Z";
+const BEFORE: &str = "2026-10-28T12:00:00Z";
+
+/// The record of a proposal that asks for a word, with `fields` set over it.
+fn record(fields: serde_json::Value) -> serde_json::Value {
+    let mut record = serde_json::json!({
+        "slug": "mayor-channel",
+        "position": "Part 1a is built.",
+        "proposal": "Merge part 1a.",
+        "options": [],
+        "reason": null,
+        "window": "None",
+        "deadline_reason": null,
+        "waits": false,
+    });
+    for (key, value) in fields.as_object().unwrap() {
+        record[key] = value.clone();
+    }
+    record
+}
+
+/// An open escalation as `bd list --json` gives it, made at `created`, with the
+/// record `fields` sets.
+fn made(created: &str, fields: serde_json::Value) -> serde_json::Value {
+    serde_json::json!({
+        "id": "wf-a",
+        "title": "[mayor-channel] Merge part 1a.",
+        "status": "open",
+        "labels": ["escalation", "mayor-channel"],
+        "created_at": created,
+        "metadata": { "weforge.escalation.proposal": record(fields).to_string() },
+    })
+}
+
+/// `row` with each metadata value of `stamps` added.
+fn stamped(mut row: serde_json::Value, stamps: &[(&str, &str)]) -> serde_json::Value {
+    for (key, value) in stamps {
+        row["metadata"][format!("weforge.escalation.{key}")] = (*value).into();
+    }
+    row
+}
+
+/// `row`, closed at `closed`.
+fn closed(mut row: serde_json::Value, closed: &str) -> serde_json::Value {
+    row["status"] = "closed".into();
+    row["closed_at"] = closed.into();
+    row
+}
+
+fn asked_launcher() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("commands/asked/run.sh")
+}
+
+/// A city whose `bd` answers `rows` and logs what it is asked.
+struct Reading {
+    caller: Caller,
+}
+
+impl Reading {
+    fn of(rows: Vec<serde_json::Value>) -> Reading {
+        let caller = Caller::bare();
+        let dir = caller.dir.path().to_path_buf();
+        let answer = dir.join("rows.json");
+        fs::write(&answer, serde_json::Value::from(rows).to_string()).unwrap();
+        fs::create_dir(dir.join("bin")).unwrap();
+        stand_in(
+            &dir.join("bin/bd"),
+            &format!(
+                "echo \"$@\" >> '{}'\ncat '{}'\n",
+                dir.join("calls").display(),
+                answer.display()
+            ),
+        );
+        let path = format!("{}:{}", dir.join("bin").display(), caller.env["PATH"]);
+        let caller = caller
+            .with("PATH", path)
+            .with("GC_CITY", dir.display().to_string())
+            .with("WEFORGE_NOW", NOW);
+        Reading { caller }
+    }
+
+    fn run(&self, args: &[&str]) -> Output {
+        self.caller.run_launcher(&asked_launcher(), args)
+    }
+
+    /// The report, each line with its runs of spaces made one.
+    fn report(&self, args: &[&str]) -> Vec<String> {
+        let output = self.run(args);
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        stdout(&output)
+            .iter()
+            .map(|line| line.split_whitespace().collect::<Vec<_>>().join(" "))
+            .collect()
+    }
+
+    /// What `bd` was asked, a call a line.
+    fn calls(&self) -> String {
+        fs::read_to_string(self.caller.dir.path().join("calls")).unwrap_or_default()
+    }
+}
+
+/// The line of `report` that starts with `label`.
+fn line<'a>(report: &'a [String], label: &str) -> &'a str {
+    report
+        .iter()
+        .find(|line| line.starts_with(label))
+        .unwrap_or_else(|| panic!("no {label:?} line in {report:#?}"))
+}
+
+#[test]
+fn asked_counts_what_was_put_in_each_of_two_adjacent_windows() {
+    let hand = serde_json::json!({"needs": "hand", "waits": true});
+    let none = serde_json::json!({});
+    let reading = Reading::of(vec![
+        made("2026-11-07T18:00:00Z", none.clone()),
+        made("2026-11-07T17:59:59Z", hand),
+        made(IN_WINDOW, serde_json::json!({"waits": true})),
+        made(
+            "2026-10-31T18:00:00Z",
+            serde_json::json!({"needs": "word", "waits": true}),
+        ),
+        made("2026-10-31T17:59:59Z", none.clone()),
+        made("2026-10-24T18:00:00Z", none.clone()),
+        made("2026-10-24T17:59:59Z", none),
+    ]);
+
+    let report = reading.report(&[]);
+
+    assert_eq!(
+        line(&report, "Put "),
+        "Put 3 (2) · a word 1 (2) · your hand 2 (0)"
+    );
+    // It reads the store, every row of it, and writes nothing to it.
+    let calls = reading.calls();
+    assert_eq!(calls, "list --label escalation --all -n 0 --json\n");
+}
+
+#[test]
+fn asked_counts_each_record_and_says_what_is_not_stated() {
+    let sent = [("sent_at", IN_WINDOW)];
+    let mut unreadable = made(IN_WINDOW, serde_json::json!({}));
+    unreadable["metadata"]["weforge.escalation.proposal"] = "not a record".into();
+    let reading = Reading::of(vec![
+        stamped(
+            made(
+                IN_WINDOW,
+                serde_json::json!({
+                    "needs": "hand",
+                    "waits": true,
+                    "takes_minutes": 5,
+                    "cause": "workstation-deploy",
+                    "lapses_at": "2026-11-06T11:59:59Z",
+                    "send_back": "The code.",
+                }),
+            ),
+            &sent,
+        ),
+        // A lapse a whole day after the send is not inside a day of it.
+        stamped(
+            made(
+                IN_WINDOW,
+                serde_json::json!({
+                    "takes_minutes": 10,
+                    "cause": "sign-in-or-key",
+                    "position": "It runs tonight.",
+                    "lapses_at": "2026-11-06T12:00:00Z",
+                }),
+            ),
+            &sent,
+        ),
+        made(
+            IN_WINDOW,
+            serde_json::json!({
+                "cause": "decision",
+                "options": [{"label": "Wait", "tradeoff": "Nothing moves until tomorrow."}],
+            }),
+        ),
+        made(IN_WINDOW, serde_json::json!({})),
+        unreadable,
+        made(
+            IN_WINDOW,
+            serde_json::json!({"cause": "workstation-deploy"}),
+        ),
+        made(
+            BEFORE,
+            serde_json::json!({"takes_minutes": 40, "cause": "workstation-deploy"}),
+        ),
+    ]);
+
+    let report = reading.report(&[]);
+
+    for expected in [
+        "Put 6 (1) · a word 4 (1) · your hand 1 (0) · not stated 1 (0)",
+        "Minutes about 15, the city's estimate (40) · not stated 4 (0)",
+        "Sent back 1 (0) · not stated 5 (1)",
+        "Day words 2 (0) · not stated 1 (0)",
+        "Lapsing 1 inside a day (0) · not stated 4 (1)",
+        "Causes workstation-deploy 2 (1) · decision 1 (0) · sign-in-or-key 1 (0) · not stated 2 (0)",
+    ] {
+        let label = &expected[..expected.find(' ').unwrap()];
+        assert_eq!(line(&report, label), expected);
+    }
+}
+
+#[test]
+fn asked_counts_the_rings_of_the_carrier_apart_from_the_conversation() {
+    let delivered = |by: &str| {
+        stamped(
+            made(IN_WINDOW, serde_json::json!({})),
+            &[("pinged_at", IN_WINDOW), ("delivered_by", by)],
+        )
+    };
+    let reminded = |row| stamped(row, &[("reminded_at", IN_WINDOW)]);
+    let reading = Reading::of(vec![
+        delivered("escalate"),
+        // A stamp from before the deliverer was recorded is the carrier's.
+        stamped(
+            made(IN_WINDOW, serde_json::json!({})),
+            &[("pinged_at", IN_WINDOW)],
+        ),
+        reminded(delivered("watchdog")),
+        delivered("conversation"),
+        reminded(delivered("conversation")),
+        // Recorded and sent to no one, and mailed to the liaison alone.
+        made(IN_WINDOW, serde_json::json!({})),
+        stamped(
+            made(IN_WINDOW, serde_json::json!({})),
+            &[("liaison_mailed_at", IN_WINDOW)],
+        ),
+        reminded(stamped(
+            made(BEFORE, serde_json::json!({})),
+            &[("pinged_at", BEFORE), ("delivered_by", "liaison")],
+        )),
+    ]);
+
+    assert_eq!(
+        line(&reading.report(&[]), "Rings "),
+        "Rings at least 5 (2) · in conversation 2 (0)"
+    );
+}
+
+#[test]
+fn asked_says_what_is_open_now_and_how_long_the_closed_were_waited_for() {
+    let item = |created: &str| made(created, serde_json::json!({}));
+    let mut rows: Vec<serde_json::Value> = (1..=10)
+        .map(|hours| {
+            closed(
+                item("2026-11-01T00:00:00Z"),
+                &format!("2026-11-01T{hours:02}:00:00Z"),
+            )
+        })
+        .collect();
+    rows.push(closed(item(BEFORE), "2026-10-28T15:00:00Z"));
+    rows.push(closed(item(BEFORE), "2026-10-28T13:00:00Z"));
+    // A close that says no time, or one before the making.
+    rows.push(closed(item(IN_WINDOW), "soon"));
+    rows.push(closed(item(IN_WINDOW), "2026-11-01T00:00:00Z"));
+    // Open now, whenever it was made.
+    rows.push(item("2026-10-01T18:00:00Z"));
+    let mut started = item(IN_WINDOW);
+    started["status"] = "in_progress".into();
+    rows.push(started);
+    rows.push(item("yesterday"));
+    let mut undated = closed(item(IN_WINDOW), IN_WINDOW);
+    undated.as_object_mut().unwrap().remove("created_at");
+    rows.push(undated);
+
+    let report = Reading::of(rows).report(&[]);
+
+    assert_eq!(
+        line(&report, "Open now "),
+        "Open now 3 · the oldest 37 days · age not known for 1"
+    );
+    assert_eq!(
+        line(&report, "City waited "),
+        "City waited half within 5 h · 9 in 10 within 9 h · of 10 closed (longest 3 h · of 2 closed) · times not readable for 2 (0)"
+    );
+    assert_eq!(
+        line(&report, "Gaps "),
+        "Gaps no readable time of making: 2, in neither window"
+    );
+}
+
+#[test]
+fn asked_of_an_empty_store_gives_no_figure_it_does_not_have() {
+    let report = Reading::of(Vec::new()).report(&[]);
+
+    assert_eq!(
+        report,
+        [
+            "Asked of the operator · 7 days to Sat 7 Nov, 18:00Z (the 7 before)",
+            "Put 0 (0) · a word 0 (0) · your hand 0 (0)",
+            "Minutes —, the city's estimate (—)",
+            "Rings at least 0 (0) · in conversation 0 (0)",
+            "Sent back 0 (0)",
+            "Day words 0 (0)",
+            "Lapsing 0 inside a day (0)",
+            "Open now 0",
+            "Causes —",
+            "City waited — · of 0 closed (— · of 0 closed)",
+        ]
+    );
+}
+
+#[test]
+fn asked_takes_the_windows_length_in_days_and_refuses_one_it_cannot_count() {
+    let reading = Reading::of(vec![
+        made("2026-11-06T18:00:00Z", serde_json::json!({})),
+        made("2026-11-05T18:00:00Z", serde_json::json!({})),
+        made("2026-11-05T17:59:59Z", serde_json::json!({})),
+    ]);
+    let report = reading.report(&["--days", "1"]);
+    assert_eq!(
+        report[0],
+        "Asked of the operator · 1 day to Sat 7 Nov, 18:00Z (the 1 before)"
+    );
+    assert!(
+        line(&report, "Put ").starts_with("Put 1 (1) "),
+        "{report:?}"
+    );
+
+    let refused = Reading::of(Vec::new());
+    // None, less than none, no number, two windows that would start before the
+    // clock's first second, and seconds past what a number holds.
+    for days in ["0", "-1", "a-week", "100000", "18446744073709551615"] {
+        let output = refused.run(&["--days", days]);
+        assert_eq!(output.status.code(), Some(2), "{days}: {}", stderr(&output));
+        assert!(stderr(&output).contains("days"), "{}", stderr(&output));
+    }
+    assert_eq!(refused.calls(), "");
+}
+
+/// What the program's help and the command's help.md both say.
+const ASKED_HELP_SAYS: &[&str] = &[
+    "gc weforge-method asked",
+    "--days",
+    "--city",
+    "GC_CITY",
+    "writes nothing",
+    "workstation-deploy",
+    "sign-in-or-key",
+    "workstation-act",
+    "outside-account",
+    "decision",
+    "WEFORGE_NOW",
+];
+
+#[test]
+fn the_asked_command_runs_the_program_and_its_two_helps_say_the_same() {
+    let launcher = asked_launcher();
+    let mode = fs::metadata(&launcher).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o755);
+    assert_eq!(
+        fs::read_to_string(&launcher).unwrap(),
+        "#!/bin/sh\nexec weforge-channel asked \"$@\"\n"
+    );
+
+    let output = Caller::bare().run_launcher(&launcher, &["--help"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let program = String::from_utf8_lossy(&output.stdout).into_owned();
+    let command = fs::read_to_string(launcher.with_file_name("help.md")).unwrap();
+    assert!(command.starts_with("# "));
+    for help in [&program, &command] {
+        for phrase in ASKED_HELP_SAYS {
+            assert!(help.contains(phrase), "{phrase:?} is missing from\n{help}");
+        }
+        assert!(
+            !help.contains("/home/") && !help.contains("/run/"),
+            "{help}"
+        );
+    }
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn asked_reads_what_escalate_records_in_a_real_store() {
+    let mut sending = Sending::new();
+    let mut args = proposal();
+    args.extend(["--takes-minutes", "3"]);
+    assert_eq!(sending.caller.run(&args).status.code(), Some(0));
+    let store = sending.store();
+    let id = store.open_escalations().unwrap()[0].id.clone();
+    sending.city.bd_as("operator", &["close", &id]);
+    // A window holds its first second and not its last.
+    let later = Utc::now(&HashMap::new()).unwrap().plus(60).to_string();
+    sending.caller.env.insert("WEFORGE_NOW".into(), later);
+
+    let output = sending.caller.run_launcher(&asked_launcher(), &[]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let report = String::from_utf8_lossy(&output.stdout).into_owned();
+    for expected in ["Put          1 (0)", "about 3,", "of 1 closed"] {
+        assert!(report.contains(expected), "{expected:?} in\n{report}");
+    }
 }

@@ -20,7 +20,8 @@ gc weforge-method escalate \
   --slug <slug> --position <text> --proposal <text> \
   [--option "<label>: <trade-off>"]... [--reason <text>] \
   [--deadline-hours <n> | --deadline-minutes <n>] [--deadline-reason <text>] \
-  [--waits] [--city <path>]
+  [--waits] [--needs word|hand] [--takes-minutes <n>] [--cause <tag>] \
+  [--lapses-at <UTC time>] [--send-back <text>] [--city <path>]
 ```
 
 `WEFORGE_CHANNEL_ESCALATION_PING`, where set, wins over `escalation_ping`. The
@@ -49,8 +50,27 @@ none.
 - `--waits` is for an act only a hand outside the city can do. The proposal has
   no deadline and never passes by silence; options and a reason are optional,
   and a deadline is refused.
+- `--needs word|hand` is what it needs of the operator. A hand requires
+  `--waits`. Without it, a hand where it waits, else a word.
+- `--takes-minutes <n>` is about how many minutes of theirs it takes.
+- `--cause <tag>` is why it comes to them, in kebab case. Choose from
+  `workstation-deploy`, `sign-in-or-key`, `workstation-act`, `outside-account`
+  and `decision`, or give another, which is counted under its own name.
+- `--lapses-at <UTC time>` (`YYYY-MM-DDTHH:MM:SSZ`) is when it is worth nothing
+  any more. It is the bead's due date. A new proposal is refused where it is
+  past, or earlier than the deadline.
+- `--send-back <text>` is one line: what they must return, and why the city
+  cannot read it.
 - `--city <path>` names the city when `GC_CITY`, which gc sets for a pack
   command, does not. Without either the command is refused.
+
+A new proposal whose `--proposal` names a relative day (today, tonight,
+tomorrow, yesterday, this morning, afternoon or evening) is refused: give the
+UTC date, since it is read on another day. The message states the need, the
+minutes, what silence does, the lapse and how to answer from these fields, and
+`gc weforge-method asked` counts them. How a proposal is answered, also when no
+session answers, is in [the
+reference](../../docs/reference.md#answering-a-proposal).
 
 ## What it does
 

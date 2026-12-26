@@ -13,6 +13,10 @@ const NOW_VARIABLE: &str = "WEFORGE_NOW";
 
 const SECONDS_PER_DAY: i64 = 86_400;
 
+const MONTHS: [&str; 12] = [
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
+
 /// A time that could not be read, or a clock that could not be trusted.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ClockError(String);
@@ -87,9 +91,6 @@ impl Utc {
 
     /// Read an HTTP date, `Thu, 12 Nov 2026 00:52:41 GMT`.
     pub fn parse_http_date(text: &str) -> Result<Utc, ClockError> {
-        const MONTHS: [&str; 12] = [
-            "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-        ];
         let refuse = || ClockError(format!("not an HTTP date: {text:?}"));
         let words: Vec<&str> = text.split_whitespace().collect();
         let [weekday, day, month, year, time, "GMT"] = words[..] else {
@@ -120,6 +121,23 @@ impl Utc {
             .duration_since(UNIX_EPOCH)
             .map(|elapsed| Utc(elapsed.as_secs()))
             .map_err(|error| ClockError(format!("the system clock is before the epoch: {error}")))
+    }
+
+    /// The instant as a reading names it, `Tue 29 Dec, 19:50Z`.
+    pub fn brief(self) -> String {
+        // 1970-01-01 was a Thursday.
+        const WEEKDAYS: [&str; 7] = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
+        let seconds = self.0 as i64;
+        let days = seconds.div_euclid(SECONDS_PER_DAY);
+        let (_, month, day) = civil_from_days(days);
+        let of_day = seconds.rem_euclid(SECONDS_PER_DAY);
+        format!(
+            "{} {day} {}, {:02}:{:02}Z",
+            WEEKDAYS[days.rem_euclid(7) as usize],
+            MONTHS[month as usize - 1],
+            of_day / 3600,
+            of_day % 3600 / 60
+        )
     }
 
     /// This instant `secs` seconds later.

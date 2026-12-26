@@ -878,16 +878,21 @@ where none runs.
 
 A proposal is read cold, on a phone, by someone who has forgotten the last one.
 The first line of `proposal` is the ask in plain words, since the phone shows
-it first. `position` opens, in this order, with what it needs of them, a word
-or their hand at which device or place, and about how many minutes; why it is
-theirs, and for an act what stops a session doing it; what stands still until
-it is done and what goes on regardless; where the world's clock bears on it,
-the date it lapses, in UTC, and what is lost then; what silence does; and, for
-a word, how to answer it, in a few words to the liaison, or to you where none
-runs: yes, an option's number, no, or later. It holds no relative day, no time
-set by the city's convenience, no word about their state and no request for a
-window, since each is wrong when it is read later. A hand's proposal also gives
-the act, what it does, what it interrupts and for how long, what it refuses by
+it first. Give each of these fields whenever it applies: `needs`, `word` or
+`hand`, a hand being sent with `waits`; `takes_minutes`, about how many minutes
+of theirs; `lapses_at`, where the world's clock bears on it, the UTC time after
+which it is worth nothing; `send_back`, one line saying what they must return
+and why the city cannot read it; and `cause`, why it comes to them, a short tag
+such as `workstation-deploy`, `sign-in-or-key`, `workstation-act`,
+`outside-account` or `decision`. The message states the need, the minutes, what
+silence does, the lapse and how to answer from these and the deadline, so
+`position` does not repeat them. It opens, in this order, with why it is
+theirs, and for an act at which device or place and what stops a session doing
+it; what stands still until it is done and what goes on regardless; and, where
+it lapses, what is lost then. It holds no relative day, no time set by the
+city's convenience, no word about their state and no request for a window,
+since each is wrong when it is read later. A hand's proposal also gives the
+act, what it does, what it interrupts and for how long, what it refuses by
 itself and what to do if it stops. Either kind says where the feature stands,
 with dates.
 
@@ -915,10 +920,9 @@ them whole:
   what can be done now.
 
 Publish a proposal at least 24 hours before it lapses, or say what degrades
-when it does. Give a lapsing proposal's bead that date as its due date, so that
-the watch tells you on it; its deadline is no later than the lapse, and from the
-lapse on silence passes nothing, so close it then, saying what was lost, or
-replace it. When a newer proposal or act replaces an older one, close the older
+when it does. `lapses_at` is its bead's due date, so that the watch tells you
+on it; its deadline is no later than the lapse, and from the lapse on silence
+passes nothing, so close it then, saying what was lost, or replace it. When a newer proposal or act replaces an older one, close the older
 in the same turn, saying that it is replaced and by what, so that the queue
 never holds two versions. A step that cannot go on without the answer names the
 proposal as its wait, with
@@ -942,6 +946,11 @@ Before any close of an escalation bead, set
 `weforge.escalation.closed_by=mayor`, and name each close in the next briefing.
 A proposal that waits never passes and stays open until the operator answers or
 the hand acts; work the proposal does not block goes on.
+
+Once a week read `gc weforge-method asked`, what the proposals asked of the
+operator beside the window before, and put one line of it on the weekly
+review's record. Its figures are no targets, since a count made into one is met
+by asking less of what should be asked.
 
 ### Mail, observations and ping files
 

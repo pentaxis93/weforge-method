@@ -253,6 +253,12 @@ fn running_build(rows: &[Value]) -> Option<String> {
         })
 }
 
+fn names_codex(assignment: &Assignment) -> bool {
+    routes::CONVOY_KINDS
+        .iter()
+        .any(|kind| assignment.provider_of(kind) == Some("codex"))
+}
+
 fn assigned_line(scope: &str, parts: &[(&str, &Placed)]) -> String {
     let parts: Vec<_> = parts
         .iter()
@@ -378,6 +384,12 @@ pub fn run(table: &Table, city: &Path, env: &Env, request: Request) -> Result<bo
             return Ok(true);
         };
         if let Some(build) = running_build(listing.as_array().map_or(&[][..], Vec::as_slice)) {
+            // This path writes nothing, so another scope's assignment, which
+            // the table may no longer render, is left out of the question.
+            let mut own = state.clone();
+            own.assignments.retain(|name, _| *name == scope);
+            let assigned = names_codex(standing);
+            routes::refuse_paid(table, &own, &ctx, &scope, kinds, assigned, env)?;
             let mut standing_parts = Vec::new();
             for kind in ["implement", "review"] {
                 if let Some(provider) = standing.provider_of(kind)
@@ -533,14 +545,6 @@ pub fn run(table: &Table, city: &Path, env: &Env, request: Request) -> Result<bo
         return Ok(gc.failed);
     }
 
-    println!("{}", assigned_line(&scope, &parts));
-    for line in &meters {
-        println!("{line}");
-    }
-    if let Some(why) = &choice.why {
-        println!("one model: {why}");
-    }
-
     let entry = state.assignments.entry(scope.clone()).or_default();
     *entry = Assignment {
         implement: (!for_city).then(|| choice.implement.clone()),
@@ -550,6 +554,17 @@ pub fn run(table: &Table, city: &Path, env: &Env, request: Request) -> Result<bo
         at: now_text.clone(),
         moves: moves.clone(),
     };
+    let assigned = names_codex(entry);
+    routes::refuse_paid(table, &state, &ctx, &scope, kinds, assigned, env)?;
+
+    println!("{}", assigned_line(&scope, &parts));
+    for line in &meters {
+        println!("{line}");
+    }
+    if let Some(why) = &choice.why {
+        println!("one model: {why}");
+    }
+
     let changed = routes::save(table, &state, city, &ctx)?;
     let written = changed
         .then(|| Utc::now(env))

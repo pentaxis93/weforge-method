@@ -19,6 +19,7 @@ use super::models::line_key;
 use super::table::{Model, Table, same_model};
 use crate::clock::Utc;
 use crate::policy::fragment::{self as policy_fragment, Providers};
+use crate::policy::room::codex_allows;
 use crate::process;
 
 #[derive(Debug, clap::Subcommand)]
@@ -755,6 +756,27 @@ fn proof_formula(table: &Table, name: &str) -> Result<String, String> {
         .ok_or_else(|| format!("the table names no formula for {name}"))
 }
 
+/// Refuse, while a Codex run would be paid, where `assigned` says the
+/// assignment names Codex, which outlasts a proof standing over it, or where
+/// `state` routes work of `kinds` in `scope`, a rig or `city`, there.
+pub(super) fn refuse_paid(
+    table: &Table,
+    state: &State,
+    ctx: &Ctx,
+    scope: &str,
+    kinds: &[&str],
+    assigned: bool,
+    env: &Env,
+) -> Result<(), String> {
+    let rig = (scope != "city").then_some(scope);
+    let (agents, providers) = (&ctx.agents, &ctx.providers);
+    // Asked first, so that a state the table cannot render fails before a write.
+    if policy_fragment::runs_on(table, state, agents, providers, rig, kinds, "codex")? || assigned {
+        codex_allows(env)?;
+    }
+    Ok(())
+}
+
 /// Open a proof's task, record its entries and reload. Whether gc failed.
 #[allow(clippy::too_many_arguments)]
 fn open_proof(
@@ -794,6 +816,19 @@ fn open_proof(
         return Err("a proof's kinds must use one formula".into());
     }
     let formula = formulas.first().expect("nonempty pairs").clone();
+    // What the proof's work would run on over the routes that stand. A build
+    // runs both its kinds, whichever of them the pairs name.
+    let mut kinds: Vec<&str> = pairs.keys().map(String::as_str).collect();
+    if kinds != ["upkeep"] {
+        kinds.extend(["implement", "review"]);
+    }
+    let mut with_proof = state.clone();
+    let proof = Proof {
+        rig: rig.to_owned(),
+        pairs: pairs.clone(),
+    };
+    with_proof.proofs.insert(String::new(), proof);
+    refuse_paid(table, &with_proof, ctx, rig, &kinds, false, gc.env)?;
     let listed = pairs
         .iter()
         .map(|(g, m)| {

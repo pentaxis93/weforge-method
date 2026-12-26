@@ -390,10 +390,10 @@ with `--move <kind>=<up|down>`, only for a reason, which `--reason` records on
 the part. Run it before the sling because the assignment is the rig's and
 stands while a build runs there, and a build's sessions, a parked build's on
 its resume among them, run where its first ones did: asked to assign in a rig
-where a build is running, it changes nothing and says the new build runs on the
-assignment that stands. Where it prints a `route prove` for a pair that is
-unproven or due a smoke test, the part is that pair's proving run (see
-"Standing proofs").
+where a build is running, it changes nothing and, unless it refuses, says the
+new build runs on the assignment that stands. Where it prints a `route prove`
+for a pair that is unproven or due a smoke test, the part is that pair's
+proving run (see "Standing proofs").
 
 A part worked by a hand gets its beads the same way and no sling. A part of a
 repository that is not a rig is made in the city's scope, as

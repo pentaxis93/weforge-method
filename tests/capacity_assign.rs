@@ -151,6 +151,19 @@ impl Assign {
         assign
     }
 
+    /// Codex's app-server says the account allows no ordinary use until
+    /// Saturday.
+    fn codex_used_up(&mut self) {
+        let answer = json!({"id": 2, "result": {
+            "ordinaryUsageAllowed": false,
+            "rateLimits": {"primary": {"usedPercent": 100, "resetsAt": 1_798_322_246}}
+        }});
+        self.fixture.insert(
+            json!(["codex", ["app-server"]]).to_string(),
+            json!([{"stdout": format!("{answer}\n")}]),
+        );
+    }
+
     fn answer(&mut self, args: &[&str], answer: Value) {
         let mut full = vec!["--city".to_owned(), self.city.display().to_string()];
         full.extend(args.iter().map(|s| s.to_string()));
@@ -281,6 +294,7 @@ impl Assign {
             "routes.json was written: {}",
             fs::read_to_string(self.city.join("state/routes.json")).unwrap_or_default()
         );
+        assert!(!self.city.join("state/routes.toml").exists());
         assert_eq!(self.writes(), Vec::<String>::new());
     }
 
@@ -1464,4 +1478,154 @@ fn an_assignment_whose_reload_is_not_answered_records_its_fragment_and_fails() {
     assert_eq!(applied.len(), 1, "{log}");
     assert_eq!(applied[0]["loaded"], false, "{log}");
     assert!(applied[0]["written"].as_str().is_some(), "{log}");
+}
+
+const PAID: &str = "refused: codex is used up until Sat 21:57Z, and a run would be paid";
+
+/// The kept readings may still give Codex room; its own word holds over them.
+#[test]
+fn no_assignment_is_made_on_codex_while_a_run_there_would_be_paid() {
+    for (args, proof) in [
+        // Chosen by the meters.
+        (
+            &["wk-abc"][..],
+            "implement=claude-sonnet-5-5@high review=gpt-6.1-terra@high",
+        ),
+        // Named by the Mayor.
+        (
+            &["wk-abc", "--implement", "codex", "--reason", "x"],
+            "implement=gpt-6.1-terra@high review=claude-sonnet-5-5@high",
+        ),
+        (
+            &["city", "--upkeep", "codex", "--reason", "x"],
+            "upkeep=gpt-6.1-terra@high",
+        ),
+    ] {
+        let mut a = Assign::new();
+        a.meter("claude", 20);
+        a.meter("codex", 60);
+        a.proofs(&[proof]);
+        a.codex_used_up();
+
+        let text = a.run(args, 2);
+
+        assert!(text.contains(PAID), "{args:?}: {text}");
+        assert!(!text.contains("assigned:"), "{args:?}: {text}");
+        a.nothing_written();
+    }
+}
+
+#[test]
+fn a_city_with_only_codex_is_refused_too() {
+    let only_codex = TABLE
+        .replace("[providers.claude]\nreader = \"claude-oauth-usage\"\n", "")
+        .replace("mayor_provider = \"claude\"", "mayor_provider = \"codex\"")
+        .replace("provider = \"claude\"\n", "provider = \"codex\"\n")
+        .replace(
+            "meters = { \"claude:Fable\" = { within = \"claude\", use = \"design\" } }\n",
+            "",
+        )
+        .lines()
+        .filter(|line| !line.starts_with("claude = "))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let mut a = Assign::with(&only_codex, &["codex"]);
+    fs::write(
+        a.city.join("city.toml"),
+        "[workspace]\nprovider = \"codex\"\n",
+    )
+    .unwrap();
+    a.meter("codex", 60);
+    a.proofs(&["implement=gpt-6.1-terra@high review=gpt-6.1-terra@high"]);
+    a.codex_used_up();
+
+    let text = a.run(&["wk-abc"], 2);
+
+    assert!(text.contains(PAID), "{text}");
+    a.nothing_written();
+}
+
+#[test]
+fn a_standing_assignment_on_codex_takes_no_new_build_while_a_run_would_be_paid() {
+    let mut a = assigned_once();
+    a.listing(build(slung(), draining("in_progress")));
+    a.codex_used_up();
+    let writes = a.writes();
+    let fragment = a.fragment();
+
+    let text = a.run(&["wk-def"], 2);
+
+    assert!(text.contains(PAID), "{text}");
+    assert!(!text.contains("assigned:"), "{text}");
+    assert_eq!(a.writes(), writes);
+    assert_eq!(a.fragment(), fragment);
+}
+
+/// A proof's entries stand over the rig's assignment until it ends, so both
+/// what runs now and what the assignment names are asked about.
+#[test]
+fn an_open_proof_hides_codex_neither_way() {
+    for (proof, implement) in [
+        // Naming Claude for both kinds would still review on Codex.
+        (json!({"review": "gpt-6.1-terra"}), "claude"),
+        // Codex is named beneath a proof on Claude, and stands once it ends.
+        (
+            json!({"implement": "claude-sonnet-5-5", "review": "claude-sonnet-5-5"}),
+            "codex",
+        ),
+    ] {
+        let mut a = Assign::new();
+        a.meter("claude", 20);
+        a.proofs(&[
+            "implement=claude-sonnet-5-5@high review=claude-sonnet-5-5@high",
+            "implement=gpt-6.1-terra@high",
+        ]);
+        let open = json!({"proofs": {"p": {"rig": "workshop", "pairs": proof}}});
+        fs::write(a.city.join("state/routes.json"), open.to_string()).unwrap();
+        a.codex_used_up();
+
+        let args = [
+            "wk-abc",
+            "--implement",
+            implement,
+            "--review",
+            "claude",
+            "--reason",
+            "x",
+        ];
+        let text = a.run(&args, 2);
+
+        assert!(text.contains(PAID), "{implement}: {text}");
+        assert_eq!(a.saved(), open);
+        assert!(!a.city.join("state/routes.toml").exists());
+        assert_eq!(a.writes(), Vec::<String>::new());
+    }
+}
+
+#[test]
+fn an_assignment_that_leaves_codex_alone_goes_through_while_it_is_used_up() {
+    let mut a = Assign::new();
+    a.meter("claude", 20);
+    a.meter("codex", 60);
+    a.proofs(&["implement=claude-sonnet-5-5@high review=claude-sonnet-5-5@high"]);
+    a.codex_used_up();
+    a.comment("wk-abc", &format!("Assigned: {SOLE} {STAMP}; named: x"));
+
+    let text = a.run(
+        &[
+            "wk-abc",
+            "--implement",
+            "claude",
+            "--review",
+            "claude",
+            "--reason",
+            "x",
+        ],
+        0,
+    );
+
+    assert!(
+        text.contains(&format!("assigned: workshop {SOLE}")),
+        "{text}"
+    );
 }

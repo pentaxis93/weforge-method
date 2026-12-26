@@ -62,6 +62,22 @@ accept the configuration drift; a warning names sessions it could not keep,
 which may drain. When a reload fails, the written state and fragment remain for
 a retry.
 
+A Codex run past the account's allowance is paid from its credits. So before
+`assign` leaves a build or the upkeep on an assignment, chosen, named or
+standing, and before `prove` opens a proof, each works out what that work's
+agents would run on, open proofs over assignments over the table, as this
+program writes them: it does not read a hand's edit of the fragment or an
+override included after it. Where one would be on Codex, or the assignment
+itself names Codex, which outlasts a proof standing over it, it asks Codex's
+app-server for the account's limits, which runs no agent, and while the answer
+says ordinary use is not allowed it refuses and changes nothing, whether or
+not another provider could take the work. Where no answer comes within ten
+seconds, it goes on. Nothing asks when a session of a build starts, so where
+the allowance runs out after this check, a build routed to Codex still starts
+its workers there. `proved` and `failed` uncover the routes beneath a proof
+without asking, and every writer publishes the other rigs' routes as they
+stand.
+
 `show` reads the saved routes and proofs without writing anything. A route
 added by hand to `routes.toml` alone survives a read but does not appear in
 the saved routes. A writer rebuilds the fragment from state, replacing such
@@ -130,5 +146,5 @@ reports or briefings.
 ## Exit status
 
 `0` done; `1` a command failed, with the later independent steps still run;
-`2` invalid arguments or a refusal, such as an unknown kind or model,
-a pair unproven or due a smoke test, a command override or an unavailable lock.
+`2` invalid arguments or a refusal, such as an unknown kind or model, a
+used-up Codex account, a command override or an unavailable lock.

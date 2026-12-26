@@ -161,9 +161,11 @@ than its authors', by the same readings: the one with the most left. A session
 that needs a reviewer asks it, and the route tool chooses a build's providers by
 the same measure. A Codex run past the account's allowance is paid from its
 credits, which the city never spends, so `policy run` and the hand command ask
-the account itself before they start one and refuse it while the answer says
-ordinary use is not allowed. Where there is no answer the run goes on, since
-most runs are within the allowance.
+the account itself before they start one, and `route assign` and `route prove`
+where the work they route would run there. Each refuses while the answer says
+ordinary use is not allowed, though no other provider could take the work, since
+work that waits costs less than money spent. Where there is no answer the run
+goes on, since most runs are within the allowance.
 
 A provider can be capacity the city reads and does not spend. Gemini's quota
 serves the operator's own work first: the city shows it so that what it runs

@@ -64,6 +64,8 @@ const ALLOWED: &[(&[Kind], &str, &str)] = &[
     (PROVIDER, "src/hand.rs", ""),
     (PROVIDER, "src/launch.rs", ""),
     (PROVIDER, "commands/hand/help.md", ""),
+    // Says which provider's paid runs it refuses.
+    (PROVIDER, "commands/route/help.md", "Codex"),
     (PROVIDER, "agents/hand-codex/agent.toml", ""),
     (PROVIDER, "factory/manifest.toml", "Claude Code's"),
     (PROVIDER, "factory/manifest.toml", "Codex's own"),

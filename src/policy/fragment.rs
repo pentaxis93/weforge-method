@@ -335,6 +335,29 @@ pub fn applied(
         .collect())
 }
 
+/// Whether an agent of one of `kinds`, in `rig` or at the city where `rig` is
+/// `None`, runs on `provider` once the fragment for `state` is loaded.
+pub fn runs_on(
+    table: &Table,
+    state: &State,
+    agents: &[String],
+    providers: &Providers,
+    rig: Option<&str>,
+    kinds: &[&str],
+    provider: &str,
+) -> Result<bool, String> {
+    let (_, patches) = build(table, state, agents, providers)?;
+    let providers = providers.declaring(table);
+    Ok(kinds
+        .iter()
+        .flat_map(|kind| agents_of(table, &providers, agents, kind, rig))
+        .any(|name| {
+            let qualified = rig.map_or_else(|| name.to_owned(), |rig| format!("{rig}/{name}"));
+            let last = patches.iter().rev().find(|patch| patch.reaches(&qualified));
+            last.is_some_and(|patch| patch.provider == provider)
+        }))
+}
+
 /// Each provider's research floor, which the agents its sessions start are
 /// held to, and its launch default, which an agent the `applied` line does
 /// not name starts on: `{"floors": {provider: {model, effort}}, "launch":

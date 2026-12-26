@@ -602,6 +602,42 @@ fn prove_opens_its_task_with_its_keys_and_writes_the_rig_s_entries() {
     );
 }
 
+/// A proving run is a build like any other: its own pairs, or a route standing
+/// beside them, would take it to Codex past the account's allowance.
+#[test]
+fn prove_opens_no_proof_whose_work_would_run_on_codex_while_a_run_there_would_be_paid() {
+    for (standing, pair) in [
+        (json!({}), "implement=gpt-6.1-terra"),
+        // The proof is Claude's and the rig's reviewing stands on Codex.
+        (
+            json!({"assignments": {"workshop": {"implement": "claude", "review": "codex"}}}),
+            "implement=claude-sonnet-5-5",
+        ),
+    ] {
+        let mut r = Routes::new();
+        r.reads(json!([]));
+        r.state(standing.clone());
+        r.fixture.insert(
+            json!(["codex", ["app-server"]]).to_string(),
+            json!([{"stdout": "{\"id\":2,\"result\":{\"ordinaryUsageAllowed\":false}}\n"}]),
+        );
+
+        let text = r.run(&["prove", "--rig", "workshop", pair], 2);
+
+        assert!(
+            text.contains("refused: codex is used up until its reset, and a run would be paid"),
+            "{pair}: {text}"
+        );
+        assert_eq!(r.saved(), standing);
+        assert!(!r.city.join("state/routes.toml").exists());
+        assert!(!r.gc_calls().iter().any(|call| {
+            call["argv"]
+                .as_array()
+                .is_some_and(|argv| argv.iter().any(|arg| arg == "create"))
+        }));
+    }
+}
+
 /// The proof opens only where the pins the program reads are the ones the
 /// expected task names.
 fn prove_with_the_expected_pins(mut r: Routes) {

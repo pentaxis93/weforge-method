@@ -389,6 +389,9 @@ fn tmpfiles_skeleton_and_empty_worktrees_are_restored_by_the_inverse() {
 fn git_command(repository: &Path, args: &[&str]) -> String {
     let output = std::process::Command::new("git")
         .current_dir(repository)
+        // A commit starts Git's maintenance in the background, whose lock file
+        // would come and go between two snapshots of the tree.
+        .args(["-c", "maintenance.auto=false"])
         .args(args)
         .env("GIT_AUTHOR_NAME", "Fixture")
         .env("GIT_AUTHOR_EMAIL", "fixture@example.invalid")

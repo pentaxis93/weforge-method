@@ -1,0 +1,169 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: WeForge Gas City series <series@weforge.invalid>
+Date: Sat, 26 Dec 2026 08:14:05 +0000
+Subject: [PATCH] beads: date the first reconcile from the prime, not from the
+ last write
+
+Until a store's first reconcile, its due time counted from lastFreshAt, which
+every write through the cache and every event applied to it moves to now. A
+store written more often than its cadence (30 to 120 s) therefore put its
+first re-scan off for as long as the writes went on, and until that re-scan
+the controller sees no row another process wrote. In a city of seven stores
+the city's own first pass came 5 to 43 minutes after each boot, and at one
+boot not at all in the 35 minutes before the supervisor was restarted; no new
+session started meanwhile.
+
+lastScanAt, which only Prime and PrimeActive set, now dates the first
+reconcile, so it comes one cadence after the prime.
+
+Backport of the part of gastownhall/gascity ebba8b395 (#7873) that adds
+lastScanAt, with a test of its own; the rest of that commit is the ledger
+feed. Upstream's issue is #6619. Drop this patch when the release the line
+pins holds #7873.
+---
+ internal/beads/caching_store.go               | 27 ++++++----
+ .../caching_store_first_reconcile_test.go     | 53 +++++++++++++++++++
+ internal/beads/caching_store_reconcile.go     |  3 ++
+ .../caching_store_reconcile_census_test.go    |  3 ++
+ 4 files changed, 76 insertions(+), 10 deletions(-)
+ create mode 100644 internal/beads/caching_store_first_reconcile_test.go
+
+diff --git a/internal/beads/caching_store.go b/internal/beads/caching_store.go
+index 747971ecd41cfe7282663e53a0794bb306496a70..139515d0a57331fd2a1c4f3525d37f6aa9fa8dfd 100644
+--- a/internal/beads/caching_store.go
++++ b/internal/beads/caching_store.go
+@@ -30,16 +30,21 @@ type CachingStore struct {
+ 	backing  Store // runtime: usually *BdStore; tests and projections may use any Store
+ 	idPrefix string
+ 
+-	mu                  sync.RWMutex
+-	beads               map[string]Bead
+-	deps                map[string][]Dep
+-	depsComplete        bool
+-	dirty               map[string]struct{}
+-	beadSeq             map[string]uint64
+-	localBeadAt         map[string]time.Time
+-	deletedSeq          map[string]uint64
+-	state               cacheState
+-	lastFreshAt         time.Time
++	mu           sync.RWMutex
++	beads        map[string]Bead
++	deps         map[string][]Dep
++	depsComplete bool
++	dirty        map[string]struct{}
++	beadSeq      map[string]uint64
++	localBeadAt  map[string]time.Time
++	deletedSeq   map[string]uint64
++	state        cacheState
++	lastFreshAt  time.Time
++	// lastScanAt is when a Prime or PrimeActive last merged its listing of
++	// the scope. Until the first reconcile it, not lastFreshAt, dates the
++	// reconcile backstop, so writes, events and refreshes that keep the
++	// cache fresh do not postpone the first re-scan.
++	lastScanAt          time.Time
+ 	mutationSeq         uint64
+ 	observationRevision uint64
+ 	primePartialErr     error
+@@ -1053,6 +1058,7 @@ func (c *CachingStore) PrimeActive() error {
+ 	c.primePartialErr = partialErr
+ 	c.advanceObservationLocked()
+ 	c.markFreshLocked(now)
++	c.lastScanAt = now
+ 	c.updateStatsLocked()
+ 	return nil
+ }
+@@ -1219,6 +1225,7 @@ func (c *CachingStore) prime(ctx context.Context) error {
+ 	c.primePartialErr = partialErr
+ 	c.advanceObservationLocked()
+ 	c.markFreshLocked(now)
++	c.lastScanAt = now
+ 	c.updateStatsLocked()
+ 	return nil
+ }
+diff --git a/internal/beads/caching_store_first_reconcile_test.go b/internal/beads/caching_store_first_reconcile_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..185a621ae9ca9050c6042d93f0f8b23f4adb8293
+--- /dev/null
++++ b/internal/beads/caching_store_first_reconcile_test.go
+@@ -0,0 +1,53 @@
++package beads
++
++import (
++	"context"
++	"testing"
++	"time"
++)
++
++// Until the first reconcile only a listing of the store dates the next one: a
++// store written at every tick must not put off its first re-scan, which is
++// what shows it the rows other processes wrote.
++func TestCachingStoreWritesDoNotPostponeTheFirstReconcile(t *testing.T) {
++	t.Parallel()
++
++	for _, tc := range []struct {
++		name  string
++		prime func(*CachingStore) error
++	}{
++		{"after a full prime", func(c *CachingStore) error { return c.Prime(context.Background()) }},
++		{"after the active prime alone", (*CachingStore).PrimeActive},
++	} {
++		t.Run(tc.name, func(t *testing.T) {
++			t.Parallel()
++
++			backing := NewMemStore()
++			busy, err := backing.Create(Bead{Title: "written at every tick"})
++			if err != nil {
++				t.Fatalf("create: %v", err)
++			}
++			cache := NewCachingStoreForTest(backing, nil)
++			if err := tc.prime(cache); err != nil {
++				t.Fatalf("prime: %v", err)
++			}
++			primed := cache.lastFreshAt
++
++			time.Sleep(10 * time.Millisecond)
++			if err := cache.SetMetadata(busy.ID, "tick", "1"); err != nil {
++				t.Fatalf("write through the cache: %v", err)
++			}
++			if !cache.lastFreshAt.After(primed) {
++				t.Fatal("the write did not freshen the cache, so the case shows nothing")
++			}
++
++			due := primed.Add(cacheReconcileIntervalSmall)
++			if got := cache.nextReconcileDelay(due); got != 0 {
++				t.Fatalf("one interval after the prime the first reconcile is still %s away", got)
++			}
++			if got := cache.nextReconcileDelay(due.Add(-time.Second)); got != time.Second {
++				t.Fatalf("one second before it is due the first reconcile is %s away, want 1s", got)
++			}
++		})
++	}
++}
+diff --git a/internal/beads/caching_store_reconcile.go b/internal/beads/caching_store_reconcile.go
+index ea727b5d654a1e6b055b69b72923745682dc0de4..0a32443476b0061b645efd43237d3a90b01dbcae 100644
+--- a/internal/beads/caching_store_reconcile.go
++++ b/internal/beads/caching_store_reconcile.go
+@@ -277,6 +277,9 @@ func (c *CachingStore) nextReconcileDelay(now time.Time) time.Duration {
+ 	}
+ 
+ 	lastFullScanAt := c.stats.LastReconcileAt
++	if lastFullScanAt.IsZero() {
++		lastFullScanAt = c.lastScanAt
++	}
+ 	if lastFullScanAt.IsZero() {
+ 		lastFullScanAt = c.lastFreshAt
+ 	}
+diff --git a/internal/beads/caching_store_reconcile_census_test.go b/internal/beads/caching_store_reconcile_census_test.go
+index 7836f14b93333c7679cd1d26b40a28d5f49e54ab..969355c00f3581882dd462a52104eb11d119568f 100644
+--- a/internal/beads/caching_store_reconcile_census_test.go
++++ b/internal/beads/caching_store_reconcile_census_test.go
+@@ -116,6 +116,9 @@ func TestMergeOracleFieldCoverage(t *testing.T) {
+ 		// cached one, which the IncludeClosed=false scan does not do. Its
+ 		// exactly-once behavior is pinned by caching_store_close_event_test.go.
+ 		"unannouncedCloses": true, "hasUnannouncedCloses": true,
++		// lastScanAt is set by Prime and PrimeActive, never by the merge
++		// seam; it dates the backstop only until the first reconcile.
++		"lastScanAt": true,
+ 	}
+ 	assertFieldsClassified(t, reflect.TypeOf(CachingStore{}), comparedStore, excludedStore)
+ 

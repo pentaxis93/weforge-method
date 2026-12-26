@@ -130,6 +130,9 @@ rec {
     # selection.
     # The release line's doctor-reads patch is upstream's #7340: its memo's
     # cases and those of the two checks it changed run by name.
+    # The release line's 7873 patch dates a store's first reconcile from its
+    # prime: its own case, the due time's upstream case and the test that holds
+    # every cache field to be compared or exempt run by name.
     # Release's two skipped tests match the selection by name and resolve a provider
     # through /bin/echo. Main adds StagesUninstalledMergeableCodexHook with
     # the same provider fixture, so its skip also names that test.
@@ -156,6 +159,7 @@ rec {
       ${lib.optionalString (!main) "go test -count=1 -v ./cmd/gc -run '^TestProviderScopeOwnershipKeyDoesNotComposeTheCity$'"}
       ${lib.optionalString (!main) "go test -count=1 -v ./cmd/gc -run '^(TestDoctorBdReadMemo|TestBdReadMemo|TestWithBdReadMemo|TestDoctorRoutedToForks|TestV2RoutedToNamespaceCheck|TestHoldLabelConventionsCheck)'"}
       ${lib.optionalString (!main) "go test -count=1 -v ./internal/doctor -run '^TestDoctorBeforeFixPrecedesFixAndVerify$'"}
+      ${lib.optionalString (!main) "go test -count=1 -v ./internal/beads -run '^(TestCachingStoreWritesDoNotPostponeTheFirstReconcile|TestCachingStoreNextReconcileDelayUsesFreshnessWatchdog|TestMergeOracleFieldCoverage)$'"}
       ${lib.optionalString main "go test -count=1 -v ./internal/beads -run '^(TestNativeReadParityConformance|TestNativeDoltStoreConvertsDefaultPriorityAsP2|TestNativeDoltCreatedFormFollowsTheStore|TestZombieLadder.*)$'"}
       ${lib.optionalString main "go test -count=1 -v ./cmd/gc -run '^TestProxiedReopenEscalationLadder$'"}
       ${lib.optionalString main "patchShebangs internal/bootstrap/packs/core/assets/scripts/spawn-storm-detect.sh"}

@@ -54,12 +54,10 @@ checkout it names.
 
        bin/nix flake lock --update-input pentaxis93-nix-config
 
-   Check the result with `tests/run --check guest-babbie`, outside a reading
-   under [Readings, deploys and lane changes](#readings-deploys-and-lane-changes)
-   below. Commit and deliver it as weforge-infra's own procedure directs, and
-   run the full `tests/run` on the merged commit. Then deploy that commit to
-   `.#metal-1`, of which Babbie is a guest, from Babbie, following that
-   section's checks before and after.
+   Check the result with `tests/run --check guest-babbie`. Commit and deliver
+   it as weforge-infra's own procedure directs, and run the full `tests/run` on
+   the merged commit. Then deploy that commit to `.#metal-1`, of which Babbie is
+   a guest, from Babbie.
 
    A deploy that leaves Babbie running is the city's to run, from Babbie. One
    that restarts Babbie stops the city's sessions with it, and takes one of two
@@ -70,9 +68,8 @@ checkout it names.
    which Babbie's next boot confirms or the host rolls back ("The restart
    deploy" in weforge-infra's `docs/operations.md`). The Mayor runs it at a
    seam of the builds under way, letting those publish first, and holds no
-   ready change back for a batch. It suspends the `benchmark` order and
-   confirms the reading's lock free, as the section below says, then mails the
-   liaison with `--notify` and waits for it to set down its item. Then, from
+   ready change back for a batch. It first mails the liaison with `--notify`
+   and waits for it to set down its item. Then, from
    weforge-infra's checkout at the merged commit, it starts this command as a
    systemd user unit so that ending the session's control group does not end
    the command:
@@ -140,15 +137,15 @@ checkout it names.
    `failed:` one that followed it, since a connection lost at the launch leaves
    the host's activation running. While the marker,
    `~/.local/state/weforge/restart-deploy/pending.json`, stands and its
-   `confirm_by` is ahead, the Mayor neither calls the restart off, resumes the
-   order nor runs the command again.
+   `confirm_by` is ahead, the Mayor neither calls the restart off nor runs the
+   command again.
 
    Where Babbie does not restart, after the plain deploy, a refusal, a late
    broadcast or mark, a step that failed or a command that did not start, the
    Mayor reads the log, `journalctl -t weforge-restart-deploy` and
-   `journalctl --user -u weforge-restart-deploy-<UTC>`, resumes the
-   `benchmark` order at once and tells the liaison why. After the plain deploy
-   it runs [Babbie's verification](#babbies-readings-and-programs). Otherwise
+   `journalctl --user -u weforge-restart-deploy-<UTC>`, and tells the liaison
+   why. After the plain deploy it runs
+   [Babbie's verification](#babbies-programs). Otherwise
    it calls off a notice that went out, by a broadcast as its prompt says
    (where the time it named has passed, it archives the notice's unread copies
    first), puts right what a refusal's `to proceed:` names and runs the command
@@ -164,13 +161,11 @@ checkout it names.
       and the Mayor finds why before running it again. Where the journal says
       the notice was not archived, archive it now, by the time the `prepared:`
       line names, with the command its prompt gives.
-   2. Run [Babbie's verification](#babbies-readings-and-programs) below.
-   3. Resume the `benchmark` order as the section below says, once
-      `weforge-pin --check --city <city>` prints `level:`.
-   4. Run the seed's check where the deploy changed the seed, and start
+   2. Run [Babbie's verification](#babbies-programs) below.
+   3. Run the seed's check where the deploy changed the seed, and start
       Gazette's day where the deploy cut it, both as weforge-infra's
       `docs/operations.md` gives them.
-   5. Close the deploy's task on the confirmation's record.
+   4. Close the deploy's task on the confirmation's record.
 
    The restart deploy's check refuses a change to a protected path, which
    weforge-infra's `docs/operations.md` lists, whether or not Babbie restarts.
@@ -196,10 +191,10 @@ checkout it names.
    before the notice and its second check before the switch, by the rules for
    an act in weforge-commons' ADR 0053. Before the notice the act checks, by
    the deploy path's own guards, the cleared canonical commit, the target, the
-   scheduled jobs' recorded run windows, the benchmark's reading lock and the
-   heavy-run lock (`/var/mnt/scratch/heavy-run.lock`). It prints what it will
-   interrupt, every open hand by its alias first and then the other affected
-   sessions, with no charge's text and nothing about who is there. It reads the
+   scheduled jobs' recorded run windows and the heavy-run lock
+   (`/var/mnt/scratch/heavy-run.lock`). It prints what it will interrupt, every
+   open hand by its alias first and then the other affected sessions, with no
+   charge's text and nothing about who is there. It reads the
    same preconditions again after the five minutes, before it switches. A
    scheduled job that cannot be held at run time makes the act refuse while it
    would cross that job, naming the next safe opening from the job's recorded
@@ -256,10 +251,9 @@ checkout it names.
        ' >deploy.log 2>&1 &
 
    Once Babbie is back, the Mayor reads its health checks and confirms the
-   installed build by [Babbie's verification](#babbies-readings-and-programs)
-   below, with the restart deploy's confirmation record where that route ran,
-   and resumes the `benchmark` order where it suspended it, as the section
-   below says. Where a protected change was deployed, the city cannot read the
+   installed build by [Babbie's verification](#babbies-programs)
+   below, with the restart deploy's confirmation record where that route ran.
+   Where a protected change was deployed, the city cannot read the
    check's new base, so the Mayor asks the operator for the log's `base` line,
    and the wait on that change ends only at `base: <commit>`. "Deploy and roll
    back" in weforge-infra's `docs/operations.md` gives the procedure.
@@ -291,13 +285,7 @@ checkout it names.
    `city.toml` that sets `PATH` runs a program ahead of Babbie's; remove it,
    which `weforge-pin --check` names, since the pin reads the installed build.
 
-### Babbie's readings and programs
-
-[Readings, deploys and lane changes](#readings-deploys-and-lane-changes) holds
-for every deploy of this city. Its commands run on Babbie, where the city runs,
-even when the deploy itself runs on a workstation, and weforge-infra's VM tests
-on metal-1 are heavy work that waits for a reading to end. Run the deploy
-detached, as step 2 does.
+### Babbie's programs
 
 To verify a delivery, confirm on Babbie that the programs are installed, by the
 line under [Verification](#verification) with `weforge-pin` added. Then confirm
@@ -533,73 +521,18 @@ tokens; an hour from that run's end, which is that token's life; no other
 credential in the city's account; and only then a protected repository added
 to the installation.
 
-## Readings, deploys and lane changes
+## Planned restarts
 
-A reading judges one configuration. Its deploy side names `gc version`'s
-first line, the pack's pin and the lane read from the supervisor's environment.
-The reading records that side at its start and at its end; if it changed, the
-reading is kept, marked not judged. A deploy, a lane change, a move of the
-pack's pin and a restart's start-up completion sweep must therefore settle
-before the next reading begins.
-
-Before a deploy or a lane change that the city runs, the Mayor suspends the
-`benchmark` order so that its trigger cannot start a reading during the change.
-In the city's
-`city.toml`, set `WEFORGE_BENCHMARK = "off"` in the `[orders.overrides.env]`
-table of the `[[orders.overrides]]` entry named `benchmark`. This also turns
-off the order's watch and its stop-rule reports until the order is resumed.
-Set `GC_CITY` to the city's path, or pass `--city <city>` to each
-benchmark command. Confirm that no reading holds the lock
-at `<city>/.gc/runtime/packs/weforge-method/benchmark/lock`: a lock naming a
-live process means a reading still runs; a stale file alone does not. The lock
-and this section's commands are on the machine the city runs on, even when
-a deploy is run from another. An ordinary change waits for the reading
-to end, so it can judge the configuration it started with.
-
-Once the lock is free, mark the planned restart just before it happens:
+The benchmark's watch counts the supervisor's unexpected exits. Before a
+restart of the supervisor or of Babbie that the city runs, mark it on the
+city's machine, just before it happens, with the city set by `GC_CITY` or
+`--city <city>`:
 
     weforge-benchmark watch --planned-restart <minutes>
 
 The window starts when this command runs. Choose enough minutes to cover the
-restart, so the watch keeps it out of the supervisor's unexpected-exit count.
-
-A stop rule's action does not wait for a reading. Stop it on the city's machine
-with `weforge-benchmark reading --stop`, with the city set as above. The reading
-keeps its samples, marked not judged with the note `stopped`, and releases its
-lock. Confirm that release before changing the configuration; sending the
-signal alone does not mean the reading has finished.
-
-Resume the order by setting `WEFORGE_BENCHMARK = "on"` in that same table
-once the supervisor is up, its start-up completion sweep has ended and what
-was delivered is seen to be in place. On the release line only a supervisor that
-exports events runs that sweep: one whose `supervisor.toml` gives
-`[events.export]` an `endpoint`, or cannot be read. Any other has nothing to
-wait for. On the `main` line every supervisor runs it. Where it runs, Gas City
-writes `completions sweep: reason=startup` to the supervisor's log when the
-sweep ends, so look for a line written since the restart; an installed
-factory's log is `journalctl --user -u weforge-factory.service`. The proof
-depends on how the city takes the pack. In a city pinned through
-`packs.lock`, `weforge-pin --check --city <city>` prints `level:`. In a city
-of an installed factory, `gc supervisor status` answers, the installed
-`share/weforge-factory/release.toml` names the revision last asked for, `gc
-weforge-method upgrade --check` exits 0, and `gc weforge-method upgrade` of
-that same address prints `level:` and exits 0. The last run also finishes a
-restart or a reload that the switch could not, which `--check` does not
-report. The wait for the sweep keeps start-up work out of the next reading,
-and these checks a pending move. The order's next run then takes the new
-side's reading.
-
-The heavy work of a rebase, its suite, build and scratch city, and the virtual
-machine checks never run on the machine a reading judges while it runs: their
-load would enter the figures. The Mayor schedules that work and chooses the
-rebase's day so its deploy does not fall on the week's other readings. Run heavy
-work detached and read its log, so it can finish after the launching session
-ends.
-
-A deploy that the operator's hand runs suspends nothing while it waits, since
-its moment is unknown: a reading may still start, so the act checks the lock and
-the recorded windows when it runs, and its planned-restart mark only keeps the
-restart out of the watch's count.
+restart, so the watch keeps it out of that count. The restart commands above
+mark their own.
 
 ## Moving what the factory is built from
 
@@ -610,9 +543,8 @@ supervisor running, make the benchmark's session once and run the counts:
     weforge-benchmark session create --city <scratch city>
     weforge-benchmark counts --city <scratch city> --bead <bead> --hook --ticks 3
 
-`--bead` names the bead `gc bd show` reads: the benchmark's own, which is the
-`GC_SESSION_ID` that `weforge-benchmark session env --city <scratch city>`
-prints, or any other bead the scratch city holds. `--hook` runs the hook
+`--bead` names the bead `gc bd show` reads: the benchmark's session, whose id
+`session create` prints, or any other bead the scratch city holds. `--hook` runs the hook
 pair once under the benchmark's session and refuses when that session is not
 made or is no longer its own. Compare the lines with the last kept counts. Each
 `<what> <n>` is a config load count (`bd-show`, `mail-check`, `nudge-drain`,
@@ -628,16 +560,6 @@ not the live city's beside it; it refuses when a supervisor's environment cannot
 be read, so that it cannot be told apart); a bd that
 lives less than 100 ms is missed, so the count is a lower bound, and the same
 count on each side of the bump is the comparison.
-
-In the same scratch city, repeat the proof of the benchmark's session, since
-that identity rests on the reconciler skipping a state it does not know: read
-the bead with `bd show <id> --json`, let twenty ticks pass, stop the supervisor
-and kill its tmux server, start the supervisor again, let ten ticks pass, and
-read the bead again. It is unchanged, `updated_at` included, and open, and no
-tmux session or pane has started for it. Each hook's child run under
-`weforge-benchmark session env`, with its standard input closed, resolves the
-bead. [The proof's record](superpowers/builds/city-performance-plan/benchmark-session.md)
-holds the commands and the readings of the run it was written from.
 
 The gascity packs have a pin of their own. Both packs copy files from
 gascity-packs, and each pack's `upstream.toml` lists its copies with the commit
@@ -678,13 +600,10 @@ line ([the record](evidence/2026-11-gc-main-lane-readings.md)).
 [ADR 0036](adr/0036-the-pack-carries-a-pinned-gas-city-main-line-beside-the-release-line-the-city-runs.md)
 records the decision and the [design](superpowers/specs/2026-11-22-gc-main-lane-design.md)
 gives the reasons. The main line is rebased when the operator decides to move
-the city to main again. Once a week after that move's stage 2 has its judged
-reading, the main line moves to main's newest commit, as this section
-describes. The Mayor chooses the day, outside a reading, since the suite,
-the build and the scratch cities load the machine; start each long command
-detached and read its log, as the heavy work in
-[Readings, deploys and lane changes](#readings-deploys-and-lane-changes)
-requires.
+the city to main again. Once a week after that move's stage 2 has passed, the
+main line moves to main's newest commit, as this section describes. The suite,
+the build and the scratch cities load the machine: start each long command
+detached and read its log, so it can finish after the launching session ends.
 
 Rebase in this order, each step from the pack's checkout:
 
@@ -733,15 +652,13 @@ Run the others as well where the week's diff touches what they test, each
 judged on the diff's files.
 
 Deliver the week as any other merge, by [Upgrade](#upgrade), or for the
-[pinned city](#a-pinned-city) by its procedure, and under
-[Readings, deploys and lane changes](#readings-deploys-and-lane-changes).
-The benchmark's triggered reading of the new side is then judged twice: against
-the previous side, and against R2, the stage 2 reading kept in `docs/evidence/`
-and fixed as the reference. The move's first stage 1 ended without a stage 2,
-so there is no R2 yet. Both use the same rule: every timed measure's median
-is at most 1.2 times the reference's, and each bd rate is at most 1.2 times
-R2's. A week that fails either is turned back by reverting
-`nix/gascity-main/` to the week before and delivering the revert the same way.
+[pinned city](#a-pinned-city) by its procedure. The design has each delivered
+week judged by the benchmark's timed reading. That reading left this repository
+with city-performance, as did the watch's rule for lane fallbacks (both are in
+history at commit `e51473bd`), so the move back to main first brings them back
+or says in its design what judges a week instead. A week that fails is turned
+back by reverting `nix/gascity-main/` to the week before and delivering the
+revert the same way.
 
 Three kinds of week are refused, and go to the operator through the liaison
 with the proving's findings:

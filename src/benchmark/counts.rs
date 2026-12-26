@@ -20,7 +20,7 @@
 //! (`session`): `gc hook run --timeout 15s --timeout-exit-code 0 -- mail check
 //! --inject` and the same with `nudge drain --inject`, started together as a
 //! provider starts them, with `GC_SESSION_ID`, `GC_ALIAS` and `GC_SESSION_NAME`
-//! set as `session env` prints them. The process ledger watches while they run,
+//! naming that session. The process ledger watches while they run,
 //! and each hook's count is the `bd` processes in its tree by ancestry, a lower
 //! bound for the reason above. A hook that wrote "no mail identity resolved"
 //! ran under no identity, and its count is a different command's: that stops

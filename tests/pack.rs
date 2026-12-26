@@ -1986,11 +1986,8 @@ fn delivery_gives_the_weekly_rebase_its_procedure() {
         "nix/gascity-main/",
         "deps.env",
         "go.mod",
-        "R2",
-        "1.2 times",
         "gc-main-lane",
         "liaison",
-        "Readings, deploys and lane changes",
     ] {
         assert!(
             section.contains(entry),

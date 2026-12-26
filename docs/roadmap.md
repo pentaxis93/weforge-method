@@ -91,12 +91,13 @@ merge and delivery.
   workspace. A packet is held to its reader's size and names what it leaves
   out. Every cut is logged with its manifest.
 - The benchmark (`weforge-benchmark`): counts of a command's config loads and of
-  the bd processes a hook and a tick start, a process ledger, a timed reading of
-  the city under normal load that is judged against the figures and kept as one
-  result file, and a watch that tells the Mayor when the tick or the hooks slow
-  and when they recover. The `benchmark` order runs the watch every 15 minutes
-  and, after it, starts a reading once per deploy side and once a week between
-  deploys; it does nothing until the city's override sets `WEFORGE_BENCHMARK=on`.
+  the bd processes a hook and a tick start, the tick's figures over a span, and a
+  watch that tells the Mayor when the tick's p95 passes 90 seconds, hooks time
+  out or the supervisor is in trouble, and when that ends. The `benchmark` order
+  runs the watch every 15 minutes; it does nothing until the city's override
+  sets `WEFORGE_BENCHMARK=on`. The speed
+  [asked of the city and the speed reached](evidence/2026-12-city-performance-end.md)
+  are recorded.
 - Derived builds: `gc weforge-method derive <plan> --part <n>` re-arranges the
   approved spec and plan's part into upstream's three files outside the checkout,
   runs upstream's bead creation script unmodified, puts the tasks beneath the

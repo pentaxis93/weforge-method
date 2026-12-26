@@ -1045,12 +1045,6 @@ fn run_clock(
     // send recorded on the bead.
     let line = watch.settings.autonomy.proposal_deadline.as_ref();
     let waits = line.is_none() || bead.meta_bool(WAITS).unwrap_or(proposal.waits);
-    let proposal = match line {
-        Some(_) => proposal,
-        None => proposal
-            .under(None)
-            .map_err(|invalid| ("reading the proposal", invalid.to_string()))?,
-    };
     let deadline = bead.meta_time(DEADLINE);
     if waits {
         let since = bead

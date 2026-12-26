@@ -29,7 +29,7 @@ read on 25 and 26 December, at its 60 s patrol.
 | Coordination wait share | 2% or less | 3.4% in the judged run, 0.4% in the stopped one | missed |
 | The capacity card | median 5 s, p95 10 s or less | medians of 13.6 s and 8.7 s, on 2 and 5 samples of the 30 wanted | not shown to hold |
 | The hook pair | p95 5 s or less | p95 9.5 s on 25 samples of the 30 wanted | not shown to hold |
-| Hook timeouts | none | none | held |
+| Hook timeouts | none | none in the readings' own samples; some in the live city, below | held in the samples |
 | `gc version`, `gc events --seq` | median 1 s, p95 2 s or less | medians 0.56 s and 0.70 s, p95 1.9 s each | held |
 | A bare `bd show` | median 0.5 s or less | median 0.32 s | held |
 | No collapse under load | each median at most twice the quiet run's | no quiet run of that build to compare with | not judged |
@@ -37,14 +37,19 @@ read on 25 and 26 December, at its 60 s patrol.
 With hands alone and no build the tick was about 35 s, which is not normal load.
 
 The operator fixed two conditions from the start. No hook was to be cut off by a
-timeout, and that held. The tick was to fit inside the patrol, and at 65.6 s
-against 60 s it did not.
+timeout. In the readings' own samples none was, but the city's event log records
+live ones: 235 on 23 December, 45 on 24 December, 2 on 25 December (19:05 and
+20:22, while the judged run was going) and 1 on 26 December. The tick was to fit
+inside the patrol, and at 65.6 s against 60 s it did not.
 
 The work was to end with every figure met on Babbie and on a reference machine
-(4 vCPUs, 8 GB, a 30 s patrol). The reference machine was read once, on 28
-November, on the build of that day, and never for the exit: the tick's p95 was
-38.5 s against 22.5 s, the hook pair's 9.2 s against 5 s, coordination's CPU
-1.93 cores against 1 and the wait share 7.1% against 2%.
+(4 vCPUs, 8 GB, a 30 s patrol). The reference machine was read for the exit on
+24 and 25 December, once quiet and twice at normal load. Quiet, every figure
+read held. At normal load the hooks held, and both runs missed: the tick's p95
+at 24.3 s and 25.6 s against 22.5 s, coordination's CPU at 1.82 and 1.65 cores
+against 1, the wait share at 7.5% and 4.8% against 2%, and medians up to 2.4 and
+2.6 times the quiet ones. The record is weforge-infra's
+`docs/evidence/2026-12-reference-exit-reading.md`.
 
 ## If the work is opened again
 

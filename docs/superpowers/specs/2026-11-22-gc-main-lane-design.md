@@ -14,6 +14,10 @@ and stage 2 was not taken; the move was not made
 Home: weforge-method, with one change in pentaxis93-nix-config.
 Slug: `gc-main-lane`. A change of its own in city-performance's arc.
 
+The timed reading this design judges by left the repository with
+city-performance, as did the watch's rule for lane fallbacks. Both are in history
+at commit `e51473bd` ([the record](../../evidence/2026-12-city-performance-end.md)).
+
 ## Intent
 
 The city's controller spends most of its tick asking its stores questions, one

@@ -442,7 +442,7 @@ fn stop_rules(
         }
         Ok(journal) => {
             // --since is inclusive. Merge multiplicities rather than dropping
-            // equal timestamps: several fallbacks can be logged in one second.
+            // equal timestamps: several exits can be logged in one second.
             let mut seen: Vec<journal::Exit> = Vec::new();
             for exit in journal.exits.into_iter().filter(|e| e.at <= now) {
                 seen.push(exit.clone());
@@ -580,7 +580,9 @@ pub fn planned_restart(city: &Path, env: &Env, minutes: u64) -> Result<(), Strin
         .ok_or("planned restart window is too long")?;
     let dir = state::city_dir(city).join("benchmark");
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let _lock = wake::lock(&dir.join("watch.lock"), LOCK_WAIT)?
+    // A watch holds the lock while it sends its mail, and the restart that
+    // names this window stops where it fails.
+    let _lock = wake::lock(&dir.join("watch.lock"), BUDGET + LOCK_WAIT)?
         .ok_or("another watch holds the state lock")?;
     let path = dir.join("watch.json");
     let mut state: State = match fs::read(&path) {

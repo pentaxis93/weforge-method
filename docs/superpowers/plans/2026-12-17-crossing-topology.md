@@ -606,8 +606,8 @@ Commit: `Record the crossing relationships and what their shared text replaces`.
 
 The Mayor works these steps in order on the city's existing
 `crossing-topology` deploy bead. Follow
-[delivery](../../delivery.md#readings-deploys-and-lane-changes) for ordering
-against readings, and the running Mayor prompt for restart notices and
+delivery's section on readings, deploys and lane changes (in history at commit
+`e51473bd`) for ordering against readings, and the running Mayor prompt for restart notices and
 their timing. The pin delivers this text change without a host build
 when the installed programs agree with the head's program paths.
 All city output directories are created under the change's scratch with

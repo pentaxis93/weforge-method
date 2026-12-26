@@ -1011,6 +1011,28 @@ fn a_planned_restart_is_not_counted() {
     assert!(t.state()["exits"].as_array().unwrap().is_empty());
 }
 #[test]
+fn a_planned_restart_waits_out_a_watch_that_is_running() {
+    let t = Stops::new();
+    let dir = weforge_method::state::city_dir(&t.city).join("benchmark");
+    fs::create_dir_all(&dir).unwrap();
+    let held = fs::File::create(dir.join("watch.lock")).unwrap();
+    held.lock().unwrap();
+    let release = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(7));
+        drop(held);
+    });
+    let out = Command::new(env!("CARGO_BIN_EXE_weforge-benchmark"))
+        .args(["watch", "--planned-restart", "60", "--city"])
+        .arg(&t.city)
+        .env_clear()
+        .envs(t.h.env())
+        .output()
+        .unwrap();
+    release.join().unwrap();
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(t.state()["planned"].as_array().unwrap().len(), 1);
+}
+#[test]
 fn a_stop_rule_wakes_while_the_tick_breach_holds() {
     let t = Stops::new();
     t.tick("2026-11-21T10:00:00Z", "tick", "patrol", 100_000);

@@ -64,10 +64,13 @@ not appear before a turn's end. A pane that cannot be read, or whose footer says
 anything else, holds the nudge. A release of agy that words the hint otherwise
 therefore brings the wait back, and types nothing where it should not.
 
-Two limits remain. The footer is read just before the send and not during it, so
-a line a person begins in that moment goes out with the nudge. A session made
-from the provider alone, with no agent, names no family: it is judged by the
-clock as before, and waits.
+Three limits remain. The footer is read before gc claims the nudge and types it,
+and not again while tmux waits its turn to type, so a line a person begins in
+between goes out with the nudge. A session made from the provider alone, with no
+agent, names no family: it is judged by the clock as before, which an idle agy
+seldom passes. And v1.5.1 reads the pane that has the focus, so in a session a
+person has split, a nudge waits until agy's pane has the focus again; `main`
+reads the agent's pane.
 
 With the patch, on an agy session on 2026-12-26: a nudge queued to a session
 idle for 10 seconds opened a turn after 8; one queued during a turn waited for

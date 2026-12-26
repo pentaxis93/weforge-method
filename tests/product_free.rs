@@ -57,8 +57,7 @@ const ALLOWED: &[(&[Kind], &str, &str)] = &[
     (PROVIDER, "src/policy/", ""),
     (PROVIDER, "commands/policy/help.md", ""),
     (PROVIDER, "doctor/policy/help.md", ""),
-    // Runs each harness its own way, or carries its own state.
-    (PROVIDER, "src/city_move/", ""),
+    // Runs each harness its own way.
     (PROVIDER, "skills/harnesses/", ""),
     (PROVIDER, "skills/README.md", ""),
     (PROVIDER, "pack.toml", ""),

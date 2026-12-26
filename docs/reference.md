@@ -98,7 +98,7 @@ The pack's programs are written in Rust, as weforge-commons' ADR 0014
 `weforge-close`, `weforge-channel`, `weforge-watchdog`, `weforge-wake`,
 `weforge-derive`, `weforge-evidence-check`, `weforge-capacity`, `weforge-pin`,
 `weforge-policy`, `weforge-launch`, `weforge-own-pack`, `weforge-wait`,
-`weforge-benchmark`, `weforge-city-move`, `weforge-packet`, `weforge-item`,
+`weforge-benchmark`, `weforge-packet`, `weforge-item`,
 `weforge-settings`, `weforge-github-token`, `weforge-identity`,
 `weforge-github-register`, `weforge-github-send` and `weforge-upgrade`, all
 built from the crate at the repository root. The flake's package
@@ -114,9 +114,6 @@ or as `cargo test -- --include-ignored` inside `nix develop`. On Babbie a
 program, so they fail there. The pack's orders, commands and gate call the
 programs by name, found on `PATH`; `WEFORGE_FORGE_CMD` names the program the
 bridge and the merged check run in place of `weforge-forge`, and is for tests.
-`weforge-city-move` checks and performs a city rename, with a journal
-that lets it return a failed or finished move; [Renaming a city](delivery.md#renaming-a-city)
-gives the procedure.
 
 Every forge operation of the loop goes through `weforge-forge`
 ([ADR 0054](adr/0054-every-forge-operation-goes-through-the-forge-contract-to-the-forge-a-project-names.md)). The forge is the one the project's

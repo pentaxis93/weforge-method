@@ -1,0 +1,113 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: WeForge Gas City series <series@weforge.invalid>
+Date: Sat, 26 Dec 2026 07:28:52 +0000
+Subject: [PATCH] nudge: deliver to an idle antigravity session, whose footer
+ says it waits
+
+A queued nudge is held until the session's terminal has been silent for the
+quiescence window of 3 seconds. An idle Antigravity CLI (1.5.20) writes the
+same 15 bytes, two terminal modes, every 2.1 seconds. tmux counts that as
+window activity, so the window never passes and a queued nudge or mail notice
+waits until something else opens a turn.
+
+For a session on the antigravity family, also take the pane's footer: its last
+line starts with "? for shortcuts" only while the composer is empty and no
+turn runs. A turn or a menu shows "esc to cancel" there, and a draft shows no
+hint, so neither is typed into. Other providers are judged as before.
+---
+ cmd/gc/cmd_nudge.go      | 22 ++++++++++++++++++++-
+ cmd/gc/cmd_nudge_test.go | 41 ++++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 62 insertions(+), 1 deletion(-)
+
+diff --git a/cmd/gc/cmd_nudge.go b/cmd/gc/cmd_nudge.go
+index e5bf4e41bdbc562c347a58b8a5073a9c6347ac4f..85160dd68b74b56c47b2d2b50bf1ec211d650d1c 100644
+--- a/cmd/gc/cmd_nudge.go
++++ b/cmd/gc/cmd_nudge.go
+@@ -1993,7 +1993,7 @@ func pollerSessionIdleEnough(target nudgeTarget, sp runtime.Provider, quiescence
+ 		return true
+ 	}
+ 	if obs.LastActivity != nil && !obs.LastActivity.IsZero() {
+-		return time.Since(*obs.LastActivity) >= quiescence
++		return time.Since(*obs.LastActivity) >= quiescence || antigravityAwaitsInput(target, sp)
+ 	}
+ 	if pollerCanDeliverWithoutActivitySignal(target, sp) {
+ 		return true
+@@ -2012,6 +2012,26 @@ func pollerSessionIdleEnough(target nudgeTarget, sp runtime.Provider, quiescence
+ 	return waiter.WaitForIdle(ctx, target.sessionName, quiescence) == nil
+ }
+ 
++// antigravityAwaitsInput reports whether an Antigravity CLI session shows the
++// footer of an empty composer with no turn running. An idle agy asserts its
++// terminal modes again every two seconds, which tmux counts as activity, so
++// its activity clock never reaches the quiescence window. The footer's hint
++// gives way to "esc to cancel" while a turn runs or a menu is open, and to
++// nothing while the composer holds a draft. A pane that cannot be read, or
++// whose last line is anything else, is not taken for idle.
++func antigravityAwaitsInput(target nudgeTarget, sp runtime.Provider) bool {
++	if sp == nil || target.sessionName == "" || target.resolved == nil || target.resolved.BuiltinAncestor != "antigravity" {
++		return false
++	}
++	pane, err := sp.Peek(target.sessionName, 1)
++	if err != nil {
++		return false
++	}
++	pane = strings.TrimSpace(pane)
++	footer := pane[strings.LastIndex(pane, "\n")+1:]
++	return strings.HasPrefix(strings.TrimSpace(footer), "? for shortcuts")
++}
++
+ func pollerCanDeliverWithoutActivitySignal(target nudgeTarget, sp runtime.Provider) bool {
+ 	if sp == nil || target.sessionName == "" {
+ 		return false
+diff --git a/cmd/gc/cmd_nudge_test.go b/cmd/gc/cmd_nudge_test.go
+index 5e3108b2b77f6bd9de53e6216363da8b911b24df..b35b257a8e7a905a3611f82043c60e4112602f25 100644
+--- a/cmd/gc/cmd_nudge_test.go
++++ b/cmd/gc/cmd_nudge_test.go
+@@ -1234,6 +1234,47 @@ func TestPollerSessionIdleEnoughUsesSuppliedLastActivity(t *testing.T) {
+ 	}
+ }
+ 
++// Antigravity CLI writes to its terminal every two seconds while it idles, so
++// its last activity is always recent and its footer decides instead.
++func TestPollerSessionIdleEnoughReadsAntigravityFooter(t *testing.T) {
++	const rule = "\n────────────────────\n"
++	const (
++		waiting = "  ok" + rule + ">" + rule + "? for shortcuts      Gemini Hydrogen · low\n\n"
++		working = "⣟  Generating..." + rule + ">" + rule + "esc to cancel        Gemini Hydrogen · low\n"
++		drafted = "  ok" + rule + "> half a line" + rule + "                     Gemini Hydrogen · low\n"
++		quoting = "? for shortcuts" + rule + ">" + rule + "esc to cancel        Gemini Hydrogen · low\n"
++	)
++	for _, tt := range []struct {
++		name     string
++		provider string
++		family   string
++		pane     string
++		want     bool
++	}{
++		{"waiting for input", "antigravity", "antigravity", waiting, true},
++		{"waiting, wrapped provider", "my-agy", "antigravity", waiting, true},
++		{"working", "antigravity", "antigravity", working, false},
++		{"a person's unsent draft", "antigravity", "antigravity", drafted, false},
++		{"working, hint quoted above the footer", "antigravity", "antigravity", quoting, false},
++		{"empty pane", "antigravity", "antigravity", "", false},
++		{"another family", "codex", "codex", waiting, false},
++	} {
++		t.Run(tt.name, func(t *testing.T) {
++			fake := runtime.NewFake()
++			fake.SetPeekOutput("sess-worker", tt.pane)
++			target := nudgeTarget{
++				sessionName: "sess-worker",
++				resolved:    &config.ResolvedProvider{Name: tt.provider, BuiltinAncestor: tt.family},
++			}
++			recent := time.Now().Add(-1 * time.Second)
++			obs := worker.LiveObservation{LastActivity: &recent}
++			if got := pollerSessionIdleEnough(target, fake, 3*time.Second, obs); got != tt.want {
++				t.Fatalf("pollerSessionIdleEnough = %v, want %v", got, tt.want)
++			}
++		})
++	}
++}
++
+ func TestPollerSessionIdleEnoughFallsBackToIdleWaitWhenActivityUnavailable(t *testing.T) {
+ 	fake := runtime.NewFake()
+ 	if err := fake.Start(context.Background(), "sess-worker", runtime.Config{}); err != nil {

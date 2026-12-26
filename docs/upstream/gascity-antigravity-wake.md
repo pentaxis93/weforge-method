@@ -1,0 +1,80 @@
+# Gas City: a queued nudge reaches an idle Antigravity session
+
+For gastownhall/gascity. **Not ready to post**: the filing text has had no cold
+review.
+
+## What happens
+
+A nudge to a session on the antigravity provider is queued, as is the notice of
+a mail sent with `--notify`. The dispatcher delivers a queued nudge once the
+session's terminal has been silent for the quiescence window, 3 seconds
+(`pollerSessionIdleEnough`, `defaultNudgePollQuiescence`). It takes the silence
+from tmux's `#{window_activity}`.
+
+An idle Antigravity CLI is never silent that long. Every 2.1 seconds it writes
+the same 15 bytes, `ESC[?2004h ESC[>4;2m`, which turn bracketed paste and key
+reporting on again. The screen does not change, but tmux counts any output as
+activity. The nudge is therefore held at every tick, and waits until a person or
+an immediate nudge opens a turn.
+
+`cmd/gc/idle_tracker.go` meets the same fault for Claude, whose status line
+repaints while it idles, and answers it for the idle timeout alone.
+
+## Reproduction
+
+On Gas City 1.5.1 and agy 1.5.20 (2026-12-26), with the supervisor's dispatcher:
+
+1. Start a session on the antigravity provider and let its first turn end.
+2. Run `gc session nudge <session> "Answer ok"`.
+3. Watch the session's pane and the supervisor's log.
+
+In 35 seconds the pane did not change, the time since the window's last activity
+never passed 2 seconds, and each tick logged
+`cmd=nudge-dispatch-tick route=skip reason=not-delivered`. A mail sent with
+`--notify` in a second idle spell waited in the same way. A nudge with
+`--delivery immediate`, which does not ask for silence, opened a turn at once.
+
+`TestPollerSessionIdleEnoughReadsAntigravityFooter` holds the case without a
+terminal: a session active one second ago, with the footers agy shows.
+
+## The fix
+
+[`nix/gascity-antigravity-wake.patch`](../../nix/gascity-antigravity-wake.patch),
+and [the same change on the main
+line](../../nix/gascity-main/gascity-antigravity-wake.patch): for a session of
+the antigravity family, the gate also opens when the last line of the pane
+starts with `? for shortcuts`.
+
+agy shows that hint only while its composer is empty and no turn runs:
+
+| The session | The last line starts with |
+|---|---|
+| waits for input | `? for shortcuts` |
+| runs a turn, or has a menu open | `esc to cancel` |
+| holds a message queued behind a turn | `Press up to edit` |
+| holds text a person has typed and not sent | nothing |
+
+So the sign keeps a nudge out of a running turn and out of a person's half-typed
+line. Sampled about every 50 ms through turns that called a tool, the hint did
+not appear before a turn's end. A pane that cannot be read, or whose footer says
+anything else, is left to the old rule. A release of agy that words the hint
+otherwise therefore brings the wait back, and types nothing where it should not.
+
+Two other readers of the same clock are left as they are, since neither is the
+nudge's path. The execution backstop (`sessionIsQuiet`, 90 seconds) never finds
+a pool session on agy quiet, and the idle timeout never finds one idle.
+
+## The issue text
+
+> **nudge: a queued nudge never reaches an idle Antigravity session**
+>
+> The dispatcher holds a queued nudge until the session's terminal has been
+> silent for 3 seconds. An idle Antigravity CLI (1.5.20) writes the same 15
+> bytes, `ESC[?2004h ESC[>4;2m`, every 2.1 seconds, and tmux counts them as
+> `window_activity`, so `pollerSessionIdleEnough` answers false for as long as
+> the session idles. `gc mail send --notify` waits in the same way.
+> `idle_tracker.go` already meets a repainting idle screen, for Claude's idle
+> timeout. We carry a patch against v1.5.1, which also applies to `main` at
+> `ffd9f6b0` with its context adjusted: for the antigravity family the gate also
+> opens when the pane's last line starts with agy's `? for shortcuts`, which it
+> shows only for an empty composer with no turn running.

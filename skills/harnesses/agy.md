@@ -328,11 +328,60 @@ session's own directory.
 
 ## Under gc
 
-A nudge to a session (`gc session nudge`) is queued, and gc says
-"live delivery is unsupported for antigravity; the queued dispatcher delivers
-it": it reaches the session at its next turn, through the
-`gascity-nudge-drain` hook, and does not wake an idle one. The hooks gc
-installs in the session's `.agents/hooks.json` (`gascity-prime`,
+A nudge to a session (`gc session nudge`), and the notice of a mail sent with
+`--notify`, is queued: gc says "live delivery is unsupported for antigravity;
+the queued dispatcher delivers it". The dispatcher opens a turn with it once the
+session is idle. The city's series patch `antigravity-wake` reads that from
+agy's footer, the last line of the pane, which starts with `? for shortcuts`
+only while the composer is empty and no turn runs. While a turn runs or a menu
+is open it reads `esc to cancel`, and text typed and not sent leaves it without
+a hint, so a nudge waits for a person to send or clear their line. Without the
+patch an idle session is never woken: gc waits for 3 seconds without terminal
+output, and an idle agy writes 15 bytes every 2.1 seconds.
+
+If nudges stop waking idle sessions after a move of agy's version, look at that
+line first (`tmux capture-pane -p`), since a new wording of the hint brings the
+wait back. `gc nudge status <session>` shows what is held, and
+`gc session nudge --delivery immediate` types without asking whether the
+session is idle.
+
+The hooks gc installs in the session's `.agents/hooks.json` (`gascity-prime`,
 `gascity-nudge-drain`, `gascity-mail-check`) run before each model invocation:
 unread mail reached a session's context with no command of its own, and the
 prime's beacon line came with later turns too.
+
+### A tool server for an agent
+
+Gas City writes an agent's declared tool servers (`agents/<name>/mcp/*.toml`)
+into the configuration of other harnesses and not of agy, which takes a tool
+server from a plugin in its workspace. The agent's overlay supplies the plugin,
+with no patch: Gas City copies `agents/<name>/overlay/per-provider/antigravity/`
+into the session's directory when the agent runs on antigravity, and leaves it
+out on any other provider. For the server `weforge-channel` the overlay holds two
+files under `.agents/plugins/weforge-channel/`:
+
+```json
+{"name": "weforge-channel"}
+```
+
+as `plugin.json`, and as `mcp_config.json`:
+
+```json
+{"mcpServers": {"weforge-channel": {"command": "weforge-channel", "args": ["serve"]}}}
+```
+
+On 2026-12-26, on agy 1.5.20, a session of an agent named `liaison` called the
+server's `alert` from its second turn, and a test target received the line. agy
+starts the server in the plugin's directory with the session's environment, so
+`GC_CITY` and `GC_TEMPLATE`, by which the channel knows its city and its caller,
+arrive with no `env` entry. The [first turn](#an-interactive-start) may lack the
+tool.
+
+To repeat it, give an agent of a scratch city the overlay, name a file holding a
+test URL as `[channel] escalation_ping` in that city's `weforge.toml`, start the
+session, and ask in a second turn for the tool.
+
+An agent with no `work_dir` of its own also gets the plugin in its scope's root,
+where every agy session started there loads it. The channel offers its tools
+only to the Mayor's and the liaison's sessions, so it does no harm there.
+Another server may not be as careful.

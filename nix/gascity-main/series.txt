@@ -5,3 +5,4 @@ native-reads
 spawn-storm
 antigravity-skills
 suspended-named
+antigravity-wake

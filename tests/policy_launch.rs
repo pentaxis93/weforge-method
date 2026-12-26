@@ -71,7 +71,7 @@ tier = "middleweight"
 "#;
 
 /// The launch routes a city running Opus and Sol at medium writes to keep
-/// them, with its field-notes worker on Sonnet.
+/// them, with its scribe on Sonnet.
 const LAUNCH: &str = r#"
 [launch]
 provider = "claude"
@@ -81,7 +81,7 @@ claude = { tier = "heavyweight" }
 codex = { tier = "heavyweight", effort = "medium" }
 
 [launch.agents]
-"weforge-internal.field-notes" = { tier = "middleweight" }
+"my-pack.scribe" = { tier = "middleweight" }
 "#;
 
 /// The agents of a city and one rig, as the live listing names them.
@@ -91,7 +91,7 @@ const AGENTS: [&str; 16] = [
     "codex",
     "antigravity",
     "core.control-dispatcher",
-    "weforge-internal.field-notes",
+    "my-pack.scribe",
     "weforge-method.hand",
     "weforge-method.hand-codex",
     "alpha/claude",
@@ -212,7 +212,7 @@ fn an_agent_no_kind_lists_starts_on_the_launch_provider_whatever_the_workspace()
         }
         // An agent `[launch.agents]` names starts on its own route.
         assert_eq!(
-            route(entry(&fragment, "weforge-internal.field-notes", false)),
+            route(entry(&fragment, "my-pack.scribe", false)),
             ["claude", "claude-sonnet-5-5", "high"],
             "{workspace}: {text}"
         );
@@ -428,9 +428,9 @@ fn a_launch_that_could_name_an_agent_twice_or_start_nowhere_is_refused() {
             ),
         ),
         (
-            "[launch.agents]\n\"field-notes\" = { tier = \"lightweight\" }\n\
-             \"weforge-internal.field-notes\" = { tier = \"middleweight\" }\n",
-            ("\"field-notes\" =", "can name one agent"),
+            "[launch.agents]\n\"scribe\" = { tier = \"lightweight\" }\n\
+             \"my-pack.scribe\" = { tier = \"middleweight\" }\n",
+            ("\"scribe\" =", "can name one agent"),
         ),
         (
             "[launch.agents]\ncodex = { tier = \"middleweight\" }\n",

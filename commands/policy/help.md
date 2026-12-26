@@ -309,7 +309,7 @@ claude = { tier = "heavyweight" }
 codex = { tier = "heavyweight", effort = "medium" }
 
 [launch.agents]         # an agent no kind lists whose route differs
-"my-pack.field-notes" = { tier = "middleweight" }
+"my-pack.scribe" = { tier = "middleweight" }
 ```
 
 A provider's launch default is its `[launch.providers]` route, the class's

@@ -717,7 +717,7 @@ fn applied_launches() -> Value {
 fn an_agent_the_line_does_not_name_is_held_to_its_providers_launch_default() {
     let city = City::new();
     city.policy(&[applied_launches()]);
-    city.starts("key-1", "my.field-notes", "notes", "claude");
+    city.starts("key-1", "my.scribe", "notes", "claude");
     city.claude(
         "key-1",
         &[assistant(
@@ -738,7 +738,7 @@ fn an_agent_the_line_does_not_name_is_held_to_its_providers_launch_default() {
     // A line that records no launch default for its provider says so.
     city.policy(&[
         json!({"at": APPLIED, "door": "applied", "agents": []}),
-        session_line("key-1", "notes", "my.field-notes", "claude"),
+        session_line("key-1", "notes", "my.scribe", "claude"),
     ]);
     assert_eq!(
         city.found("notes"),

@@ -61,7 +61,7 @@ claude = { tier = "heavyweight" }
 codex = { tier = "heavyweight", effort = "medium" }
 
 [launch.agents]
-"weforge-internal.field-notes" = { tier = "middleweight" }
+"my-pack.scribe" = { tier = "middleweight" }
 ```
 
 A provider's launch default is its `[launch.providers]` route, a tier and an

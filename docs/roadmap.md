@@ -76,7 +76,7 @@ merge and delivery.
   `weforge-close`, `weforge-channel`, `weforge-watchdog`, `weforge-wake`,
   `weforge-derive`, `weforge-evidence-check`, `weforge-capacity`, `weforge-pin`,
   `weforge-policy`, `weforge-launch`, `weforge-own-pack`, `weforge-wait`,
-  `weforge-benchmark`, `weforge-city-move`, `weforge-packet`, `weforge-item`,
+  `weforge-benchmark`, `weforge-packet`, `weforge-item`,
   `weforge-settings`, `weforge-github-token`, `weforge-identity`,
   `weforge-github-register`, `weforge-github-send` and `weforge-upgrade`.
   The flake's `weforge-method` package installs them all, and

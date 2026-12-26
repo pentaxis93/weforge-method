@@ -112,10 +112,6 @@ name = "weforge-test-double"
 path = "src/bin/test_double.rs"
 
 [[bin]]
-name = "weforge-city-move"
-path = "src/bin/city_move.rs"
-
-[[bin]]
 name = "weforge-item"
 path = "src/bin/item.rs"
 
@@ -131,7 +127,6 @@ regex = "1"
 sha2 = "0.10"
 libc = "0.2"
 toml = "0.8"
-toml_edit = "0.22"
 unicode-normalization = "0.1"
 
 [dev-dependencies]

@@ -410,10 +410,9 @@ The first design had these, and each is left out for its own reason.
    missing or a reset lies between them.
 7. **Names stay in their files.** One test walks `src/` outside `src/harness/`
    and fails on a harness's name, as the list of harnesses gives it, in a quoted
-   string of code that runs. Two places are named in the test with their
-   reasons: the city move and the packet's selector (Non-goals). A name inside a
-   longer one, such as a variable's or a credential file's, is not a match. It
-   reads the list, so a new harness is covered on the day it is added. It is
+   string of code that runs. One place is named in the test with its reason:
+   the packet's selector (Non-goals). A name inside a longer one, such as a
+   variable's or a credential file's, is not a match. It reads the list, so a new harness is covered on the day it is added. It is
    worth its keep because names came to stand in fifteen files with nobody
    meaning them to, and a new one breaks nothing until someone tries to move.
 
@@ -602,10 +601,6 @@ By the designer, on 2026-12-25:
   when one family is reached through two allowances, as Claude's models inside
   Antigravity would be. The key comes with the first such entry. Until then a
   review still counts only by the model its record shows.
-- **The city move**, which renames a city and carries the paths that each
-  harness's files hold. It names those files because they are what it edits. A
-  harness it does not know keeps its old paths, and loses the thread of its
-  conversations in a renamed city and nothing else.
 - **The packet's selector**, which runs only on Claude because that is the one
   harness whose confinement to reading has been verified. Without Claude, a
   packet is cut by hand.

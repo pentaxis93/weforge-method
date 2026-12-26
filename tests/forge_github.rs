@@ -2197,17 +2197,18 @@ impl Merging {
         );
     }
 
-    /// The answers of the reading of an open pull request by the App, with the
-    /// repository `repo` and these runs.
-    fn read(&mut self, repo: &str, runs: Value) {
-        self.read_as(repo, runs, BOT_ID);
+    /// The answers of the reading of an open pull request by the App, with
+    /// these runs.
+    fn read(&mut self, runs: Value) {
+        self.read_as(runs, BOT_ID);
     }
 
-    fn read_as(&mut self, repo: &str, runs: Value, author: u64) {
+    fn read_as(&mut self, runs: Value, author: u64) {
         // The snapshot's default branch, and the merge's.
         for _ in 0..3 {
-            self.world.f.api(REPO, repo);
+            self.world.f.api(REPO, &fixture("repo.json"));
         }
+        self.methods(&fixture("merge-methods.json"));
         self.pull("pull-open.json", author);
         let head = &self.head;
         for (path, pages) in [
@@ -2233,10 +2234,12 @@ impl Merging {
     }
 
     fn passed(&mut self) {
-        self.read(
-            &fixture("repo.json"),
-            json!([json_fixture("runs-success.json")]),
-        );
+        self.read(json!([json_fixture("runs-success.json")]));
+    }
+
+    /// GitHub's answer to the question which merge methods it allows.
+    fn methods(&mut self, answer: &str) {
+        self.world.f.answer("gh", &methods_args(), answer);
     }
 
     fn merge_args(&self, method: &str) -> Vec<String> {
@@ -2314,21 +2317,35 @@ fn assert_refused_without_asking(world: &Merging, result: (Output, Value), reaso
     assert!(world.puts().is_empty());
 }
 
-/// repo.json with these merge methods disallowed.
-fn repo_without(methods: &[&str]) -> String {
-    let mut repo = json_fixture("repo.json");
+/// The question which merge methods the repository allows, which only reads.
+fn methods_args() -> Vec<String> {
+    v![
+        "api",
+        "-X",
+        "POST",
+        "graphql",
+        "-f",
+        "query=query($owner:String!,$name:String!){repository(owner:$owner,name:$name){rebaseMergeAllowed mergeCommitAllowed squashMergeAllowed}}",
+        "-f",
+        "owner=octo-owner",
+        "-f",
+        "name=scratch"
+    ]
+}
+
+/// merge-methods.json with `value` for each of these methods.
+fn methods_with(methods: &[&str], value: Value) -> String {
+    let mut answer = json_fixture("merge-methods.json");
     for method in methods {
-        repo[*method] = json!(false);
+        answer["data"]["repository"][*method] = value.clone();
     }
-    repo.to_string()
+    answer.to_string()
 }
 
 fn merges_by(disallowed: &[&str], method: &str) {
     let mut m = Merging::new();
-    m.read(
-        &repo_without(disallowed),
-        json!([json_fixture("runs-success.json")]),
-    );
+    m.methods(&methods_with(disallowed, json!(false)));
+    m.passed();
     let commit = m.accepts(method);
     m.world.activity(BOT_ID);
     assert_merged(m.merge(), &commit, true);
@@ -2342,12 +2359,40 @@ fn merge_rebases_where_the_repository_allows_it() {
 
 #[test]
 fn merge_uses_a_merge_commit_when_rebase_is_not_allowed() {
-    merges_by(&["allow_rebase_merge"], "merge");
+    merges_by(&["rebaseMergeAllowed"], "merge");
 }
 
 #[test]
 fn merge_squashes_only_when_nothing_else_is_allowed() {
-    merges_by(&["allow_rebase_merge", "allow_merge_commit"], "squash");
+    merges_by(&["rebaseMergeAllowed", "mergeCommitAllowed"], "squash");
+}
+
+#[test]
+fn a_repository_that_allows_no_method_and_one_that_names_none_are_told_apart() {
+    let unsaid = "GitHub does not say which merge methods the repository allows";
+    let all = [
+        "rebaseMergeAllowed",
+        "mergeCommitAllowed",
+        "squashMergeAllowed",
+    ];
+    for (methods, value, error) in [
+        (
+            &all[..],
+            json!(false),
+            "the repository allows no merge method",
+        ),
+        (&all[..], Value::Null, unsaid),
+        // The others are allowed: what is unsaid is not passed over.
+        (&all[..1], Value::Null, unsaid),
+    ] {
+        let mut m = Merging::new();
+        m.methods(&methods_with(methods, value));
+        m.passed();
+        let (output, answer) = m.merge();
+        assert_eq!(output.status, 1);
+        assert_eq!(answer, json!({"error": error}));
+        assert!(m.puts().is_empty());
+    }
 }
 
 #[test]
@@ -2368,10 +2413,7 @@ fn merge_of_another_head_than_the_tested_is_refused_before_asking() {
 #[test]
 fn merge_refuses_pending_ci_without_asking_github() {
     let mut m = Merging::new();
-    m.read(
-        &fixture("repo.json"),
-        runs(&[run_of(1, "queued", None, UPDATED)]),
-    );
+    m.read(runs(&[run_of(1, "queued", None, UPDATED)]));
     let result = m.merge();
     assert_refused_without_asking(&m, result, "ci-pending");
 }
@@ -2379,10 +2421,7 @@ fn merge_refuses_pending_ci_without_asking_github() {
 #[test]
 fn merge_refuses_failed_ci_without_asking_github() {
     let mut m = Merging::new();
-    m.read(
-        &fixture("repo.json"),
-        json!([json_fixture("runs-failure.json")]),
-    );
+    m.read(json!([json_fixture("runs-failure.json")]));
     let result = m.merge();
     assert_refused_without_asking(&m, result, "ci-failed");
 }
@@ -2659,11 +2698,7 @@ fn a_branch_that_moved_or_cannot_be_deleted_is_reported_not_failed() {
 #[test]
 fn the_branch_of_someone_else_s_pull_request_is_left() {
     let mut m = Merging::new();
-    m.read_as(
-        &fixture("repo.json"),
-        json!([json_fixture("runs-success.json")]),
-        13393192,
-    );
+    m.read_as(json!([json_fixture("runs-success.json")]), 13393192);
     let commit = m.accepts("rebase");
     assert_merged(m.merge(), &commit, false);
     assert!(m.world.pushes().is_empty());
@@ -3143,10 +3178,13 @@ impl Sending {
     }
 }
 
-/// That the adapter itself pushed nothing and made no call that writes.
+/// That the adapter itself pushed nothing and made no call that writes: all but
+/// the `GET`s is the question which merge methods GitHub allows.
 fn sent_nothing_itself(world: &Real) {
     assert!(world.pushes().is_empty(), "{:?}", world.pushes());
-    assert!(world.writes().is_empty(), "{:?}", world.writes());
+    let mut writes = world.writes();
+    writes.retain(|argv| *argv != methods_args());
+    assert!(writes.is_empty(), "{writes:?}");
 }
 
 fn refused_by_the_check(result: &(Output, Value), part: &str) {

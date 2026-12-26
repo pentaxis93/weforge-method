@@ -567,8 +567,8 @@ repository whose issues are turned off refuses `issues-off`.
 ### The GitHub adapter
 
 The adapter drives two programs, `gh` and `git`, and uses `gh` in two ways
-only: its plain API command, for GitHub's documented REST calls, and its
-credential helper, for git over HTTPS. It uses none of `gh`'s pull-request
+only: its plain API command, for GitHub's documented REST calls and one GraphQL
+query, and its credential helper, for git over HTTPS. It uses none of `gh`'s pull-request
 commands, which this adapter does not need and the trial of the first
 design could not read with its token.
 
@@ -672,11 +672,14 @@ by which `gh` takes a token.
   `merge`'s own among them. A repository whose workflows never run on a pull
   request is therefore merged after the settling time and not held for ever.
   `state --wait` only waits: it decides nothing a plain `state` would not.
-- `merge` reads the repository's own settings, `allow_rebase_merge`,
-  `allow_merge_commit` and `allow_squash_merge`, which the token can read and
-  cannot change, and merges by the first method they allow of rebase, merge
-  commit and squash: the first two keep reshape's commits, and squash is used
-  only where the repository allows nothing else. Before it asks, it fetches the
+- `merge` reads the repository's own settings by GitHub's GraphQL query, as
+  `rebaseMergeAllowed`, `mergeCommitAllowed` and `squashMergeAllowed`, which the
+  token can read and cannot change, and merges by the first method they allow of
+  rebase, merge commit and squash: the first two keep reshape's commits, and
+  squash is used only where the repository allows nothing else. (Amended
+  2026-12-26: the App's trial showed that the REST API names these settings only
+  to a token that can write, which on a machine with a sender no session holds.)
+  Before it asks for the merge, it fetches the
   default branch and refuses `target-moved` unless that branch's head is the
   proposal's `base`; this is the defence against merging onto commits the tree
   was not tested with. A default branch that has only moved up to commits the

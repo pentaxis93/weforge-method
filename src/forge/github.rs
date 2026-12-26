@@ -1,7 +1,7 @@
 //! The GitHub adapter of the forge contract.
 //!
-//! It reaches GitHub two ways only: `gh api` for GitHub's REST calls, and git
-//! over HTTPS with `gh` as the one credential helper. It acts as the App of the
+//! It reaches GitHub two ways only: `gh api` for GitHub's REST calls and one
+//! GraphQL query, and git over HTTPS with `gh` as the one credential helper. It acts as the App of the
 //! running account's settings, with the token the minter leaves, and by no
 //! other credential: its children start from a list of what they get, so no
 //! token, askpass or git setting of a session's reaches one.
@@ -178,6 +178,9 @@ pub(crate) enum Answer {
         body: Value,
     },
 }
+
+/// The question which merge methods a repository allows.
+const MERGE_METHODS: &str = "query($owner:String!,$name:String!){repository(owner:$owner,name:$name){rebaseMergeAllowed mergeCommitAllowed squashMergeAllowed}}";
 
 /// A check still to report this long after the pull request's last update may
 /// not have started: until then `ci` is neither `pass` nor `none`.
@@ -883,6 +886,39 @@ impl GitHub {
         self.read(&Request::new("GET", self.api_path.clone()))
     }
 
+    /// The first method the repository allows of a rebase, a merge commit and a
+    /// squash. GitHub's REST answer names them only to a token that can write;
+    /// its GraphQL answer names them to one that reads. The query writes
+    /// nothing, so it is not the sender's.
+    fn merge_method(&self) -> Result<&'static str> {
+        let mut request = Request::new("POST", "graphql");
+        request.fields = vec![
+            Field::Str("query".into(), MERGE_METHODS.into()),
+            Field::Str("owner".into(), self.owner.clone()),
+            Field::Str("name".into(), self.name.clone()),
+        ];
+        let output = self.run("gh", &request.args(), &(1..=255).collect::<Vec<_>>())?;
+        let body = match read_answer(&output, false)? {
+            Answer::Ok { body, .. } => body,
+            Answer::Http { code, message, .. } => return Err(http(code, &message)),
+        };
+        let allowed = &body["data"]["repository"];
+        for (setting, method) in [
+            ("rebaseMergeAllowed", "rebase"),
+            ("mergeCommitAllowed", "merge"),
+            ("squashMergeAllowed", "squash"),
+        ] {
+            match allowed[setting].as_bool() {
+                Some(true) => return Ok(method),
+                Some(false) => {}
+                None => {
+                    return failed("GitHub does not say which merge methods the repository allows");
+                }
+            }
+        }
+        failed("the repository allows no merge method")
+    }
+
     /// Fetch the default branch `repository` names.
     fn fetch_default(&self, repository: &Value) -> Result<(String, String)> {
         let Some(branch) = repository["default_branch"].as_str() else {
@@ -1425,16 +1461,7 @@ impl Adapter for GitHub {
         if state["base"] != default_head {
             return Err(ForgeError::Refused("target-moved".into()));
         }
-        let Some(method) = ["rebase", "merge", "squash"].into_iter().find(|method| {
-            let setting = match *method {
-                "rebase" => "allow_rebase_merge",
-                "merge" => "allow_merge_commit",
-                _ => "allow_squash_merge",
-            };
-            repository[setting] == true
-        }) else {
-            return failed("the repository allows no merge method");
-        };
+        let method = self.merge_method()?;
         let mut request = Request::new("PUT", format!("{}/pulls/{number}/merge", self.api_path));
         request.fields = vec![
             Field::Str("merge_method".into(), method.into()),
@@ -1660,6 +1687,11 @@ mod tests {
         assert_eq!(
             read_answer(&output(4, "", "\nnot logged in\nmore\n"), false),
             Err(ForgeError::Failed("not logged in".into()))
+        );
+        // As `gh` gives a GraphQL error.
+        assert_eq!(
+            read_answer(&output(1, r#"{"errors":[{}]}"#, "gh: no such\n"), false),
+            Err(ForgeError::Failed("gh: no such".into()))
         );
     }
 

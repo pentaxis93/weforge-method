@@ -35,7 +35,7 @@ Three accounts on the city's machine, where there were two:
   only read.
 
 A session's `weforge-forge` hands each write (a push, a leased deletion, a
-call that is not a `GET`) to the sender over a socket; the sender runs the
+REST call that is not a `GET`) to the sender over a socket; the sender runs the
 project's check on exactly what it was handed, and then sends that itself.
 
 ## Decisions
@@ -191,8 +191,8 @@ It does not hold against:
   commits and a ref deleted a moment later among it: it was public;
 - **probing**: refusals answer whether a text is on the list, and the
   journal's count of them is the trace;
-- **the network elsewhere**, and what a `GET` carries in its path, which
-  GitHub receives and does not publish.
+- **the network elsewhere**, and what a `GET` carries in its path or a GraphQL
+  query in its text, which GitHub receives and does not publish.
 
 ## Without a check
 

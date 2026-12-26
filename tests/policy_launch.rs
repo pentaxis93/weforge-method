@@ -81,7 +81,7 @@ claude = { tier = "heavyweight" }
 codex = { tier = "heavyweight", effort = "medium" }
 
 [launch.agents]
-"my-pack.scribe" = { tier = "middleweight" }
+"studio.scribe" = { tier = "middleweight" }
 "#;
 
 /// The agents of a city and one rig, as the live listing names them.
@@ -91,7 +91,7 @@ const AGENTS: [&str; 16] = [
     "codex",
     "antigravity",
     "core.control-dispatcher",
-    "my-pack.scribe",
+    "studio.scribe",
     "weforge-method.hand",
     "weforge-method.hand-codex",
     "alpha/claude",
@@ -212,7 +212,7 @@ fn an_agent_no_kind_lists_starts_on_the_launch_provider_whatever_the_workspace()
         }
         // An agent `[launch.agents]` names starts on its own route.
         assert_eq!(
-            route(entry(&fragment, "my-pack.scribe", false)),
+            route(entry(&fragment, "studio.scribe", false)),
             ["claude", "claude-sonnet-5-5", "high"],
             "{workspace}: {text}"
         );
@@ -429,7 +429,7 @@ fn a_launch_that_could_name_an_agent_twice_or_start_nowhere_is_refused() {
         ),
         (
             "[launch.agents]\n\"scribe\" = { tier = \"lightweight\" }\n\
-             \"my-pack.scribe\" = { tier = \"middleweight\" }\n",
+             \"studio.scribe\" = { tier = \"middleweight\" }\n",
             ("\"scribe\" =", "can name one agent"),
         ),
         (

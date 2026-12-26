@@ -61,7 +61,7 @@ claude = { tier = "heavyweight" }
 codex = { tier = "heavyweight", effort = "medium" }
 
 [launch.agents]
-"my-pack.scribe" = { tier = "middleweight" }
+"studio.scribe" = { tier = "middleweight" }
 ```
 
 A provider's launch default is its `[launch.providers]` route, a tier and an

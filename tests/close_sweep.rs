@@ -2057,7 +2057,7 @@ fn squashed_on_github(listed: bool) -> Fixture {
 
 /// What the build's own step reads of the forge: the proposal, then the
 /// branches again.
-fn step_reads(f: &mut Fixture) {
+fn step_reads(f: &mut Fixture, proposal: &str) {
     let repo = f.repo.clone();
     let state = json!({
         "status": "merged",
@@ -2066,7 +2066,7 @@ fn step_reads(f: &mut Fixture) {
         "ci": "none",
         "branch": "clean-close",
     });
-    f.forge(&repo, &["state", "proposal-1"], &state.to_string(), 0);
+    f.forge(&repo, &["state", proposal], &state.to_string(), 0);
     let branches = json!({"branches": f.forge_branches}).to_string();
     f.forge(&repo, &["branches"], &branches, 0);
 }
@@ -2086,7 +2086,7 @@ fn a_deletion_that_failed_is_completed_by_the_sweep_after_a_squash() {
     f.helper();
     f.build_steps(false);
     f.closing_calls();
-    step_reads(&mut f);
+    step_reads(&mut f, "proposal-1");
     let repo = f.repo.clone();
     let tested = f.build().tested.clone();
     f.forge(
@@ -2112,13 +2112,53 @@ fn a_deletion_that_failed_is_completed_by_the_sweep_after_a_squash() {
 }
 
 #[test]
+fn a_numbered_proposal_s_branch_is_all_a_build_has_left_and_the_sweep_takes_it() {
+    let mut f = squashed_on_github(true);
+    // Everything else the build left is gone, so only its recorded proposal
+    // says that the forge may still hold its branch.
+    let delivery = f.build().delivery.display().to_string();
+    git(&f.repo, &["worktree", "remove", "--force", &delivery]);
+    fs::remove_dir_all(&f.build().artifact_root).unwrap();
+    for parked in git(
+        &f.repo,
+        &["for-each-ref", "--format=%(refname)", "refs/weforge/parked"],
+    )
+    .lines()
+    {
+        git(&f.repo, &["update-ref", "-d", parked]);
+    }
+    git(&f.repo, &["fetch", "-q", "origin"]);
+    git(&f.repo, &["merge", "-q", "--ff-only", "origin/main"]);
+    f.reads();
+    let mut records = f.helper_records();
+    records["weforge.forge.propose.id"] = json!(18);
+    f.show(HELPER, records);
+    f.build_steps(false);
+    f.closing_calls();
+    step_reads(&mut f, "18");
+    let repo = f.repo.clone();
+    let tested = f.build().tested.clone();
+    f.forge(
+        &repo,
+        &["delete-ref", "refs/heads/clean-close", "--lease", &tested],
+        r#"{"deleted": true, "announced": true}"#,
+        0,
+    );
+
+    let output = f.run(&["sweep"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    line_at(&stdout(&output), "removed: forge-branch clean-close");
+}
+
+#[test]
 fn a_dry_run_removes_no_branch_on_the_forge() {
     let mut f = squashed_on_github(true);
     f.reads();
     f.helper();
     f.build_steps(true);
     f.gc(&["import", "prune"], "0 unreferenced [dry-run]\n", 0);
-    step_reads(&mut f);
+    step_reads(&mut f, "proposal-1");
 
     let output = f.run(&["sweep", "--dry-run"]);
 
@@ -2136,7 +2176,7 @@ fn an_owner_s_branch_on_the_default_line_is_left() {
     f.helper();
     f.build_steps(false);
     f.closing_calls();
-    step_reads(&mut f);
+    step_reads(&mut f, "proposal-1");
 
     let output = f.run(&["sweep"]);
 

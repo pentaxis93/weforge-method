@@ -715,7 +715,10 @@ fn publish(name: &str, args: &[String]) {
         println!("{result}");
         exit_with(data.get("gc_code").and_then(Value::as_i64).unwrap_or(0));
     }
-    if !matches!(a.as_slice(), ["--repo", _, "state", arg] if *arg == PROPOSAL) {
+    // The one proposal the forge knows: a number, where the root records one.
+    let number = data["root"][0]["metadata"]["weforge.forge.propose.id"].as_u64();
+    let proposal = number.map_or(PROPOSAL.to_string(), |number| number.to_string());
+    if !matches!(a.as_slice(), ["--repo", _, "state", arg] if *arg == proposal) {
         exit(99);
     }
     match data.get("raw_state").and_then(Value::as_str) {

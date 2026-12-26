@@ -23,7 +23,7 @@ use crate::capacity::{burn, readings, table};
 use crate::channel::carrier;
 use crate::charge::{self, Phase, Works, hand_session, is_hand_alias, session_phase};
 use crate::clock::Utc;
-use crate::close::HAND_PREFIX;
+use crate::close::{HAND_PREFIX, text_or_number};
 use crate::outcome::{self, Outcome};
 use crate::policy;
 use crate::standing;
@@ -907,7 +907,7 @@ fn parks(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<(), 
             continue;
         };
         let id = text(bead, "id").ok_or("blocked step has no ID")?;
-        let count = text(metadata, "weforge.park.count").unwrap_or("0");
+        let count = text_or_number(&metadata["weforge.park.count"]).unwrap_or_else(|| "0".into());
         let key = format!("park:{id}:{count}");
         if out.told(&key) {
             continue;

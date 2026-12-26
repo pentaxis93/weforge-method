@@ -205,9 +205,23 @@ fn a_proposal_merged_with_failing_checks_passes() {
 }
 
 #[test]
+fn a_proposal_recorded_as_a_number_passes() {
+    // `bd update --set-metadata` stores a GitHub proposal's id as a number.
+    let mut case = Case::new();
+    case.root_metadata()["weforge.forge.propose.id"] = json!(18);
+    case.passes();
+    let calls = case.harness.calls();
+    let last = calls.last().expect("calls");
+    assert_eq!(
+        json!([last[0], last[1]]),
+        json!(["forge stub", ["--repo", ".", "state", "18"]])
+    );
+}
+
+#[test]
 fn merged_fails_without_a_recorded_proposal() {
     let mut case = Case::new();
-    for proposal in [Value::Null, json!(""), json!(123), json!([])] {
+    for proposal in [Value::Null, json!(""), json!(" "), json!(true), json!([])] {
         *case.root_metadata() = json!({"weforge.forge.propose.id": proposal});
         case.fails(&proposal.to_string());
     }

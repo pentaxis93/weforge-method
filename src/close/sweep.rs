@@ -56,7 +56,7 @@ use super::{
     Busy, Change, Env, Gc, HAND_PREFIX, Handled, Level, ListedWorktree, bring_level_mode,
     change_beyond_litter, commit_at, default_branch, delete_branch, find_city, forge,
     forge_branches, git, lasting_path, level_check, list_worktrees, meta, parent_of, real,
-    remove_parked_refs, remove_worktree, say, short, text,
+    remove_parked_refs, remove_worktree, say, short, text, text_or_number,
 };
 use crate::capacity::routes;
 use crate::capacity::table;
@@ -896,7 +896,9 @@ impl Sweep<'_> {
                         .is_some_and(|held| held.contains(merged))
                     && meta(helper, "weforge.publish.worktree")
                         .is_none_or(|wt| is_missing(Path::new(wt)))
-                    && !(has_forge_branches && meta(helper, "weforge.forge.propose.id").is_some())
+                    && !(has_forge_branches
+                        && text_or_number(&helper["metadata"]["weforge.forge.propose.id"])
+                            .is_some())
                     && meta(helper, "weforge.publish.convoy")
                         .is_none_or(|convoy| !self.is_open(rig, convoy))
                     && part.is_none_or(|part| !self.is_open(rig, part))

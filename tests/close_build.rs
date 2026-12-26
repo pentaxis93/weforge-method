@@ -46,6 +46,8 @@ fn git(dir: &Path, args: &[&str]) -> String {
 }
 
 struct Fixture {
+    /// The proposal's id as the helper root records it.
+    proposal: Value,
     h: Harness,
     /// The rig's repository on `main`, `worktrees` a link into `store`.
     repo: PathBuf,
@@ -176,6 +178,7 @@ impl Fixture {
             first,
             tested,
             merged,
+            proposal: json!(PROPOSAL),
             answers: Map::new(),
             env: HashMap::new(),
         };
@@ -223,7 +226,7 @@ impl Fixture {
         self.show(
             HELPER,
             json!({
-                "weforge.forge.propose.id": PROPOSAL,
+                "weforge.forge.propose.id": self.proposal,
                 "weforge.publish.tested_commit": self.tested,
                 "weforge.publish.repository": self.repo.display().to_string(),
                 "weforge.publish.worktree": self.delivery.display().to_string(),
@@ -719,6 +722,20 @@ fn a_merged_build_leaves_nothing() {
     // is as the test left it.
     assert_eq!(git(&f.repo, &["rev-parse", "HEAD"]), f.merged);
     assert_eq!(git(&f.forge, &["rev-parse", "refs/heads/main"]), f.merged);
+}
+
+#[test]
+fn a_proposal_recorded_as_a_number_closes_as_any_other() {
+    let mut f = Fixture::merged();
+    f.proposal = json!(18);
+    f.whole_close();
+    let state = f.state_answer("merged");
+    f.forge(&["state", "18", "--fetch"], &state, 0);
+
+    let output = f.run(&["build", ROOT, "--rig", RIG]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    line_at(&stdout(&output), &format!("closed: part {PART}"));
 }
 
 #[test]

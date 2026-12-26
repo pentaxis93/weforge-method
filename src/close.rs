@@ -390,6 +390,17 @@ pub fn parent_of(bead: &Value) -> Option<String> {
         .map(String::from)
 }
 
+/// A recorded id or count as text. `bd`'s `--set-metadata` stores a value that
+/// reads as a number as one, as it does a GitHub proposal's id and a park's
+/// count.
+pub fn text_or_number(value: &Value) -> Option<String> {
+    match value {
+        Value::String(text) if !text.trim().is_empty() => Some(text.clone()),
+        Value::Number(number) => Some(number.to_string()),
+        _ => None,
+    }
+}
+
 /// The text of a bead's metadata field.
 pub fn meta<'a>(bead: &'a Value, key: &str) -> Option<&'a str> {
     text(&bead["metadata"], key)

@@ -13,6 +13,7 @@ use crate::capacity::readings::{
     Busy, RETENTION_SECONDS, append_lines, load_lines, locked, locked_within, replace_lines, utc,
 };
 use crate::clock::Utc;
+use crate::close::text_or_number;
 
 use super::program;
 use super::resolve::{Move, Resolved};
@@ -466,9 +467,11 @@ pub fn moves(dir: &Path, city: &Path, env: &Env, now: Utc) -> Result<String, Str
             let metadata = &bead["metadata"];
             out.push_str(&format!(
                 "ended: {id} {status} merged {} rounds {} parks {}\n",
-                key(metadata, "weforge.close.merged_commit").unwrap_or_else(|| "none".into()),
-                key(metadata, "gc.build.review_fix_attempts").unwrap_or_else(|| "none".into()),
-                key(metadata, "weforge.park.count").unwrap_or_else(|| "0".into()),
+                text_or_number(&metadata["weforge.close.merged_commit"])
+                    .unwrap_or_else(|| "none".into()),
+                text_or_number(&metadata["gc.build.review_fix_attempts"])
+                    .unwrap_or_else(|| "none".into()),
+                text_or_number(&metadata["weforge.park.count"]).unwrap_or_else(|| "0".into()),
             ));
         }
     }
@@ -511,15 +514,6 @@ fn json(city: &Path, env: &Env, args: &[&str]) -> Result<Value, String> {
     }
     serde_json::from_str(&output.stdout)
         .map_err(|error| format!("gc {} did not answer JSON: {error}", args.join(" ")))
-}
-
-/// A metadata value as text, whether the store holds it as a string or a number.
-fn key(metadata: &Value, name: &str) -> Option<String> {
-    match &metadata[name] {
-        Value::String(text) if !text.is_empty() => Some(text.clone()),
-        Value::Number(number) => Some(number.to_string()),
-        _ => None,
-    }
 }
 
 /// The time and reason of the comment that made the move: the hand's

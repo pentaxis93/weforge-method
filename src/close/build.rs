@@ -25,7 +25,7 @@ use crate::wait::MERGED_COMMIT;
 use super::{
     Busy, Env, Gc, Guard, Handled, Level, argv, bring_level_mode, call, commit_at, default_branch,
     find_city, forge, forge_branches, git, lasting_path, meta, parent_of, remove_linked_worktree,
-    remove_parked_refs, say, short, text,
+    remove_parked_refs, say, short, text, text_or_number,
 };
 
 /// Run the command; the status is its exit code.
@@ -152,11 +152,18 @@ fn close(args: &Args, city: Option<PathBuf>, env: &Env) -> Result<bool, Stop> {
     };
     let record = |key: &str| -> Result<Option<String>, Stop> {
         match &helper {
-            Some(helper) => match meta(helper, key) {
-                Some(value) => Ok(Some(value.to_string())),
-                None if args.discard => Ok(None),
-                None => Err(Stop::Refused(format!("the helper root records no {key}"))),
-            },
+            Some(helper) => {
+                // Of these records, only the proposal's id is ever a number.
+                let value = match key {
+                    "weforge.forge.propose.id" => text_or_number(&helper["metadata"][key]),
+                    _ => meta(helper, key).map(String::from),
+                };
+                match value {
+                    Some(value) => Ok(Some(value)),
+                    None if args.discard => Ok(None),
+                    None => Err(Stop::Refused(format!("the helper root records no {key}"))),
+                }
+            }
             None if args.discard => Ok(None),
             None => Err(Stop::Refused(format!(
                 "{} records no weforge.publish.helper_root, so it was not published; \
@@ -437,7 +444,7 @@ pub fn close_confirmed(build: &Confirmed) -> bool {
     let helper = |key: &str| meta(build.helper, key).map(String::from);
     // Only a forge that names a proposal's branch leaves one for the close.
     let names_branches = matches!(project::resolve(build.repo, None), Ok(Forge::GitHub));
-    let forge_branch = helper("weforge.forge.propose.id")
+    let forge_branch = text_or_number(&build.helper["metadata"]["weforge.forge.propose.id"])
         .filter(|_| names_branches)
         .map_or(ForgeBranch::None, ForgeBranch::Ask);
     let plan = Plan {

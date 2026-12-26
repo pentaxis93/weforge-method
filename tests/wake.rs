@@ -1028,7 +1028,7 @@ fn a_blocked_step_is_told_unless_its_lane_s_mail_is_open() {
         let mut city = City::new();
         city.beads = vec![
             json!({"id":"wm-step", "status":"blocked", "updated_at":at(360),
-            "metadata":{"gc.root_bead_id":"wm-root", "weforge.park.count":"1"}}),
+            "metadata":{"gc.root_bead_id":"wm-root", "weforge.park.count":1}}),
         ];
         city.answer_instead(
             &["bd", "--rig", RIG, "show", "wm-root", "--json"],

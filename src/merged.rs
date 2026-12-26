@@ -12,6 +12,7 @@ use std::path::Path;
 
 use serde_json::{Map, Value};
 
+use crate::close::text_or_number;
 use crate::process;
 
 const DEFAULT_FORGE: &str = "weforge-forge";
@@ -154,9 +155,10 @@ pub fn check(env: &Env) -> Result<(), String> {
         Some(Value::Object(items)) if items.is_empty() => {}
         Some(_) => return Err("gc.root_bead_id must be a string".into()),
     }
-    let proposal = nonempty(&root, "weforge.forge.propose.id")
-        .ok_or("workflow root has no recorded proposal")?
-        .to_string();
+    let proposal = root
+        .get("weforge.forge.propose.id")
+        .and_then(text_or_number)
+        .ok_or("workflow root has no recorded proposal")?;
     // The publish records the tested commit; a root without one is no publish's.
     nonempty(&root, "weforge.publish.tested_commit").ok_or("workflow root has no tested commit")?;
     // Read the forge from the repository the merge step uses; gc runs this

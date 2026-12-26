@@ -29,8 +29,8 @@ are this city's, on Babbie, behind the sender. The operator's condition of
 **Goal:** a project names its forge in its own `.weforge/config.toml`, and every
 caller reaches that forge, its proposals and its issues, through `weforge-forge`
 alone; on GitHub a part is delivered as a merged pull request, its checks read
-through `ci` and waited for, by the factory's own App, which writes only where
-it is installed.
+through `ci` and waited for, by the factory's own App, through verbs that write
+only where it is installed.
 
 **Architecture:** `weforge-forge` reads the forge's name from the project's
 file and hands each verb to one of two adapters behind one seam (Task 4.1).
@@ -1391,6 +1391,13 @@ change `old-github-token`, and the stored GitHub login by its own.
 
 ### Part 3b: the App's trial, on Babbie
 
+Run on 2026-12-26. At Step 4 GitHub accepted the issue, on a public repository
+the App is not installed on, and the trial stopped; the operator let it go on,
+and the push, the pull request and the comment, on a closed one, were refused.
+"Must be refused" and "must fail" below are what was expected. What was
+measured is in the specs, and the answers are in
+`docs/superpowers/builds/github-adapter/captures/app/`.
+
 Amended on 2026-12-23 by parts 11 and 12. The sender stands on this machine
 before the App is registered (Decision 8 of the check's spec), so no session
 here ever holds a token that writes. Step 0 is new. Where a step below
@@ -1426,7 +1433,8 @@ those the operator would not mind a test on.
   the supervisor's environment), except the operator's stored login, which the
   trial does not wait for since the scratch repository holds nothing the
   sender protects, and the mirrors' deploy keys, which the record names;
-  with the sessions' token a write is refused by GitHub; and a clean branch's
+  with the sessions' token a write to the scratch repository is refused by
+  GitHub; and a clean branch's
   `weforge-forge push-ref` to the scratch repository is answered an error for
   want of a check, no ref appearing. Then the deploying hand places
   the drill's check for the scratch repository under its number: a program
@@ -2149,7 +2157,9 @@ The check's spec is `docs/superpowers/specs/2026-12-23-outbound-check-design.md`
 this plan's Decisions do, and each brief names it by that path.
 
 Added on 2026-12-23. A public project's own private check stands before
-everything its city writes to its GitHub repository, and is the only way out:
+everything its city writes to its GitHub repository, and is the only way out that
+the factory's programs take (one way round it is in the check's spec, What it
+holds against):
 the city's account keeps a token that reads, and a sender in an account of
 its own runs the check and makes every write. Repository weforge-method, rig
 `weforge-method`. Built by the dispatched path: one convoy over Tasks 11.1 to
@@ -2169,7 +2179,7 @@ are the deploying hand's, as the sender's account, never a session's. *Part
 and Task 4.10's registration write two tokens (Task 11.1); the calls of
 Decisions 9 and 10 that write are made by the sender, with the same options
 and environment (Tasks 11.2 to 11.4); and Requirement 8's "narrowed to the
-App's permissions" reads "that can only read". *Part 7* runs through the
+App's permissions" reads "whose permissions are all to read". *Part 7* runs through the
 sender, the drill's check placed at part 3b's Step 0; Tasks 7.3 and 7.4 run
 as written; Task 12.2 follows 7.4 and precedes the first private repository.
 *Part 8*, later: each verb that writes adds its row to the sender's table in
@@ -2179,7 +2189,8 @@ with a sender. Parts 3b and 7 carry a note of this at their heads.
 **Requirements**
 
 1. Where the machine has a sender, the minter and the registration leave the
-   sessions a token that can only read and the sender the token that writes;
+   sessions a token whose permissions are all to read and the sender the token
+   that writes;
    where it has none, they do what they do today.
 2. `weforge-github-send` takes one request, runs the project's check on what
    it was handed, and sends exactly that or nothing; a call outside its table
@@ -2234,8 +2245,8 @@ answer grants more, the sessions' file is removed and the run ends with exit
 file by `write_token` only where `within` holds of that answer and
 `PERMISSIONS`; a refusal, an answer that grants more, or a directory that is
 missing, is exit 1 and leaves that file as it was. So with a sender every run ends with a
-token in the sessions' file that GitHub said can only read, or with no such
-file, whatever failed: the signing, the call, the answer's reading or the
+token in the sessions' file whose permissions GitHub said are all to read, or with
+no such file, whatever failed: the signing, the call, the answer's reading or the
 write. After the second token is first written the minter leaves the mark.
 The registration's last step does the same, the sender's directory reaching
 it through `Places` (`send: Option<PathBuf>`), and lists the repositories
@@ -2739,7 +2750,7 @@ a hand.
 | Condition | Evidence |
 | --- | --- |
 | part 4 merged through publish, Radicle's deliveries unchanged, its effort recorded | part 4's own merge as a Radicle patch, Task 4.3's `todays_callers_are_served_unchanged`, the part's bead |
-| Babbie answers as the App, the key and another account's token out of the account's reach, the trial recorded, every write outside refused | Task 3a.2's check, part 3b |
+| Babbie answers as the App, the key and another account's token out of the account's reach, the trial recorded, every write outside refused in it but the issue GitHub accepts | Task 3a.2's check, part 3b |
 | two chained tasks merged as the App's pull request, `ci` waited for, a second merge changing nothing | Task 7.4 |
 | issues worked on both forges with the same command lines | Task 10.1 |
 | a hand's `ship` with its review read back, the Mayor's merge | Tasks 7.2 and 7.3 |

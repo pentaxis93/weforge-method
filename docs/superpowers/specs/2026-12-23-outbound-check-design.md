@@ -18,11 +18,12 @@ why.
 
 ## Intent
 
-A public project's branch, commit message and pull request text are public
-once sent, and a deleted one may already be copied. So a project may place a
-private check of its own before everything its city writes to its GitHub
-repository, and the check is the only way out. It fails closed, and what it
-matched is never printed or logged. A machine without one behaves as today.
+A public project's branch, commit message and pull request text are public once
+sent, and a deleted one may already be copied. So a project may place a private
+check of its own before everything its city writes to its GitHub repository,
+and the check is the only way out that the factory's programs take. One way
+round it is known (What it holds against). It fails closed, and what it matched
+is never printed or logged. A machine without one behaves as today.
 
 ## The form
 
@@ -31,8 +32,8 @@ Three accounts on the city's machine, where there were two:
 - the **minter**, as today, alone reads the App's key;
 - the **sender**, new, `weforge-github-send`, alone reads a token that can
   write, the checks and their lists;
-- the **city's account**, where every session runs, reads a token that can
-  only read.
+- the **city's account**, where every session runs, reads a token whose
+  permissions are all to read.
 
 A session's `weforge-forge` hands each write (a push, a leased deletion, a
 REST call that is not a `GET`) to the sender over a socket; the sender runs the
@@ -164,12 +165,17 @@ It holds against **any session of the city's account**, the Mayor's too. All
 share one uid, which reads no token that writes, no key, check or list, and
 writes none of the sender's files. What a session can edit (its environment,
 the settings' link, the city's and the project's files) decides only whether
-its own writes go to the sender or to GitHub, which refuses its token. Asking
-the socket directly passes the same check and skips the adapter's other
-rules, as calling `gh` does today.
+its own writes go to the sender or to GitHub, which refused its token a push
+and an issue on a private repository and let it open an issue on a public one
+outside the installation. Asking the socket directly passes the same check and
+skips the adapter's other rules, as calling `gh` does today.
 
 It does not hold against:
 
+- **an issue on a public repository**: GitHub let the sessions' token, whose
+  permissions are all to read, open one on a public repository the App is not
+  installed on (2026-12-26), so a session that calls `gh` itself can publish a
+  text there that no check has read. The factory's own programs open none;
 - **root and the deploy's admin login**, which read everything, may hold a
   credential of their own, and can activate a generation of the machine from
   before the sender; on a machine of Decision 8's first kind no generation
@@ -197,8 +203,9 @@ It does not hold against:
 ## Without a check
 
 A machine whose module declares no sender has no file, one token and no
-socket, and the present tests pass unchanged. With one, every write of a
-session's goes through it; a repository an owner wants unchecked gets a check that passes.
+socket, and the present tests pass unchanged. With one, every write a
+session makes through `weforge-forge` goes through it; a repository an owner
+wants unchecked gets a check that passes.
 
 ## What the drill shows
 

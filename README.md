@@ -411,16 +411,18 @@ machine:
    refused. If the browser then shows a page that does not load, paste its address
    into the terminal.
 3. Install the App on the repositories you choose, with Only select
-   repositories. The command waits for the installation and prints what the
-   factory can reach.
+   repositories. The command waits for the installation and prints the
+   repositories it holds.
 
 Run again, the command goes on from where it stopped. A lost key is never
 restored from a copy: make a new one in the App's settings and give it to the
-command, which `--replace-key` asks for although the key in place works. Where a
-factory's workers could become administrator of its machine, a session that did
-could read the key. The factory writes only to the repositories the App is
-installed on. Its commits there name the App's bot, so they no longer count
-toward your own account's activity.
+command, which `--replace-key` asks for although the key in place works. Where
+a factory's workers could become administrator of its machine, a session that
+did could read the key. The factory's programs write only to the repositories
+the App is installed on. Tried on a public repository outside that list, GitHub
+refused the App a push, a pull request and a comment on a closed pull request,
+and let it open an issue. The factory's commits name the App's bot, so they no
+longer count toward your own account's activity.
 
 ## Source
 

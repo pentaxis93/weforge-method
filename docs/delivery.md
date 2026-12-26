@@ -464,8 +464,9 @@ A machine that holds one has, beside the minter, whose account is
 - on the socket, one `weforge-github-send` started for each connection, the
   socket its standard input and output, and the time a check is given in
   `WEFORGE_OUTBOUND_CHECK_TIMEOUT`, 120 seconds where unset;
-- in the city's account, a token that can only read. Every push, deletion and
-  call that writes goes to the socket.
+- in the city's account, a token whose permissions are all to read. Every push,
+  deletion and call of the factory's that writes goes to the socket. GitHub still let that token open an
+  issue on a public repository outside the installation, which no check read.
 
 The sender pushes and deletes no tag, and refuses one before the check is asked
 anything. A session's push goes to it as to any git repository, one ref a push

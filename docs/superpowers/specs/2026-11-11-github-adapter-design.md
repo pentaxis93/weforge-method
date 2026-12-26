@@ -183,7 +183,8 @@ operator's is marked in Answered from silence.
   installs on the repositories they choose, with tokens of at most an hour
   that no session can renew by itself, and never with its owner's login.
 - The factory writes only to the repositories its App is installed on, and
-  that boundary is tested, not assumed.
+  that boundary is tested, not assumed. GitHub does not hold all of it: the
+  App could open an issue outside it (The boundary, below).
 - The adapter's build waits for nothing its first use does not need, and asks
   the operator for as few acts as the design allows.
 
@@ -842,30 +843,39 @@ adapter never falls back to a stored login. The token is never put on a command
 line, in a log, or in any record or message; the path of the file is no secret.
 
 **The boundary is the installation.** The factory writes only to the
-repositories its owner installed the App on. The owner installs it on "Only
-select repositories", those they bring to the factory, and adds a repository
-in the App's settings when a new project joins. A refusal GitHub gives a
-call because the repository is outside the installation is the contract's
-refusal `not-installed`, which names the repository and says the owner adds
-it in the App's settings; the adapter tells it from other refusals by the
-installation's list of repositories, `GET installation/repositories`, which
-an installation token can read. A repository the App itself creates falls
-inside its installation: "If the app creates any repositories, the app will
-automatically be granted access to those repositories as well" (installing
-your own GitHub App); the App's trial confirms it. The Method
-states the boundary, in the forge skill and the README.
+repositories its owner installed the App on. GitHub does not hold it for the
+opening of an issue. On 2026-12-26, on a public repository the App is not
+installed on, it refused the App's writing token a push, a pull request and a
+comment on a closed pull request, and let it open an issue, which the token
+could not then close; the sessions' token, whose permissions are all to read,
+could open one there too. So the issue verbs, when part 8 builds them, ask the
+installation's list before they write (Issues, above). That check is the
+adapter's: it does not hold a session that calls `gh` itself with a token
+GitHub takes. The owner installs the App on "Only select repositories", those
+they bring to the factory, and adds a repository in the App's settings when a
+new project joins. A refusal GitHub gives a call because the repository is
+outside the installation is the contract's refusal `not-installed`, which names
+the repository and says the owner adds it in the App's settings; the adapter
+tells it from other refusals by the installation's list of repositories, `GET
+installation/repositories`, which an installation token can read. A repository
+the App itself creates falls inside its installation: "If the app creates any
+repositories, the app will automatically be granted access to those
+repositories as well" (installing your own GitHub App); the App's trial
+confirms it. The Method states the boundary, in the forge skill and the README.
 
-GitHub's documentation supports the boundary, and the claim is still tested
-before it is relied on. With the App's token, a hand tries to open an issue,
-comment, push and open a pull request on a repository that the operator's
-account owns and the installation does not include, and every attempt must
-be refused. The account could make each of those writes, so a refusal is
-the App's and not the account's; and the same four writes on the scratch
-repository, inside the installation, must succeed, so that a refusal is not
-the token failing everywhere. The test records GitHub's answer to each
-attempt. An attempt outside the installation that succeeds is a finding
-that stops the App's trial, and the operator decides what follows. This
-replaces the test of the first design in an organisation's repository.
+What GitHub refuses outside the installation is tested before it is relied on.
+With the App's token, a hand tries to open an issue, comment, push and open a
+pull request on a repository that the operator's account owns and the
+installation does not include, and each was expected to be refused. The account
+could make each of those writes, so a refusal is the App's and not the
+account's; and the same four writes on the scratch repository, inside the
+installation, must succeed, so that a refusal is not the token failing
+everywhere. The test records GitHub's answer to each attempt. An attempt
+outside the installation that succeeds is a finding that stops the App's trial,
+and the operator decides what follows. On 2026-12-26 the issue, tried first,
+was accepted and the trial stopped; the operator let it go on, and the other
+three were refused. This test replaces the first design's, in an organisation's
+repository.
 
 The first design's test ran on 2026-11-12 with the fine-grained token, against
 an archived repository of an organisation: the issue, the comment and the pull
@@ -961,7 +971,7 @@ needs of the owner's device a browser and nothing more.
    `https://github.com/apps/<slug>/installations/new`, waits until the owner
    has installed the App, by asking GitHub with the App's JWT, records the
    installation's ID, runs the minter once and prints the repositories the
-   installation holds, so the owner sees what the factory can reach.
+   installation holds, so the owner sees what they brought to the factory.
 
 Where the factory runs under a minter's user of its own, the owner runs the
 command as that user, so the key never rests where the workers' account can
@@ -972,7 +982,7 @@ registration while the first can be finished.
 
 - *The settings and the key are there and agree*, by the App GitHub names for
   a JWT the key signs: it goes on from the installation, and where that is there
-  too it checks the minter and prints what the factory can reach. This is the
+  too it checks the minter and prints those repositories. This is the
   ordinary case, an owner who ran out of time between creating the App and
   installing it.
 - *The settings without a key*, or with one that does not agree: the answer
@@ -1319,7 +1329,7 @@ change's trial has not taken them.
   effort of each task recorded as any part's is;
 - on Babbie the adapter answers as the App with the minter's token, the
   factory's account cannot read the key, and the App's trial is recorded, every
-  write outside the installation refused in it;
+  write outside the installation refused in it but the issue GitHub accepts;
 - there, on the delivered pack, a change of two chained tasks was slung through
   the loop and merged as the App's pull request, its commits naming the bot,
   with GitHub Actions' result read through `ci` and waited for, and a second
@@ -1383,7 +1393,7 @@ each against the files and revised the spec.
 | 6 | An issue of another repository, and an epic of several proposals | Taken: `--resolves` names the proposal's own repository alone; an epic names the proposal that merged last. Declined: proof that a merge concerns the issue, which the session states by the slug and no program can judge |
 | 7 | Retries at several write boundaries | Taken: the comment before the label, the announcement each run, a contrary close refused. `--replaces` and the refusal it answered are dropped as more than the need. Two limits are accepted and stated |
 | 8 | The registration's resume starts too late | Taken: the state is saved first, the settings before the key, and each case has its way on |
-| 9 | The account boundary is more than a link | Taken: the module's directories and check, and one owner of the settings, the registration. Declined: asking for the installation before every write, since GitHub refuses the others itself and the trial proves it; issues ask |
+| 9 | The account boundary is more than a link | Taken: the module's directories and check, and one owner of the settings, the registration. Declined: asking for the installation before every write, since GitHub was held to refuse the others itself; issues ask. The trial showed it of a push, a pull request and a comment on a closed pull request, and not of opening an issue (2026-12-26) |
 | 10 | A checkout's own git configuration still applies | Taken: the adapter stops at a setting that would change how git reaches GitHub |
 | 11 | Records and readers that have moved | Taken |
 | 12 | The operator's condition on Babbie's App was lost | Taken: it is among the decisions, and the App is first registered, tried and drilled on the private city's machine |

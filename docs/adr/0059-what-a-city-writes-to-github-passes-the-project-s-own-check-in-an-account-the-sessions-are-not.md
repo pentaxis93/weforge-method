@@ -33,9 +33,9 @@ Turned down:
 
 ## Decision
 
-Where a machine has a sender, the city's account holds a token that can only
-read, and every write goes to `weforge-github-send`, which runs as an account
-of its own, runs the project's check on exactly what it was handed, and sends
+Where a machine has a sender, the city's account holds a token whose
+permissions are all to read, and every write of the factory's programs goes to
+`weforge-github-send`, which runs as an account of its own, runs the project's check on exactly what it was handed, and sends
 that itself or nothing.
 
 A session pushes with git to a mirror the sender keeps of the repository, and
@@ -60,14 +60,18 @@ has, the contract between the pack and its module, and what a check is asked.
 
 ## Consequences
 
-It holds against any session of the city's account. It does not hold against
-root or the deploy's admin login; another credential in the city's account,
-whose absence is a standing condition of the machine; content the check does
-not recognize, encoded or split; GitHub's automation, which fetches and
-publishes by its own ways; a repository renamed, or its name given to another,
-in the instant of a write; what GitHub held when a push was checked and lost a
-moment later, which was public; probing, since a refusal answers whether a text
-is on the list; and the network elsewhere, a `GET`'s path included.
+It holds against any session of the city's account. It does not hold against an
+issue on a public repository, so that a session calling `gh` itself can publish
+a text no check has read (GitHub let the city's token, whose permissions are
+all to read, open one on a public repository the App is not installed on, and
+one it is installed on was not tried); root or the deploy's admin login;
+another credential in the city's account, whose absence is a standing condition
+of the machine; content the check does not recognize, encoded or split;
+GitHub's automation, which fetches and publishes by its own ways; a repository
+renamed, or its name given to another, in the instant of a write; what GitHub
+held when a push was checked and lost a moment later, which was public;
+probing, since a refusal answers whether a text is on the list; and the network
+elsewhere, a `GET`'s path included.
 
 A repository without a check gets nothing sent. One its owner wants unchecked
 gets a check that passes. `create-repository` waits for a later decision.

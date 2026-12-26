@@ -515,7 +515,7 @@ arguments and record text. The same holds for each upstream filing.
   of 2026-11-21 and 2026-11-22, retired by the operator's choice to return to
   releases.
 - **city-performance's plan.** The first part of this change's plan revises
-  [city-performance's plan](../plans/2026-11-21-city-performance.md) by the
+  city-performance's plan (in history at commit `e51473bd`, with its spec) by the
   operator's decision of 2026-11-21. Part 3 shrinks to Task 3.1 and its write
   sites, Tasks 3.4, 3.6 and 3.8, with a new site for the completion sweep's
   metadata stamps; each is rebuilt on the main series and derived only after
@@ -584,8 +584,8 @@ arguments and record text. The same holds for each upstream filing.
 - The handover, revised 2026-11-21.
 - [The trial's record](../../evidence/2026-11-city-performance-proxied-native.md),
   its "What breaks" and "Limits".
-- [city-performance's spec](2026-11-21-city-performance-design.md) and
-  [plan](../plans/2026-11-21-city-performance.md), parts 1, 3 and 8.
+- city-performance's spec and plan, parts 1, 3 and 8 (in history at commit
+  `e51473bd`).
 - [The ledger of departures](../../upstream/departures.md), ADR 0034,
   [delivery](../../delivery.md), and weforge-commons ADR 0025.
 - Upstream #9385, #9206, #9156, #9173 with #7835, #9091 and #6063, read on

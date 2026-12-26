@@ -2,8 +2,8 @@
 
 The findings of the investigation that opened city-performance, taken on
 Babbie on 2026-11-20, before that day's deploy. They are the evidence
-[the design](../superpowers/specs/2026-11-21-city-performance-design.md) rests
-on. The raw readings, the scripts and the probe build's diff that this
+the design rests on (`docs/superpowers/specs/2026-11-21-city-performance-design.md`
+at commit `e51473bd`). The raw readings, the scripts and the probe build's diff that this
 document names (`raw/`, `bin/`, `probe/`) are kept on the city's host, in the
 investigation's scratch directory `/var/mnt/scratch/city-performance/`. The
 "model" and the "source reading" it mentions are two earlier analyses kept

@@ -1,8 +1,8 @@
 # Babbie's host and store after store-fixes
 
 The December 16 reading checks the infrastructure tests in the
-[city-performance design](../superpowers/specs/2026-11-21-city-performance-design.md#part-5-babbies-infrastructure)
-and measures the city store after the schema-opening and readiness fixes in
+city-performance design, part 5 (`docs/superpowers/specs/2026-11-21-city-performance-design.md`
+at commit `e51473bd`), and measures the city store after the schema-opening and readiness fixes in
 `248b8778`. All times are UTC.
 
 At 10:06 the benchmark found the Mayor, liaison and a claiming worker, but

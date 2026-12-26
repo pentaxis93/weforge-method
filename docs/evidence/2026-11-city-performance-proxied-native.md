@@ -6,8 +6,8 @@ server: try upstream's proxied-native lane, which serves gc's reads natively
 over bd's own proxy while the stores stay in proxied-server mode, measure the
 tick against [step 0's figures](2026-11-city-performance-step0.md), and find
 what breaks. Part 3 of the
-[plan](../superpowers/plans/2026-11-21-city-performance.md) waits on the
-operator's decision from these figures. Nothing changed for the live city.
+plan (`docs/superpowers/plans/2026-11-21-city-performance.md` at commit
+`e51473bd`) waits on the operator's decision from these figures. Nothing changed for the live city.
 
 Taken on Babbie on 2026-11-21, 15:20 to 16:55Z, by the hand charged with the
 trial, beside part 1's and part 4's builds and the gylf hand, at loads of 8 to

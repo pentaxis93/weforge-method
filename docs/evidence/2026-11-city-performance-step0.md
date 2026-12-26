@@ -1,13 +1,13 @@
 # city-performance step 0: what the tick costs and where
 
-Step 0 is the measure phase of city-performance's
-[part 3](../superpowers/plans/2026-11-21-city-performance.md#part-3s-step-0-the-measure-phase):
+Step 0 is the measure phase of city-performance's part 3 (the plan, and the
+spec it follows, are in this repository's history at commit `e51473bd`, under
+`docs/superpowers/`):
 before any of the tick's fixes is built, it counts the controller's config loads
 and bd processes by caller, tries upstream's native store, breaks the tick down
 by phase and site, times `gc events --since`, and proves an identity for the
 benchmark's hooks. This record holds what it found and what that decides,
-by [the spec's "What step 0
-decides"](../superpowers/specs/2026-11-21-city-performance-design.md#what-step-0-decides).
+by the spec's "What step 0 decides".
 Task numbers are those of the plan as this record revises it.
 
 Taken on Babbie on 2026-11-21, 04:55 to 07:45Z, by the hand charged with the

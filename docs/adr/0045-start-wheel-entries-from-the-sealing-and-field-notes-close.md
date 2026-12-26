@@ -88,3 +88,20 @@ form, and a run during the move starts nothing twice. A casting is known by its
 folder's name without the number: its bead's label and its hand take that name,
 and a bead labelled before the move keeps its own.
 
+## Amended 2026-12-25: the sealing ends the wear
+
+The operator decided on 25 December 2026 that the sealing of a face itself ends
+its wear. Their reason: the sealing already starts the entry, so a second step
+adds nothing. So a sealing starts its hand once the working's Field Notes are
+closed, with `wear_closed` recorded or not. A working that answers a face has no
+sealing and still needs both closes.
+
+Until the notes close, the liaison is told the day of the sealing, from the
+archive's name, and whether a draft waits for the operator's yes or no text is
+on record. They pass the day to the session that writes the notes, which cannot
+see the archive. That session's work can exist and not yet be on main, so the
+sweep does not say that nothing was written.
+
+The record's forms do not change. For a working with a face, `none` now records
+that the notes held no finding, written on no word of the operator's. For a
+working that answers, it is still their word.

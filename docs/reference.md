@@ -457,8 +457,8 @@ rest, and no store ID. The sweep also nudges an idle Mayor or liaison, once, for
 mail from others it has left unread for two minutes, restarts a Mayor whose turn
 has been owed for fifteen, tells the Mayor of a liaison that owes one that long,
 and starts the Wheel's entry hands where the city names its checkouts: on a
-sealing and its working's two closes, or for a song that answers a face on the
-two closes alone. It acts on nothing else.
+sealing once its working's Field Notes are closed, or for a song that answers a
+face on its wear and Field Notes closes. It acts on nothing else.
 
 A session's last activity is its pane's, which the keys of a nudge set too, so
 the sweep reads it apart from nudges: an activity that falls at one of its own

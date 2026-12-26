@@ -58,7 +58,7 @@ pub(super) fn sweep(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> 
 }
 
 /// Start the entry hand of each working whose face a sealing in the inbox
-/// names and whose closes are both there.
+/// names and whose Field Notes are closed. The sealing itself ends the wear.
 fn sealings(
     wake: &Wake<'_>,
     reads: &Reads,
@@ -112,8 +112,8 @@ fn sealings(
                 sealing(out, name, problem);
                 return Ok(());
             }
-            let closed = record.notes_closed(working)?;
-            if closed && working.wear_closed {
+            let notes = record.notes(working)?;
+            if notes == Notes::Closed {
                 if let Some(stop) = commission(wake, reads, wheel, working, face, Some(&archive))? {
                     let problem = match stop {
                         Stop::Kept => "The Wheel already has an entry for this face.",
@@ -126,17 +126,21 @@ fn sealings(
                 }
                 return Ok(());
             }
-            let reason = match (closed, working.wear_closed) {
-                (false, false) => "The 24-hour wear and Field Notes closes are both due.",
-                (false, true) => "The operator’s Field Notes close is due.",
-                (true, false) => "The 24-hour wear close is due.",
-                (true, true) => unreachable!(),
+            // The case is in the key, so that a draft is told when it lands.
+            let (case, state) = if notes == Notes::Draft {
+                (
+                    "draft",
+                    "a draft of its Field Notes waits for the operator’s yes",
+                )
+            } else {
+                ("absent", "no Field Notes text is on record")
             };
             let line = format!(
-                "A sealing is waiting for workings/{}. {reason}",
-                working.folder
+                "workings/{} was sealed on {} and {state}.",
+                working.folder,
+                sealing_day(name),
             );
-            waiting(out, &working.casting, line);
+            waiting(out, format!("wheel:{case}:{}", working.casting), line);
             Ok::<(), String>(())
         })();
         if let Err(reason) = result {
@@ -165,14 +169,14 @@ fn answers(
     for working in record.workings.iter().filter(|working| !working.published) {
         let folder = &working.folder;
         let result = (|| {
-            if !record.notes_closed(working)? {
+            if record.notes(working)? != Notes::Closed {
                 return Ok(());
             }
             if !working.wear_closed {
                 let line = format!(
                     "workings/{folder} answers a face and its Field Notes are closed. The 24-hour wear close is due."
                 );
-                waiting(out, &working.casting, line);
+                waiting(out, format!("wheel:close:{}", working.casting), line);
                 return Ok(());
             }
             let Some(directory) = &working.name else {
@@ -201,9 +205,9 @@ fn answers(
 }
 
 /// Tell the liaison of a close that an entry waits on.
-fn waiting(out: &mut Out, casting: &str, line: String) {
+fn waiting(out: &mut Out, key: String, line: String) {
     out.tell_to(
-        format!("wheel:close:{casting}"),
+        key,
         Says {
             to: LIAISON.into(),
             subject: "Wheel entry is waiting".into(),
@@ -280,6 +284,12 @@ fn timestamp(stamp: &str) -> bool {
             .iter()
             .chain(&stamp[9..15])
             .all(u8::is_ascii_digit)
+}
+
+/// The day of a sealing as YYYY-MM-DD, from the name [`archive_name`] passed.
+fn sealing_day(name: &str) -> String {
+    let stamp = &name["sealing-".len()..];
+    format!("{}-{}-{}", &stamp[..4], &stamp[4..6], &stamp[6..8])
 }
 
 fn archive_face(listing: &str) -> Option<&str> {
@@ -443,22 +453,27 @@ impl<'a, 'env> Record<'a, 'env> {
         git(self.wake, self.repo, args, allowed)
     }
 
-    fn notes_closed(&self, working: &Working) -> Result<bool, String> {
+    fn notes(&self, working: &Working) -> Result<Notes, String> {
         let root = format!("workings/{}", working.folder);
         let marker = format!("{root}/field-notes.closed");
         let notes = format!("{root}/entry/field-notes.md");
         let files = self.git(&["ls-tree", &self.commit, "--", &marker, &notes], &[])?;
         let mut close = None;
         let mut blob = None;
+        let mut draft = false;
+        // Anything but a file at either path closes nothing.
+        let mut irregular = false;
         for line in files.lines() {
             let Some((info, file)) = line.split_once('\t') else {
                 return Err("invalid Field Notes tree entry".into());
             };
+            draft |= file == notes;
             let Some(oid) = info
                 .strip_prefix("100644 blob ")
                 .or_else(|| info.strip_prefix("100755 blob "))
             else {
-                return Ok(false);
+                irregular = true;
+                continue;
             };
             if file == marker {
                 close = Some(self.git(&["cat-file", "blob", oid], &[])?);
@@ -466,8 +481,25 @@ impl<'a, 'env> Record<'a, 'env> {
                 blob = Some(oid);
             }
         }
-        Ok(notes_closed(close.as_deref(), blob))
+        Ok(if !irregular && notes_closed(close.as_deref(), blob) {
+            Notes::Closed
+        } else if draft {
+            Notes::Draft
+        } else {
+            Notes::Absent
+        })
     }
+}
+
+/// Where a working's public Field Notes stand in the pushed record.
+#[derive(PartialEq)]
+enum Notes {
+    /// Their text, or that there is none, is closed.
+    Closed,
+    /// A text stands without its close.
+    Draft,
+    /// No text stands, and none is closed as absent.
+    Absent,
 }
 
 fn git(wake: &Wake<'_>, repo: &Path, args: &[&str], allowed: &[i32]) -> Result<String, String> {
@@ -620,7 +652,7 @@ fn commission(
             "Charge for {alias}\nWorks: alone\nCharge: below\n\n\
              Carry one Wheel entry by docs/new-entry.md in this worktree.\n\
              Casting: {}\n{source}\n\
-             Verify the fresh intake and both closes by the routine. Follow its \
+             Verify the fresh intake by the routine. Follow its \
              checks, live notice to the liaison, and circle clearance for retirement. \
              Mail the Mayor once with the outcome, then close the bead and the hand. \
              The hand's repository is {}.",

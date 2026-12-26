@@ -111,11 +111,7 @@ fn reminds_then_resumes(table: Option<&str>, policy: bool) {
     git(&["init", "-q"]);
     git(&["config", "user.name", "Fixture"]);
     git(&["config", "user.email", "fixture@example.invalid"]);
-    fs::write(
-        working.join("working.toml"),
-        "face = \"Trial\"\nwear_closed = 2026-12-17\n",
-    )
-    .unwrap();
+    fs::write(working.join("working.toml"), "face = \"Trial\"\n").unwrap();
     let publish_record = || {
         git(&["add", "workings"]);
         git(&["commit", "-qm", "Update the synthetic working"]);
@@ -238,7 +234,7 @@ esac
     assert!(done);
     assert_eq!(told.len(), 1);
     assert_eq!(told[0].0, LIAISON);
-    assert!(told[0].1.contains("Field Notes close is due"));
+    assert!(told[0].1.contains("no Field Notes text is on record"));
     assert!(!city.join("created").exists());
 
     // A close on disk does not count until the working's pushed ref advances.
@@ -564,6 +560,60 @@ fn a_sealing_and_an_answer_each_start_their_own_hand() {
     assert_eq!(hands, ["wheel-entry-trial", "wheel-entry-trial-2"]);
     let sealed = fs::read_to_string(city.path("wheel-entry-trial.charge")).unwrap();
     assert!(sealed.contains("Archive: "));
+}
+
+#[test]
+fn a_sealing_waits_only_on_the_field_notes_and_says_its_day() {
+    let mut city = City::new();
+    city.working("5-trial", "face = \"Trial\"\n");
+    city.push();
+    // The day is the archive's, not the sitting's.
+    fs::write(
+        city.path("in/sealing-20261218T010203Z-9c060f201ab8.tar"),
+        "",
+    )
+    .unwrap();
+    let told = |city: &mut City| {
+        let (result, told) = city.run();
+        result.unwrap();
+        let [(key, to, line)] = &told[..] else {
+            panic!("told: {told:?}");
+        };
+        assert_eq!(to, LIAISON);
+        assert!(line.contains("workings/5-trial"), "{line}");
+        assert!(line.contains("sealed on 2026-12-18"), "{line}");
+        (key.clone(), line.clone())
+    };
+
+    // The run's ledger tells a key once, so each case has its own.
+    let (key, unwritten) = told(&mut city);
+    assert_eq!(key, "wheel:absent:trial");
+    assert!(unwritten.contains("no Field Notes text is on record"));
+    city.write("workings/5-trial/entry/field-notes.md", "An observation.\n");
+    city.push();
+    let draft = told(&mut city);
+    assert_eq!(draft.0, "wheel:draft:trial");
+    assert!(
+        draft.1.contains("waits for the operator’s yes"),
+        "{}",
+        draft.1
+    );
+
+    // `none` beside a draft closes nothing.
+    city.close_notes("5-trial");
+    city.push();
+    assert_eq!(told(&mut city), draft);
+    assert!(city.hands().is_empty());
+
+    fs::remove_file(city.path("record/workings/5-trial/entry/field-notes.md")).unwrap();
+    city.push();
+    city.quiet_run();
+    assert_eq!(city.hands(), ["wheel-entry-trial"]);
+    let charge = fs::read_to_string(city.path("wheel-entry-trial.charge")).unwrap();
+    assert!(
+        charge.contains("Verify the fresh intake by the routine."),
+        "{charge}"
+    );
 }
 
 #[test]

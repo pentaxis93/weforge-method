@@ -328,6 +328,11 @@ runs neither a fetch nor a checkout there. Babbie's inward archive
 directory is `/var/lib/device-tasks/sealing/in`. A test city can set
 `WEFORGE_WAKE_SEALING_INBOX` to an isolated inbox.
 
+A sealing starts its working's entry once the Field Notes are closed; no
+wear close is asked of it, since the sealing ends the wear. Until then the
+liaison is told the sealing's day, and whether a draft waits for the
+operator's yes or no text is on record.
+
 The case also starts the entry of a working that answers a face, one whose
 `working.toml` holds `answers` in place of `face`. It has no sealing: every
 sweep reads the pushed record for it, and starts its hand once its wear
@@ -340,12 +345,12 @@ sweep makes neither and tells the Mayor.
 Finish any manual entry hands before enabling the case. Check the inward
 directory and confirm that each archive still there is unclaimed and due
 to start an entry. Resolve any leftover from a manual hand before
-enabling. Verify the first sealing after the pin moves. If the Field Notes are open at arrival,
-the liaison receives a reminder. After the operator's committed close
-and the wear close, look for one `wheel-entry` bead with a charge for the
-exact archive and casting, and its city hand. After a repeat sweep the
-same bead and hand hold the work. Live verification and notice remain
-the entry hand's steps.
+enabling. Verify the first sealing after the pin moves. If the Field Notes are
+not closed at arrival, the liaison receives the reminder above. Once the close
+is on the pushed record, look for one `wheel-entry` bead with a charge for the
+exact archive and casting, and its city hand. After a repeat sweep the same
+bead and hand hold the work. Live verification and notice remain the entry
+hand's steps.
 
 ## Install
 

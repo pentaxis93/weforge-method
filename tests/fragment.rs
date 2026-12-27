@@ -349,6 +349,17 @@ fn the_fragment_keeps_forge_operations_behind_the_contract() {
 }
 
 /// The section on hands, from its heading to the next.
+#[test]
+fn the_fragment_closes_an_epics_issues_through_the_contract() {
+    let text = squash(&read_fragment());
+    for required in [
+        "close-issue <issue> --solved --slug <slug> --proposal <id>",
+        "`--in <repository>`",
+    ] {
+        assert!(text.contains(required), "missing {required:?}");
+    }
+}
+
 fn hands_section(text: &str) -> &str {
     let section = text
         .split_once("### Hands and work that stops")

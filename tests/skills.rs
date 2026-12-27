@@ -61,26 +61,6 @@ fn reshape_keeps_a_methodologys_committed_artifacts() {
     assert!(text.contains(required), "reshape must say: {required}");
 }
 
-#[test]
-fn radicles_merge_comment_names_the_slug() {
-    let text = squashed(&skill("radicle"));
-    let required = "rad issue comment \"$ISSUE\" -m \"Resolved as \\`$SLUG\\` by patch $PATCH, \
-                    merged as $HEAD.\"";
-    assert!(text.contains(required), "radicle must say: {required}");
-}
-
-#[test]
-fn radicle_announces_a_merge_pushed_without_sync() {
-    let text = squashed(&skill("radicle"));
-    assert!(
-        text.contains(
-            "After a merge pushed with `-o no-sync`, announce it with \
-             `rad sync --announce --replicas 1`"
-        ),
-        "radicle must replicate a merge pushed without sync"
-    );
-}
-
 /// Every `rad sync` command the pack's text gives, with the file it is in. A
 /// line ending in a backslash runs on to the next, whitespace is collapsed, and
 /// a command ends at its code span, quote, shell comment or separator.
@@ -121,10 +101,6 @@ fn the_pack_examples_are_safe_on_announcement_only_nodes() {
             sync_commands(&dir, &mut found);
         }
     }
-    assert!(
-        !found.is_empty(),
-        "the radicle skill gives the merge's sync"
-    );
     for (file, command) in found {
         let words: Vec<&str> = command.split_whitespace().collect();
         let reads = words.get(2) == Some(&"status");
@@ -151,7 +127,6 @@ fn radicle_tells_an_author_by_key() {
         "so neither `rad patch diff` nor a range from that base is the review",
         "leaves whether it is done to whoever orders the city's work",
         "the slug label and the `Taken up` comment wait for that decision",
-        "An issue from outside is filed so too, in the session's own words, and its comment, its label and its work wait",
         "Its newest revision may be anyone's",
         "Where the block fails, check out and run nothing of the patch",
         "in the order Radicle keeps rather than by the time its author claims",
@@ -166,11 +141,7 @@ fn radicle_tells_an_author_by_key() {
         ),
         (
             "ship",
-            "told by the reviewer's key as \"Words from outside\" says, never by a displayed name",
-        ),
-        (
-            "ship",
-            "a revision published from outside, or one whose base is not on the target branch",
+            "a revision published from outside, or one whose base is not on the default branch",
         ),
         (
             "reshape",
@@ -382,28 +353,11 @@ git() {{ echo "git $*"; }}
 }
 
 #[test]
-fn radicle_pushes_a_branch_by_its_full_refspec() {
-    let text = squashed(&skill("radicle"));
-    assert!(text.contains("rad \"${HEAD}:refs/patches\""));
-    assert!(!text.contains("$HEAD:"), "brace refspec variables for zsh");
-    assert!(
-        !text.contains("$TARGET:"),
-        "brace refspec variables for zsh"
-    );
-    assert!(
-        text.contains(
-            "Push a branch by its full refspec, never a branch that tracks the default branch."
-        ),
-        "radicle must prevent a branch's tracking configuration from selecting the push target"
-    );
-}
-
-#[test]
 fn ship_ends_with_close_hand_after_the_mail() {
     let text = squashed(&skill("ship"));
     for required in [
-        "`gc weforge-method close hand <rig|city> <slug> [--repo <path>]` removes the \
-         hand's session, worktree, local branch and forge branch",
+        "`gc weforge-method close hand <rig|city> <slug> [--repo <path>] --proposal <id>` \
+         removes the hand's session, worktree, local branch and forge branch",
         "`city` takes `--repo <path>`",
         "A hand that ships its own work mails its outcome first, since the command ends \
          the session it runs in",
@@ -421,24 +375,18 @@ fn ship_ends_with_close_hand_after_the_mail() {
 }
 
 #[test]
-fn radicle_names_close_hand_discard() {
-    let text = squashed(&skill("radicle"));
+fn the_forge_skill_names_close_hand_discard() {
+    let text = squashed(&skill("forge"));
     for required in [
-        "In a WeForge city a hand's patch decided against is closed with \
-         `gc weforge-method close hand <rig|city> <slug> [--repo <path>] --proposal <patch> --discard`",
-        "(`city` takes `--repo <path>`)",
-        "in place of the two commands above",
-        "Run only the close",
-        "after the decision is recorded on its bead",
-        "withdraws the patch and removes its worktree and branches",
-        "removes the patch's head from the running identity's refs in storage",
+        "`gc weforge-method close hand <rig|city> <slug> [--repo <path>] --proposal <id> --discard`",
+        "`city` takes `--repo <path>`",
     ] {
-        assert!(text.contains(required), "radicle must say: {required}");
+        assert!(text.contains(required), "forge must say: {required}");
     }
     for removed in ["git branch -D", "git worktree remove"] {
         assert!(
             !text.contains(removed),
-            "radicle must leave the removal to close hand: {removed}"
+            "forge must leave the removal to close hand: {removed}"
         );
     }
 }
@@ -731,14 +679,6 @@ fn the_handover_needs_no_line_to_paste() {
 }
 
 /// The `git push` commands of a skill, each continued line joined to its command.
-fn pushes(raw: &str) -> Vec<String> {
-    raw.replace("\\\n", " ")
-        .lines()
-        .filter(|line| line.contains("git push"))
-        .map(squashed)
-        .collect()
-}
-
 /// What `weforge-forge <args>` prints.
 fn forge_help(args: &[&str]) -> String {
     let output = std::process::Command::new(env!("CARGO_BIN_EXE_weforge-forge"))
@@ -751,25 +691,12 @@ fn forge_help(args: &[&str]) -> String {
 }
 
 #[test]
-fn the_skills_update_a_patch_through_the_forge_program() {
-    // An update is pushed by `weforge-forge propose --id`, which refuses to
-    // replace a commit the factory did not make; no skill pushes a head to a
-    // patch's ref itself. The deletion of a patch's ref stays.
-    for name in ["radicle", "ship"] {
-        for push in pushes(&skill(name)) {
-            let to_a_patch = push.contains("refs/heads/patches/");
-            let deletion = push.contains("\":refs/heads/patches/");
-            assert!(
-                !to_a_patch || deletion,
-                "{name} pushes a head to a patch's ref: {push}"
-            );
-        }
-    }
+fn the_skills_update_a_proposal_through_the_forge_program() {
     // The route, not the words: the program the section names has the verb and
     // each flag it passes.
-    let update = squashed(&section(&skill("radicle"), "## Update a patch"));
+    let update = squashed(&section(&skill("forge"), "## Propose and update"));
     assert!(
-        update.contains("weforge-forge --repo <worktree> propose --id <patch>"),
+        update.contains("weforge-forge --repo <worktree> propose --id <id>"),
         "the update goes through `weforge-forge propose --id`: {update}"
     );
     let help = forge_help(&["propose"]);
@@ -779,6 +706,7 @@ fn the_skills_update_a_patch_through_the_forge_program() {
         "--base",
         "--title",
         "--body-file",
+        "--branch",
         "--lease",
     ] {
         assert!(update.contains(flag), "the update names {flag}");
@@ -787,7 +715,7 @@ fn the_skills_update_a_patch_through_the_forge_program() {
     // Every verb either skill names exists in the program.
     let named = regex::Regex::new(r"weforge-forge(?: --repo \S+)? ([a-z][a-z-]*)").unwrap();
     let mut verbs = 0;
-    for name in ["radicle", "ship"] {
+    for name in ["forge", "ship"] {
         for found in named.captures_iter(&skill(name)) {
             verbs += 1;
             forge_help(&[&found[1]]);
@@ -1069,8 +997,8 @@ fn the_gemini_api_note_is_listed_and_gives_the_route_for_scripts_and_hands() {
 }
 
 #[test]
-fn ship_and_radicle_merge_through_the_forge_program() {
-    for name in ["radicle", "ship"] {
+fn ship_and_the_forge_skill_merge_through_the_forge_program() {
+    for name in ["forge", "ship"] {
         let text = squashed(&skill(name));
         for required in [
             "weforge-forge --repo <worktree> merge",
@@ -1080,20 +1008,69 @@ fn ship_and_radicle_merge_through_the_forge_program() {
         ] {
             assert!(text.contains(required), "{name} must say: {required}");
         }
-        for push in pushes(&skill(name)) {
-            for branch in [
-                "refs/heads/$TARGET",
-                "refs/heads/main",
-                "refs/heads/$DEFAULT",
-            ] {
-                assert!(
-                    !push.contains(branch),
-                    "{name} pushes to a default branch: {push}"
-                );
-            }
+    }
+}
+
+#[test]
+fn ship_names_no_forge_command() {
+    let forbidden = regex::Regex::new(r"\b(?:rad|gh)\s+\S|\bgit\s+push\b").unwrap();
+    let text = squashed(&skill("ship"));
+    let found = forbidden.find(&text).map(|found| found.as_str());
+    assert_eq!(
+        found, None,
+        "ship reaches a forge through weforge-forge alone"
+    );
+}
+
+/// The verbs `name` shows as `weforge-forge` commands.
+fn verbs_shown(name: &str) -> Vec<String> {
+    let verb = regex::Regex::new(r"^weforge-forge(?: --repo \S+)? ([a-z][a-z-]*)").unwrap();
+    commands_of(&skill(name))
+        .iter()
+        .filter_map(|command| verb.captures(command).map(|found| found[1].to_string()))
+        .collect()
+}
+
+#[test]
+fn the_forge_skill_and_ship_show_the_verbs_their_acts_need() {
+    for (name, verbs) in [
+        (
+            "forge",
+            &[
+                "default-branch",
+                "state",
+                "propose",
+                "review",
+                "reviews",
+                "merge",
+                "delete",
+                "push-ref",
+                "issues",
+                "issue",
+                "open-issue",
+                "take-up-issue",
+                "close-issue",
+            ][..],
+        ),
+        (
+            "ship",
+            &[
+                "default-branch",
+                "state",
+                "propose",
+                "review",
+                "reviews",
+                "merge",
+                "push-ref",
+                "close-issue",
+            ][..],
+        ),
+    ] {
+        let shown = verbs_shown(name);
+        for verb in verbs {
+            assert!(shown.iter().any(|v| v == verb), "{name} must show {verb}");
         }
     }
-    assert!(!squashed(&skill("ship")).contains("Merge by fast-forwarding the target branch"));
 }
 
 /// Every command a Markdown text gives: each line of its fenced blocks, with
@@ -1153,7 +1130,7 @@ fn every_forge_command_the_pack_gives_is_the_program_s() {
 
 #[test]
 fn every_merge_a_skill_gives_names_the_head_it_tested() {
-    for name in ["radicle", "ship"] {
+    for name in ["forge", "ship"] {
         let mut merges = 0;
         for command in commands_of(&skill(name)) {
             let words: Vec<&str> = command.split_whitespace().collect();
@@ -1275,4 +1252,21 @@ fn a_reply_to_a_design_hand_is_on_its_bead_before_it_is_mailed() {
     );
     assert!(start.contains("newest comment"));
     assert!(start.contains("An approval is applied only when `<bead>` is closed"));
+}
+
+#[test]
+fn the_forge_skill_is_present_under_its_name() {
+    let text = skill("forge");
+    let front = text.split("---").nth(1).unwrap_or("");
+    assert!(
+        front.lines().any(|line| line == "name: forge"),
+        "the front matter must name forge"
+    );
+    let found_by = "description: Use when proposing, updating, reading back, reviewing, merging \
+                    or withdrawing a change on a project's forge, or pushing a branch or a tag \
+                    to it";
+    assert!(
+        front.lines().any(|line| line.starts_with(found_by)),
+        "forge must be found by its acts"
+    );
 }

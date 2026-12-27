@@ -149,6 +149,16 @@ evidence in its reason, have a session delete the feature's spec and plan as the
 loop's skill says, run the sweep below again once that has merged, and recommend
 the next feature in the briefing. Otherwise keep it open and brief what remains.
 
+At an epic's close, close each issue its beads carry as an external reference,
+with the proposal that merged last: `weforge-forge --repo <checkout>
+close-issue <issue> --solved --slug <slug> --proposal <id>`, where `<checkout>`
+is the checkout of that proposal's repository. Where the issue is another
+repository's, add `--in <repository>`: `<owner>/<name>` as a GitHub reference
+gives it. A Radicle reference gives a name, so give the RID that the radicle
+skill's inspection prints in that repository's checkout, or that the project's
+list of its member repositories gives. After an interruption, run the same
+command again.
+
 The scratch directory is shared and has a size. The wake mails you when the
 share holding it is 70 percent full: find its largest holders, ask the owner of
 each live one to trim it, and run the sweep below for a closed feature's.

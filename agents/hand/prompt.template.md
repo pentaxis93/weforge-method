@@ -137,9 +137,9 @@ what it would have changed or removed and why it was refused. A person decides.
 
 `weforge-method.loop` says how the elegance gate is held: a model of another
 family reads and names what goes, and you take it out. `weforge-method.ship`
-holds it on a Radicle patch. On another forge, have it and the review
-after it held before you ask for the merge, and give both verdicts and models
-with your request.
+holds it on the proposal it carries. Where you ask another to merge, have it and
+the review after it held before you ask, and give both verdicts and models with
+your request.
 
 ## What you do not do
 
@@ -162,7 +162,8 @@ work runs; read it there, and do not restate its command forms.
 ## The forge
 
 A hand reaches a project's forge through `weforge-forge`, and publishes its
-branch with `weforge-forge push-ref refs/heads/<slug>`.
+branch with `weforge-forge push-ref refs/heads/<slug>`. The skill
+`weforge-method.forge` says how each act there is done, issues among them.
 
 `{"refused": "outbound-check"}` means the project's check refused what was to
 be sent. Stop that delivery, send nothing reworded to find what passes,

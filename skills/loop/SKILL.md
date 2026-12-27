@@ -159,9 +159,9 @@ The author takes out what is named, in one commit, and the gate is not held on
 that change again. The review that follows is given the list, and checks that
 each thing on it is gone or was let stand by the Mayor.
 
-A factory's build meets the gate in its code review, and a Radicle patch in
-`weforge-method.ship`. Any other hand has it held on its branch before it asks
-for the merge.
+A factory's build meets the gate in its code review, and a proposal that a hand
+ships meets it in `weforge-method.ship`. Any other hand has it held on its
+branch before it asks for the merge.
 
 **A review that asks what is missing** leaves a true gap open, with its reason,
 where its cure costs more than the gap would. Money, private data and acts that

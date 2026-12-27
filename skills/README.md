@@ -1,6 +1,6 @@
 # WeForge package
 
-A methodology takes work as far as an open patch, or a finished branch. The
+A methodology takes work as far as an open proposal, or a finished branch. The
 WeForge package supplies the practices that follow from there in WeForge
 projects, and one that any documentation work can use
 ([ADR 0008](../docs/adr/0008-weforge-practices-form-a-methodology-independent-package.md)).
@@ -8,9 +8,10 @@ projects, and one that any documentation work can use
 | Skill | Invocation | Purpose |
 |---|---|---|
 | `weforge-method.loop` | found by its description | How a feature runs in a city: its records, who closes each, and how its work is found, claimed and filed |
-| `weforge-method.ship` | `/weforge-method.ship <patch or release>` | Carry an open patch through reshape, review, merge, and delivery |
+| `weforge-method.ship` | `/weforge-method.ship <proposal or release>` | Carry an open proposal through reshape, review, merge, and delivery |
+| `weforge-method.forge` | found by its description | Act on a project's forge through `weforge-forge`: propose, read back, review, merge and withdraw changes, push branches and tags, and take up and close issues |
 | `weforge-method.reshape` | `/weforge-method.reshape [selected work]` | Bring selected work to coherent history and maintained explanation |
-| `weforge-method.radicle` | found by its description | Open, update, read back, and merge Radicle patches, delete those that will not be merged, and request and resolve changes through issues |
+| `weforge-method.radicle` | found by its description | Inspect a Radicle repository beneath the forge program, read what outsiders wrote safely, and keep patches that commits depend on |
 | `weforge-method.documentation` | `/weforge-method.documentation [assess\|improve] [target]` | Write, improve, or assess documentation |
 | `weforge-method.notebook` | found by its description | The liaison's: its own notebook, when to read and write it, and how what it learns climbs into its instructions |
 | `weforge-method.items` | found by its description | Keep the liaison's items and take each up from its record |
@@ -30,9 +31,10 @@ and `receiving-code-review`.
 
 Gas City installs the skills from the pack under the import name. The pack does
 not serve the Codex harness. A city that imports `weforge-method` gives its
-sessions `weforge-method.loop`, `weforge-method.ship`, `weforge-method.reshape`,
-`weforge-method.radicle`, `weforge-method.documentation`,
-`weforge-method.notebook`, `weforge-method.items`, `weforge-method.leave-note`,
+sessions `weforge-method.loop`, `weforge-method.ship`, `weforge-method.forge`,
+`weforge-method.reshape`, `weforge-method.radicle`,
+`weforge-method.documentation`, `weforge-method.notebook`,
+`weforge-method.items`, `weforge-method.leave-note`,
 `weforge-method.fresh-start`, `weforge-method.handover`,
 `weforge-method.harnesses`, `weforge-method.derivation`,
 `weforge-method.packet`, and `weforge-method.design-desk`.

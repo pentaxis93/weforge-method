@@ -6,7 +6,6 @@
 # since it takes a virtual machine and many minutes: `nix build .#hosting-check`.
 {
   testers,
-  callPackage,
   python3,
   runCommand,
   writeShellScript,

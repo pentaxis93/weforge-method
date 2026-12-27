@@ -137,7 +137,9 @@ down who uses the thing and what they need of it, what would be lost without
 it and what already bounds that loss, and the form you would build from
 nothing, with about how many lines it takes. Then read the code and its
 callers. What it holds beyond your form earns its place piece by piece, or
-goes; that it is planned, written or tested earns nothing.
+goes; that it is planned, written or tested earns nothing. Straightening on the
+task's own path, and taking out what the change made unnecessary, is part of the
+task and not unrelated work, and is held to this same measure.
 
 1. Do without the guard whose failure would cost little, the second guard
    behind one that holds, the case nobody has met, the option nobody sets, and

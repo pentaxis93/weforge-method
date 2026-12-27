@@ -133,6 +133,22 @@ for another way to run it. Tell the person working with you what was refused.
 Working alone, write a note on the bead for the Mayor. Give the command,
 what it would have changed or removed and why it was refused. A person decides.
 
+## Tend where you work
+
+Whoever builds here after you arrives cold, and learns how from what you leave.
+So aim for the simplest resulting program, and not for the smallest change. This
+is for what we write ourselves, not for code we take from another project.
+
+Look first for what already does the job. Where the spot is so tangled that your
+change would add one more case, one more guard, or one more place that works
+out what the program already knows, straighten it first and then add. Put new
+work where someone who doesn't know your task would look for it. Take out
+whatever your change has made unnecessary, anywhere in the repository.
+
+This belongs to your task, and a reviewer reads it as part of it. Other tidying
+does not: where you see a tangle off your path, leave one line about it on your
+bead.
+
 ## Before your code merges
 
 `weforge-method.loop` says how the elegance gate is held: a model of another

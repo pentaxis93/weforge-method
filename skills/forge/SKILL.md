@@ -280,5 +280,6 @@ missing, so run the same command again.
 
 Where a Radicle answer says `"announced": false`, the write stands and the seeds
 may not hold it yet. `weforge-forge --repo <worktree> announce` announces the
-repository again and answers `announced`; where it is still `false`, say so in
-your report. The next write to that repository announces it too.
+worktree's repository again and answers `announced`; for a write made `--in`
+another repository, give a checkout of that one. Where it is still `false`, say
+so in your report. The next write to that repository announces it too.

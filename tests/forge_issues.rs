@@ -676,6 +676,8 @@ const TITLE: &str = "A request";
 const BODY: &str = "- what must change\n";
 const REASON: &str = "It is answered in the guide.\n";
 const SLUG: &str = "a-slug";
+/// The node that is a Radicle repository's home.
+const SEED: &str = "z6MkusZXALaFL46hkVKbJEXNV3VHz3yd2qNBdD6t6rt8RHo2";
 
 #[derive(Clone, Copy, Debug)]
 enum Act {
@@ -907,9 +909,25 @@ impl Place {
                 if *solved { "--solved" } else { "--closed" },
                 "--no-announce",
             ]),
-            Write::Announce => strings(&["sync", rid, "--announce", "--replicas", "1"]),
+            Write::Announce => {
+                // The checkout's repository is private and the other is public.
+                let replicas = if self.other { "1000" } else { "1" };
+                let asked = ["--announce", "--replicas", replicas, "--timeout", "30s"];
+                self.naming(&["sync"], &asked)
+            }
         };
         Some(("rad", args))
+    }
+
+    /// `before` and `after`, with the repository between them where it is not
+    /// the checkout's, which `rad` takes unnamed.
+    fn naming(self, before: &[&str], after: &[&str]) -> Vec<String> {
+        let other = self.other.then(|| self.rid());
+        let words = before.iter().copied().chain(other);
+        words
+            .chain(after.iter().copied())
+            .map(str::to_string)
+            .collect()
     }
 
     /// A world whose forge holds `thread` as issue 7, by a person, and no
@@ -990,6 +1008,27 @@ impl Place {
     fn radicle_holds(self, w: &mut World, thread: Option<&Thread>, factory: bool) {
         let rid = self.rid();
         rad_context(w, rid, "project", "did:key:z6MkDelegate");
+        // What says where the repository's home is.
+        let nid = DID.strip_prefix("did:key:").unwrap();
+        let url = format!("rad://z4AwmzGV2fgzyck7sCvy8cwNqeJpY/{nid}\n");
+        w.answer(
+            "git",
+            &["config", "--get", "remote.rad.pushurl"],
+            &url,
+            "",
+            0,
+        );
+        let visibility = if self.other {
+            let seeds = format!("{SEED}@seed.example:8776\n");
+            w.answer("rad", &["config", "get", "preferredSeeds"], &seeds, "", 0);
+            json!({"type": "public"})
+        } else {
+            json!({"type": "private", "allow": [format!("did:key:{SEED}")]})
+        };
+        let identity = json!({"delegates": [DID], "visibility": visibility}).to_string();
+        let inspect = self.naming(&["inspect"], &["--identity"]);
+        let inspect: Vec<&str> = inspect.iter().map(String::as_str).collect();
+        w.answer("rad", &inspect, &identity, "", 0);
         let Some(thread) = thread else {
             w.rad_list(rid, "");
             return;
@@ -1158,6 +1197,18 @@ impl World {
         let Some((tool, args)) = place.command(write) else {
             return;
         };
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        if matches!(write, Write::Announce) {
+            // `rad sync` exits 0 also where the home took nothing: the status
+            // alone says what arrived.
+            let mark = if takes { "✓" } else { "✗" };
+            self.answer(tool, &args, "", "", 0);
+            let status = place.naming(&["sync", "-v", "status"], &[]);
+            let status: Vec<&str> = status.iter().map(String::as_str).collect();
+            let row = format!("│ {SEED}   seed   {mark}   7702726   1 hour ago   │\n");
+            self.answer(tool, &status, &row, "", 0);
+            return;
+        }
         let out = match write {
             _ if !takes => String::new(),
             Write::Open if place.github => json!({"number":7}).to_string(),
@@ -1167,7 +1218,6 @@ impl World {
             ),
             _ => "{}".into(),
         };
-        let args: Vec<&str> = args.iter().map(String::as_str).collect();
         let err = if takes { "" } else { "the forge said no" };
         self.answer(tool, &args, &out, err, i32::from(!takes));
     }
@@ -1187,7 +1237,7 @@ impl World {
                 let argv: Vec<String> = serde_json::from_value(call["argv"].clone()).ok()?;
                 let writes = match tool.as_str() {
                     "gh" => matches!(argv.get(2).map(String::as_str), Some("POST" | "PATCH")),
-                    "rad" => matches!(argv[0].as_str(), "issue" | "sync"),
+                    "rad" => argv[0] == "issue" || argv.iter().any(|arg| arg == "--announce"),
                     _ => false,
                 };
                 writes.then_some((tool, argv))

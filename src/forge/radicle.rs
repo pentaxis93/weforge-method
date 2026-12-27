@@ -77,6 +77,13 @@ fn reference(name: &str, id: &str) -> String {
     format!("{name} issue {id}")
 }
 
+/// A `rad` command's words, `rid` among them: the checkout's repository goes
+/// unnamed.
+fn naming<'a>(before: &[&'a str], rid: Option<&'a str>, after: &[&'a str]) -> Vec<&'a str> {
+    let words = before.iter().copied().chain(rid);
+    words.chain(after.iter().copied()).collect()
+}
+
 /// Whether the repository's identity keeps it to the nodes it names.
 fn private(identity: &Value) -> bool {
     identity["visibility"]["type"] == "private"
@@ -353,9 +360,10 @@ impl Radicle {
         self.run("git", &all, &[]).map_err(classify_push)
     }
 
-    /// Announce the repository's refs; true when its home then holds them.
-    fn announce(&self) -> bool {
-        let identity = self.read_json("rad", &["inspect", "--identity"]);
+    /// Announce the refs of `rid`, or of the checkout's repository; true when
+    /// its home then holds them.
+    fn announce(&self, rid: Option<&str>) -> bool {
+        let identity = self.read_json("rad", &naming(&["inspect"], rid, &["--identity"]));
         let identity = identity.unwrap_or_default();
         // `rad sync` ends once every preferred seed is in sync, or any
         // `--replicas` peers, those already in sync among them: a public
@@ -363,18 +371,12 @@ impl Radicle {
         // the nodes it is shared with, and the first will do, where waiting for
         // all would wait out one that does not carry it.
         let replicas = if private(&identity) { "1" } else { "1000" };
-        let args = [
-            "sync",
-            "--announce",
-            "--replicas",
-            replicas,
-            "--timeout",
-            "30s",
-        ];
+        let asked = ["--announce", "--replicas", replicas, "--timeout", "30s"];
+        let args = naming(&["sync"], rid, &asked);
         // It exits 0 also where the home took nothing: the status alone says
         // what arrived, whatever the sync answers.
         let _ = self.run("rad", &args, &[]);
-        self.held_at_home(&identity).unwrap_or(false)
+        self.held_at_home(rid, &identity).unwrap_or(false)
     }
 
     /// Whether the repository's home holds this node's refs, as the home has
@@ -382,7 +384,7 @@ impl Radicle {
     /// repository's home is every preferred seed of the node. A private one's
     /// is another delegate, or where this node is the only delegate, a node the
     /// repository is shared with.
-    fn held_at_home(&self, identity: &Value) -> Result<bool> {
+    fn held_at_home(&self, rid: Option<&str>, identity: &Value) -> Result<bool> {
         let (_, me) = self.storage()?;
         let private = private(identity);
         let homes: Vec<String> = if private {
@@ -407,7 +409,7 @@ impl Radicle {
                 .filter(|nid| *nid != me)
                 .collect()
         };
-        let status = self.read("rad", &["sync", "-v", "status"])?;
+        let status = self.read("rad", &naming(&["sync", "-v", "status"], rid, &[]))?;
         // A row is the node, its alias where one is known, then its mark: the
         // last mark there is, since an alias can be one.
         let holds = |home: &String| {
@@ -678,7 +680,7 @@ impl Radicle {
             message,
         ];
         self.read("rad", &write)?;
-        Ok(json!({"announced": self.announce()}))
+        Ok(json!({"announced": self.announce(None)}))
     }
 
     /// The repository's storage under `RAD_HOME`, and the ID of the node the
@@ -829,10 +831,7 @@ impl Adapter for Radicle {
     }
 
     fn announce_issue(&self, repository: Option<&str>) -> bool {
-        self.issue_rid(repository).is_ok_and(|rid| {
-            let args = ["sync", &rid, "--announce", "--replicas", "1"];
-            self.run("rad", &args, &[]).is_ok()
-        })
+        self.announce(repository)
     }
 
     fn issue_reference(&self, repository: Option<&str>, id: &str) -> Result<String> {
@@ -879,7 +878,7 @@ impl Adapter for Radicle {
     }
 
     fn announce_refs(&self) -> Result<Value> {
-        Ok(json!({"announced": self.announce()}))
+        Ok(json!({"announced": self.announce(None)}))
     }
 
     /// The home is a private Radicle repository or nothing is pushed. Its
@@ -1071,7 +1070,7 @@ impl Adapter for Radicle {
             self.read("rad", &["patch", "set", &patch_id])?;
             patch_id
         };
-        Ok(json!({"id": patch_id, "revision": head, "announced": self.announce()}))
+        Ok(json!({"id": patch_id, "revision": head, "announced": self.announce(None)}))
     }
 
     fn merge(&self, id: &str, tested: Option<&str>) -> Result<Value> {
@@ -1099,7 +1098,7 @@ impl Adapter for Radicle {
         if merged["status"] != "merged" || merged["merged_commit"] != state["head"] {
             return failed("push succeeded but the forge did not confirm the expected merge");
         }
-        Ok(json!({"merged_commit": merged["merged_commit"], "announced": self.announce()}))
+        Ok(json!({"merged_commit": merged["merged_commit"], "announced": self.announce(None)}))
     }
 
     fn delete(&self, id: &str) -> Result<Value> {
@@ -1108,7 +1107,7 @@ impl Adapter for Radicle {
         }
         self.read("rad", &["patch", "delete", id])?;
         self.push(&["rad", &format!(":refs/heads/patches/{id}")])?;
-        Ok(json!({"announced": self.announce()}))
+        Ok(json!({"announced": self.announce(None)}))
     }
 
     /// Push `r` to the forge. With a lease, replace it even when the push is not
@@ -1129,7 +1128,7 @@ impl Adapter for Radicle {
                 ));
             }
             self.push(&["rad", &format!("{r}:{r}")])?;
-            return Ok(json!({"announced": self.announce()}));
+            return Ok(json!({"announced": self.announce(None)}));
         };
         if !is_full_sha(lease) {
             return failed("a lease must be a full commit SHA");
@@ -1150,7 +1149,7 @@ impl Adapter for Radicle {
         if self.stored(&storage, &stored_ref)?.as_deref() != Some(local.as_str()) {
             return failed("push succeeded but the forge did not confirm the replaced ref");
         }
-        Ok(json!({"announced": self.announce(), "replaced": lease}))
+        Ok(json!({"announced": self.announce(None), "replaced": lease}))
     }
 
     /// Delete `r` from the forge, but only while the forge's storage still
@@ -1188,7 +1187,7 @@ impl Adapter for Radicle {
         if self.stored(&storage, &stored_ref)?.is_some() {
             return failed(format!("push succeeded but the forge still holds {r}"));
         }
-        Ok(json!({"deleted": true, "announced": self.announce()}))
+        Ok(json!({"deleted": true, "announced": self.announce(None)}))
     }
 
     /// The branches of the node's namespace but the default branch and the

@@ -157,11 +157,12 @@ write. `push-home` pushes a repository's `main` to its home, only where Radicle
 reads that home as private, which is how the liaison's notebook is saved ([ADR
 0051](adr/0051-the-liaison-s-notebook-may-have-a-private-home-that-every-save-reaches-and-holds-the-operator-s-card.md)).
 
-There are two adapters. Radicle's serves every verb. GitHub's acts as the
-factory's App, from the settings `.config/weforge/github.toml` under the running
-account's home and the token `weforge-github-token` leaves (its own calls with
-the App's JWT are by `curl`, which the minter's unit and account need). It does
-not yet serve `unread`, and has none of Radicle's own acts.
+There are two adapters. Radicle's serves every verb but `create-repository`.
+GitHub's acts as the factory's App, from the settings
+`.config/weforge/github.toml` under the running account's home and the token
+`weforge-github-token` leaves (its own calls with the App's JWT are by `curl`,
+which the minter's unit and account need). It does not yet serve `unread`, and
+has none of Radicle's own acts.
 
 The pack's `do-work` formula is the gascity pack's with its `prepare-worktree`
 step's prompt replaced. A task blocked on another task of its convoy starts its
@@ -818,7 +819,7 @@ result, and the act says what to send back where the city cannot.
 
 | Package | Contents |
 |---|---|
-| [WeForge skills](../skills/README.md) | `weforge-method.loop`, `weforge-method.ship`, `weforge-method.reshape`, `weforge-method.radicle`, `weforge-method.documentation`, `weforge-method.notebook`, `weforge-method.items`, `weforge-method.leave-note`, `weforge-method.fresh-start`, `weforge-method.handover`, `weforge-method.harnesses`, `weforge-method.derivation`, `weforge-method.packet`, `weforge-method.design-desk` |
+| [WeForge skills](../skills/README.md) | `weforge-method.loop`, `weforge-method.ship`, `weforge-method.reshape`, `weforge-method.radicle`, `weforge-method.forge`, `weforge-method.documentation`, `weforge-method.notebook`, `weforge-method.items`, `weforge-method.leave-note`, `weforge-method.fresh-start`, `weforge-method.handover`, `weforge-method.harnesses`, `weforge-method.derivation`, `weforge-method.packet`, `weforge-method.design-desk` |
 | [Superpowers integration](../methodologies/superpowers/README.md) | The pack `weforge-superpowers`: the continuation formula `superpowers-build-from-convoy` and the check-path shadow, each staged as a contribution to upstream, the task review's context-path shadow, the root-record shadow of three prompts that must write the workflow root, and the worker-role shadow that lets a step write the beads its contract names |
 
 ## Install

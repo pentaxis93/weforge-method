@@ -9,9 +9,8 @@ merge and delivery.
 
 ## Open direction
 
-- **GitHub, what remains:** the pin of a city whose own repository is on GitHub,
-  and a new repository from a machine with an outbound check. The adapter below
-  is proven on a real repository before support ships.
+- **GitHub, what remains:** a new repository from a machine with an outbound
+  check. The adapter below is proven on a real repository before support ships.
 - **Decision framing:** a WeForge skill for presenting a decision: the decision,
   each option with its trade-offs, and the recommended option with its reason.
 - **First release:** `v0.1.0`, versioned as [ADR 0002](adr/0002-release-with-semantic-versioning.md)
@@ -55,8 +54,9 @@ merge and delivery.
 - A GitHub adapter of the forge contract, built and not yet proven against
   GitHub: a project that names GitHub is proposed, checked, waited for, reviewed
   and merged as a pull request by the factory's own App, registered with
-  `weforge-github-register` and given its tokens by `weforge-github-token`, and
-  its issues are read, taken up and closed.
+  `weforge-github-register` and given its tokens by `weforge-github-token`, its
+  issues are read, taken up and closed, a repository is created in the owner's
+  account, and `weforge-pin` moves the pin of a city whose repository is there.
 - One path to a project's forge: the pack's skills and fragments deliver a
   hand's work and work a project's issues by one text on either forge, and a
   test fails on any command that reaches a forge past `weforge-forge`.

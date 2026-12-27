@@ -24,7 +24,7 @@ forges itself would be a second path to a forge.
 
 ## Decision
 
-Every forge operation of the loop goes through `weforge-forge`, which reads the
+Every forge operation of the pack goes through `weforge-forge`, which reads the
 forge from the project's `.weforge/config.toml` at the top of the working tree
 it is given. A file without a forge name, and a project without the file, is on
 Radicle; a file that cannot be understood is an error. `--forge` overrides the
@@ -38,9 +38,15 @@ credential: not a person's `gh` login, not their git configuration, and no
 token of the session's environment. It reaches GitHub by `gh api` and by git
 over HTTPS alone. It writes only where the App is installed.
 
-The skills for a hand's own delivery and for issues are what still reaches
-Radicle directly, until the change's later part brings them through the
-contract.
+The skills go by the same path, and [a test](../../tests/one_path.rs) holds
+them to it. It fails on a command in the pack that reaches a forge some other
+way: a `rad` or `gh` command, or git's `push`, `fetch`, `pull`, `clone`,
+`ls-remote`, `remote add` or `remote set-url`. The radicle skill alone keeps
+commands that inspect a repository. What only Radicle has is a verb of its
+adapter: the newest revision of a patch from outside, the announcement of a
+repository again, and the push to the private repository that is home to the
+liaison's notebook ([ADR
+0051](0051-the-liaison-s-notebook-may-have-a-private-home-that-every-save-reaches-and-holds-the-operator-s-card.md)).
 
 ## Consequences
 
@@ -53,6 +59,4 @@ its timer and the settings, which the host declares. The key is read by the mint
 account alone; where the workers' account can become administrator, it can read
 the key.
 
-Until the skills are rewritten, a project on GitHub is delivered by the
-dispatched loop and by the Mayor's merge of a hand's branch, and has no issue
-verbs.
+A skill that needs a forge act the contract lacks needs the verb first.

@@ -3368,3 +3368,152 @@ fn radicle_rejects_wrong_resolution_id() {
     assert_eq!(result.status, 1, "{answer}");
     assert!(answer["error"].as_str().unwrap().contains("full issue ID"));
 }
+
+#[test]
+fn newest_brings_the_newest_revision_whoever_published_it() {
+    // The head is the owner's revision; a stranger published a newer one.
+    let mut f = Forge::new();
+    f.owners(&[OWNER]);
+    f.object_answer(Some(touched_object()));
+    f.env.insert("RAD_HOME".into(), "/rad-home".into());
+    f.answer(
+        "git",
+        &v!["config", "--get", "remote.rad.pushurl"],
+        &format!("rad://z2LuffJQq988nTwt4xePkdaD8kpYE/{NID}\n"),
+    );
+    let ours = format!("refs/weforge/proposals/{PATCH}/newest");
+    let fetch = vv!["fetch", "--no-tags", STORAGE, format!("+{REVISION}:{ours}")];
+    f.answer("git", &fetch, "");
+    // The patch is read once for the state and once for the newest revision.
+    f.object_answer(Some(touched_object()));
+    let (result, payload) = run_args(&mut f, &["state", PATCH, "--newest"]);
+    assert_eq!(result.status, 0, "{payload} {}", result.stderr);
+    assert_eq!(payload["head"], HEAD);
+    assert_eq!(
+        payload["newest"],
+        json!({"head": REVISION, "publisher": STRANGER, "fetched": ours})
+    );
+    assert!(f.git_calls().contains(&json!(fetch)));
+}
+
+#[test]
+fn newest_is_radicle_s_order_and_not_the_claimed_time() {
+    // The stranger's revision claims the earliest time, and a redacted one
+    // ends the timeline.
+    let (theirs, redacted) = ("c".repeat(40), "d".repeat(40));
+    let mut object = patch_object();
+    object["revisions"] = json!({
+        PATCH: revision_by(PATCH, AUTHOR, OLD),
+        theirs.as_str(): revision_by(&theirs, STRANGER, REVISION),
+        redacted.as_str(): null,
+    });
+    object["revisions"][theirs.as_str()]["timestamp"] = json!(1);
+    object["timeline"] = json!([PATCH, theirs, redacted]);
+    let mut f = Forge::new();
+    f.env.insert("RAD_HOME".into(), "/rad-home".into());
+    f.object_answer(Some(object.clone()));
+    f.object_answer(Some(object));
+    f.answer(
+        "git",
+        &v!["config", "--get", "remote.rad.pushurl"],
+        &format!("rad://z2LuffJQq988nTwt4xePkdaD8kpYE/{NID}\n"),
+    );
+    let fetch = vv![
+        "fetch",
+        "--no-tags",
+        STORAGE,
+        format!("+{REVISION}:refs/weforge/proposals/{PATCH}/newest")
+    ];
+    f.answer("git", &fetch, "");
+    let (result, payload) = run_args(&mut f, &["state", PATCH, "--newest"]);
+    assert_eq!(result.status, 0, "{payload} {}", result.stderr);
+    assert_eq!(payload["newest"]["head"], REVISION);
+}
+
+#[test]
+fn newest_fetches_nothing_of_a_patch_with_no_revision_to_read() {
+    for revisions in [json!({}), json!({PATCH: null})] {
+        let mut object = patch_object();
+        object["revisions"] = revisions;
+        object["timeline"] = json!([PATCH]);
+        let mut f = Forge::new();
+        f.object_answer(Some(object));
+        let (result, payload) = run_args(&mut f, &["state", PATCH, "--newest"]);
+        assert_ne!(result.status, 0, "{payload}");
+        assert!(payload.get("newest").is_none(), "{payload}");
+        assert!(f.git_calls().iter().all(|call| call[0] != "fetch"));
+    }
+}
+
+#[test]
+fn announce_says_whether_the_home_holds_the_refs() {
+    for (code, held) in [(0, true), (1, false)] {
+        let mut f = Forge::new();
+        f.env.insert("RAD_HOME".into(), "/rad-home".into());
+        f.announce_answer(code);
+        let (result, payload) = run_args(&mut f, &["announce"]);
+        assert_eq!(result.status, 0, "{}", result.stderr);
+        assert_eq!(payload, json!({"announced": held}));
+        assert!(f.pushes().is_empty());
+    }
+}
+
+/// A repository whose `main` tracks `keep`, at `url` for fetching and pushing,
+/// which Radicle reads as `visibility`.
+fn homed(url: &str, visibility: &str) -> Forge {
+    let mut f = Forge::new();
+    f.answer("git", &v!["config", "branch.main.remote"], "keep\n");
+    f.answer("git", &v!["remote", "get-url", "--all", "keep"], url);
+    f.answer(
+        "git",
+        &v!["remote", "get-url", "--push", "--all", "keep"],
+        url,
+    );
+    for _ in 0..2 {
+        f.answer(
+            "rad",
+            &v!["inspect", "--visibility", "rad:z3Home"],
+            visibility,
+        );
+    }
+    f
+}
+
+#[test]
+fn push_home_pushes_main_to_a_private_radicle_home() {
+    for (args, push) in [
+        (&["push-home"][..], json!(["push", "-q", "keep", "main"])),
+        (
+            &["push-home", "--replace"][..],
+            json!(["push", "-q", "--force", "keep", "main"]),
+        ),
+    ] {
+        let mut f = homed("rad://z3Home/z6MkNode\n", "private\n");
+        let pushed: Vec<String> = serde_json::from_value(push.clone()).unwrap();
+        f.answer("git", &pushed, "");
+        let (result, payload) = run_args(&mut f, args);
+        assert_eq!(result.status, 0, "{payload} {}", result.stderr);
+        assert_eq!(payload, json!({"home": "keep"}));
+        assert_eq!(f.pushes(), [push]);
+    }
+}
+
+#[test]
+fn push_home_pushes_nothing_to_any_other_home() {
+    for (url, visibility, says) in [
+        ("rad://z3Home\n", "public\n", "not private"),
+        ("rad://z3Home\n", "", "not private"),
+        (
+            "https://example.invalid/notes.git\n",
+            "private\n",
+            "not a Radicle repository",
+        ),
+    ] {
+        let mut f = homed(url, visibility);
+        let (result, payload) = run_args(&mut f, &["push-home"]);
+        assert_eq!(result.status, 1, "{payload}");
+        let message = payload["error"].as_str().unwrap();
+        assert!(message.contains(says), "{message}");
+        assert!(f.pushes().is_empty());
+    }
+}

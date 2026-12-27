@@ -9,9 +9,9 @@ merge and delivery.
 
 ## Open direction
 
-- **GitHub, the next part:** reviews and issues through the forge contract, the
-  skills made one text for both forges, and a test that there is one path to a
-  forge. The adapter below is proven on a real repository before support ships.
+- **GitHub, what remains:** a new repository made through the forge contract,
+  and the pin of a city whose own repository is on GitHub. The adapter below is
+  proven on a real repository before support ships.
 - **Decision framing:** a WeForge skill for presenting a decision: the decision,
   each option with its trade-offs, and the recommended option with its reason.
 - **First release:** `v0.1.0`, versioned as [ADR 0002](adr/0002-release-with-semantic-versioning.md)
@@ -53,9 +53,13 @@ merge and delivery.
   ([README](../README.md#a-persons-own-pack),
   [ADR 0028](adr/0028-a-person-s-own-pack-is-served-at-named-templates-and-strategy-hooks-and-the-factory-interprets-none-of-it.md)).
 - A GitHub adapter of the forge contract, built and not yet proven against
-  GitHub: a project that names GitHub is proposed, checked, waited for and
-  merged as a pull request by the factory's own App, registered with
-  `weforge-github-register` and given its tokens by `weforge-github-token`.
+  GitHub: a project that names GitHub is proposed, checked, waited for, reviewed
+  and merged as a pull request by the factory's own App, registered with
+  `weforge-github-register` and given its tokens by `weforge-github-token`, and
+  its issues are read, taken up and closed.
+- One path to a project's forge: the pack's skills and fragments deliver a
+  hand's work and work a project's issues by one text on either forge, and a
+  test fails on any command that reaches a forge past `weforge-forge`.
 - The WeForge pack, which imports nothing and which a city imports as
   `weforge-method`, by path through a `factory` link or by a pin in
   `packs.lock`: a `publish` formula, a `bridge` order,
@@ -233,7 +237,7 @@ merge and delivery.
   lists the node's branches but the default branch and the patches' heads. The
   close is their caller.
 - The pack's skills, found under the import name: `weforge-method.ship`,
-  `weforge-method.reshape`, `weforge-method.radicle`,
+  `weforge-method.reshape`, `weforge-method.forge`, `weforge-method.radicle`,
   `weforge-method.documentation`, `weforge-method.notebook`,
   `weforge-method.items`, `weforge-method.leave-note`,
   `weforge-method.fresh-start`, `weforge-method.handover`,
@@ -265,7 +269,7 @@ merge and delivery.
 - Issues and beads: where a planning store is provided, the work that answers
   an issue is a bead naming the issue as its external reference, one comment
   on the issue says it is taken up, and the merge resolves it, as the
-  `weforge-method.radicle` skill describes. A feature's slug, as the skill
+  `weforge-method.forge` skill describes. A feature's slug, as the skill
   `weforge-method.loop` defines it, names its branch, worktree, spec, plan and
   issues.
 - Delivery by the flake: WeForge's city pins the pack in `packs.lock` and takes

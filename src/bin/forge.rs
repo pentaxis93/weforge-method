@@ -116,6 +116,21 @@ enum Verb {
             default_missing_value = "300s"
         )]
         wait: Option<String>,
+        /// Also bring the newest revision, whoever published it, into the
+        /// repository as `refs/weforge/proposals/<id>/newest`, answered in
+        /// `newest` with its publisher.
+        #[arg(long)]
+        newest: bool,
+    },
+    /// Announce the repository's refs again, and say whether its home holds
+    /// them.
+    Announce,
+    /// Push the repository's `main` to its home, the remote `main` tracks, only
+    /// where every address of it is a private Radicle repository.
+    PushHome {
+        /// Replace the home's `main`, as after its whole history was rewritten.
+        #[arg(long)]
+        replace: bool,
     },
     /// Record the factory's review of the patch at its head, as the review's record.
     Review {
@@ -274,7 +289,17 @@ fn execute(cli: &Cli) -> Result<Value, ForgeError> {
         Verb::DeleteRef { r#ref, lease } => adapter.delete_ref(r#ref, lease),
         Verb::Branches => adapter.branches(),
         Verb::DefaultBranch => adapter.default_branch(),
-        Verb::State { id, fetch, .. } => forge::state_waiting(adapter.as_ref(), id, wait, *fetch),
+        Verb::State {
+            id, fetch, newest, ..
+        } => {
+            let mut state = forge::state_waiting(adapter.as_ref(), id, wait, *fetch)?;
+            if *newest {
+                state["newest"] = adapter.newest(id)?;
+            }
+            Ok(state)
+        }
+        Verb::Announce => adapter.announce_refs(),
+        Verb::PushHome { replace } => adapter.push_home(*replace),
         Verb::Review {
             id,
             head,

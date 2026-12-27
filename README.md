@@ -27,8 +27,13 @@ factory.
 We call a running installation of Gas City a *city*. A *feature* is one piece
 of intent carried from a brainstorm to merged code. The skill
 [`weforge-method.loop`](skills/loop/SKILL.md) says how the work runs: the
-phases, who closes what, and how work is found and filed. We keep our code,
-issues, patches, and reviews on Radicle, a peer-to-peer Git forge.
+phases, who closes what, and how work is found and filed.
+
+A project lives on one forge, GitHub or Radicle, a peer-to-peer Git forge, and
+the factory reaches both through the same commands. An issue on either can
+start a change: hand it to the factory, which says on the issue that it has
+taken it up and closes it once the change has merged. We keep our own code,
+issues, patches and reviews on Radicle.
 
 In our city, a person or an agent acting on their behalf approves a design
 and an implementation plan. The coordinating agent then runs a command to
@@ -318,6 +323,11 @@ the App is installed on. Tried on a public repository outside that list, GitHub
 refused the App a push, a pull request and a comment on a closed pull request,
 and let it open an issue. The factory's commits name the App's bot, so they no
 longer count toward your own account's activity.
+
+The App cannot approve its own pull request. A repository rule that requires an
+approval is therefore one you can raise to keep each merge in your hands: the
+factory stops at it and reports, and the approval has to be yours or another
+reviewer's. GitHub support is built and not yet proven on a real repository.
 
 ## Source
 

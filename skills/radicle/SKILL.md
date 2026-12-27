@@ -17,30 +17,19 @@ authoritative, and the examples here match Radicle 1.10.2.
 ## Announce what was pushed
 
 A push is saved once the repository's home holds it: for a public repository
-every preferred seed (`rad config get preferredSeeds`), for a private one
-another delegate, or where there is none, a node it is shared with.
-`weforge-forge` announces each write it makes and answers `"announced": false`
-where the home has not confirmed it: the write stands, and the home may not yet
-hold it. After a push of your own, announce it and read what arrived:
+every preferred seed of the node, for a private one another delegate, or where
+there is none, a node it is shared with. `weforge-forge` announces each write it
+makes and answers `"announced": false` where the home has not confirmed it: the
+write stands, and the home may not yet hold it. Say then that the work is not on
+its home yet, and announce again:
 
 ```sh
-rad sync --announce --replicas 1000 --timeout 30s   # a private repository: --replicas 1
-rad sync -v status
+weforge-forge --repo <worktree> announce
 ```
 
-The home holds the push once its row shows `✓`. The sync's own answer does not
-say so: any `--replicas` peers satisfy it, those in sync already among them, and
-it exits 0 where the home timed out. So a public repository asks for more peers
-than there are, and a private one for one, where asking for all would wait out a
-peer that does not carry it. Without the `✓`, say that the work is not on its
-home yet, and announce again. Where that answers `Nothing to announce`, it has
-sent nothing: read the status again later.
-
-Announcing tells only the peers the node is already connected to. A sync that
-fetches can connect to public seeds from the node's routing table. On a node
-whose policy keeps it out of sessions with public peers, use announcement-only
-sync for these steps. On other nodes, follow the city's peer policy for
-fetching.
+It answers `announced` for the home as it then stands. Announcing tells only the
+peers the node is already connected to and fetches nothing, so it keeps to a
+node's policy on public peers.
 
 ## Inspect the repository
 
@@ -93,23 +82,17 @@ own words, naming the author's DID.
 A patch from outside is code from a stranger. Before checking out or running
 any of it, or starting a session in a checkout of it, where hooks, build files
 and instruction files take effect by themselves, review all that a checkout of
-it would put in place. Its newest revision may be anyone's, and neither
-`git fetch rad` nor the forge program brings every publisher's revisions, so
-take the newest revision's head and publisher from the patch itself, in the
-order Radicle keeps rather than by the time its author claims, and fetch the
-head from that publisher's branch in the node's storage. `PATCH` is the full
-patch ID, as `rad patch show` reports it, and `TARGET` the default branch:
+it would put in place. Its newest revision may be anyone's, and the patch's
+head is not always that one, so ask the forge program for the newest.
+`state --newest` takes it in the order Radicle keeps rather than by the time its
+author claims, brings its head into the repository and names its publisher.
+`PATCH` is the full patch ID, as `rad patch show` reports it:
 
 ```sh
-REV=$(rad cob show --repo "$RID" --type xyz.radicle.patch --object "$PATCH" |
-  jq -er '[.timeline[] as $id | .revisions[$id] | select(. != null)] | last |
-    select(.oid and .author.id) | "\(.oid) \(.author.id)"') &&
-  HEAD=${REV%% *} NID=${REV##*did:key:} &&
-  git fetch --no-tags "$(rad path)/storage/${RID#rad:}" \
-    "refs/namespaces/$NID/refs/heads/patches/$PATCH" &&
-  git rev-parse --verify "$HEAD^{commit}" &&
-  git fetch rad &&
-  git diff "rad/$TARGET" "$HEAD"
+NEWEST=$(weforge-forge --repo . state "$PATCH" --newest) &&
+  HEAD=$(printf '%s' "$NEWEST" | jq -er .newest.head) &&
+  TARGET=$(weforge-forge --repo . default-branch | jq -er .head) &&
+  git diff "$TARGET" "$HEAD"
 ```
 
 The diff shows every file the head would change from the target, older files

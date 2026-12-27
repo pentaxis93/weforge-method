@@ -1886,6 +1886,18 @@ impl Adapter for GitHub {
     fn unread(&self, _id: &str, _head: &str, _to: &str) -> Result<Value> {
         unbuilt("unread")
     }
+
+    fn newest(&self, _id: &str) -> Result<Value> {
+        failed("state --newest is Radicle's")
+    }
+
+    fn announce_refs(&self) -> Result<Value> {
+        failed("announce is Radicle's")
+    }
+
+    fn push_home(&self, _replace: bool) -> Result<Value> {
+        failed("push-home is Radicle's")
+    }
 }
 
 #[cfg(test)]

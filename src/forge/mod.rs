@@ -271,6 +271,14 @@ pub trait Adapter {
     ) -> Result<(String, String)>;
     fn default_branch(&self) -> Result<Value>;
     fn state(&self, id: &str, fetch: bool) -> Result<Value>;
+    /// The proposal's newest revision, whoever published it, brought into the
+    /// repository.
+    fn newest(&self, id: &str) -> Result<Value>;
+    /// Announce the repository's refs again; whether its home then holds them.
+    fn announce_refs(&self) -> Result<Value>;
+    /// Push the repository's `main` to its private home, replacing what the
+    /// home holds where `replace` is set.
+    fn push_home(&self, replace: bool) -> Result<Value>;
     fn propose(&self, proposal: &Proposal) -> Result<Value>;
     fn merge(&self, id: &str, head: Option<&str>) -> Result<Value>;
     fn delete(&self, id: &str) -> Result<Value>;

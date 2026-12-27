@@ -112,30 +112,52 @@ program, so they fail there. The pack's orders, commands and gate call the
 programs by name, found on `PATH`; `WEFORGE_FORGE_CMD` names the program the
 bridge and the merged check run in place of `weforge-forge`, and is for tests.
 
-Every forge operation of the loop goes through `weforge-forge`
-([ADR 0054](adr/0054-every-forge-operation-goes-through-the-forge-contract-to-the-forge-a-project-names.md)). The forge is the one the project's
-`.weforge/config.toml` names under `[forge]`, `radicle` or `github`, and Radicle
-where it names none; `--forge <name>` overrides the file for a test. The one
-exception is that the skills for a hand's own delivery and for issues still
-reach Radicle directly.
+Every forge operation of the pack goes through `weforge-forge`
+([ADR 0054](adr/0054-every-forge-operation-goes-through-the-forge-contract-to-the-forge-a-project-names.md)).
+The forge is the one the project's `.weforge/config.toml` names under `[forge]`,
+`radicle` or `github`, and Radicle where it names none; `--forge <name>`
+overrides the file for a test. [The one-path test](../tests/one_path.rs) holds
+the pack to it: a `rad` or `gh` command, or a git command that reaches a remote,
+fails the check wherever a skill, prompt, command, formula, order, fragment,
+asset or doctor check gives it. The radicle skill alone keeps commands that
+inspect a repository.
 
-The contract's verbs are `default-branch`, `state`, `propose`, `merge`,
-`delete`, `push-ref`, `delete-ref`, `branches`, `review`, `reviews` and
-`unread`. `state` reports the proposal's `base`, `title` and `description`, and
-on GitHub its branch and its checks in `ci`, which `--wait` waits for; `merge
---head` holds the merge to the tested head and refuses unfinished or failed
-checks. On Radicle `merge` also refuses `unreviewed` unless a review that
-counts accepted the work it would bring, and none rejected it ([ADR
+The contract's verbs are these. For a proposal: `default-branch`, `state`,
+`propose`, `review`, `reviews`, `merge`, `delete` and `unread`. For refs:
+`push-ref`, `delete-ref` and `branches`. For a project's issues: `issues`,
+`issue`, `open-issue`, `take-up-issue` and `close-issue`. For what only Radicle
+has: `announce` and `push-home`.
+
+`state` reports the proposal's `base`, `title` and `description`, and on GitHub
+its branch and its checks in `ci`, which `--wait` waits for. `merge --head`
+holds the merge to the tested head and refuses unfinished or failed checks. On
+Radicle `merge` also refuses `unreviewed` unless a review that counts accepted
+the work it would bring, and none rejected it ([ADR
 0069](adr/0069-the-forge-program-merges-only-reviewed-work.md)). `unread`
 records that a program made a proposal's change and no session read it, for the
 pin's move. `delete-ref` deletes one ref, only while the forge still holds the
 commit the caller leases, and `branches` lists the factory's branches but the
 default branch: on Radicle the node's, without the patches' heads, and on
-GitHub those the App made. There are two adapters. Radicle's serves every verb.
-GitHub's acts as the factory's App, from the settings
-`.config/weforge/github.toml` under the running account's home and the token
-`weforge-github-token` leaves (its own calls with the App's JWT are by `curl`,
-which the minter's unit and account need), and does not yet serve `unread`.
+GitHub those the App made.
+
+`issues` lists a project's issues and `issue` reads one, in one shape on either
+forge, saying whether its author has authority over the repository. The other
+three open an issue, mark it taken up and close it, each writing only what is
+missing, so that an interrupted act is finished by running it again. The
+[forge skill](../skills/forge/SKILL.md) gives each verb's arguments.
+
+Three acts are Radicle's alone. `state --newest` also brings in a patch's newest
+revision, whoever published it, for the review of a patch from outside.
+`announce` announces a repository again where its home has not confirmed a
+write. `push-home` pushes a repository's `main` to its home, only where Radicle
+reads that home as private, which is how the liaison's notebook is saved ([ADR
+0051](adr/0051-the-liaison-s-notebook-may-have-a-private-home-that-every-save-reaches-and-holds-the-operator-s-card.md)).
+
+There are two adapters. Radicle's serves every verb. GitHub's acts as the
+factory's App, from the settings `.config/weforge/github.toml` under the running
+account's home and the token `weforge-github-token` leaves (its own calls with
+the App's JWT are by `curl`, which the minter's unit and account need). It does
+not yet serve `unread`, and has none of Radicle's own acts.
 
 The pack's `do-work` formula is the gascity pack's with its `prepare-worktree`
 step's prompt replaced. A task blocked on another task of its convoy starts its

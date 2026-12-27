@@ -12,6 +12,7 @@ use std::collections::HashMap;
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use regex::Regex;
 use serde_json::{Value, json};
@@ -531,16 +532,16 @@ impl Radicle {
     }
 
     /// Bring the head of proposal `id` into the repository as
-    /// `refs/weforge/proposals/<id>/head`. It is fetched by its own ID from the
-    /// node's storage, which holds it even where its author's patch branch has
-    /// since moved past or replaced it.
-    fn fetch_head(&self, id: &str, head: &str) -> Result<String> {
+    /// `refs/weforge/proposals/<id>/<name>`. It is fetched by its own ID from
+    /// the node's storage, which holds it even where its author's patch branch
+    /// has since moved past or replaced it.
+    fn fetch_head(&self, id: &str, head: &str, name: &str) -> Result<String> {
         // Git reads an empty source as `HEAD`.
         if !is_full_sha(head) {
             return failed(format!("the head is no full commit: {head}"));
         }
         let (storage, _) = self.storage()?;
-        let ours = format!("refs/weforge/proposals/{id}/head");
+        let ours = format!("refs/weforge/proposals/{id}/{name}");
         let refspec = format!("+{head}:{ours}");
         fetch_retrying_ref_lock(&ours, || {
             self.read("git", &["fetch", "--no-tags", &storage, &refspec])
@@ -844,9 +845,94 @@ impl Adapter for Radicle {
         let mut state = self.state_of(&self.patch(id)?)?;
         if fetch {
             let head = state["head"].as_str().unwrap_or_default();
-            state["fetched"] = json!(self.fetch_head(id, head)?);
+            state["fetched"] = json!(self.fetch_head(id, head, "head")?);
         }
         Ok(state)
+    }
+
+    fn newest(&self, id: &str) -> Result<Value> {
+        let patch = self.patch(id)?;
+        // Newest in the timeline's order, not by the time its author claims.
+        let Some(&(_, revision)) = in_order(&patch)?.last() else {
+            return failed("patch has no revision");
+        };
+        let Some(publisher) = did_of(field(revision, "author")?) else {
+            return failed("the newest revision names no publisher");
+        };
+        let head = field(revision, "oid")?.as_str().unwrap_or_default();
+        let fetched = self.fetch_head(id, head, "newest")?;
+        Ok(json!({"head": head, "publisher": publisher, "fetched": fetched}))
+    }
+
+    fn announce_refs(&self) -> Result<Value> {
+        Ok(json!({"announced": self.announce()}))
+    }
+
+    /// The home is a private Radicle repository or nothing is pushed. Its
+    /// addresses are read as git will use them, after any rewrite of a URL that
+    /// a git config sets, so that no rewrite carries a push past the check.
+    fn push_home(&self, replace: bool) -> Result<Value> {
+        let tracked = self.run("git", &["config", "branch.main.remote"], &[1])?;
+        let home = tracked.stdout.trim();
+        if home.is_empty() {
+            if !self.read("git", &["remote"])?.is_empty() {
+                return failed(
+                    "the repository has a remote and main tracks none, so it has no home to push to",
+                );
+            }
+            return Ok(json!({"home": null}));
+        }
+        let mut urls = Vec::new();
+        for push in [&[][..], &["--push"]] {
+            let args = [&["remote", "get-url"][..], push, &["--all", home]].concat();
+            let listed = self.read("git", &args).or_else(|error| {
+                failed(format!(
+                    "the addresses of the home {home} cannot be read: {error}"
+                ))
+            })?;
+            urls.extend(listed.lines().map(str::to_string));
+        }
+        if urls.is_empty() {
+            return failed(format!("the addresses of the home {home} cannot be read"));
+        }
+        for url in urls {
+            let Some(rid) = url
+                .strip_prefix("rad://")
+                .and_then(|rest| rest.split('/').next())
+                .filter(|rid| rid.starts_with('z') && is_plain(rid))
+            else {
+                return failed(format!(
+                    "the home {home} is at {url}, which is not a Radicle repository; push nothing to it"
+                ));
+            };
+            let rid = format!("rad:{rid}");
+            let seen = self.read("rad", &["inspect", "--visibility", &rid]);
+            let seen = seen.unwrap_or_default();
+            if seen != "private" {
+                let seen = if seen.is_empty() { "nothing" } else { &seen };
+                return failed(format!(
+                    "Radicle reads {rid} as '{seen}', not private; push nothing to it"
+                ));
+            }
+        }
+        let force: &[&str] = if replace { &["--force"] } else { &[] };
+        let args: Vec<OsString> = [&["push", "-q"][..], force, &[home, "main"]]
+            .concat()
+            .iter()
+            .map(OsString::from)
+            .collect();
+        // git-remote-rad announces as it pushes, which a slow seed can stall.
+        process::run_bounded(
+            "git".as_ref(),
+            &args,
+            &self.repo,
+            &self.env,
+            &[],
+            None,
+            Duration::from_secs(120),
+        )
+        .or_else(|error| failed(format!("the push to the home {home} failed: {error}")))?;
+        Ok(json!({"home": home}))
     }
 
     fn propose(&self, proposal: &Proposal) -> Result<Value> {

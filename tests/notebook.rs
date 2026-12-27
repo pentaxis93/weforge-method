@@ -165,7 +165,23 @@ impl Case {
         }
         // The host's own global ignore file, as Babbie's holds `*.log`.
         fs::write(tmp.path().join("home/.config/git/ignore"), "*.log\n").unwrap();
+        // The forge program the skill's blocks save through.
+        fs::create_dir(tmp.path().join("bin")).unwrap();
+        symlink(
+            env!("CARGO_BIN_EXE_weforge-forge"),
+            tmp.path().join("bin/weforge-forge"),
+        )
+        .unwrap();
         Case { tmp }
+    }
+
+    /// The `PATH` of a case: the forge program's build, then the host's.
+    fn search_path(&self) -> String {
+        format!(
+            "{}:{}",
+            self.path("bin").display(),
+            std::env::var("PATH").unwrap_or_default()
+        )
     }
 
     fn path(&self, relative: &str) -> PathBuf {
@@ -191,7 +207,7 @@ impl Case {
     /// The cleared environment of a case, with the dates of the next commit.
     fn env(&self, date: &str) -> BTreeMap<String, String> {
         let mut env = BTreeMap::new();
-        env.insert("PATH".into(), std::env::var("PATH").unwrap_or_default());
+        env.insert("PATH".into(), self.search_path());
         env.insert("HOME".into(), self.path("home").display().to_string());
         env.insert("GIT_CONFIG_NOSYSTEM".into(), "1".into());
         env.insert("GC_CITY_PATH".into(), self.city().display().to_string());
@@ -347,11 +363,7 @@ fn shim(case: &Case, name: &str, body: &str) -> String {
     let dir = case.path("shim");
     fs::create_dir_all(&dir).unwrap();
     support::stand_in(&dir.join(name), &format!("#!/bin/sh\n{body}\n"));
-    format!(
-        "{}:{}",
-        dir.display(),
-        std::env::var("PATH").unwrap_or_default()
-    )
+    format!("{}:{}", dir.display(), case.search_path())
 }
 
 /// A notebook that has been through one forgetting, with a later commit and a
@@ -975,7 +987,7 @@ fn step_five() -> String {
     let blocks = sh_blocks(&section(&skill(), "Forgetting"));
     blocks
         .into_iter()
-        .find(|block| block.contains("push -q --force"))
+        .find(|block| block.contains("push-home --replace"))
         .expect("the forgetting must hold the block of step 5")
 }
 

@@ -233,11 +233,12 @@ any place, an earlier conversation's transcript included.
 Write one commit per write, with the message `<name>: <one line of what the note
 now holds>`. The name is what lets the log show which triggers fire and which
 never do. This block saves a write. It checks the index's `city:` line first,
-since a start reads a notebook without it as another city's. Then, where the
-notebook has a home, it checks that every address of the home is a Radicle
-repository's and that Radicle reads that repository as private, and pushes. It
-reads the addresses as git will use them, after any rewrite of a URL that a git
-config sets, so that no rewrite can carry a push past the check:
+since a start reads a notebook without it as another city's. Then
+`weforge-forge push-home` carries the commit to the home, where the notebook has
+one. It pushes only where every address of the home is a Radicle repository's
+and Radicle reads that repository as private, and it reads the addresses as git
+will use them, after any rewrite of a URL that a git config sets, so that no
+rewrite can carry a push past the check:
 
 ```sh
 notebook="${WEFORGE_LIAISON_NOTEBOOK:-${XDG_STATE_HOME:-$HOME/.local/state}/weforge-method/$(basename "$GC_CITY_PATH")/liaison-notebook}"
@@ -248,35 +249,8 @@ if ! sed '1d;/^---$/,$d' "$notebook/index.md" | grep -qxF "city: $GC_CITY_PATH";
   exit 1
 fi
 git -C "$notebook" add -A && git -C "$notebook" commit -q -m "$name: $holds" || exit 1
-home=$(git -C "$notebook" config branch.main.remote) || home=''
-remotes=$(git -C "$notebook" remote) || { echo "saved here only: the notebook's remotes cannot be read" >&2; exit 1; }
-if [ -z "$home" ]; then
-  if [ -n "$remotes" ]; then
-    echo "saved here only: the notebook has a remote and main tracks none, so it has no home to push to" >&2
-    exit 1
-  fi
-  exit 0
-fi
-urls=$(git -C "$notebook" remote get-url --all "$home" && git -C "$notebook" remote get-url --push --all "$home") || urls=''
-[ -n "$urls" ] || { echo "saved here only: the addresses of the home $home cannot be read" >&2; exit 1; }
-set -f
-IFS='
-'
-for url in $urls; do
-  case "$url" in
-    rad://z*) rid="rad:$(printf '%s' "${url#rad://}" | cut -d/ -f1)" ;;
-    *) echo "saved here only: the home $home is at $url, which is not a Radicle repository; push nothing to it" >&2; exit 1 ;;
-  esac
-  seen=$(rad inspect --visibility "$rid" 2>/dev/null) || seen=''
-  if [ "$seen" != private ]; then
-    echo "saved here only: Radicle reads $rid as '${seen:-nothing}', not private; push nothing to it" >&2
-    exit 1
-  fi
-done
-unset IFS
-set +f
-if ! timeout 120 git -C "$notebook" push -q "$home" main; then
-  echo "saved here only: the push to the home $home failed; the next save carries this commit with its own" >&2
+if ! said=$(weforge-forge --repo "$notebook" push-home); then
+  echo "saved here only: $said" >&2
   exit 1
 fi
 ```
@@ -697,47 +671,24 @@ objects behind for a time. The new repository takes the old one's config, so the
 notebook keeps its home.
 
 Step 5 carries the forgetting to the home. Where the notebook has one, the block
-makes the same check of the home a save makes, and then replaces the home's `main`
-with the one commit by a forced push. Run it after the swap, and again until it
-succeeds: until then the home's `main` holds the earlier history, and every save's
+replaces the home's `main` with the one commit by `push-home --replace`, a forced
+push behind the same check of the home a save makes. Run it after the swap, and
+again until it succeeds: until then the home's `main` holds the earlier history, and every save's
 push is refused, since the notebook's history no longer follows from it.
 
 ```sh
 notebook="${WEFORGE_LIAISON_NOTEBOOK:-${XDG_STATE_HOME:-$HOME/.local/state}/weforge-method/$(basename "$GC_CITY_PATH")/liaison-notebook}"
 prefix=$(git -C "$notebook" rev-parse --show-prefix 2>/dev/null) && [ -z "$prefix" ] || { echo "step 5 stopped: $notebook is not the root of a repository git can read" >&2; exit 1; }
 home=$(git -C "$notebook" config branch.main.remote) || home=''
-remotes=$(git -C "$notebook" remote) || { echo "forgotten here only: the notebook's remotes cannot be read" >&2; exit 1; }
-if [ -z "$home" ]; then
-  if [ -n "$remotes" ]; then
-    echo "forgotten here only: the notebook has a remote and main tracks none" >&2
-    exit 1
-  fi
-  echo "forgotten: the notebook has no home"
-  exit 0
-fi
-urls=$(git -C "$notebook" remote get-url --all "$home" && git -C "$notebook" remote get-url --push --all "$home") || urls=''
-[ -n "$urls" ] || { echo "forgotten here only: the addresses of the home $home cannot be read" >&2; exit 1; }
-set -f
-IFS='
-'
-for url in $urls; do
-  case "$url" in
-    rad://z*) rid="rad:$(printf '%s' "${url#rad://}" | cut -d/ -f1)" ;;
-    *) echo "forgotten here only: the home $home is at $url, which is not a Radicle repository; push nothing to it" >&2; exit 1 ;;
-  esac
-  seen=$(rad inspect --visibility "$rid" 2>/dev/null) || seen=''
-  if [ "$seen" != private ]; then
-    echo "forgotten here only: Radicle reads $rid as '${seen:-nothing}', not private; push nothing to it" >&2
-    exit 1
-  fi
-done
-unset IFS
-set +f
-if ! timeout 120 git -C "$notebook" push -q --force "$home" main; then
-  echo "forgotten here only: the forced push to the home $home failed; run step 5 again" >&2
+if ! said=$(weforge-forge --repo "$notebook" push-home --replace); then
+  echo "forgotten here only: $said" >&2
   exit 1
 fi
-echo "forgotten: the home $home holds the one commit at main"
+if [ -z "$home" ]; then
+  echo "forgotten: the notebook has no home"
+else
+  echo "forgotten: the home $home holds the one commit at main"
+fi
 ```
 
 Then tell the operator that it is done, and what a forgetting reaches and what it

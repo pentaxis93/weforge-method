@@ -668,7 +668,7 @@ impl GitHub {
         };
         Ok(super::issues::Issue {
             id: number.to_string(),
-            reference: format!("{}#{number}", path.strip_prefix("repos/").unwrap_or(path)),
+            reference: format!("{}#{number}", named_in(path)),
             title: value["title"].as_str().unwrap_or_default().to_string(),
             author,
             factory,
@@ -863,8 +863,11 @@ impl GitHub {
         let Some(socket) = self.sender()? else {
             return push(&[], self.address.clone());
         };
-        let repository = format!("{}/{}", self.owner, self.name);
-        let stream = self.hand(&socket, &SenderRequest::Push { repository })?;
+        let repository = self.full_name();
+        let request = SenderRequest::Push {
+            repository: repository.clone(),
+        };
+        let stream = self.hand(&socket, &request)?;
         let descriptor = stream.as_raw_fd();
         if process::inherited(&stream, true).is_err() {
             return failed("the sender's socket could not be handed to git");
@@ -882,19 +885,19 @@ impl GitHub {
             return Err(outbound_check(message));
         }
         if let Some(why) = said(FAILED) {
-            return Err(self.sender_failed(&socket, why));
+            return Err(self.sender_failed(&socket, &repository, why));
         }
         // Git came to no word on the ref, or the sender's git took no pack.
         if error.status == 128 || error.output.contains("(unpacker error)") {
-            return Err(self.sender_failed(&socket, error.output.trim()));
+            return Err(self.sender_failed(&socket, &repository, error.output.trim()));
         }
         Ok(pushed)
     }
 
     /// The error of a sender that failed, or the refusal that explains it:
-    /// that the installation lacks the repository.
-    fn sender_failed(&self, socket: &Path, why: &str) -> ForgeError {
-        match self.require_installed() {
+    /// that the installation lacks `repository`, which the sender was to write.
+    fn sender_failed(&self, socket: &Path, repository: &str, why: &str) -> ForgeError {
+        match self.require_installed_of(repository) {
             Err(absent @ ForgeError::RefusedWith { .. }) => absent,
             _ => ForgeError::Failed(format!("the sender at {}: {why}", socket.display())),
         }
@@ -930,7 +933,7 @@ impl GitHub {
             |rest| rest.split('/').take(2).collect::<Vec<_>>().join("/"),
         );
         let call = SenderRequest::Call {
-            repository,
+            repository: repository.clone(),
             method: request.method.into(),
             path: request.path.clone(),
             fields,
@@ -958,7 +961,7 @@ impl GitHub {
             return Err(outbound_check(message));
         }
         let why = answer["error"].as_str().unwrap_or("it gave no answer");
-        Err(self.sender_failed(socket, why))
+        Err(self.sender_failed(socket, &repository, why))
     }
 
     /// Push, classifying a rejection. The sender pushes under a lease of its
@@ -1476,6 +1479,11 @@ impl GitHub {
     }
 }
 
+/// The `<owner>/<name>` of an API path `repos/<owner>/<name>`.
+fn named_in(path: &str) -> &str {
+    path.strip_prefix("repos/").unwrap_or(path)
+}
+
 /// The project's check refused what the sender was handed.
 fn outbound_check(message: &str) -> ForgeError {
     ForgeError::RefusedWith {
@@ -1550,7 +1558,7 @@ impl Adapter for GitHub {
         // GitHub would let the App open an issue on any public repository, so
         // the installation is asked first and not left to GitHub's refusal.
         let path = self.issue_repository(repository)?;
-        self.require_installed_of(path.trim_start_matches("repos/"))
+        self.require_installed_of(named_in(&path))
     }
 
     fn open_issue(&self, repository: Option<&str>, title: &str, body: &str) -> Result<String> {
@@ -1597,7 +1605,7 @@ impl Adapter for GitHub {
 
     fn issue_reference(&self, repository: Option<&str>, id: &str) -> Result<String> {
         let path = self.issue_repository(repository)?;
-        Ok(format!("{}#{id}", path.trim_start_matches("repos/")))
+        Ok(format!("{}#{id}", named_in(&path)))
     }
 
     fn resolution(

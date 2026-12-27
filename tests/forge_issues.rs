@@ -3,7 +3,10 @@ mod support;
 use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsString;
 use std::fs;
-use std::path::PathBuf;
+use std::io::{BufRead, BufReader, Write as _};
+use std::os::unix::net::UnixListener;
+use std::path::{Path, PathBuf};
+use std::thread::JoinHandle;
 use support::Harness;
 use weforge_method::process::run;
 
@@ -1530,7 +1533,6 @@ fn a_slug_is_checked() {
             for act in [Act::TakeUp, Act::Solve] {
                 let mut args = place.args(act);
                 let at = args.iter().position(|arg| arg == "--slug").unwrap();
-                args[at + 1] = slug.into();
                 // Given as one word, so that `-a` is read as the value.
                 args.splice(at..=at + 1, [format!("--slug={slug}")]);
                 let mut w = place.world(Some(&Thread::open()));
@@ -1549,7 +1551,7 @@ fn a_slug_is_checked() {
 
 #[test]
 fn close_issue_takes_one_of_its_two_forms_and_an_answer_says_something() {
-    for place in PLACES {
+    for github in [true, false] {
         for args in [
             &["close-issue", "7"][..],
             &["close-issue", "7", "--solved", "--slug", SLUG],
@@ -1596,7 +1598,9 @@ fn close_issue_takes_one_of_its_two_forms_and_an_answer_says_something() {
             &["open-issue", "--title", "two\nlines", "--body-file", "body"],
             &["open-issue", "--title", " ", "--body-file", "body"],
         ] {
-            let mut w = place.world(Some(&Thread::open()));
+            let mut w = World::new(github);
+            fs::write(w.repo.join("body"), BODY).unwrap();
+            fs::write(w.repo.join("reason"), REASON).unwrap();
             fs::write(w.repo.join("blank"), " \n").unwrap();
             let (status, answer) = w.exec(args);
             assert_eq!(status, 1, "{args:?}: {answer}");
@@ -1636,35 +1640,116 @@ fn a_failed_announcement_is_said_and_made_again_on_a_rerun() {
     }
 }
 
+/// Point `w` at a sender that answers one call with `answer`, and give the
+/// thread that returns the line it was asked.
+fn sender(w: &mut World, dir: &Path, answer: serde_json::Value) -> JoinHandle<String> {
+    let listener = UnixListener::bind(dir.join("socket")).unwrap();
+    let file = dir.join("sender");
+    fs::write(&file, format!("{}\n", dir.display())).unwrap();
+    w.env
+        .insert("WEFORGE_GITHUB_SEND".into(), file.display().to_string());
+    std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut line = String::new();
+        BufReader::new(&stream).read_line(&mut line).unwrap();
+        writeln!(stream, "{answer}").unwrap();
+        line
+    })
+}
+
 /// On a machine with a sender, a write names to it the repository written,
 /// which `--in` may make another than the checkout's.
 #[test]
 fn a_write_in_another_repository_names_it_to_the_sender() {
-    use std::io::{BufRead, BufReader, Write as _};
-    use std::os::unix::net::UnixListener;
-
     let place = Place {
         github: true,
         other: true,
     };
     let mut w = place.world(None);
     let dir = tempfile::tempdir().unwrap();
-    let listener = UnixListener::bind(dir.path().join("socket")).unwrap();
-    let file = dir.path().join("sender");
-    fs::write(&file, format!("{}\n", dir.path().display())).unwrap();
-    w.env
-        .insert("WEFORGE_GITHUB_SEND".into(), file.display().to_string());
-    let sender = std::thread::spawn(move || {
-        let (mut stream, _) = listener.accept().unwrap();
-        let mut line = String::new();
-        BufReader::new(&stream).read_line(&mut line).unwrap();
-        let answer = json!({"status":0,"stdout":"{\"number\":7}","stderr":""});
-        writeln!(stream, "{answer}").unwrap();
-        line
-    });
+    let answer = json!({"status":0,"stdout":"{\"number\":7}","stderr":""});
+    let sender = sender(&mut w, dir.path(), answer);
     assert_eq!(w.act(place, Act::Open), done(place, Act::Open));
     assert!(w.written().is_empty());
     let asked: serde_json::Value = serde_json::from_str(&sender.join().unwrap()).unwrap();
     assert_eq!(asked["call"]["repository"], OTHER);
     assert_eq!(asked["call"]["path"], format!("repos/{OTHER}/issues"));
+}
+
+/// A sender's failure is explained by the installation of the repository
+/// written, not of the checkout's.
+#[test]
+fn a_senders_failure_is_judged_by_the_repository_written() {
+    let place = Place {
+        github: true,
+        other: true,
+    };
+    let mut w = World::new(true);
+    fs::write(w.repo.join("body"), BODY).unwrap();
+    // The installation is read before the act and again after the failure.
+    for _ in 0..2 {
+        w.pages(
+            "installation/repositories",
+            &json!([{"repositories":[{"full_name": OTHER}]}]),
+        );
+    }
+    w.pages(
+        &format!("{}/issues?state=open&per_page=100", place.api()),
+        &json!([[]]),
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let sender = sender(&mut w, dir.path(), json!({"error": "no check"}));
+    let (status, answer) = w.act(place, Act::Open);
+    sender.join().unwrap();
+    assert_eq!(status, 1, "{answer}");
+    assert!(
+        answer["error"].as_str().unwrap().ends_with(": no check"),
+        "{answer}"
+    );
+}
+
+#[test]
+fn an_owner_named_repos_keeps_its_name() {
+    let mut w = World::new(true);
+    w.pages(
+        "installation/repositories",
+        &json!([{"repositories":[{"full_name": "repos/project"}]}]),
+    );
+    w.pages(
+        "repos/repos/project/issues?state=open&per_page=100",
+        &json!([[]]),
+    );
+    w.answer(
+        "gh",
+        &[
+            "api",
+            "-X",
+            "POST",
+            "repos/repos/project/issues",
+            "-f",
+            &format!("title={TITLE}"),
+            "-f",
+            &format!("body={BODY}"),
+        ],
+        "{\"number\":7}",
+        "",
+        0,
+    );
+    fs::write(w.repo.join("body"), BODY).unwrap();
+    let answer = w.exec(&[
+        "open-issue",
+        "--title",
+        TITLE,
+        "--body-file",
+        "body",
+        "--in",
+        "repos/project",
+    ]);
+    assert_eq!(
+        answer,
+        (
+            0,
+            json!({"id": "7", "reference": "repos/project#7", "announced": true})
+        )
+    );
 }

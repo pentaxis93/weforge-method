@@ -14,7 +14,8 @@
   factory,
 }:
 let
-  second = callPackage ./second-build.nix { inherit factory; };
+  # Another store path for the account's profile to be pointed at.
+  second = runCommand "weforge-factory-second" { } "cp -a ${factory} $out";
   port = 18372;
 
   # A city that imports the factory's packs by its `factory` link, with a

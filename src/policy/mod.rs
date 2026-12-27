@@ -190,8 +190,7 @@ pub fn hand_base(template: &str) -> &'static str {
 /// control bead is open only while it names no provider
 /// (`internal/config/config.go`, `IsDeterministicControlDispatcher`).
 pub fn is_control_dispatcher(agent: &str) -> bool {
-    let name = agent.rsplit('/').next().unwrap_or(agent);
-    matches_role("control-dispatcher", name)
+    agent.rsplit(['/', '.']).next() == Some("control-dispatcher")
 }
 
 /// Whether a model's id names its own effort as its last part, as a Gemini

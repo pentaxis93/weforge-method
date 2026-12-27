@@ -1797,6 +1797,7 @@ fn gas_city_s_agent_for_a_provider_keeps_its_provider() {
         // builds standing with no word to anyone.
         "core.control-dispatcher",
         "alpha/core.control-dispatcher",
+        "alpha/ops.core.control-dispatcher",
     ]
     .map(str::to_owned)
     .to_vec();

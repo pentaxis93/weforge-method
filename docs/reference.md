@@ -126,7 +126,11 @@ The contract's verbs are these. For a proposal: `default-branch`, `state`,
 `propose`, `review`, `reviews`, `merge`, `delete` and `unread`. For refs:
 `push-ref`, `delete-ref` and `branches`. For a project's issues: `issues`,
 `issue`, `open-issue`, `take-up-issue` and `close-issue`. For what only Radicle
-has: `announce` and `push-home`.
+has: `announce` and `push-home`. For what only GitHub has: `create-repository`,
+which makes a repository in the owner's account, private or public as the caller
+must say. It takes `--forge github`, since no checkout holds the repository yet,
+and a machine with an outbound check refuses it ([ADR
+0059](adr/0059-what-a-city-writes-to-github-passes-the-project-s-own-check-in-an-account-the-sessions-are-not.md)).
 
 `state` reports the proposal's `base`, `title` and `description`, and on GitHub
 its branch and its checks in `ci`, which `--wait` waits for. `merge --head`

@@ -242,6 +242,19 @@ pub(crate) fn checked_review(review: &Review<'_>) -> Result<String> {
         .map_err(|error| ForgeError::Failed(format!("{}: {error}", review.body_file)))
 }
 
+/// A new repository.
+pub struct NewRepository<'a> {
+    pub name: &'a str,
+    pub private: bool,
+    pub description_file: Option<&'a str>,
+}
+
+/// What a forge does in its owner's account, with no checkout: what it makes
+/// does not exist yet.
+pub trait Owner {
+    fn create_repository(&self, request: &NewRepository) -> Result<Value>;
+}
+
 /// The contract's verbs, as one forge serves them.
 pub trait Adapter {
     fn issue(&self, repository: Option<&str>, id: &str) -> Result<issues::Issue>;
@@ -356,6 +369,16 @@ pub fn open(repo: &Path, explicit: Option<&str>) -> Result<Box<dyn Adapter>> {
     match project::resolve(repo, explicit)? {
         project::Forge::Radicle => Ok(Box::new(Radicle::new(repo)?)),
         project::Forge::GitHub => Ok(Box::new(github::GitHub::new(repo)?)),
+    }
+}
+
+/// The owner's side of the forge `explicit` names, or of Radicle without it: no
+/// project file is read, since there is no checkout to hold one.
+pub fn owner(explicit: Option<&str>) -> Result<Box<dyn Owner>> {
+    let name = explicit.unwrap_or("radicle");
+    match project::resolve(Path::new("."), Some(name))? {
+        project::Forge::Radicle => Ok(Box::new(radicle::RadicleOwner)),
+        project::Forge::GitHub => Ok(Box::new(github::App::new(None)?)),
     }
 }
 

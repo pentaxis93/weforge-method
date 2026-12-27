@@ -240,13 +240,24 @@ impl Forge {
     }
 
     fn run_env(&mut self, args: &[&str], extra: &[(&str, &str)]) -> (Output, Value) {
+        let repo = self.repo.clone();
+        let mut argv: Vec<OsString> = vec!["--repo".into(), repo.clone().into()];
+        argv.extend(args.iter().map(OsString::from));
+        self.run_in(&repo, argv, extra)
+    }
+
+    /// Run the program in `dir` with `argv` as it is.
+    fn run_in(
+        &mut self,
+        dir: &Path,
+        argv: Vec<OsString>,
+        extra: &[(&str, &str)],
+    ) -> (Output, Value) {
         fs::write(
             &self.fixtures,
             serde_json::to_string(&self.answers).unwrap(),
         )
         .unwrap();
-        let mut argv: Vec<OsString> = vec!["--repo".into(), self.repo.clone().into()];
-        argv.extend(args.iter().map(OsString::from));
         let mut env: HashMap<OsString, OsString> =
             self.env.iter().map(|(k, v)| (k.into(), v.into())).collect();
         for (k, v) in extra {
@@ -256,7 +267,7 @@ impl Forge {
         let result = run(
             env!("CARGO_BIN_EXE_weforge-forge").as_ref(),
             &argv,
-            &self.repo,
+            dir,
             &env,
             &all,
         )
@@ -3806,4 +3817,147 @@ fn github_rejects_wrong_resolution_id() {
     );
     assert_eq!(result.status, 1, "{answer}");
     assert!(answer["error"].as_str().unwrap().contains("issue number"));
+}
+
+/// What a new repository is asked for with.
+const NEW: &str = "weforge-adapter-trial";
+
+/// `create-repository` of [`NEW`], which names its forge since it has no
+/// checkout to read one from.
+fn create<'a>(rest: &[&'a str]) -> Vec<&'a str> {
+    let mut args = vec!["--forge", "github", "create-repository", NEW];
+    args.extend_from_slice(rest);
+    args
+}
+
+/// The call that creates [`NEW`].
+fn new_repository_call(private: bool) -> Vec<String> {
+    v![
+        "api",
+        "-X",
+        "POST",
+        "user/repos",
+        "-f",
+        format!("name={NEW}"),
+        "-F",
+        format!("private={private}"),
+    ]
+}
+
+/// What `create-repository` answers of the captured repository.
+fn new_repository_answer() -> Value {
+    json!({
+        "repository": "pentaxis93/weforge-adapter-trial",
+        "url": "https://github.com/pentaxis93/weforge-adapter-trial.git",
+    })
+}
+
+#[test]
+fn create_repository_makes_a_private_repository_in_the_owners_account() {
+    let mut f = Forge::bare();
+    let description = f.root().join("description");
+    fs::write(&description, "A new project.\n").unwrap();
+    let mut call = new_repository_call(true);
+    call.extend(v!["-f", "description=A new project."]);
+    f.answer("gh", &call, &fixture("repository-created.json"));
+    let answer = f.ok(&create(&[
+        "--private",
+        "--description-file",
+        description.to_str().unwrap(),
+    ]));
+    assert_eq!(answer, new_repository_answer());
+    assert_eq!(f.argv("gh"), vec![call]);
+}
+
+#[test]
+fn create_repository_makes_a_public_one_without_a_description() {
+    let mut f = Forge::bare();
+    f.answer(
+        "gh",
+        &new_repository_call(false),
+        &fixture("repository-created.json"),
+    );
+    assert_eq!(f.ok(&create(&["--public"])), new_repository_answer());
+    assert_eq!(f.argv("gh"), vec![new_repository_call(false)]);
+}
+
+#[test]
+fn create_repository_needs_a_visibility() {
+    let mut f = Forge::bare();
+    for visibility in [&[][..], &["--private", "--public"]] {
+        let error = f.error(&create(visibility));
+        assert!(
+            error.contains("--private") && error.contains("--public"),
+            "{error}"
+        );
+    }
+    assert_eq!(f.calls(), Vec::<Value>::new());
+}
+
+#[test]
+fn create_repository_refuses_a_name_github_would_not_hold() {
+    let mut f = Forge::bare();
+    for name in ["", ".", "..", "owner/name", "a name"] {
+        let error = f.error(&["--forge", "github", "create-repository", name, "--private"]);
+        assert!(error.contains("repository name"), "{name:?}: {error}");
+    }
+    assert_eq!(f.calls(), Vec::<Value>::new());
+}
+
+#[test]
+fn a_name_that_exists_is_refused_exists() {
+    let mut f = Forge::bare();
+    f.reply(
+        "gh",
+        &new_repository_call(true),
+        &fixture("repository-exists.json"),
+        &fixture("repository-exists.err"),
+        1,
+    );
+    assert_eq!(
+        f.refused(&create(&["--private"])),
+        json!({"refused": "exists", "id": format!("octo-owner/{NEW}")})
+    );
+    // Any other 422 says nothing of the name, and is an error.
+    f.api_refuses(
+        &new_repository_call(true),
+        422,
+        "Repository creation failed.",
+    );
+    let error = f.error(&create(&["--private"]));
+    assert!(error.contains("HTTP 422"), "{error}");
+}
+
+#[test]
+fn create_repository_needs_no_checkout() {
+    let mut f = Forge::bare();
+    let nowhere = f.root().join("nowhere");
+    fs::create_dir(&nowhere).unwrap();
+    f.answer(
+        "gh",
+        &new_repository_call(true),
+        &fixture("repository-created.json"),
+    );
+    let argv = create(&["--private"]).into_iter().map(OsString::from);
+    let (result, answer) = f.run_in(&nowhere, argv.collect(), &[]);
+    assert_eq!(result.status, 0, "{answer} {}", result.stderr);
+    assert_eq!(answer, new_repository_answer());
+    assert_eq!(f.argv("git"), Vec::<Vec<String>>::new());
+}
+
+#[test]
+fn create_repository_is_not_built_behind_a_sender() {
+    let mut f = Forge::bare();
+    let declared = f.root().join("github-send");
+    fs::write(&declared, format!("{}\n", f.root().join("send").display())).unwrap();
+    let (result, answer) = f.run_env(
+        &create(&["--private"]),
+        &[("WEFORGE_GITHUB_SEND", declared.to_str().unwrap())],
+    );
+    assert_eq!(result.status, 1, "{answer}");
+    assert_eq!(
+        answer,
+        json!({"error": "create-repository is not built for a machine with an outbound check"})
+    );
+    assert_eq!(f.calls(), Vec::<Value>::new());
 }

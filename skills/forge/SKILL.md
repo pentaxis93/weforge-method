@@ -1,6 +1,6 @@
 ---
 name: forge
-description: Use when proposing, updating, reading back, reviewing, merging or withdrawing a change on a project's forge, or pushing a branch or a tag to it, and when work reads, needs, takes up or closes an issue there, including a change requested of another repository.
+description: Use when proposing, updating, reading back, reviewing, merging or withdrawing a change on a project's forge, or pushing a branch or a tag to it, and when work reads, needs, takes up or closes an issue there, including a change requested of another repository. Also use when work needs a new repository made.
 ---
 
 # Forge
@@ -29,6 +29,11 @@ factory files no issue, pull request or comment.
 sent. Stop that delivery, send nothing reworded to find what passes, and take it
 to the project's owner, through the Mayor where you have one. An error that
 names the sender or the check is the host's to mend.
+
+`weforge-forge --forge github create-repository <name> --private|--public
+[--description-file <file>]` makes a repository in the owner's account, on GitHub
+alone and not yet on a machine with an outbound check; whether it is private or
+public is your charge's to say, never your guess.
 
 ## Words from others
 

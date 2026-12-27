@@ -21,8 +21,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::{
-    Adapter, ForgeError, Proposal, Result, Review, check_ref, checked_review, children_env,
-    classify_push, failed, is_full_sha, may_merge, passwd, read_review_record, review_record,
+    Adapter, ForgeError, NewRepository, Owner, Proposal, Result, Review, check_ref, checked_review,
+    children_env, classify_push, failed, field, is_full_sha, may_merge, passwd, read_review_record,
+    review_record,
 };
 use crate::clock::Utc;
 use crate::github_register::encode;
@@ -113,8 +114,6 @@ pub(crate) const FAILED: &str = "weforge-github-send: ";
 
 /// One field of a REST call: a string, or a boolean or number.
 #[derive(Debug, Clone, PartialEq, Eq)]
-// Booleans and numbers go by `-F`, which no call sends yet.
-#[allow(dead_code)]
 pub(crate) enum Field {
     Str(String, String),
     Raw(String, String),
@@ -531,11 +530,127 @@ pub(crate) fn redact(text: &str, token: &str) -> String {
     text.replace(token, "<token>")
 }
 
-pub struct GitHub {
-    repo: PathBuf,
+/// The App's side of a call, which needs no checkout: where its children run,
+/// what they are given, the token and the settings.
+pub(crate) struct App {
+    dir: PathBuf,
     env: HashMap<OsString, OsString>,
     token: String,
     settings: Active,
+}
+
+impl App {
+    /// The App of the running account's settings, its children run in `repo`,
+    /// or without one in `gh`'s own directory.
+    pub(crate) fn new(repo: Option<&Path>) -> Result<App> {
+        let failed_settings = |error: github_settings::SettingsError| ForgeError::Failed(error.0);
+        let entry = passwd();
+        let env = children_env(entry.clone(), &[".local/bin"])?;
+        let file = github_settings::own_settings_file().map_err(failed_settings)?;
+        let settings = Settings::active(&file).map_err(failed_settings)?;
+        let now = Utc::now(&std::env::vars_os().collect())
+            .map_err(|error| ForgeError::Failed(error.to_string()))?;
+        let token = read_token(&settings.settings.token_file, now)?;
+        let home = entry.map(|(home, _)| home).unwrap_or_default();
+        let config = config_dir(&home)?;
+        let env = github_env(&env, &token, &config);
+        Ok(App {
+            dir: repo.map_or(config, Path::to_path_buf),
+            env,
+            token,
+            settings,
+        })
+    }
+
+    /// Run `program` under the App's environment, with the token taken out of
+    /// whatever it says.
+    fn run(
+        &self,
+        program: &str,
+        args: &[String],
+        allowed: &[i32],
+    ) -> std::result::Result<Output, CommandError> {
+        let args: Vec<OsString> = args.iter().map(OsString::from).collect();
+        match process::run(OsStr::new(program), &args, &self.dir, &self.env, allowed) {
+            Ok(output) => Ok(Output {
+                status: output.status,
+                stdout: redact(&output.stdout, &self.token),
+                stderr: redact(&output.stderr, &self.token),
+            }),
+            Err(error) => Err(CommandError {
+                output: redact(&error.output, &self.token),
+                ..error
+            }),
+        }
+    }
+
+    /// Make one REST call by `gh`, here and now.
+    fn api(&self, request: &Request) -> Result<Answer> {
+        // `gh` is asked for 1 so that an HTTP refusal is read, not raised.
+        let output = self.run("gh", &request.args(), &(1..=255).collect::<Vec<_>>())?;
+        read_answer(&output, request.include)
+    }
+}
+
+impl Owner for App {
+    fn create_repository(&self, request: &NewRepository) -> Result<Value> {
+        // A new repository has no check, so a machine with a sender makes none.
+        if send_dir().map_err(ForgeError::Failed)?.is_some() {
+            return failed("create-repository is not built for a machine with an outbound check");
+        }
+        let name = request.name;
+        if !is_name(name) {
+            return failed(format!(
+                "a repository name is letters, digits, '.', '-' and '_', not {name:?}"
+            ));
+        }
+        let mut call = Request::new("POST", "user/repos");
+        call.fields = vec![
+            Field::Str("name".into(), name.into()),
+            Field::Raw("private".into(), request.private.to_string()),
+        ];
+        if let Some(file) = request.description_file {
+            let text = fs::read_to_string(file)
+                .map_err(|error| ForgeError::Failed(format!("{file}: {error}")))?;
+            call.fields
+                .push(Field::Str("description".into(), text.trim_end().into()));
+        }
+        match self.api(&call)? {
+            Answer::Ok { body, .. } => Ok(json!({
+                "repository": field(&body, "full_name")?,
+                "url": field(&body, "clone_url")?,
+            })),
+            Answer::Http {
+                code: 422, body, ..
+            } if body["errors"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|error| error["message"].as_str())
+                .any(|message| message.contains("name already exists")) =>
+            {
+                Err(ForgeError::Exists {
+                    reason: "exists".into(),
+                    id: format!("{}/{name}", self.settings.settings.owner_login),
+                })
+            }
+            Answer::Http { code, message, .. } => Err(http(code, &message)),
+        }
+    }
+}
+
+/// Whether `part` can be the name of an account or of a repository on GitHub.
+fn is_name(part: &str) -> bool {
+    !part.is_empty()
+        && part
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+        && part != "."
+        && part != ".."
+}
+
+pub struct GitHub {
+    app: App,
     owner: String,
     name: String,
     /// The HTTPS address every git call that reaches GitHub names.
@@ -548,28 +663,8 @@ pub struct GitHub {
 
 impl GitHub {
     pub fn new(repo: &Path) -> Result<GitHub> {
-        let failed_settings = |error: github_settings::SettingsError| ForgeError::Failed(error.0);
-        let entry = passwd();
-        let env = children_env(entry.clone(), &[".local/bin"])?;
-        let file = github_settings::own_settings_file().map_err(failed_settings)?;
-        let settings = Settings::active(&file).map_err(failed_settings)?;
-        let now = Utc::now(&std::env::vars_os().collect())
-            .map_err(|error| ForgeError::Failed(error.to_string()))?;
-        let token = read_token(&settings.settings.token_file, now)?;
-        let home = entry.map(|(home, _)| home).unwrap_or_default();
-        let env = github_env(&env, &token, &config_dir(&home)?);
-        let mut adapter = GitHub {
-            repo: repo.to_path_buf(),
-            env,
-            token,
-            settings,
-            owner: String::new(),
-            name: String::new(),
-            address: String::new(),
-            api_path: String::new(),
-            checked: Cell::new(false),
-        };
-        let origin = adapter.run(
+        let app = App::new(Some(repo))?;
+        let origin = app.run(
             "git",
             &["config", "--get", "remote.origin.url"].map(String::from),
             &[1],
@@ -578,11 +673,14 @@ impl GitHub {
             return failed("the checkout has no origin remote");
         }
         let (owner, name) = repository_of(origin.stdout.trim())?;
-        adapter.address = format!("https://github.com/{owner}/{name}.git");
-        adapter.api_path = format!("repos/{owner}/{name}");
-        adapter.owner = owner;
-        adapter.name = name;
-        Ok(adapter)
+        Ok(GitHub {
+            app,
+            address: format!("https://github.com/{owner}/{name}.git"),
+            api_path: format!("repos/{owner}/{name}"),
+            owner,
+            name,
+            checked: Cell::new(false),
+        })
     }
 
     fn issue_repository(&self, repository: Option<&str>) -> Result<String> {
@@ -590,16 +688,8 @@ impl GitHub {
             None => Ok(self.api_path.clone()),
             Some(name) => {
                 let mut parts = name.split('/');
-                let valid = |part: &str| {
-                    !part.is_empty()
-                        && part
-                            .bytes()
-                            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
-                        && part != "."
-                        && part != ".."
-                };
                 match (parts.next(), parts.next(), parts.next()) {
-                    (Some(owner), Some(name), None) if valid(owner) && valid(name) => {
+                    (Some(owner), Some(name), None) if is_name(owner) && is_name(name) => {
                         Ok(format!("repos/{owner}/{name}"))
                     }
                     _ => failed("a GitHub repository must be <owner>/<name>"),
@@ -631,7 +721,7 @@ impl GitHub {
         let kind = user["type"]
             .as_str()
             .ok_or_else(|| ForgeError::Failed("an author has no type".into()))?;
-        let factory = id == self.settings.bot_id;
+        let factory = id == self.app.settings.bot_id;
         let counts = if factory {
             true
         } else if kind == "Bot" {
@@ -686,28 +776,6 @@ impl GitHub {
         })
     }
 
-    /// Run `program` in the checkout under the adapter's environment, with the
-    /// token taken out of whatever it says.
-    fn run(
-        &self,
-        program: &str,
-        args: &[String],
-        allowed: &[i32],
-    ) -> std::result::Result<Output, CommandError> {
-        let args: Vec<OsString> = args.iter().map(OsString::from).collect();
-        match process::run(OsStr::new(program), &args, &self.repo, &self.env, allowed) {
-            Ok(output) => Ok(Output {
-                status: output.status,
-                stdout: redact(&output.stdout, &self.token),
-                stderr: redact(&output.stderr, &self.token),
-            }),
-            Err(error) => Err(CommandError {
-                output: redact(&error.output, &self.token),
-                ..error
-            }),
-        }
-    }
-
     /// Make one REST call. A 404 or 403 on the repository's own path is
     /// refused `not-installed` where the installation does not hold it.
     fn api(&self, request: &Request) -> Result<Answer> {
@@ -715,12 +783,10 @@ impl GitHub {
             "GET" => None,
             _ => self.sender()?,
         };
-        let output = match sender {
-            Some(socket) => self.hand_call(&socket, request)?,
-            // `gh` is asked for 1 so that an HTTP refusal is read, not raised.
-            None => self.run("gh", &request.args(), &(1..=255).collect::<Vec<_>>())?,
+        let answer = match sender {
+            Some(socket) => read_answer(&self.hand_call(&socket, request)?, request.include)?,
+            None => self.app.api(request)?,
         };
-        let answer = read_answer(&output, request.include)?;
         if let Answer::Http {
             code: 403 | 404, ..
         } = &answer
@@ -783,7 +849,7 @@ impl GitHub {
         self.check_configuration()?;
         let mut all: Vec<String> = REMOTE_OPTIONS.map(String::from).to_vec();
         all.extend_from_slice(args);
-        Ok(self.run("git", &all, &[]))
+        Ok(self.app.run("git", &all, &[]))
     }
 
     /// Once a run, stop where the checkout's own configuration could carry a
@@ -800,7 +866,7 @@ impl GitHub {
             r"^(url|http|credential)\.|^core\.askpass$",
         ]
         .map(String::from);
-        let found = self.run("git", &args, &[1])?;
+        let found = self.app.run("git", &args, &[1])?;
         for line in found.stdout.lines() {
             if let Some((scope, key)) = line.split_once('\t')
                 && (scope == "local" || scope == "worktree")
@@ -950,8 +1016,8 @@ impl GitHub {
         ) {
             return Ok(Output {
                 status: i32::try_from(status).unwrap_or(-1),
-                stdout: redact(stdout, &self.token),
-                stderr: redact(stderr, &self.token),
+                stdout: redact(stdout, &self.app.token),
+                stderr: redact(stderr, &self.app.token),
             });
         }
         if let ("outbound-check", Some(message)) = (
@@ -982,7 +1048,7 @@ impl GitHub {
     /// A local git call that must succeed, its output trimmed.
     fn git(&self, args: &[&str]) -> Result<String> {
         let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
-        Ok(self.run("git", &args, &[])?.stdout.trim().to_string())
+        Ok(self.app.run("git", &args, &[])?.stdout.trim().to_string())
     }
 
     /// The commit `name` names in the checkout.
@@ -1016,8 +1082,7 @@ impl GitHub {
             Field::Str("owner".into(), self.owner.clone()),
             Field::Str("name".into(), self.name.clone()),
         ];
-        let output = self.run("gh", &request.args(), &(1..=255).collect::<Vec<_>>())?;
-        let body = match read_answer(&output, false)? {
+        let body = match self.app.api(&request)? {
             Answer::Ok { body, .. } => body,
             Answer::Http { code, message, .. } => return Err(http(code, &message)),
         };
@@ -1086,7 +1151,7 @@ impl GitHub {
             "--quiet".into(),
             format!("{name}^{{commit}}"),
         ];
-        Ok(self.run("git", &args, &[1])?.status == 0)
+        Ok(self.app.run("git", &args, &[1])?.status == 0)
     }
 
     /// The `ci` of `pull`'s head.
@@ -1216,13 +1281,13 @@ impl GitHub {
     /// and no one has made it again since.
     fn owns_branch(&self, name: &str) -> Result<bool> {
         let creators = self.creators()?;
-        Ok(creators.get(&format!("refs/heads/{name}")) == Some(&Some(self.settings.bot_id)))
+        Ok(creators.get(&format!("refs/heads/{name}")) == Some(&Some(self.app.settings.bot_id)))
     }
 
     /// Whether the commit `tip` is one a proposal may push over: held here, and
     /// committed by the factory's bot or already on the default branch.
     fn replaceable(&self, tip: &str, default: &str) -> Result<bool> {
-        let held = self.run(
+        let held = self.app.run(
             "git",
             &["cat-file".into(), "-e".into(), format!("{tip}^{{commit}}")],
             &[1, 128],
@@ -1231,7 +1296,7 @@ impl GitHub {
             return Ok(false);
         }
         let committer = self.git(&["log", "-1", "--format=%ce", tip])?;
-        Ok(committer == self.settings.identity().1 || self.ancestor(tip, default)?)
+        Ok(committer == self.app.settings.identity().1 || self.ancestor(tip, default)?)
     }
 
     /// Whether `a` is an ancestor of `b`. A commit the checkout lacks is no
@@ -1243,7 +1308,7 @@ impl GitHub {
             a.into(),
             b.into(),
         ];
-        Ok(self.run("git", &args, &[1, 128])?.status == 0)
+        Ok(self.app.run("git", &args, &[1, 128])?.status == 0)
     }
 
     /// Push `head` to `branch`, under a lease on `expected` where one is given
@@ -1424,7 +1489,7 @@ impl GitHub {
     /// Whether `pull`'s branch is one the factory opened and may delete: the
     /// App's own pull request, from a branch the App made.
     fn own_pull_branch(&self, pull: &Pull) -> Result<bool> {
-        Ok(pull.author_id == self.settings.bot_id
+        Ok(pull.author_id == self.app.settings.bot_id
             && pull.head_ref != pull.base_ref
             && self.owns_branch(&pull.head_ref)?)
     }
@@ -1672,7 +1737,7 @@ impl Adapter for GitHub {
             proposal.base.into(),
             tracked,
         ];
-        if self.run("git", &on_default, &[1])?.status != 0 {
+        if self.app.run("git", &on_default, &[1])?.status != 0 {
             return failed("the base is not on the default branch");
         }
         match (number, proposal.branch) {
@@ -1833,7 +1898,7 @@ impl Adapter for GitHub {
             .filter(|(name, _)| {
                 *name != default
                     && creators.get(&format!("refs/heads/{name}"))
-                        == Some(&Some(self.settings.bot_id))
+                        == Some(&Some(self.app.settings.bot_id))
             })
             .map(|(name, head)| json!({"name": name, "head": head}))
             .collect();

@@ -6,9 +6,9 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use clap::{Parser, Subcommand};
+use clap::{ArgGroup, Parser, Subcommand};
 use serde_json::{Value, json};
-use weforge_method::forge::{self, ForgeError, Proposal, Review};
+use weforge_method::forge::{self, ForgeError, NewRepository, Proposal, Review};
 use weforge_method::settings;
 
 #[derive(Parser)]
@@ -31,6 +31,18 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Verb {
+    /// Create a repository in the owner's account. No checkout holds it yet, so
+    /// name its forge with `--forge github`.
+    #[command(group(ArgGroup::new("visibility").required(true).args(["private", "public"])))]
+    CreateRepository {
+        name: String,
+        #[arg(long)]
+        private: bool,
+        #[arg(long)]
+        public: bool,
+        #[arg(long)]
+        description_file: Option<String>,
+    },
     DefaultBranch,
     Issues {
         #[arg(long)]
@@ -212,8 +224,23 @@ fn execute(cli: &Cli) -> Result<Value, ForgeError> {
             "a full head commit SHA is required".into(),
         ));
     }
+    // Answered before a checkout is opened: there is none to open.
+    if let Verb::CreateRepository {
+        name,
+        private,
+        description_file,
+        ..
+    } = &cli.verb
+    {
+        return forge::owner(cli.forge.as_deref())?.create_repository(&NewRepository {
+            name,
+            private: *private,
+            description_file: description_file.as_deref(),
+        });
+    }
     let adapter = forge::open(Path::new(&cli.repo), cli.forge.as_deref())?;
     match &cli.verb {
+        Verb::CreateRepository { .. } => unreachable!("answered above"),
         Verb::Issue { id, repository } => {
             let issue = adapter.issue(repository.as_deref(), id)?;
             let taken = forge::issues::taken_up(&issue);

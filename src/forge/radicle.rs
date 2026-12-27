@@ -18,9 +18,9 @@ use regex::Regex;
 use serde_json::{Value, json};
 
 use super::{
-    Adapter, ForgeError, Proposal, Result, Review, check_ref, checked_review, children_env,
-    classify_push, failed, fetch_retrying_ref_lock, field, is_full_sha, may_merge, passwd,
-    read_review_record, review_record,
+    Adapter, ForgeError, NewRepository, Owner, Proposal, Result, Review, check_ref, checked_review,
+    children_env, classify_push, failed, fetch_retrying_ref_lock, field, is_full_sha, may_merge,
+    passwd, read_review_record, review_record,
 };
 use crate::process::{self, CommandError, Output};
 use crate::radicle_settings;
@@ -128,6 +128,15 @@ fn require_open(state: &Value) -> Result<()> {
     match state["status"].as_str() {
         Some("open") => Ok(()),
         status => Err(ForgeError::Refused(status.unwrap_or_default().into())),
+    }
+}
+
+/// Radicle's side of [`Owner`], which makes no repository.
+pub(crate) struct RadicleOwner;
+
+impl Owner for RadicleOwner {
+    fn create_repository(&self, _: &NewRepository) -> Result<Value> {
+        failed("create-repository is GitHub's")
     }
 }
 

@@ -9,9 +9,9 @@ merge and delivery.
 
 ## Open direction
 
-- **GitHub, what remains:** a new repository made through the forge contract,
-  and the pin of a city whose own repository is on GitHub. The adapter below is
-  proven on a real repository before support ships.
+- **GitHub, what remains:** the pin of a city whose own repository is on GitHub,
+  and a new repository from a machine with an outbound check. The adapter below
+  is proven on a real repository before support ships.
 - **Decision framing:** a WeForge skill for presenting a decision: the decision,
   each option with its trade-offs, and the recommended option with its reason.
 - **First release:** `v0.1.0`, versioned as [ADR 0002](adr/0002-release-with-semantic-versioning.md)

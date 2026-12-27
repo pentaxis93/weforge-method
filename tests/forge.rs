@@ -2510,6 +2510,20 @@ fn an_unknown_forge_is_an_error() {
 }
 
 #[test]
+fn radicle_has_no_create_repository() {
+    let mut f = Forge::new();
+    // With no forge named there is no checkout to read one from: Radicle.
+    for forge in [&["--forge", "radicle"][..], &[]] {
+        let mut args = forge.to_vec();
+        args.extend(["create-repository", "new-project", "--private"]);
+        let (result, payload) = run_args(&mut f, &args);
+        assert_eq!(result.status, 1, "{payload}");
+        assert_eq!(payload, json!({"error": "create-repository is GitHub's"}));
+    }
+    assert_eq!(f.calls(), Vec::<Value>::new());
+}
+
+#[test]
 fn the_environment_names_no_forge() {
     let mut f = Forge::new();
     f.identity_answer();

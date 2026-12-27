@@ -64,13 +64,17 @@ not appear before a turn's end. A pane that cannot be read, or whose footer says
 anything else, holds the nudge. A release of agy that words the hint otherwise
 therefore brings the wait back, and types nothing where it should not.
 
-Three limits remain. The footer is read before gc claims the nudge and types it,
+In v1.5.1 `Peek` reads the pane that has the focus, while a nudge is typed into
+the agent's pane. In a session a person has split, another pane showing the same
+hint would open the gate on a draft or a running turn behind it. So on the
+release line `Peek` reads the agent's pane, as a nudge does; `main` already
+does.
+
+Two limits remain. The footer is read before gc claims the nudge and types it,
 and not again while tmux waits its turn to type, so a line a person begins in
 between goes out with the nudge. A session made from the provider alone, with no
 agent, names no family: it is judged by the clock as before, which an idle agy
-seldom passes. And v1.5.1 reads the pane that has the focus, so in a session a
-person has split, a nudge waits until agy's pane has the focus again; `main`
-reads the agent's pane.
+seldom passes.
 
 With the patch, on an agy session on 2026-12-26: a nudge queued to a session
 idle for 10 seconds opened a turn after 8; one queued during a turn waited for
@@ -100,5 +104,7 @@ a pool session on agy quiet, and the idle timeout never finds one idle.
 > `idle_tracker.go` already meets a repainting idle screen, for Claude's idle
 > timeout. We carry a patch against v1.5.1, which also applies to `main` at
 > `ffd9f6b0` with its context adjusted: for the antigravity family the gate reads
-> the pane in place of the clock, and opens when the pane's last line starts with agy's `? for shortcuts`, which it
-> shows only for an empty composer with no turn running.
+> the pane in place of the clock, and opens when the pane's last line starts with
+> agy's `? for shortcuts`, which it shows only for an empty composer with no turn
+> running. On v1.5.1 it also has `Peek` read the agent's pane of a split session,
+> as `main` already does.

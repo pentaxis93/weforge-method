@@ -337,11 +337,9 @@ agy's footer alone, the last line of the pane, which starts with
 turn runs or a menu is open it reads `esc to cancel`, and text typed and not
 sent leaves it without a hint, so a nudge waits for a person to send or clear
 their line. gc reads the footer before it claims the nudge and types it, and
-not again in between, so a line a person begins then goes out with the nudge. It
-reads the pane that has the focus, so in a session a person has split, a nudge
-waits until agy's pane has the focus again. Without the patch an idle session is
-never woken: gc waits for 3 seconds without terminal output, and an idle agy
-writes 15 bytes every 2.1 seconds.
+not again in between, so a line a person begins then goes out with the nudge.
+Without the patch an idle session is never woken: gc waits for 3 seconds without
+terminal output, and an idle agy writes 15 bytes every 2.1 seconds.
 
 If nudges stop waking idle sessions after a move of agy's version, look at that
 line first (`tmux capture-pane -p`), since a new wording of the hint brings the

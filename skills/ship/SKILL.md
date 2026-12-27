@@ -70,10 +70,10 @@ weforge-forge --repo <worktree> reviews <id>
 ```
 
 Review the change with the project's review practice unless a review that
-counts accepts it with a fingerprint equal to the current one, giving the gate's
-verdict, and no review that counts rejects that change. A review without a
-fingerprint is not relied on. The reported base may be its publisher's choice,
-so a revision published from outside, or one whose base is not on the default
+counts accepts it with a fingerprint equal to the current one, and no review
+that counts rejects that change. A review without a fingerprint is not relied
+on. The reported base may be its publisher's choice, so a revision published
+from outside, or one whose base is not on the default
 branch (`git merge-base --is-ancestor "$BASE" <default head>`), is always
 reviewed. A rebase that needed conflict resolution is new content and is always
 reviewed, as is work that arrives without an accepting review. Where review

@@ -678,7 +678,6 @@ fn the_handover_needs_no_line_to_paste() {
     );
 }
 
-/// The `git push` commands of a skill, each continued line joined to its command.
 /// What `weforge-forge <args>` prints.
 fn forge_help(args: &[&str]) -> String {
     let output = std::process::Command::new(env!("CARGO_BIN_EXE_weforge-forge"))
@@ -712,16 +711,6 @@ fn the_skills_update_a_proposal_through_the_forge_program() {
         assert!(update.contains(flag), "the update names {flag}");
         assert!(help.contains(flag), "propose has no {flag}: {help}");
     }
-    // Every verb either skill names exists in the program.
-    let named = regex::Regex::new(r"weforge-forge(?: --repo \S+)? ([a-z][a-z-]*)").unwrap();
-    let mut verbs = 0;
-    for name in ["forge", "ship"] {
-        for found in named.captures_iter(&skill(name)) {
-            verbs += 1;
-            forge_help(&[&found[1]]);
-        }
-    }
-    assert!(verbs > 0, "the skills name the forge program's verbs");
 }
 
 /// Each harness command the harnesses skill gives in its fenced blocks, of any

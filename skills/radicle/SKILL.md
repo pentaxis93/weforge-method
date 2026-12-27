@@ -133,7 +133,7 @@ A patch can be what keeps commits retrievable. A fetch from the repository
 receives the head of each open patch, and stops receiving it once the patch is
 archived or deleted. When another repository pins a commit that only a patch
 still reaches, keep that patch open, say so in a comment on it that names the
-dependant, and withdraw it when the dependant has moved.
+dependent, and withdraw it when the dependent has moved.
 
 Merged patches stay merged because the default branch is only ever
 fast-forwarded. If its history is replaced anyway, Radicle reports every patch

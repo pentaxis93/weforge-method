@@ -896,12 +896,10 @@ fn settle(ctx: &Ctx, progress: &Progress, refused: Option<&str>) -> Result<Settl
     match text(&state, "status").unwrap_or_default() {
         "open" => {}
         // The operator's merge: the forge's `merge` refuses it all the same.
-        // Reading the default branch brings the merged commit into the city.
         "merged" => {
-            let fetched = default_head(ctx).is_ok();
             return Ok(match text(&state, "merged_commit") {
-                Some(commit) if fetched => Settled::Merged(commit.to_string()),
-                _ => Settled::Kept,
+                Some(commit) => Settled::Merged(commit.to_string()),
+                None => Settled::Kept,
             });
         }
         "" => return Ok(Settled::Kept),

@@ -2235,8 +2235,6 @@ fn a_proposal_merged_by_the_operator_is_finished() {
     // Without the city's merge line the forge refuses whatever the status.
     refuses_merge(&mut f, "operator-merge");
     proposal_state(&mut f, "merged", &commit, Some(&commit));
-    // Read once to bring the operator's merge in, and once by the resumed step.
-    city_default(&mut f, &commit);
     city_default(&mut f, &commit);
     f.gc(&["import", "install"], "", 0);
     f.tasks(json!([]));
@@ -2255,7 +2253,7 @@ fn a_proposal_merged_by_the_operator_is_finished() {
             "forge city merge",
             "forge city state",
             "forge city default-branch",
-            "forge city default-branch",
+            "gc city import install",
         ]
     );
 }

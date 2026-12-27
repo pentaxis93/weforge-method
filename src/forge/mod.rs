@@ -246,6 +246,29 @@ pub(crate) fn checked_review(review: &Review<'_>) -> Result<String> {
 pub trait Adapter {
     fn issue(&self, repository: Option<&str>, id: &str) -> Result<issues::Issue>;
     fn issues(&self, repository: Option<&str>, all: bool) -> Result<Vec<issues::Issue>>;
+    /// Refuse, before anything is written, a repository whose issues the
+    /// factory may not write.
+    fn may_write_issues(&self, repository: Option<&str>) -> Result<()>;
+    /// Open an issue, and give its identifier.
+    fn open_issue(&self, repository: Option<&str>, title: &str, body: &str) -> Result<String>;
+    fn write_on_issue(&self, repository: Option<&str>, id: &str, text: &str) -> Result<()>;
+    /// Mark the issue with `slug`, where the forge has a mark for it.
+    fn label_issue(&self, repository: Option<&str>, id: &str, slug: &str) -> Result<()>;
+    /// Close the issue, as solved by a change or as answered without one.
+    fn end_issue(&self, repository: Option<&str>, id: &str, solved: bool) -> Result<()>;
+    /// Send what was written on the repository's issues to whoever else holds
+    /// it; true when it arrived.
+    fn announce_issue(&self, repository: Option<&str>) -> bool;
+    /// The issue's name outside its forge's commands, as `issue` gives it.
+    fn issue_reference(&self, repository: Option<&str>, id: &str) -> Result<String>;
+    /// How a comment on an issue of `repository` names the checkout's merged
+    /// `proposal` and the commit it merged as.
+    fn resolution(
+        &self,
+        repository: Option<&str>,
+        proposal: &str,
+        commit: &str,
+    ) -> Result<(String, String)>;
     fn default_branch(&self) -> Result<Value>;
     fn state(&self, id: &str, fetch: bool) -> Result<Value>;
     fn propose(&self, proposal: &Proposal) -> Result<Value>;

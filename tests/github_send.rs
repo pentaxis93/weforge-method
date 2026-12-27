@@ -234,6 +234,21 @@ fn rows() -> Vec<Row<'static>> {
         ),
         ("PATCH", format!("{PULLS}/7"), vec![("state", "closed")]),
         (
+            "POST",
+            format!("repos/{REPOSITORY}/issues"),
+            vec![("title", "A request"), ("body", "What must change.")],
+        ),
+        (
+            "PATCH",
+            format!("repos/{REPOSITORY}/issues/7"),
+            vec![("state", "closed"), ("state_reason", "completed")],
+        ),
+        (
+            "PATCH",
+            format!("repos/{REPOSITORY}/issues/7"),
+            vec![("state", "closed"), ("state_reason", "not_planned")],
+        ),
+        (
             "PUT",
             format!("{PULLS}/7/merge"),
             vec![("merge_method", "rebase"), ("sha", HEAD)],
@@ -469,6 +484,41 @@ fn a_call_outside_the_table_is_an_error_before_any_check() {
         ("POST", other, OPEN.to_vec()),
         ("POST", "repos/octo-owner/scratch/pulls?x=1", OPEN.to_vec()),
         ("post", PULLS, OPEN.to_vec()),
+        (
+            "PATCH",
+            "repos/octo-owner/scratch/issues/7",
+            vec![("state", "closed")],
+        ),
+        (
+            "PATCH",
+            "repos/octo-owner/scratch/issues/7",
+            vec![("state", "closed"), ("state_reason", "duplicate")],
+        ),
+        (
+            "PATCH",
+            "repos/octo-owner/scratch/issues/7",
+            vec![("state", "open"), ("state_reason", "completed")],
+        ),
+        (
+            "PATCH",
+            "repos/octo-owner/scratch/issues/007",
+            vec![("state", "closed"), ("state_reason", "completed")],
+        ),
+        (
+            "PATCH",
+            "repos/octo-owner/other/issues/7",
+            vec![("state", "closed"), ("state_reason", "completed")],
+        ),
+        (
+            "POST",
+            "repos/octo-owner/other/issues",
+            vec![("title", "x"), ("body", "y")],
+        ),
+        (
+            "PATCH",
+            "repos/octo-owner/scratch/issues/7",
+            vec![("title", "x"), ("body", "y")],
+        ),
     ];
     for (method, path, fields) in cases {
         let mut s = Sender::new();

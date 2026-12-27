@@ -741,13 +741,22 @@ impl GitHub {
         }
     }
 
+    /// The checkout's repository, `<owner>/<name>`.
+    fn full_name(&self) -> String {
+        format!("{}/{}", self.owner, self.name)
+    }
+
     /// Refuse `not-installed` where the App's installation does not hold the
-    /// repository.
+    /// checkout's repository.
     fn require_installed(&self) -> Result<()> {
+        self.require_installed_of(&self.full_name())
+    }
+
+    /// `require_installed`, of the repository `full` names.
+    fn require_installed_of(&self, full: &str) -> Result<()> {
         let mut request = Request::new("GET", "installation/repositories");
         request.paginate = true;
         let pages = self.read(&request)?;
-        let full = format!("{}/{}", self.owner, self.name);
         let held = pages
             .as_array()
             .into_iter()
@@ -755,7 +764,7 @@ impl GitHub {
             .filter_map(|page| page["repositories"].as_array())
             .flatten()
             .filter_map(|repository| repository["full_name"].as_str())
-            .any(|name| name.eq_ignore_ascii_case(&full));
+            .any(|name| name.eq_ignore_ascii_case(full));
         if held {
             return Ok(());
         }
@@ -914,8 +923,14 @@ impl GitHub {
                 Field::Str(name, value) | Field::Raw(name, value) => (name.clone(), value.clone()),
             })
             .collect();
+        // The repository the path writes to, which `--in` may make another
+        // than the checkout's: the sender holds the path to the one named.
+        let repository = request.path.strip_prefix("repos/").map_or_else(
+            || self.full_name(),
+            |rest| rest.split('/').take(2).collect::<Vec<_>>().join("/"),
+        );
         let call = SenderRequest::Call {
-            repository: format!("{}/{}", self.owner, self.name),
+            repository,
             method: request.method.into(),
             path: request.path.clone(),
             fields,
@@ -1529,6 +1544,75 @@ impl Adapter for GitHub {
             .filter(|issue| issue.get("pull_request").is_none())
             .map(|value| self.issue_value(&path, value, &mut permissions))
             .collect()
+    }
+
+    fn may_write_issues(&self, repository: Option<&str>) -> Result<()> {
+        // GitHub would let the App open an issue on any public repository, so
+        // the installation is asked first and not left to GitHub's refusal.
+        let path = self.issue_repository(repository)?;
+        self.require_installed_of(path.trim_start_matches("repos/"))
+    }
+
+    fn open_issue(&self, repository: Option<&str>, title: &str, body: &str) -> Result<String> {
+        let path = self.issue_repository(repository)?;
+        let mut request = Request::new("POST", format!("{path}/issues"));
+        request.fields = vec![
+            Field::Str("title".into(), title.into()),
+            Field::Str("body".into(), body.into()),
+        ];
+        match self.issue_read(&request)?["number"].as_u64() {
+            Some(number) => Ok(number.to_string()),
+            None => failed("GitHub gives no number for the new issue"),
+        }
+    }
+
+    fn write_on_issue(&self, repository: Option<&str>, id: &str, text: &str) -> Result<()> {
+        let path = self.issue_repository(repository)?;
+        let mut request = Request::new("POST", format!("{path}/issues/{id}/comments"));
+        request.fields = vec![Field::Str("body".into(), text.into())];
+        self.issue_read(&request)?;
+        Ok(())
+    }
+
+    fn label_issue(&self, _repository: Option<&str>, _id: &str, _slug: &str) -> Result<()> {
+        Ok(())
+    }
+
+    fn end_issue(&self, repository: Option<&str>, id: &str, solved: bool) -> Result<()> {
+        let path = self.issue_repository(repository)?;
+        let reason = if solved { "completed" } else { "not_planned" };
+        let mut request = Request::new("PATCH", format!("{path}/issues/{id}"));
+        request.fields = vec![
+            Field::Str("state".into(), "closed".into()),
+            Field::Str("state_reason".into(), reason.into()),
+        ];
+        self.issue_read(&request)?;
+        Ok(())
+    }
+
+    /// GitHub holds what it accepted.
+    fn announce_issue(&self, _repository: Option<&str>) -> bool {
+        true
+    }
+
+    fn issue_reference(&self, repository: Option<&str>, id: &str) -> Result<String> {
+        let path = self.issue_repository(repository)?;
+        Ok(format!("{}#{id}", path.trim_start_matches("repos/")))
+    }
+
+    fn resolution(
+        &self,
+        repository: Option<&str>,
+        proposal: &str,
+        commit: &str,
+    ) -> Result<(String, String)> {
+        let number = number_of(proposal)?;
+        let path = self.issue_repository(repository)?;
+        if path.eq_ignore_ascii_case(&self.api_path) {
+            return Ok((format!("#{number}"), commit.into()));
+        }
+        let own = self.full_name();
+        Ok((format!("{own}#{number}"), format!("{own}@{commit}")))
     }
 
     fn default_branch(&self) -> Result<Value> {

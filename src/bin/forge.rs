@@ -43,6 +43,42 @@ enum Verb {
         #[arg(long = "in")]
         repository: Option<String>,
     },
+    /// Open an issue, refused `exists` where the factory has an open one of
+    /// that title.
+    OpenIssue {
+        #[arg(long, required = true)]
+        title: String,
+        #[arg(long, required = true)]
+        body_file: String,
+        #[arg(long = "in")]
+        repository: Option<String>,
+    },
+    /// Mark an open issue as held by the change `--slug` names.
+    TakeUpIssue {
+        id: String,
+        #[arg(long, required = true)]
+        slug: String,
+        #[arg(long = "in")]
+        repository: Option<String>,
+    },
+    /// Close an issue: `--solved` with `--slug` and `--proposal`, or
+    /// `--answered` with `--body-file`.
+    CloseIssue {
+        id: String,
+        #[arg(long)]
+        solved: bool,
+        #[arg(long)]
+        slug: Option<String>,
+        /// The merged proposal of the checkout's repository that solved it.
+        #[arg(long)]
+        proposal: Option<String>,
+        #[arg(long)]
+        answered: bool,
+        #[arg(long)]
+        body_file: Option<String>,
+        #[arg(long = "in")]
+        repository: Option<String>,
+    },
     Propose {
         #[arg(long, required = true)]
         head: String,
@@ -180,6 +216,40 @@ fn execute(cli: &Cli) -> Result<Value, ForgeError> {
             Ok(
                 json!({"issues": issues.iter().map(|issue| json!({"id":issue.id, "reference":issue.reference, "title":issue.title, "status":issue.status, "labels":issue.labels})).collect::<Vec<_>>()}),
             )
+        }
+        Verb::OpenIssue {
+            title,
+            body_file,
+            repository,
+        } => forge::issues::open(adapter.as_ref(), repository.as_deref(), title, body_file),
+        Verb::TakeUpIssue {
+            id,
+            slug,
+            repository,
+        } => forge::issues::take_up(adapter.as_ref(), repository.as_deref(), id, slug),
+        Verb::CloseIssue {
+            id,
+            solved,
+            slug,
+            proposal,
+            answered,
+            body_file,
+            repository,
+        } => {
+            let repository = repository.as_deref();
+            match (solved, slug, proposal, answered, body_file) {
+                (true, Some(slug), Some(proposal), false, None) => {
+                    forge::issues::close_solved(adapter.as_ref(), repository, id, slug, proposal)
+                }
+                (false, None, None, true, Some(body_file)) => {
+                    forge::issues::close_answered(adapter.as_ref(), repository, id, body_file)
+                }
+                _ => Err(ForgeError::Failed(
+                    "close-issue takes --solved --slug <slug> --proposal <proposal>, \
+                     or --answered --body-file <file>"
+                        .into(),
+                )),
+            }
         }
         Verb::Propose {
             head,

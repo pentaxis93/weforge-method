@@ -661,3 +661,1010 @@ fn another_repositorys_issue_is_read_by_in_on_radicle() {
     assert_eq!(answer["reference"], format!("other-project issue {ISSUE}"));
     assert_eq!(answer["counts"], true);
 }
+
+// The loop's acts: `open-issue`, `take-up-issue` and `close-issue`.
+
+const OTHER: &str = "octo-owner/other";
+const OTHER_RID: &str = "rad:z2LuffJQq988nTwt4xePkdaD8kpYE";
+const PATCH: &str = "1111111111111111111111111111111111111111";
+const HEAD: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+const MERGED: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+const TITLE: &str = "A request";
+const BODY: &str = "- what must change\n";
+const REASON: &str = "It is answered in the guide.\n";
+const SLUG: &str = "a-slug";
+
+#[derive(Clone, Copy, Debug)]
+enum Act {
+    Open,
+    TakeUp,
+    Solve,
+    Answer,
+}
+const ACTS: [Act; 4] = [Act::Open, Act::TakeUp, Act::Solve, Act::Answer];
+
+/// One write the program makes at a forge.
+#[derive(Clone, Debug)]
+enum Write {
+    Open,
+    Comment(String),
+    Label,
+    End(bool),
+    Announce,
+}
+
+/// What a forge holds of one issue.
+#[derive(Clone, Debug)]
+struct Thread {
+    status: &'static str,
+    /// Each comment's text, and whether the factory wrote it.
+    comments: Vec<(String, bool)>,
+    labels: Vec<String>,
+}
+
+impl Thread {
+    fn open() -> Self {
+        Thread {
+            status: "open",
+            comments: Vec::new(),
+            labels: Vec::new(),
+        }
+    }
+    fn apply(&mut self, write: &Write) {
+        match write {
+            Write::Comment(text) => self.comments.push((text.trim().into(), true)),
+            Write::Label => self.labels.push(SLUG.into()),
+            Write::End(solved) => self.status = if *solved { "solved" } else { "closed" },
+            Write::Open | Write::Announce => {}
+        }
+    }
+}
+
+fn taken(slug: &str) -> String {
+    format!("Taken up as `{slug}`; it closes when the work lands.")
+}
+
+/// A world on one forge, acting on the checkout's repository or, with
+/// `other`, on a second one named by `--in`.
+#[derive(Clone, Copy, Debug)]
+struct Place {
+    github: bool,
+    other: bool,
+}
+
+const PLACES: [Place; 4] = [
+    Place {
+        github: true,
+        other: false,
+    },
+    Place {
+        github: true,
+        other: true,
+    },
+    Place {
+        github: false,
+        other: false,
+    },
+    Place {
+        github: false,
+        other: true,
+    },
+];
+
+impl Place {
+    fn api(self) -> String {
+        if self.other {
+            format!("repos/{OTHER}")
+        } else {
+            REPO.into()
+        }
+    }
+    fn rid(self) -> &'static str {
+        if self.other { OTHER_RID } else { RID }
+    }
+    fn id(self) -> &'static str {
+        if self.github { "7" } else { ISSUE }
+    }
+    fn reference(self) -> String {
+        match (self.github, self.other) {
+            (true, false) => "octo-owner/scratch#7".into(),
+            (true, true) => format!("{OTHER}#7"),
+            (false, _) => format!("project issue {ISSUE}"),
+        }
+    }
+    fn resolved(self) -> String {
+        let (proposal, commit) = match (self.github, self.other) {
+            (true, false) => ("#4".to_string(), MERGED.to_string()),
+            (true, true) => (
+                "octo-owner/scratch#4".into(),
+                format!("octo-owner/scratch@{MERGED}"),
+            ),
+            (false, _) => (format!("patch {PATCH}"), MERGED.into()),
+        };
+        format!("Resolved as `{SLUG}` by {proposal}, merged as {commit}.")
+    }
+    fn args(self, act: Act) -> Vec<String> {
+        let proposal = if self.github { "4" } else { PATCH };
+        let mut args: Vec<&str> = match act {
+            Act::Open => vec!["open-issue", "--title", TITLE, "--body-file", "body"],
+            Act::TakeUp => vec!["take-up-issue", self.id(), "--slug", SLUG],
+            Act::Solve => vec![
+                "close-issue",
+                self.id(),
+                "--solved",
+                "--slug",
+                SLUG,
+                "--proposal",
+                proposal,
+            ],
+            Act::Answer => vec![
+                "close-issue",
+                self.id(),
+                "--answered",
+                "--body-file",
+                "reason",
+            ],
+        };
+        if self.other {
+            args.extend(["--in", if self.github { OTHER } else { OTHER_RID }]);
+        }
+        args.into_iter().map(String::from).collect()
+    }
+    /// The writes one run of `act` makes on an open, untouched issue.
+    fn writes(self, act: Act) -> Vec<Write> {
+        let mut writes = match act {
+            Act::Open => vec![Write::Open],
+            Act::TakeUp => vec![Write::Comment(taken(SLUG)), Write::Label],
+            Act::Solve => vec![Write::Comment(self.resolved()), Write::End(true)],
+            Act::Answer => vec![Write::Comment(REASON.into()), Write::End(false)],
+        };
+        writes.push(Write::Announce);
+        writes.retain(|write| self.command(write).is_some());
+        writes
+    }
+    /// The call that makes `write`, or none where the forge needs none.
+    fn command(self, write: &Write) -> Option<(&'static str, Vec<String>)> {
+        let strings = |args: &[&str]| args.iter().map(|arg| arg.to_string()).collect();
+        if self.github {
+            let issues = format!("{}/issues", self.api());
+            let one = format!("{issues}/7");
+            let args: Vec<String> = match write {
+                Write::Open => strings(&[
+                    "api",
+                    "-X",
+                    "POST",
+                    &issues,
+                    "-f",
+                    &format!("title={TITLE}"),
+                    "-f",
+                    &format!("body={BODY}"),
+                ]),
+                Write::Comment(text) => strings(&[
+                    "api",
+                    "-X",
+                    "POST",
+                    &format!("{one}/comments"),
+                    "-f",
+                    &format!("body={text}"),
+                ]),
+                Write::End(solved) => strings(&[
+                    "api",
+                    "-X",
+                    "PATCH",
+                    &one,
+                    "-f",
+                    "state=closed",
+                    "-f",
+                    if *solved {
+                        "state_reason=completed"
+                    } else {
+                        "state_reason=not_planned"
+                    },
+                ]),
+                Write::Label | Write::Announce => return None,
+            };
+            return Some(("gh", args));
+        }
+        let rid = self.rid();
+        let args: Vec<String> = match write {
+            Write::Open => strings(&[
+                "issue",
+                "open",
+                "--repo",
+                rid,
+                &format!("--title={TITLE}"),
+                &format!("--description={BODY}"),
+                "--no-announce",
+            ]),
+            Write::Comment(text) => strings(&[
+                "issue",
+                "comment",
+                ISSUE,
+                "--repo",
+                rid,
+                &format!("--message={text}"),
+                "--no-announce",
+            ]),
+            Write::Label => strings(&[
+                "issue",
+                "label",
+                ISSUE,
+                "--repo",
+                rid,
+                "--add",
+                SLUG,
+                "--no-announce",
+            ]),
+            Write::End(solved) => strings(&[
+                "issue",
+                "state",
+                ISSUE,
+                "--repo",
+                rid,
+                if *solved { "--solved" } else { "--closed" },
+                "--no-announce",
+            ]),
+            Write::Announce => strings(&["sync", rid, "--announce", "--replicas", "1"]),
+        };
+        Some(("rad", args))
+    }
+
+    /// A world whose forge holds `thread` as issue 7, by a person, and no
+    /// other; with no thread, it holds none.
+    fn world(self, thread: Option<&Thread>) -> World {
+        self.world_by(thread, false)
+    }
+
+    fn world_by(self, thread: Option<&Thread>, factory: bool) -> World {
+        let mut w = World::new(self.github);
+        fs::write(w.repo.join("body"), BODY).unwrap();
+        fs::write(w.repo.join("reason"), REASON).unwrap();
+        // Each reading is answered more often than one run asks for it.
+        for _ in 0..3 {
+            if self.github {
+                self.github_holds(&mut w, thread, factory);
+            } else {
+                self.radicle_holds(&mut w, thread, factory);
+            }
+        }
+        w
+    }
+
+    fn github_holds(self, w: &mut World, thread: Option<&Thread>, factory: bool) {
+        let path = self.api();
+        w.pages(
+            "installation/repositories",
+            &json!([{"repositories":[
+                {"full_name":"octo-owner/scratch"}, {"full_name": OTHER}]}]),
+        );
+        w.api(
+            &format!("{path}/collaborators/reporter/permission"),
+            &json!({"permission":"write"}),
+        );
+        let bot = json!({"login":"octo-owner-weforge[bot]","id":990001,"type":"Bot"});
+        let person = json!({"login":"reporter","id":20,"type":"User"});
+        let mut listed = Vec::new();
+        if let Some(thread) = thread {
+            let mut issue = gh_issue(7, "reporter", 20);
+            if factory {
+                issue["user"] = bot.clone();
+            }
+            issue["title"] = json!(TITLE);
+            issue["state"] = json!(if thread.status == "open" {
+                "open"
+            } else {
+                "closed"
+            });
+            issue["state_reason"] = match thread.status {
+                "solved" => json!("completed"),
+                "closed" => json!("not_planned"),
+                _ => json!(null),
+            };
+            w.api(&format!("{path}/issues/7"), &issue);
+            let comments: Vec<_> = thread
+                .comments
+                .iter()
+                .enumerate()
+                .map(|(n, (text, ours))| {
+                    json!({"id": n + 1, "body": text, "created_at": "2026-01-02T00:00:00Z",
+                        "user": if *ours { &bot } else { &person }})
+                })
+                .collect();
+            w.pages(
+                &format!("{path}/issues/7/comments?per_page=100"),
+                &json!([comments]),
+            );
+            if thread.status == "open" {
+                listed.push(issue);
+            }
+        }
+        w.pages(
+            &format!("{path}/issues?state=open&per_page=100"),
+            &json!([listed]),
+        );
+    }
+
+    fn radicle_holds(self, w: &mut World, thread: Option<&Thread>, factory: bool) {
+        let rid = self.rid();
+        rad_context(w, rid, "project", "did:key:z6MkDelegate");
+        let Some(thread) = thread else {
+            w.rad_list(rid, "");
+            return;
+        };
+        w.rad_list(rid, &format!("{ISSUE}\n"));
+        let entry = |ours: bool, text: &str| {
+            let author = if ours { DID } else { "did:key:z6MkReporter" };
+            json!({"author": author, "body": text,
+                "edits": [{"body": text, "timestamp": 1_797_501_383_000_u64}]})
+        };
+        let mut comments = serde_json::Map::new();
+        comments.insert(ISSUE.into(), entry(factory, "What must change."));
+        let mut timeline = vec![ISSUE.to_string()];
+        for (n, (text, ours)) in thread.comments.iter().enumerate() {
+            let id = format!("{:040x}", n + 1);
+            comments.insert(id.clone(), entry(*ours, text));
+            timeline.push(id);
+        }
+        let state = match thread.status {
+            "open" => json!({"status":"open"}),
+            "solved" => json!({"status":"closed","reason":"solved"}),
+            _ => json!({"status":"closed","reason":"other"}),
+        };
+        let issue = json!({"title": TITLE, "state": state, "labels": thread.labels,
+            "thread": {"comments": comments, "timeline": timeline}});
+        w.rad_show(rid, ISSUE, &issue.to_string(), "", 0);
+    }
+}
+
+impl World {
+    /// Answer the reading of proposal 4, or of the patch, as merged or open.
+    fn proposal(&mut self, github: bool, merged: bool) {
+        if !github {
+            let revision = json!({"base": HEAD, "oid": HEAD, "description": "A change.",
+                "author": {"id": DID}});
+            let state = if merged {
+                json!({"status":"merged","commit":MERGED,"revision":PATCH})
+            } else {
+                json!({"status":"open"})
+            };
+            let patch = json!({"title":"A change","author":{"id":DID},"state":state,
+                "revisions":{PATCH: revision},"timeline":[PATCH]});
+            self.answer("rad", &["inspect", "--rid"], &format!("{RID}\n"), "", 0);
+            self.answer(
+                "rad",
+                &[
+                    "cob",
+                    "show",
+                    "--repo",
+                    RID,
+                    "--type",
+                    "xyz.radicle.patch",
+                    "--object",
+                    PATCH,
+                ],
+                &patch.to_string(),
+                "",
+                0,
+            );
+            self.answer("rad", &["self", "--did"], &format!("{DID}\n"), "", 0);
+            return;
+        }
+        let pull = json!({"number":4,"state": if merged { "closed" } else { "open" },
+            "merged": merged, "title":"A change", "body":"A change.", "user":{"id":990001},
+            "head":{"sha":HEAD,"ref":"topic","repo":{"full_name":"octo-owner/scratch"}},
+            "base":{"ref":"main"}, "merge_commit_sha": merged.then_some(MERGED),
+            "updated_at":"2026-11-12T00:00:00Z"});
+        self.answer(
+            "gh",
+            &["api", "-X", "GET", &format!("{REPO}/pulls/4"), "--include"],
+            &format!("HTTP/2.0 200 OK\r\nDate: Thu, 12 Nov 2026 00:10:00 GMT\r\n\r\n{pull}"),
+            "",
+            0,
+        );
+        self.api(REPO, &json!({"default_branch":"main"}));
+        self.answer(
+            "git",
+            &[
+                "config",
+                "--show-scope",
+                "--name-only",
+                "--get-regexp",
+                r"^(url|http|credential)\.|^core\.askpass$",
+            ],
+            "",
+            "",
+            1,
+        );
+        self.answer(
+            "git",
+            &[
+                "-c",
+                "credential.helper=",
+                "-c",
+                "credential.helper=!gh auth git-credential",
+                "-c",
+                "core.askPass=",
+                "-c",
+                "protocol.allow=never",
+                "-c",
+                "protocol.https.allow=always",
+                "-c",
+                "http.extraHeader=",
+                "-c",
+                "core.hooksPath=/dev/null",
+                "fetch",
+                "--no-tags",
+                "https://github.com/octo-owner/scratch.git",
+                "refs/heads/main:refs/weforge/default-branch/main",
+            ],
+            "",
+            "",
+            0,
+        );
+        self.answer(
+            "git",
+            &[
+                "rev-parse",
+                "--verify",
+                "refs/weforge/default-branch/main^{commit}",
+            ],
+            &format!("{HEAD}\n"),
+            "",
+            0,
+        );
+        self.answer(
+            "git",
+            &[
+                "rev-parse",
+                "--verify",
+                "--quiet",
+                &format!("{HEAD}^{{commit}}"),
+            ],
+            &format!("{HEAD}\n"),
+            "",
+            0,
+        );
+        let other = if merged {
+            format!("{MERGED}^1")
+        } else {
+            HEAD.to_string()
+        };
+        self.answer(
+            "git",
+            &["merge-base", HEAD, &other],
+            &format!("{HEAD}\n"),
+            "",
+            0,
+        );
+        self.pages(
+            &format!("{REPO}/actions/runs?head_sha={HEAD}&per_page=100"),
+            &json!([{"workflow_runs":[]}]),
+        );
+        self.pages(
+            &format!("{REPO}/commits/{HEAD}/statuses?per_page=100"),
+            &json!([[]]),
+        );
+        self.api(
+            &format!("{REPO}/actions/workflows?per_page=1"),
+            &json!({"total_count":0}),
+        );
+    }
+
+    /// Answer `write` as the forge does when it takes it, or refuse it.
+    fn takes(&mut self, place: Place, write: &Write, takes: bool) {
+        let Some((tool, args)) = place.command(write) else {
+            return;
+        };
+        let out = match write {
+            _ if !takes => String::new(),
+            Write::Open if place.github => json!({"number":7}).to_string(),
+            // As `rad` 1.10.3 prints a new issue.
+            Write::Open => format!(
+                "╭──────╮\n│ Title   {TITLE} │\n│ Issue   {ISSUE} │\n│ Author  scratch (you) │\n│ Status  open │\n╰──────╯\n"
+            ),
+            _ => "{}".into(),
+        };
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        let err = if takes { "" } else { "the forge said no" };
+        self.answer(tool, &args, &out, err, i32::from(!takes));
+    }
+
+    fn act(&mut self, place: Place, act: Act) -> (i32, serde_json::Value) {
+        let args = place.args(act);
+        self.exec(&args.iter().map(String::as_str).collect::<Vec<_>>())
+    }
+
+    /// Every call that writes, in order.
+    fn written(&self) -> Vec<(String, Vec<String>)> {
+        self._h
+            .calls()
+            .iter()
+            .filter_map(|call| {
+                let tool = call["tool"].as_str()?.to_string();
+                let argv: Vec<String> = serde_json::from_value(call["argv"].clone()).ok()?;
+                let writes = match tool.as_str() {
+                    "gh" => matches!(argv.get(2).map(String::as_str), Some("POST" | "PATCH")),
+                    "rad" => matches!(argv[0].as_str(), "issue" | "sync"),
+                    _ => false,
+                };
+                writes.then_some((tool, argv))
+            })
+            .collect()
+    }
+}
+
+fn commands(place: Place, writes: &[Write]) -> Vec<(String, Vec<String>)> {
+    writes
+        .iter()
+        .filter_map(|write| place.command(write))
+        .map(|(tool, args)| (tool.to_string(), args))
+        .collect()
+}
+
+/// Run `act` on an issue `thread` describes, every write being taken, and hold
+/// it to `writes` and `answer`.
+fn does(
+    place: Place,
+    act: Act,
+    thread: Option<&Thread>,
+    writes: &[Write],
+    answer: (i32, serde_json::Value),
+) {
+    let mut w = place.world(thread);
+    w.proposal(place.github, true);
+    for write in writes {
+        w.takes(place, write, true);
+    }
+    let got = w.act(place, act);
+    assert_eq!(got, answer, "{place:?} {act:?} {thread:?}");
+    assert_eq!(
+        w.written(),
+        commands(place, writes),
+        "{place:?} {act:?} {thread:?}"
+    );
+}
+
+fn done(place: Place, act: Act) -> (i32, serde_json::Value) {
+    let answer = match act {
+        Act::Open => {
+            json!({"id": place.id(), "reference": place.reference(), "announced": true})
+        }
+        Act::TakeUp => json!({"announced": true}),
+        Act::Solve => json!({"status": "solved", "announced": true}),
+        Act::Answer => json!({"status": "closed", "announced": true}),
+    };
+    (0, answer)
+}
+
+fn exists(place: Place) -> (i32, serde_json::Value) {
+    (3, json!({"refused": "exists", "id": place.id()}))
+}
+
+/// The thread an act starts from: none for `open-issue`.
+fn untouched(act: Act) -> Option<Thread> {
+    (!matches!(act, Act::Open)).then(Thread::open)
+}
+
+fn announcing(place: Place, writes: &[Write]) -> Vec<Write> {
+    let mut writes = writes.to_vec();
+    writes.push(Write::Announce);
+    writes.retain(|write| place.command(write).is_some());
+    writes
+}
+
+#[test]
+fn each_act_writes_its_words_and_ends_as_it_says() {
+    for place in PLACES {
+        for act in ACTS {
+            does(
+                place,
+                act,
+                untouched(act).as_ref(),
+                &place.writes(act),
+                done(place, act),
+            );
+        }
+    }
+}
+
+#[test]
+fn each_act_stopped_after_each_write_and_run_again_leaves_what_one_run_leaves() {
+    for place in PLACES {
+        for act in ACTS {
+            let mut writes = place.writes(act);
+            writes.retain(|write| !matches!(write, Write::Announce));
+            let mut thread = untouched(act);
+            for stop in 0..writes.len() {
+                // A run whose write after the first `stop` of them fails.
+                let mut w = place.world(untouched(act).as_ref());
+                w.proposal(place.github, true);
+                for write in &writes[..stop] {
+                    w.takes(place, write, true);
+                }
+                w.takes(place, &writes[stop], false);
+                let (status, answer) = w.act(place, act);
+                assert_eq!(status, 1, "{place:?} {act:?} {stop}: {answer}");
+                assert_eq!(w.written(), commands(place, &writes[..=stop]));
+
+                // Run again on what that left, then once more on the whole.
+                let again = announcing(place, &writes[stop..]);
+                does(place, act, thread.as_ref(), &again, done(place, act));
+                match thread.as_mut() {
+                    Some(thread) => thread.apply(&writes[stop]),
+                    None => thread = Some(Thread::open()),
+                }
+            }
+            let nothing = announcing(place, &[]);
+            if matches!(act, Act::Open) {
+                let mut w = place.world_by(thread.as_ref(), true);
+                w.takes(place, &Write::Announce, true);
+                assert_eq!(w.act(place, act), exists(place));
+                assert_eq!(w.written(), commands(place, &nothing));
+            } else {
+                does(place, act, thread.as_ref(), &nothing, done(place, act));
+            }
+        }
+    }
+}
+
+#[test]
+fn a_merge_that_closed_the_issue_leaves_the_comment_alone_to_write() {
+    for place in PLACES {
+        let thread = Thread {
+            status: "solved",
+            ..Thread::open()
+        };
+        let writes = announcing(place, &[Write::Comment(place.resolved())]);
+        does(
+            place,
+            Act::Solve,
+            Some(&thread),
+            &writes,
+            done(place, Act::Solve),
+        );
+    }
+}
+
+#[test]
+fn an_issue_closed_the_other_way_is_refused_and_nothing_is_written() {
+    for place in PLACES {
+        for (act, status) in [
+            (Act::Solve, "closed"),
+            (Act::Answer, "solved"),
+            (Act::TakeUp, "closed"),
+            (Act::TakeUp, "solved"),
+        ] {
+            let thread = Thread {
+                status,
+                ..Thread::open()
+            };
+            does(
+                place,
+                act,
+                Some(&thread),
+                &[],
+                (3, json!({"refused": status})),
+            );
+        }
+    }
+}
+
+#[test]
+fn a_proposal_not_merged_closes_nothing() {
+    for place in PLACES {
+        let mut w = place.world(Some(&Thread::open()));
+        w.proposal(place.github, false);
+        assert_eq!(
+            w.act(place, Act::Solve),
+            (3, json!({"refused": "not-merged"})),
+            "{place:?}"
+        );
+        assert!(w.written().is_empty(), "{place:?}");
+    }
+}
+
+#[test]
+fn an_issue_another_change_took_up_is_taken_up_too() {
+    for place in PLACES {
+        let with = |comments: &[(&str, bool)]| Thread {
+            comments: comments
+                .iter()
+                .map(|(slug, ours)| (taken(slug), *ours))
+                .collect(),
+            labels: vec![SLUG.into()],
+            ..Thread::open()
+        };
+        let said = announcing(place, &[Write::Comment(taken(SLUG))]);
+        let nothing = announcing(place, &[]);
+        for (comments, writes) in [
+            (&[("other", true)][..], &said),
+            (&[("other", true), (SLUG, true)][..], &nothing),
+            // Taken back by the first: said once more, and no oftener.
+            (&[(SLUG, true), ("other", true)][..], &said),
+            (&[(SLUG, true), ("other", true), (SLUG, true)][..], &nothing),
+            // A person's words take nothing up.
+            (&[(SLUG, false)][..], &said),
+        ] {
+            let thread = with(comments);
+            does(
+                place,
+                Act::TakeUp,
+                Some(&thread),
+                writes,
+                done(place, Act::TakeUp),
+            );
+        }
+    }
+}
+
+#[test]
+fn an_open_issue_of_the_same_title_by_the_factory_is_refused_exists() {
+    for place in PLACES {
+        let mut w = place.world_by(Some(&Thread::open()), true);
+        w.takes(place, &Write::Announce, true);
+        assert_eq!(w.act(place, Act::Open), exists(place), "{place:?}");
+        assert_eq!(w.written(), commands(place, &announcing(place, &[])));
+
+        // A person's issue of that title is no run of the factory's.
+        let writes = place.writes(Act::Open);
+        does(
+            place,
+            Act::Open,
+            Some(&Thread::open()),
+            &writes,
+            done(place, Act::Open),
+        );
+    }
+}
+
+#[test]
+fn an_issue_of_another_repository_names_the_proposal_in_full() {
+    for github in [true, false] {
+        let place = Place {
+            github,
+            other: true,
+        };
+        let words = place.resolved();
+        assert_eq!(words.contains("octo-owner/scratch#4"), github);
+        does(
+            place,
+            Act::Solve,
+            Some(&Thread::open()),
+            &place.writes(Act::Solve),
+            done(place, Act::Solve),
+        );
+    }
+}
+
+#[test]
+fn an_issue_of_another_repository_counts_its_author_there() {
+    let mut w = World::new(false);
+    rad_context(&mut w, OTHER_RID, "other-project", "did:key:z6MkTheirs");
+    w.answer(
+        "rad",
+        &["inspect", RID, "--delegates"],
+        "did:key:z6MkReporter\n",
+        "",
+        0,
+    );
+    let mut issue = rad_object();
+    issue["thread"]["comments"][ISSUE]["author"] = json!("z6MkReporter");
+    w.rad_show(OTHER_RID, ISSUE, &issue.to_string(), "", 0);
+    let (status, answer) = w.exec(&["issue", ISSUE, "--in", OTHER_RID]);
+    assert_eq!(status, 0, "{answer}");
+    assert_eq!(answer["counts"], false);
+
+    let mut w = World::new(true);
+    let path = format!("repos/{OTHER}");
+    w.api(&format!("{path}/issues/5"), &gh_issue(5, "reporter", 20));
+    w.api(
+        &format!("{path}/collaborators/reporter/permission"),
+        &json!({"permission":"none"}),
+    );
+    w.api(
+        &format!("{REPO}/collaborators/reporter/permission"),
+        &json!({"permission":"admin"}),
+    );
+    w.pages(
+        &format!("{path}/issues/5/comments?per_page=100"),
+        &json!([[]]),
+    );
+    let (status, answer) = w.exec(&["issue", "5", "--in", OTHER]);
+    assert_eq!(status, 0, "{answer}");
+    assert_eq!(answer["counts"], false);
+}
+
+#[test]
+fn outside_the_installation_nothing_is_written() {
+    let place = Place {
+        github: true,
+        other: true,
+    };
+    for act in ACTS {
+        let mut w = World::new(true);
+        fs::write(w.repo.join("body"), BODY).unwrap();
+        fs::write(w.repo.join("reason"), REASON).unwrap();
+        w.pages(
+            "installation/repositories",
+            &json!([{"repositories":[{"full_name":"octo-owner/scratch"}]}]),
+        );
+        assert_eq!(
+            w.act(place, act),
+            (
+                3,
+                json!({"refused": "not-installed", "message":
+                    "octo-owner/other is not in the App's installation; add it in the App's settings"})
+            ),
+            "{act:?}"
+        );
+        let calls: Vec<_> =
+            w._h.calls()
+                .iter()
+                .map(|call| json!([call["tool"], call["argv"]]))
+                .collect();
+        assert_eq!(
+            calls,
+            [
+                json!(["git", ["config", "--get", "remote.origin.url"]]),
+                json!([
+                    "gh",
+                    [
+                        "api",
+                        "-X",
+                        "GET",
+                        "installation/repositories",
+                        "--paginate",
+                        "--slurp"
+                    ]
+                ]),
+            ],
+            "{act:?}"
+        );
+    }
+}
+
+#[test]
+fn a_slug_is_checked() {
+    for place in PLACES {
+        for slug in ["", "A-slug", "a_slug", "a--slug", "-a", "a-", "a slug"] {
+            for act in [Act::TakeUp, Act::Solve] {
+                let mut args = place.args(act);
+                let at = args.iter().position(|arg| arg == "--slug").unwrap();
+                args[at + 1] = slug.into();
+                // Given as one word, so that `-a` is read as the value.
+                args.splice(at..=at + 1, [format!("--slug={slug}")]);
+                let mut w = place.world(Some(&Thread::open()));
+                w.proposal(place.github, true);
+                let (status, answer) = w.exec(&args.iter().map(String::as_str).collect::<Vec<_>>());
+                assert_eq!(status, 1, "{slug:?}: {answer}");
+                assert!(
+                    answer["error"].as_str().unwrap().contains("slug"),
+                    "{answer}"
+                );
+                assert!(w.written().is_empty());
+            }
+        }
+    }
+}
+
+#[test]
+fn close_issue_takes_one_of_its_two_forms_and_an_answer_says_something() {
+    for place in PLACES {
+        for args in [
+            &["close-issue", "7"][..],
+            &["close-issue", "7", "--solved", "--slug", SLUG],
+            &["close-issue", "7", "--solved", "--proposal", "4"],
+            &[
+                "close-issue",
+                "7",
+                "--solved",
+                "--slug",
+                SLUG,
+                "--proposal",
+                "4",
+                "--body-file",
+                "reason",
+            ],
+            &["close-issue", "7", "--answered"],
+            &[
+                "close-issue",
+                "7",
+                "--answered",
+                "--body-file",
+                "reason",
+                "--slug",
+                SLUG,
+            ],
+            &[
+                "close-issue",
+                "7",
+                "--answered",
+                "--body-file",
+                "reason",
+                "--proposal",
+                "4",
+            ],
+            &[
+                "close-issue",
+                "7",
+                "--solved",
+                "--answered",
+                "--body-file",
+                "reason",
+            ],
+            &["close-issue", "7", "--answered", "--body-file", "blank"],
+            &["open-issue", "--title", "two\nlines", "--body-file", "body"],
+            &["open-issue", "--title", " ", "--body-file", "body"],
+        ] {
+            let mut w = place.world(Some(&Thread::open()));
+            fs::write(w.repo.join("blank"), " \n").unwrap();
+            let (status, answer) = w.exec(args);
+            assert_eq!(status, 1, "{args:?}: {answer}");
+            let said = answer["error"].as_str().unwrap();
+            assert!(!said.contains("unrecognized subcommand"), "{said}");
+            assert!(w.written().is_empty(), "{args:?}");
+        }
+    }
+}
+
+#[test]
+fn a_failed_announcement_is_said_and_made_again_on_a_rerun() {
+    for other in [false, true] {
+        let place = Place {
+            github: false,
+            other,
+        };
+        let thread = Thread {
+            comments: vec![(taken(SLUG), true)],
+            labels: vec![SLUG.into()],
+            ..Thread::open()
+        };
+        let mut w = place.world(Some(&thread));
+        w.takes(place, &Write::Announce, false);
+        assert_eq!(
+            w.act(place, Act::TakeUp),
+            (0, json!({"announced": false})),
+            "{place:?}"
+        );
+        does(
+            place,
+            Act::TakeUp,
+            Some(&thread),
+            &[Write::Announce],
+            done(place, Act::TakeUp),
+        );
+    }
+}
+
+/// On a machine with a sender, a write names to it the repository written,
+/// which `--in` may make another than the checkout's.
+#[test]
+fn a_write_in_another_repository_names_it_to_the_sender() {
+    use std::io::{BufRead, BufReader, Write as _};
+    use std::os::unix::net::UnixListener;
+
+    let place = Place {
+        github: true,
+        other: true,
+    };
+    let mut w = place.world(None);
+    let dir = tempfile::tempdir().unwrap();
+    let listener = UnixListener::bind(dir.path().join("socket")).unwrap();
+    let file = dir.path().join("sender");
+    fs::write(&file, format!("{}\n", dir.path().display())).unwrap();
+    w.env
+        .insert("WEFORGE_GITHUB_SEND".into(), file.display().to_string());
+    let sender = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut line = String::new();
+        BufReader::new(&stream).read_line(&mut line).unwrap();
+        let answer = json!({"status":0,"stdout":"{\"number\":7}","stderr":""});
+        writeln!(stream, "{answer}").unwrap();
+        line
+    });
+    assert_eq!(w.act(place, Act::Open), done(place, Act::Open));
+    assert!(w.written().is_empty());
+    let asked: serde_json::Value = serde_json::from_str(&sender.join().unwrap()).unwrap();
+    assert_eq!(asked["call"]["repository"], OTHER);
+    assert_eq!(asked["call"]["path"], format!("repos/{OTHER}/issues"));
+}

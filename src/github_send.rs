@@ -124,12 +124,17 @@ pub fn row(
         !text.is_empty() && !text.starts_with('0') && text.bytes().all(|b| b.is_ascii_digit())
     };
     let pulls = path.strip_prefix(&format!("repos/{repository}/pulls"));
-    let comment = path
-        .strip_prefix(&format!("repos/{repository}/issues/"))
-        .and_then(|rest| rest.strip_suffix("/comments"))
+    let issues = path.strip_prefix(&format!("repos/{repository}/issues"));
+    let issue = issues
+        .and_then(|rest| rest.strip_prefix('/'))
+        .is_some_and(number);
+    let comment = issues
+        .and_then(|rest| rest.strip_prefix('/')?.strip_suffix("/comments"))
         .is_some_and(number);
     let rows: &[&[&str]] = match (method, pulls) {
         ("POST", _) if comment => &[&["body"]],
+        ("POST", _) if issues == Some("") => &[&["title", "body"]],
+        ("PATCH", _) if issue => &[&["state", "state_reason"]],
         ("POST", Some("")) => &[&["title", "head", "base", "body"]],
         ("PATCH", Some(rest)) if rest.strip_prefix('/').is_some_and(number) => {
             &[&["title", "body"], &["state"]]
@@ -157,6 +162,7 @@ pub fn row(
         let holds = match name.as_str() {
             "head" | "base" => check_ref(&format!("refs/heads/{value}")).is_ok(),
             "state" => value == "closed",
+            "state_reason" => ["completed", "not_planned"].contains(&value.as_str()),
             "merge_method" => ["merge", "squash", "rebase"].contains(&value.as_str()),
             "sha" => is_full_sha(value),
             _ => true,

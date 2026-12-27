@@ -7,6 +7,7 @@
 //! standing: it is reported, never an error, and the next announcement of the
 //! repository carries it.
 
+use std::cell::OnceCell;
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::fs;
@@ -70,6 +71,11 @@ fn did_of(author: &Value) -> Option<String> {
     })
 }
 
+/// An issue's name outside `rad`'s commands.
+fn reference(name: &str, id: &str) -> String {
+    format!("{name} issue {id}")
+}
+
 /// The last text of an entry's edits, or `body` where it has none.
 fn last_text(edits: Option<&Value>, body: &str) -> String {
     edits
@@ -122,6 +128,8 @@ fn require_open(state: &Value) -> Result<()> {
 pub struct Radicle {
     repo: PathBuf,
     env: HashMap<OsString, OsString>,
+    /// The checkout's repository ID, once an issue verb has read it.
+    rid: OnceCell<String>,
 }
 
 impl Radicle {
@@ -148,6 +156,7 @@ impl Radicle {
         Ok(Radicle {
             repo: repo.to_path_buf(),
             env,
+            rid: OnceCell::new(),
         })
     }
 
@@ -171,9 +180,13 @@ impl Radicle {
     }
 
     fn issue_rid(&self, repository: Option<&str>) -> Result<String> {
-        let rid = match repository {
-            Some(rid) => rid.to_string(),
-            None => self.read("rad", &["inspect", "--rid"])?,
+        let rid = match (repository, self.rid.get()) {
+            (Some(rid), _) => rid.to_string(),
+            (None, Some(rid)) => rid.clone(),
+            (None, None) => {
+                let rid = self.read("rad", &["inspect", "--rid"])?;
+                self.rid.get_or_init(|| rid).clone()
+            }
         };
         if !rid.starts_with("rad:z")
             || rid.len() <= 5
@@ -226,12 +239,16 @@ impl Radicle {
         }
     }
 
-    fn issue_context(&self, rid: &str) -> Result<(String, String, Vec<String>)> {
+    fn issue_name(&self, rid: &str) -> Result<String> {
         let payload = self.read_json("rad", &["inspect", rid, "--payload"])?;
-        let name = payload["xyz.radicle.project"]["name"]
+        payload["xyz.radicle.project"]["name"]
             .as_str()
-            .ok_or_else(|| ForgeError::Failed("repository has no name".into()))?
-            .to_string();
+            .map(str::to_string)
+            .ok_or_else(|| ForgeError::Failed("repository has no name".into()))
+    }
+
+    fn issue_context(&self, rid: &str) -> Result<(String, String, Vec<String>)> {
+        let name = self.issue_name(rid)?;
         let factory = self.factory_did()?;
         let delegates = self
             .read("rad", &["inspect", rid, "--delegates"])?
@@ -290,7 +307,7 @@ impl Radicle {
         let first = ordered.remove(0);
         Ok(super::issues::Issue {
             id: id.into(),
-            reference: format!("{} issue {id}", context.0),
+            reference: reference(&context.0, id),
             title: value["title"].as_str().unwrap_or_default().into(),
             author: first.author,
             factory: first.factory,
@@ -640,6 +657,101 @@ impl Adapter for Radicle {
             }
         }
         Ok(found)
+    }
+
+    /// Radicle takes anyone's issue and comment, as `rad` does today.
+    fn may_write_issues(&self, repository: Option<&str>) -> Result<()> {
+        repository
+            .map(|rid| self.issue_rid(Some(rid)))
+            .transpose()?;
+        Ok(())
+    }
+
+    fn open_issue(&self, repository: Option<&str>, title: &str, body: &str) -> Result<String> {
+        let rid = self.issue_rid(repository)?;
+        // Each value with its flag, so that one beginning with `-` is a value.
+        let title = format!("--title={title}");
+        let body = format!("--description={body}");
+        let shown = self.read(
+            "rad",
+            &[
+                "issue",
+                "open",
+                "--repo",
+                &rid,
+                &title,
+                &body,
+                "--no-announce",
+            ],
+        )?;
+        // The first row of the new issue's card that holds its ID.
+        Regex::new(r"(?m)^│\s*Issue\s+([0-9a-f]{40})\b")
+            .expect("an issue's row")
+            .captures(&shown)
+            .map(|found| found[1].to_string())
+            .ok_or_else(|| ForgeError::Failed("`rad issue open` named no new issue".into()))
+    }
+
+    fn write_on_issue(&self, repository: Option<&str>, id: &str, text: &str) -> Result<()> {
+        let rid = self.issue_rid(repository)?;
+        let message = format!("--message={text}");
+        let args = [
+            "issue",
+            "comment",
+            id,
+            "--repo",
+            &rid,
+            &message,
+            "--no-announce",
+        ];
+        self.read("rad", &args)?;
+        Ok(())
+    }
+
+    fn label_issue(&self, repository: Option<&str>, id: &str, slug: &str) -> Result<()> {
+        let rid = self.issue_rid(repository)?;
+        let args = [
+            "issue",
+            "label",
+            id,
+            "--repo",
+            &rid,
+            "--add",
+            slug,
+            "--no-announce",
+        ];
+        self.read("rad", &args)?;
+        Ok(())
+    }
+
+    fn end_issue(&self, repository: Option<&str>, id: &str, solved: bool) -> Result<()> {
+        let rid = self.issue_rid(repository)?;
+        let state = if solved { "--solved" } else { "--closed" };
+        let args = ["issue", "state", id, "--repo", &rid, state, "--no-announce"];
+        self.read("rad", &args)?;
+        Ok(())
+    }
+
+    fn announce_issue(&self, repository: Option<&str>) -> bool {
+        self.issue_rid(repository).is_ok_and(|rid| {
+            let args = ["sync", &rid, "--announce", "--replicas", "1"];
+            self.run("rad", &args, &[]).is_ok()
+        })
+    }
+
+    fn issue_reference(&self, repository: Option<&str>, id: &str) -> Result<String> {
+        let rid = self.issue_rid(repository)?;
+        Ok(reference(&self.issue_name(&rid)?, id))
+    }
+
+    /// A patch ID and a commit read the same from any repository.
+    fn resolution(
+        &self,
+        _repository: Option<&str>,
+        proposal: &str,
+        commit: &str,
+    ) -> Result<(String, String)> {
+        Ok((format!("patch {proposal}"), commit.into()))
     }
 
     fn default_branch(&self) -> Result<Value> {

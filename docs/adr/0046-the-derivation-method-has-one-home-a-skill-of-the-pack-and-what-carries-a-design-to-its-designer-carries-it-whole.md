@@ -50,12 +50,11 @@ finds the same text. Four forms were weighed:
 ## Decision
 
 The derivation method is the skill `weforge-method.derivation`, at
-`skills/derivation/SKILL.md`, and that file is its one text. Whatever carries
-a design's context to its designer (a packet, a reader of the mirrors, a
-hand on the pinch route) carries this file whole, as committed in this
-repository, and records the commit it carried, so that a spec can be traced
-to the method its designer was given. No other text restates the
-method; a text that needs it points here.
+`skills/derivation/SKILL.md`, and that file is its one text. Whatever carries a
+design's context to its designer (a packet, a reader of the mirrors, a hand in
+the city) carries this file whole, as committed in this repository, and records
+the commit it carried, so that a spec can be traced to the method its designer
+was given. No other text restates the method; a text that needs it points here.
 
 The skill holds the whole method, for each of its parts: the readiness test
 before a design goes to derivation, the derivation itself, the spec's form,

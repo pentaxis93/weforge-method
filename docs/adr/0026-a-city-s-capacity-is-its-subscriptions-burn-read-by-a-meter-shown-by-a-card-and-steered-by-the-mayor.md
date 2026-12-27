@@ -181,15 +181,15 @@ the swap and reason on the city's capacity bead. A failed reload leaves the
 written routes in place for recovery.
 
 The Mayor has two levers. Lift starts a queued line's plan or slings its build.
-Swap moves a group to another provider with room, using the route tool. A
-running build is never stopped to save an allowance. The Mayor's own provider's
-points have an order: the Mayor's running first, the operator's sessions next,
-and convoy work and hands last. The latter yield first by swapping where a
-proven route exists, or waiting where none does. The Mayor opens a brainstorm
-when its provider has the table's brainstorm cost left, and looks more closely
-first when that account would be used up before its reset or the meter within
-it for design is near its cap. It starts no new work on its own provider once
-that is used up.
+Assign chooses, at each sling, the providers a build's implementing and
+reviewing run on. A running build is never stopped to save an allowance. The
+Mayor's own provider's points have an order: the Mayor's running first, the
+operator's sessions next, and convoy work and hands last. The latter yield
+first by assignment to another provider where its pair is proven, or waiting
+where it is not. The Mayor opens a brainstorm when its provider has the table's
+brainstorm cost left, and looks more closely first when that account would be
+used up before its reset or the meter within it for design is near its cap. It
+starts no new work on its own provider once that is used up.
 
 The city aims to leave nothing of a subscription at its reset, spent on the most
 valuable work, since using the tokens is what the city is for, an allowance
@@ -213,9 +213,9 @@ model is a route act under ADR 0027, not an automatic upgrade.
 
 The Mayor can choose work from each meter's burn, read when the card runs and
 dated where it cannot be, and from progress, without a second controller or a
-patch to city configuration for each swap. A swap reason names the meter and
-whether it has room, never its figures, because the store is public. The card's
-facts do not themselves decide how hard the city runs.
+patch to city configuration for each choice. An assignment's reason names the
+meter and whether it has room, never its figures, because the store is public.
+The card's facts do not themselves decide how hard the city runs.
 
 The city must supply its table and include an already rendered routes
 fragment. The readings and routes directory must survive pack pin moves.

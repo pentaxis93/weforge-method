@@ -86,9 +86,10 @@ session that had the conversation wrote. It ends at the approved spec on the
 slug's branch in the home, with the epic's brief rewritten to match. A spec is
 approved once it has passed [the elegance gate](#the-elegance-gate), a model of
 another family than its author's has reviewed it and each finding is triaged.
-The operator approves a spec they shape; the liaison approves the spec of a
-brainstorm it carried as the operator's envoy. The brainstorm's session closes
-its phase bead with the spec's commit in the reason.
+The liaison approves a design desk's spec and the spec of a brainstorm it
+carried as the operator's envoy; the operator approves a spec they shape with a
+hand. The brainstorm's session closes its phase bead with the spec's commit in
+the reason.
 
 **Plan.** A fresh session in the home writes the plan, its parts, one for each
 repository, and each part's tasks. `gc weforge-method derive <plan> --part <n>`

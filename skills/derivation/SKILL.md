@@ -111,8 +111,7 @@ what to trust, or settle how something will feel to use. There are three
 routes:
 
 - **With the operator in the chair**, when the brief already shows such a
-  point. The whole design is made in a sitting with them, in an app outside
-  the city's host.
+  point. The whole design is made in a sitting with them in the Gemini app.
 - **In the city**, every other design, and one that shows such a point but
   whose designer needs material that may not go outside the host. A session of
   the city derives it, reading the live repositories itself, and no packet is

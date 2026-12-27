@@ -58,11 +58,12 @@ agy shows that hint only while its composer is empty and no turn runs:
 | holds a message queued behind a turn | `Press up to edit` |
 | holds text a person has typed and not sent | nothing |
 
-So the sign keeps a nudge out of a running turn and out of a person's half-typed
-line. Sampled about every 50 ms through turns that called a tool, the hint did
-not appear before a turn's end. A pane that cannot be read, or whose footer says
-anything else, holds the nudge. A release of agy that words the hint otherwise
-therefore brings the wait back, and types nothing where it should not.
+So the sign keeps the dispatcher from typing into a running turn or a person's
+half-typed line. Sampled about every 50 ms through turns that called a tool,
+the hint did not appear before a turn's end. A pane that cannot be read, or
+whose footer says anything else, holds the nudge. A release of agy that words
+the hint otherwise therefore brings the wait back, and types nothing where it
+should not.
 
 In v1.5.1 `Peek` reads the pane that has the focus, while a nudge is typed into
 the agent's pane. In a session a person has split, another pane showing the same
@@ -86,8 +87,8 @@ the same footer that day.
 
 A nudge queued during a turn does not always wait for the gate. gc's
 `gascity-nudge-drain` hook runs before each model call, so where the turn calls
-the model again it takes the nudge into that turn, and no turn of its own opens.
-Seen on 2026-12-27, in a turn that waited on a command.
+the model again it may take the nudge into that turn, and no turn of its own
+opens. Seen on 2026-12-27, in a turn that waited on a command.
 
 The hint also shows for about 3 seconds while a session starts, before agy runs
 the prompt it was started with. A line typed in that moment does not displace the

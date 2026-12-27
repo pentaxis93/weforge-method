@@ -444,7 +444,8 @@ orders ([ADR 0068](adr/0068-the-watch-tells-what-became-true-in-one-letter-and-n
 - mail a session holding work has left unread for fifteen minutes, and counts of
   the mail no session will take and of the beads that wait on nothing, which
   `gc weforge-method lost` lists
-  ([help](../commands/lost/help.md));
+  ([help](../commands/lost/help.md)); a session's own note of its compaction,
+  the empty `context cycle` mail, counts in none of these;
 - a case of its own that three runs in a row could not judge.
 
 Each is told when it becomes true, in one letter to each reader for all that a

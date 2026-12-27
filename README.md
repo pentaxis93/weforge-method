@@ -139,9 +139,9 @@ machine's accounts. Its `weforge.factory.city` declares the machine's one city,
 makes its account and gives it the factory; `weforge.factory.accounts` gives the
 factory to accounts a machine already has (a machine sets one of the two;
 [ADR 0057](docs/adr/0057-the-machine-module-declares-a-machine-s-one-city-and-writes-in-its-account-only-what-is-absent.md);
-weforge-commons' ADRs 45, 47 and 57 say what hosting is for). The city itself is
-made in that account, and this repository holds no steps or template for making
-one.
+weforge-commons' ADR 58: WeForge is its operator's one private city and hosts no
+factory for anyone else). The city itself is made in that account, and this
+repository holds no steps or template for making one.
 
 The factory's `gc` and its supervisor set `GC_DISABLE_USAGE_METRICS=1`,
 `DO_NOT_TRACK=1` and `DOLT_DISABLE_EVENT_FLUSH=1` where you have not set them,

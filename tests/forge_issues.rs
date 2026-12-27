@@ -1,4 +1,12 @@
 //! Issue contract tests; the adapter harnesses also exercise the CLI.
+mod support;
+use std::collections::{BTreeMap, HashMap};
+use std::ffi::OsString;
+use std::fs;
+use std::path::PathBuf;
+use support::Harness;
+use weforge_method::process::run;
+
 use serde_json::json;
 use weforge_method::forge::issues::{Issue, IssueComment, add_resolutions, resolve_ids, taken_up};
 
@@ -76,14 +84,6 @@ fn resolution_text_must_be_a_whole_sentence() {
     assert!(resolve_ids("Do not say Resolves #2.\n> Resolves #3.", true).is_empty());
 }
 
-mod support;
-use std::collections::{BTreeMap, HashMap};
-use std::ffi::OsString;
-use std::fs;
-use std::path::PathBuf;
-use support::Harness;
-use weforge_method::process::run;
-
 struct World {
     _h: Harness,
     repo: PathBuf,
@@ -149,6 +149,33 @@ impl World {
             .entry(serde_json::to_string(&(tool, args)).unwrap())
             .or_default()
             .push(json!({"stdout":out,"stderr":err,"code":code}));
+    }
+    fn rad_list(&mut self, repo: &str, out: &str) {
+        self.answer(
+            "rad",
+            &["cob", "list", "--repo", repo, "--type", "xyz.radicle.issue"],
+            out,
+            "",
+            0,
+        );
+    }
+    fn rad_show(&mut self, repo: &str, id: &str, out: &str, err: &str, code: i32) {
+        self.answer(
+            "rad",
+            &[
+                "cob",
+                "show",
+                "--repo",
+                repo,
+                "--type",
+                "xyz.radicle.issue",
+                "--object",
+                id,
+            ],
+            out,
+            err,
+            code,
+        );
     }
     fn api(&mut self, path: &str, body: &serde_json::Value) {
         self.answer("gh", &["api", "-X", "GET", path], &body.to_string(), "", 0);
@@ -317,22 +344,7 @@ fn an_edited_text_is_read_as_last_edited() {
         .as_array_mut()
         .unwrap()
         .push(json!({"body":"edited","timestamp":999}));
-    w.answer(
-        "rad",
-        &[
-            "cob",
-            "show",
-            "--repo",
-            RID,
-            "--type",
-            "xyz.radicle.issue",
-            "--object",
-            ISSUE,
-        ],
-        &issue.to_string(),
-        "",
-        0,
-    );
+    w.rad_show(RID, ISSUE, &issue.to_string(), "", 0);
     let (status, a) = w.exec(&["issue", ISSUE]);
     assert_eq!(status, 0, "{a}");
     assert_eq!(a["text"], "edited");
@@ -343,41 +355,11 @@ fn a_deleted_radicle_issue_is_passed_over() {
     let mut w = World::new(false);
     rad_context(&mut w);
     let missing = "33dc1b7f45f58baa0f809156acb2c6cf745c73d0";
-    w.answer(
-        "rad",
-        &["cob", "list", "--repo", RID, "--type", "xyz.radicle.issue"],
-        &format!("{ISSUE}\n{missing}\n"),
-        "",
-        0,
-    );
-    w.answer(
-        "rad",
-        &[
-            "cob",
-            "show",
-            "--repo",
-            RID,
-            "--type",
-            "xyz.radicle.issue",
-            "--object",
-            ISSUE,
-        ],
-        &rad_object().to_string(),
-        "",
-        0,
-    );
-    w.answer(
-        "rad",
-        &[
-            "cob",
-            "show",
-            "--repo",
-            RID,
-            "--type",
-            "xyz.radicle.issue",
-            "--object",
-            missing,
-        ],
+    w.rad_list(RID, &format!("{ISSUE}\n{missing}\n"));
+    w.rad_show(RID, ISSUE, &rad_object().to_string(), "", 0);
+    w.rad_show(
+        RID,
+        missing,
         "",
         &format!("object `{missing}` of type `xyz.radicle.issue` was not found"),
         1,
@@ -419,6 +401,24 @@ fn factory_take_up_words_match_the_reader() {
         weforge_method::forge::issues::take_up_words("my-change"),
         "Taken up as `my-change`; it closes when the work lands."
     );
+    let mut issue = Issue {
+        id: "1".into(),
+        reference: "r".into(),
+        title: "t".into(),
+        author: "a".into(),
+        factory: false,
+        counts: false,
+        at: json!(1),
+        text: "".into(),
+        status: "open".into(),
+        labels: vec![],
+        comments: vec![],
+    };
+    issue.comments.push(comment(
+        &weforge_method::forge::issues::take_up_words("my-change"),
+        true,
+    ));
+    assert_eq!(taken_up(&issue).as_deref(), Some("my-change"));
 }
 
 #[test]
@@ -472,22 +472,7 @@ fn radicle_counts_delegates_and_recognizes_the_newest_factory_take_up() {
         .as_array_mut()
         .unwrap()
         .push(json!(new_id));
-    w.answer(
-        "rad",
-        &[
-            "cob",
-            "show",
-            "--repo",
-            RID,
-            "--type",
-            "xyz.radicle.issue",
-            "--object",
-            ISSUE,
-        ],
-        &issue.to_string(),
-        "",
-        0,
-    );
+    w.rad_show(RID, ISSUE, &issue.to_string(), "", 0);
     let (status, a) = w.exec(&["issue", ISSUE]);
     assert_eq!(status, 0, "{a}");
     assert_eq!(a["counts"], false);
@@ -502,22 +487,7 @@ fn radicle_closed_reasons_and_issue_fields_match_the_contract() {
         rad_context(&mut w);
         let mut issue = rad_object();
         issue["state"] = json!({"status":"closed", "reason":reason});
-        w.answer(
-            "rad",
-            &[
-                "cob",
-                "show",
-                "--repo",
-                RID,
-                "--type",
-                "xyz.radicle.issue",
-                "--object",
-                ISSUE,
-            ],
-            &issue.to_string(),
-            "",
-            0,
-        );
+        w.rad_show(RID, ISSUE, &issue.to_string(), "", 0);
         let (status, answer) = w.exec(&["issue", ISSUE]);
         assert_eq!(status, 0, "{answer}");
         assert_eq!(answer["status"], expected);
@@ -561,29 +531,8 @@ fn adapters_return_the_same_issue_and_list_shapes() {
     );
     let mut rad = World::new(false);
     rad_context(&mut rad);
-    rad.answer(
-        "rad",
-        &["cob", "list", "--repo", RID, "--type", "xyz.radicle.issue"],
-        &format!("{ISSUE}\n"),
-        "",
-        0,
-    );
-    rad.answer(
-        "rad",
-        &[
-            "cob",
-            "show",
-            "--repo",
-            RID,
-            "--type",
-            "xyz.radicle.issue",
-            "--object",
-            ISSUE,
-        ],
-        &rad_object().to_string(),
-        "",
-        0,
-    );
+    rad.rad_list(RID, &format!("{ISSUE}\n"));
+    rad.rad_show(RID, ISSUE, &rad_object().to_string(), "", 0);
     let (a, gi) = gh.exec(&["issue", "5"]);
     let (b, ri) = rad.exec(&["issue", ISSUE]);
     assert_eq!((a, b), (0, 0), "{gi} {ri}");
@@ -617,29 +566,8 @@ fn radicle_issue_list_filters_closed_and_all_includes_it() {
         rad_context(&mut w);
         let mut issue = rad_object();
         issue["state"] = json!({"status":"closed", "reason":"solved"});
-        w.answer(
-            "rad",
-            &["cob", "list", "--repo", RID, "--type", "xyz.radicle.issue"],
-            &format!("{ISSUE}\n"),
-            "",
-            0,
-        );
-        w.answer(
-            "rad",
-            &[
-                "cob",
-                "show",
-                "--repo",
-                RID,
-                "--type",
-                "xyz.radicle.issue",
-                "--object",
-                ISSUE,
-            ],
-            &issue.to_string(),
-            "",
-            0,
-        );
+        w.rad_list(RID, &format!("{ISSUE}\n"));
+        w.rad_show(RID, ISSUE, &issue.to_string(), "", 0);
         let (status, answer) = w.exec(if all {
             &["issues", "--all"]
         } else {
@@ -665,13 +593,23 @@ fn radicle_short_issue_ids_require_exactly_one_match() {
     ] {
         let mut w = World::new(false);
         rad_context(&mut w);
-        w.answer(
-            "rad",
-            &["cob", "list", "--repo", RID, "--type", "xyz.radicle.issue"],
-            &listing,
-            "",
-            0,
-        );
+        w.rad_list(RID, &listing);
+        w.rad_show(RID, ISSUE, &rad_object().to_string(), "", 0);
+        let (status, answer) = w.exec(&["issue", "47b6"]);
+        assert_eq!(status, expected, "{answer}");
+        if status == 0 {
+            assert_eq!(answer["id"], ISSUE);
+        }
+    }
+}
+
+#[test]
+fn radicle_rejects_unknown_or_missing_issue_status() {
+    for state in [json!({"status":"future"}), json!({})] {
+        let mut w = World::new(false);
+        rad_context(&mut w);
+        let mut issue = rad_object();
+        issue["state"] = state;
         w.answer(
             "rad",
             &[
@@ -684,14 +622,24 @@ fn radicle_short_issue_ids_require_exactly_one_match() {
                 "--object",
                 ISSUE,
             ],
-            &rad_object().to_string(),
+            &issue.to_string(),
             "",
             0,
         );
-        let (status, answer) = w.exec(&["issue", "47b6"]);
-        assert_eq!(status, expected, "{answer}");
-        if status == 0 {
-            assert_eq!(answer["id"], ISSUE);
-        }
+        let (status, answer) = w.exec(&["issue", ISSUE]);
+        assert_eq!(status, 1, "{answer}");
     }
+}
+
+#[test]
+fn another_repositorys_issue_is_read_by_in_on_radicle() {
+    let mut w = World::new(false);
+    rad_context(&mut w);
+    w.rad_show(RID, ISSUE, &rad_object().to_string(), "", 0);
+    let (status, answer) = w.exec(&["issue", ISSUE, "--in", RID]);
+    assert_eq!(status, 0, "{answer}");
+    assert_eq!(
+        answer["reference"],
+        format!("weforge-commons issue {ISSUE}")
+    );
 }

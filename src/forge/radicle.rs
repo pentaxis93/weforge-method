@@ -297,11 +297,11 @@ impl Radicle {
             counts: first.counts,
             at: first.at,
             text: first.text,
-            status: if value["state"]["status"] == "closed" && value["state"]["reason"] == "solved"
-            {
-                "solved"
-            } else {
-                value["state"]["status"].as_str().unwrap_or_default()
+            status: match value["state"]["status"].as_str() {
+                Some("open") => "open",
+                Some("closed") if value["state"]["reason"] == "solved" => "solved",
+                Some("closed") => "closed",
+                _ => return failed("unknown issue status"),
             }
             .into(),
             labels: value["labels"]
@@ -706,6 +706,7 @@ impl Adapter for Radicle {
             .and_then(|state| state["description"].as_str())
             .unwrap_or_default();
         let break_between = Regex::new(r"\n\s*\n").expect("a regex");
+        // Judge resolution sentences as they will appear in the published description.
         let folded = break_between
             .split(body.trim())
             .map(|part| part.lines().collect::<Vec<_>>().join(" "))
@@ -715,8 +716,7 @@ impl Adapter for Radicle {
         let mut messages = vec![unquoted(title)];
         for part in break_between.split(body.trim()) {
             if !part.trim().is_empty() {
-                let folded = part.lines().collect::<Vec<_>>().join(" ");
-                messages.push(unquoted(folded.trim()));
+                messages.push(unquoted(part.trim()));
             }
         }
         let options: Vec<String> = messages

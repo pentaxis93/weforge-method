@@ -27,14 +27,19 @@ pub struct IssueComment {
     pub counts: bool,
 }
 
+const TAKE_UP_PREFIX: &str = "Taken up as `";
+const TAKE_UP_SUFFIX: &str = "`; it closes when the work lands.";
+
 pub fn take_up_words(slug: &str) -> String {
-    format!("Taken up as `{slug}`; it closes when the work lands.")
+    format!("{TAKE_UP_PREFIX}{slug}{TAKE_UP_SUFFIX}")
 }
 
 pub fn taken_up(issue: &Issue) -> Option<String> {
-    let pattern = regex::Regex::new(
-        r"^Taken up as `([a-z0-9]+(?:-[a-z0-9]+)*)`; it closes when the work lands\.$",
-    )
+    let pattern = regex::Regex::new(&format!(
+        r"^{}([a-z0-9]+(?:-[a-z0-9]+)*){}$",
+        regex::escape(TAKE_UP_PREFIX),
+        regex::escape(TAKE_UP_SUFFIX)
+    ))
     .expect("take-up pattern");
     issue
         .comments

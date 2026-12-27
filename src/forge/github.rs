@@ -616,7 +616,7 @@ impl GitHub {
         }
     }
 
-    fn issue_author(
+    fn author(
         &self,
         path: &str,
         user: &Value,
@@ -624,13 +624,13 @@ impl GitHub {
     ) -> Result<(String, bool, bool)> {
         let login = user["login"]
             .as_str()
-            .ok_or_else(|| ForgeError::Failed("an issue author has no login".into()))?;
+            .ok_or_else(|| ForgeError::Failed("an author has no login".into()))?;
         let id = user["id"]
             .as_u64()
-            .ok_or_else(|| ForgeError::Failed("an issue author has no id".into()))?;
+            .ok_or_else(|| ForgeError::Failed("an author has no id".into()))?;
         let kind = user["type"]
             .as_str()
-            .ok_or_else(|| ForgeError::Failed("an issue author has no type".into()))?;
+            .ok_or_else(|| ForgeError::Failed("an author has no type".into()))?;
         let factory = id == self.settings.bot_id;
         let counts = if factory {
             true
@@ -659,7 +659,7 @@ impl GitHub {
         let number = value["number"]
             .as_u64()
             .ok_or_else(|| ForgeError::Failed("an issue has no number".into()))?;
-        let (author, factory, counts) = self.issue_author(path, &value["user"], permissions)?;
+        let (author, factory, counts) = self.author(path, &value["user"], permissions)?;
         let status = match value["state"].as_str() {
             Some("open") => "open",
             Some("closed") if value["state_reason"] == "completed" => "solved",
@@ -1505,7 +1505,7 @@ impl Adapter for GitHub {
         let pages = self.issue_read(&request)?;
         for comment in entries(&pages, None) {
             let (author, factory, counts) =
-                self.issue_author(&path, &comment["user"], &mut permissions)?;
+                self.author(&path, &comment["user"], &mut permissions)?;
             issue.comments.push(super::issues::IssueComment {
                 id: comment["id"].to_string(),
                 author,
@@ -1784,31 +1784,8 @@ impl Adapter for GitHub {
             else {
                 continue;
             };
-            let user = &comment["user"];
-            let login = user["login"]
-                .as_str()
-                .ok_or_else(|| ForgeError::Failed("a review has no author login".into()))?;
-            let user_id = user["id"]
-                .as_u64()
-                .ok_or_else(|| ForgeError::Failed("a review has no author id".into()))?;
-            let kind = user["type"]
-                .as_str()
-                .ok_or_else(|| ForgeError::Failed("a review has no author type".into()))?;
-            let counts = if user_id == self.settings.bot_id {
-                true
-            } else if kind == "Bot" {
-                false
-            } else if let Some(counts) = permissions.get(login) {
-                *counts
-            } else {
-                let answer = self.read(&Request::new(
-                    "GET",
-                    format!("{}/collaborators/{login}/permission", self.api_path),
-                ))?;
-                let counts = matches!(answer["permission"].as_str(), Some("admin" | "write"));
-                permissions.insert(login.to_string(), counts);
-                counts
-            };
+            let (login, _, counts) =
+                self.author(&self.api_path, &comment["user"], &mut permissions)?;
             reviews.push(json!({"verdict": verdict, "head": head, "fingerprint": fingerprint, "author": login, "counts": counts}));
         }
         Ok(json!({"reviews": reviews}))

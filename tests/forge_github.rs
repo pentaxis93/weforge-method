@@ -1631,6 +1631,25 @@ fn a_pull_request_id_must_be_a_number() {
     }
 }
 
+#[test]
+fn radicle_s_own_acts_are_refused_before_github_is_asked() {
+    for (args, act) in [
+        (&["state", "5", "--newest"][..], "state --newest"),
+        (
+            &["state", "5", "--newest", "--fetch", "--wait"],
+            "state --newest",
+        ),
+        (&["announce"], "announce"),
+        (&["push-home"], "push-home"),
+        (&["push-home", "--replace"], "push-home"),
+    ] {
+        let mut f = Forge::new();
+        assert_eq!(f.error(args), format!("{act} is Radicle's"));
+        assert!(f.argv("gh").is_empty(), "{args:?}");
+        assert!(f.remote_calls().is_empty(), "{args:?}");
+    }
+}
+
 // `propose`, against the same stand-in repository.
 
 const PULLS: &str = "repos/octo-owner/scratch/pulls";

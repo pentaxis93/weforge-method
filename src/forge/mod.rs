@@ -270,10 +270,10 @@ pub trait Adapter {
         commit: &str,
     ) -> Result<(String, String)>;
     fn default_branch(&self) -> Result<Value>;
-    fn state(&self, id: &str, fetch: bool) -> Result<Value>;
-    /// The proposal's newest revision, whoever published it, brought into the
-    /// repository.
-    fn newest(&self, id: &str) -> Result<Value>;
+    /// The proposal as the forge holds it. `fetch` brings its head into the
+    /// repository; `newest` brings its newest revision too, whoever published
+    /// it, and answers it in `newest`.
+    fn state(&self, id: &str, fetch: bool, newest: bool) -> Result<Value>;
     /// Announce the repository's refs again; whether its home then holds them.
     fn announce_refs(&self) -> Result<Value>;
     /// Push the repository's `main` to its private home, replacing what the
@@ -319,10 +319,11 @@ pub fn state_waiting(
     id: &str,
     wait: Option<Duration>,
     fetch: bool,
+    newest: bool,
 ) -> Result<Value> {
     let started = Instant::now();
     loop {
-        let state = adapter.state(id, fetch)?;
+        let state = adapter.state(id, fetch, newest)?;
         let left = wait.map_or(Duration::ZERO, |wait| {
             wait.saturating_sub(started.elapsed())
         });

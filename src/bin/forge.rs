@@ -291,13 +291,7 @@ fn execute(cli: &Cli) -> Result<Value, ForgeError> {
         Verb::DefaultBranch => adapter.default_branch(),
         Verb::State {
             id, fetch, newest, ..
-        } => {
-            let mut state = forge::state_waiting(adapter.as_ref(), id, wait, *fetch)?;
-            if *newest {
-                state["newest"] = adapter.newest(id)?;
-            }
-            Ok(state)
-        }
+        } => forge::state_waiting(adapter.as_ref(), id, wait, *fetch, *newest),
         Verb::Announce => adapter.announce_refs(),
         Verb::PushHome { replace } => adapter.push_home(*replace),
         Verb::Review {

@@ -549,6 +549,21 @@ impl Radicle {
         Ok(ours)
     }
 
+    /// The newest revision of `patch`, whoever published it, brought into the
+    /// repository as `refs/weforge/proposals/<id>/newest`.
+    fn newest_of(&self, id: &str, patch: &Value) -> Result<Value> {
+        // Newest in the timeline's order, not by the time its author claims.
+        let Some(&(_, revision)) = in_order(patch)?.last() else {
+            return failed("patch has no revision");
+        };
+        let Some(publisher) = did_of(field(revision, "author")?) else {
+            return failed("the newest revision names no publisher");
+        };
+        let head = field(revision, "oid")?.as_str().unwrap_or_default();
+        let fetched = self.fetch_head(id, head, "newest")?;
+        Ok(json!({"head": head, "publisher": publisher, "fetched": fetched}))
+    }
+
     /// The DIDs of the repository's delegates, as `rad inspect --delegates`
     /// prints them: one a line, the DID before any alias.
     fn delegates(&self) -> Result<Vec<String>> {
@@ -841,27 +856,17 @@ impl Adapter for Radicle {
         Ok(json!({"branch": branch, "head": head}))
     }
 
-    fn state(&self, id: &str, fetch: bool) -> Result<Value> {
-        let mut state = self.state_of(&self.patch(id)?)?;
+    fn state(&self, id: &str, fetch: bool, newest: bool) -> Result<Value> {
+        let patch = self.patch(id)?;
+        let mut state = self.state_of(&patch)?;
         if fetch {
             let head = state["head"].as_str().unwrap_or_default();
             state["fetched"] = json!(self.fetch_head(id, head, "head")?);
         }
+        if newest {
+            state["newest"] = self.newest_of(id, &patch)?;
+        }
         Ok(state)
-    }
-
-    fn newest(&self, id: &str) -> Result<Value> {
-        let patch = self.patch(id)?;
-        // Newest in the timeline's order, not by the time its author claims.
-        let Some(&(_, revision)) = in_order(&patch)?.last() else {
-            return failed("patch has no revision");
-        };
-        let Some(publisher) = did_of(field(revision, "author")?) else {
-            return failed("the newest revision names no publisher");
-        };
-        let head = field(revision, "oid")?.as_str().unwrap_or_default();
-        let fetched = self.fetch_head(id, head, "newest")?;
-        Ok(json!({"head": head, "publisher": publisher, "fetched": fetched}))
     }
 
     fn announce_refs(&self) -> Result<Value> {
@@ -969,7 +974,7 @@ impl Adapter for Radicle {
         // with repeated options and fold wrapped lines within each paragraph.
         let body = fs::read_to_string(body_file)
             .map_err(|error| ForgeError::Failed(format!("{body_file}: {error}")))?;
-        let old_state = id.map(|id| self.state(id, false)).transpose()?;
+        let old_state = id.map(|id| self.state(id, false, false)).transpose()?;
         let old_body = old_state
             .as_ref()
             .and_then(|state| state["description"].as_str())
@@ -1081,7 +1086,7 @@ impl Adapter for Radicle {
             });
         }
         self.push(&["rad", &format!("{head}:refs/heads/{target}")])?;
-        let merged = self.state(id, false)?;
+        let merged = self.state(id, false, false)?;
         if merged["status"] != "merged" || merged["merged_commit"] != state["head"] {
             return failed("push succeeded but the forge did not confirm the expected merge");
         }

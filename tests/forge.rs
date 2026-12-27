@@ -3384,8 +3384,6 @@ fn newest_brings_the_newest_revision_whoever_published_it() {
     let ours = format!("refs/weforge/proposals/{PATCH}/newest");
     let fetch = vv!["fetch", "--no-tags", STORAGE, format!("+{REVISION}:{ours}")];
     f.answer("git", &fetch, "");
-    // The patch is read once for the state and once for the newest revision.
-    f.object_answer(Some(touched_object()));
     let (result, payload) = run_args(&mut f, &["state", PATCH, "--newest"]);
     assert_eq!(result.status, 0, "{payload} {}", result.stderr);
     assert_eq!(payload["head"], HEAD);
@@ -3394,6 +3392,10 @@ fn newest_brings_the_newest_revision_whoever_published_it() {
         json!({"head": REVISION, "publisher": STRANGER, "fetched": ours})
     );
     assert!(f.git_calls().contains(&json!(fetch)));
+    // `head` and `newest` are of one reading of the patch.
+    let reads = f.calls();
+    let reads = reads.iter().filter(|c| c["argv"][0] == "cob").count();
+    assert_eq!(reads, 1);
 }
 
 #[test]
@@ -3411,7 +3413,6 @@ fn newest_is_radicle_s_order_and_not_the_claimed_time() {
     object["timeline"] = json!([PATCH, theirs, redacted]);
     let mut f = Forge::new();
     f.env.insert("RAD_HOME".into(), "/rad-home".into());
-    f.object_answer(Some(object.clone()));
     f.object_answer(Some(object));
     f.answer(
         "git",
@@ -3432,15 +3433,21 @@ fn newest_is_radicle_s_order_and_not_the_claimed_time() {
 
 #[test]
 fn newest_fetches_nothing_of_a_patch_with_no_revision_to_read() {
-    for revisions in [json!({}), json!({PATCH: null})] {
-        let mut object = patch_object();
-        object["revisions"] = revisions;
-        object["timeline"] = json!([PATCH]);
+    // A merged patch's head is its merge's, so its state is read whatever its
+    // revisions hold, and only the newest one is left to refuse.
+    let mut none = merged_object();
+    none["revisions"] = json!({PATCH: null});
+    let mut unnamed = merged_object();
+    unnamed["revisions"][REVISION]["author"] = json!({});
+    for (object, error) in [
+        (none, "patch has no revision"),
+        (unnamed, "the newest revision names no publisher"),
+    ] {
         let mut f = Forge::new();
         f.object_answer(Some(object));
         let (result, payload) = run_args(&mut f, &["state", PATCH, "--newest"]);
-        assert_ne!(result.status, 0, "{payload}");
-        assert!(payload.get("newest").is_none(), "{payload}");
+        assert_eq!(result.status, 1, "{payload}");
+        assert_eq!(payload["error"], error);
         assert!(f.git_calls().iter().all(|call| call[0] != "fetch"));
     }
 }

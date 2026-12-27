@@ -1628,7 +1628,10 @@ impl Adapter for GitHub {
         Ok(json!({"branch": branch, "head": head}))
     }
 
-    fn state(&self, id: &str, fetch: bool) -> Result<Value> {
+    fn state(&self, id: &str, fetch: bool, newest: bool) -> Result<Value> {
+        if newest {
+            return failed("state --newest is Radicle's");
+        }
         Ok(self.snapshot(number_of(id)?, fetch)?.1)
     }
 
@@ -1885,10 +1888,6 @@ impl Adapter for GitHub {
 
     fn unread(&self, _id: &str, _head: &str, _to: &str) -> Result<Value> {
         unbuilt("unread")
-    }
-
-    fn newest(&self, _id: &str) -> Result<Value> {
-        failed("state --newest is Radicle's")
     }
 
     fn announce_refs(&self) -> Result<Value> {

@@ -123,7 +123,7 @@ pub fn close_solved(
 ) -> Result<Value> {
     check_slug(slug)?;
     adapter.may_write_issues(repository)?;
-    let state = adapter.state(proposal, false)?;
+    let state = adapter.state(proposal, false, false)?;
     if state["status"] != "merged" {
         return Err(ForgeError::Refused("not-merged".into()));
     }

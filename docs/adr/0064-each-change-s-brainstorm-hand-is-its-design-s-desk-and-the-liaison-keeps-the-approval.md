@@ -11,6 +11,9 @@ Amends
 the change's brainstorm hand, and no longer the liaison, cuts a change design's
 packet.
 
+Amended 2026-12-27: a design goes to the app only where the operator's thinking
+changes its result (decision 2).
+
 ## Context
 
 The liaison serves one item at a time so that its conversation stays clear for
@@ -32,6 +35,12 @@ answered by a guess. They had also decided that less is better than building
 more internal machinery: what the city already has carries the work where it
 can.
 
+On 2026-12-27 they decided which designs come to them: those that would trade
+away part of something they asked for, settle what to trust, or settle how
+something will feel to use. Their time is scarcer than the tokens, and the app
+is for the designs where their thinking changes the result. A design that is
+fully derivable runs in the city without them.
+
 The city already starts a hand for each change's brainstorm.
 
 The design is the change `design-desk`, whose spec is
@@ -45,11 +54,15 @@ The design is the change `design-desk`, whose spec is
    when they have a window, and what they give there crosses as it does with a
    person's hand. The skill `weforge-method.design-desk` gives its acts, and
    `weforge-method.derivation` stays the method.
-2. **A design goes to the app whenever the operator can carry it there**, even
-   where no open question is theirs. A design that needs material that may not
-   go outside the host is derived in the city by its hand, with no packet, and
-   its questions for the operator still go to the operator. The Mayor alone
-   calls a pinch.
+2. **A design goes to the app where the operator's thinking changes its
+   result**: where its brief already shows that it would trade away part of
+   something they asked for, settle what to trust, or settle how something will
+   feel to use. The whole design is then made in that sitting. Every other
+   design is derived in the city by its hand, with no packet, and so is one
+   that needs material that may not go outside the host. Its questions for the
+   operator still go to the operator, and such a point that appears halfway
+   brings them that one question with its background. The Mayor alone calls a
+   pinch.
 3. **A wait is recorded on the brainstorm's phase bead.** A wait on the
    operator or on the liaison is the key `weforge.wait.on`, which
    `gc weforge-method wait` writes and the sweep reads as waiting, live or not.

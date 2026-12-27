@@ -1,6 +1,6 @@
 ---
 name: derivation
-description: Use when a design whose principles are settled is to be derived in one pass, the operator answering only the questions that are theirs, and when judging whether a design is ready for that, preparing what its designer reads, deriving its spec as the designer, briefing or running the spec's review by a model of another family, or triaging that review and approving the spec.
+description: Use when a design whose principles are settled is to be derived in one pass, the operator answering only the questions that are theirs, and when judging whether a design is ready for that, deciding whether it comes to the operator, preparing what its designer reads, deriving its spec as the designer, briefing or running the spec's review by a model of another family, or triaging that review and approving the spec.
 ---
 
 # Derive a design
@@ -96,24 +96,30 @@ choice with a genuine trade-off, or when its answer defines who the project
 is. Every other open question is a how, which derivation answers.
 
 A question that is theirs, and that no decision of theirs settles, goes to
-the operator and waits for their answer, whether it arises at this test, in
-the derivation, or in the triage, and however long the answer takes. Outside
-the designer's session it is put to them in the desk's own session where they
-are in it, and through the liaison otherwise. Nobody answers it by a guess,
-and their silence does not answer it, since an answer given in their name is
+the operator with its background and waits for their answer, whether it arises
+at this test, in the derivation, or in the triage, and however long the answer
+takes. Outside the designer's session it is put to them in the desk's own
+session where they are in it, and through the liaison otherwise. Nobody
+answers it by a guess, and their silence does not answer it, since an answer given in their name is
 built on as their intent. Only that design waits. The one exception is a
 pinch the Mayor has called (below), where an unsettled principle still waits.
 
-The brief names the design's route, one of three:
+**The brief names the design's route.** The operator's time is scarcer than
+the tokens, so a whole design comes to them only where their thinking changes
+the result: where it would trade away part of something they asked for, settle
+what to trust, or settle how something will feel to use. There are three
+routes:
 
-- **With the operator in the chair**, whenever all that the designer needs
-  may go outside the host and the operator can carry the design to it and its
-  spec back, even where every open question is a how. Such a designer draws
-  on none of the city's capacity, and where no question is theirs the
-  operator's part is only the carrying.
-- **In the city**, when the designer needs material that may not go outside
-  the host. A session of the city derives the design, reading the live
-  repositories itself, and no packet is cut.
+- **With the operator in the chair**, when the brief already shows such a
+  point. The whole design is made in a sitting with them, in an app outside
+  the city's host.
+- **In the city**, every other design, and one that shows such a point but
+  whose designer needs material that may not go outside the host. A session of
+  the city derives it, reading the live repositories itself, and no packet is
+  cut. A fully derivable design so runs without the operator, and its
+  `Answered from silence` still shows what was decided. A question of theirs
+  still goes to them. Where such a point appears halfway, the design stays in
+  the city and they get that one question.
 - **With no one in the chair, in a pinch**, when the design holds up work
   that waits on it and the operator's time will not come first. A session of
   the city derives the design and asks no one ([With no one in the

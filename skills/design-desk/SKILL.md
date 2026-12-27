@@ -1,6 +1,6 @@
 ---
 name: design-desk
-description: Use in a feature's brainstorm hand charged to derive its design, to test that the design is ready, cut and deliver its packet, take the spec back, have it reviewed by a model of another family, triage the review, and bring it to approval, recording each wait so the city's watch reads it.
+description: Use in a feature's brainstorm hand charged to derive its design, to test that the design is ready, derive it in the city or cut and deliver its packet to the operator and take the spec back, have it reviewed by a model of another family, triage the review, and bring it to approval, recording each wait so the city's watch reads it.
 ---
 
 # The design desk
@@ -27,9 +27,9 @@ workspace file names. Your scratch files go under `<scratch>/<slug>/`, as
 ## 1. The hand and its charge
 
 You are the design's desk for its whole brainstorm, charged `Works: alone`:
-you read what the charge names and cut the packet as soon as you start, so
-that it already waits when the operator's window opens. The operator may enter
-your session in Remote Control, under your name, and what they give you there
+you read what the charge names and take the design's route (section 2) as soon
+as you start, so that a packet already waits when the operator's window opens.
+The operator may enter your session in Remote Control, under your name, and what they give you there
 crosses as your prompt says: work with them, take a returned spec or an
 answer, and record on `<bead>` each decision they give, with its reason.
 
@@ -53,20 +53,26 @@ each principle the design rests on has a cited source. A principle still
 unsettled is a question only the operator can answer. Do not guess it, and cut
 no packet: put it to them as section 8 says.
 
-A design takes one of three routes: `app`, `in-city`, or `pinch`.
+A design takes one of three routes: `app`, `in-city`, or `pinch`. The
+operator's time is scarcer than the tokens, so a whole design comes to them
+only where their thinking changes the result.
 
-Before any packet is cut, ask whether the designer needs material that may not
-go outside the host. If it does, none of it goes to the Gemini app, and the
-route is `in-city`: derive the design yourself, in the city, from the live
-checkouts, by the derivation skill's method. No packet is cut. It is not a
-pinch: the operator's questions still go to the operator. Where the operator is
-not in your session, the spec's `Intent` says what your grounding takes for
-granted, as part 2 of the derivation skill says. Commit the spec as the last
-step of section 4 says; it goes on to the same review, triage, session record,
-and approval.
+The route is `app` when the brief already shows a point where the design would
+trade away part of something the operator asked for, settle what to trust, or
+settle how something will feel to use. The whole design is then made with them
+in a sitting in the Gemini app, from your packet (section 3).
 
-Otherwise the route is `app`, whenever the operator can carry the design to
-the Gemini app, even where no open question is theirs.
+Every other design is `in-city`, and so is one that shows such a point but
+whose designer needs material that may not go outside the host, none of which
+goes to the Gemini app. Derive the design yourself, from the live checkouts, by
+the derivation skill's method, and cut no packet. A fully derivable design so
+runs without the operator, and its `## Answered from silence` still shows what
+was decided. It is not a pinch: a question of theirs still goes to them
+(section 8). Where such a point appears halfway, the design stays in the city
+and they get that one question. Where the operator is not in your session, the
+spec's `Intent` says what your grounding takes for granted, as part 2 of the
+derivation skill says. Commit the spec as the last step of section 4 says; it
+goes on to the same review, triage, session record, and approval.
 
 `pinch` is the exception, and only the Mayor calls it, at the opening or later
 by mail to a hand that waits. Run it as section 6 gives the review's run, with
@@ -242,7 +248,8 @@ never answered by your guess, and never put through escalate, since silence
 must not decide it. Only this design waits. The one exception is a pinch the
 Mayor has called (section 2).
 
-Where the operator is in your session, put it there: the question, why it is
+Where the operator is in your session, put it there: its background, what the
+design is for and where the question arose, then the question, why it is
 theirs, the options with their trade-offs, your recommendation first. Record
 the answer and its reason on `<bead>` and go on.
 
@@ -327,10 +334,8 @@ Review #<n>: <verified reviewer model> (<family>) | <verdict> | blocking=<N> sho
 Spec: <home>:<path> @ <commit>
 ```
 
-A design derived in the city from material that may not go outside the host
-has `Route: in-city` and `Packet: none`: its designer reads the live checkouts
-and no packet is cut. A further review adds a `Review #<n>:` line, and a second
-derivation a further record. `none` is the normal state of the app limit note.
-A note the operator gives later, even after the close, is added to the same
+A design derived in the city has `Route: in-city` and `Packet: none`. A
+further review adds a `Review #<n>:` line, and a second derivation a further
+record. `none` is the normal state of the app limit note. A note the operator gives later, even after the close, is added to the same
 bead, closed or not, as a comment headed `Design session cost note`. The record
 is public text: the slug and no store ID, and no personal detail.

@@ -25,6 +25,11 @@ Amended 2026-12-25: Babbie is WeForge's hosting and no second city is stood up
 this city's, on Babbie, behind the sender. The operator's condition of
 2026-11-18 on an App on Babbie stands until they knowingly choose otherwise.
 
+Amended 2026-12-26: WeForge hosts no factory for anyone else (weforge-commons
+ADR 0058). Decision 10's "one factory, not two" spoke of clients' hosting and
+ends with it. The factory still grows no second change loop for a second forge
+(weforge-commons ADR 0046).
+
 The revision's sources were read on 2026-12-22 at weforge-method 5ed9f3c3,
 with its open patches 001d8c7 (at b1f66c0) and 2f1661e (at dee7ad5);
 weforge-commons 7f668a3, with its open branch `private-route` (at 19a1d07);

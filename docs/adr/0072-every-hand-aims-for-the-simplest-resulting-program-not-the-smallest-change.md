@@ -33,4 +33,5 @@ solved by hand is new content that is reviewed again.
 
 The pool's builders still read an upstream methodology's step texts, which ask
 for the smallest production change, and the pool's publish step still refuses
-unrelated work. They follow when that methodology's newer version is taken in.
+unrelated work. They follow when that methodology's newer version is taken in,
+with this aim in its texts.

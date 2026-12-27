@@ -147,7 +147,7 @@ whatever your change has made unnecessary, anywhere in the repository.
 
 This belongs to your task, and a reviewer reads it as part of it. Other tidying
 does not: where you see a tangle off your path, leave one line about it on your
-bead.
+bead and file nothing for it.
 
 ## Before your code merges
 

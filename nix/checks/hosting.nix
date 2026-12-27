@@ -26,6 +26,9 @@ let
     [workspace]
     provider = "claude"
 
+    [providers.claude]
+    base = "builtin:claude"
+
     [providers.standin]
     command = "sh"
     args = ["-c", "exec sleep 31001"]

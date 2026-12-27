@@ -1,9 +1,8 @@
 #!/bin/sh
 # Doctor check: no scope of the city holds a bead of type feature.
 #
-# Exit 0 = OK, 1 = Warning. It informs and never holds an upgrade, so a check
-# that cannot run is a warning too. First line of stdout = message; remaining
-# lines = details.
+# Exit 0 = OK, 1 = Warning. A check that cannot run is a warning too. First line
+# of stdout = message; remaining lines = details.
 set -u
 city=${GC_CITY_PATH:?GC_CITY_PATH is not set}
 lines=$(weforge-settings feature-type --city "$city" 2>&1)

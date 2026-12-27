@@ -57,10 +57,6 @@
         gascitySource = gascity.gc.src;
         python = tools.python;
       };
-      city = import ./nix/template.nix {
-        inherit pkgs;
-        source = ./.;
-      };
       rust-bin = rust-overlay.lib.mkRustBin { } pkgs;
       toolchain = rust-bin.stable."1.98.1".minimal;
       package = (pkgs.makeRustPlatform {
@@ -130,10 +126,8 @@
       factory = pkgs.callPackage ./nix/factory.nix {
         source = ./.;
         inherit tools packs version;
-        inherit (city) template defaults;
         programs = package;
         revision = self.rev or "unknown";
-        gascity = gascity.gc;
         gascityPacks = gascity-packs;
       };
     in
@@ -152,14 +146,6 @@
           gascity-go-release = gascityRelease.go;
           gascity-go-main = gascityMain.go;
           inherit packs;
-          inherit (city) template defaults;
-          # A virtual machine that gives an account the factory and makes a
-          # city from each copy of the template. Not one of `checks`, for its
-          # length.
-          account-check = pkgs.callPackage ./nix/checks/account.nix {
-            inherit (self.packages.${system}) factory;
-            module = self.nixosModules.default;
-          };
           # A virtual machine whose city the machine module declares, held to
           # its own account and apart from an ordinary one. Not one of `checks`,
           # for its length.
@@ -259,31 +245,10 @@
               ${tools.python}/bin/python3 ${./nix/factory-check.py} \
                 ${factory} ${package} ${version} ${self.rev or "unknown"} \
                 ${./factory/weforge-factory.service.in} \
-                ${./factory/weforge-supervisor.in} \
                 ${./tests/fixtures/build-requirements.md} \
                 ${pkgs.runtimeShell} "$TMPDIR/factory"
               touch "$out"
             '';
-        # Each copy of the template makes a city that lints, loads WeForge's
-        # defaults and takes its owner's overrides and own pack.
-        template = pkgs.runCommand "weforge-template-check" { } ''
-          test_root="$TMPDIR/template"
-          mkdir -p "$test_root"/{home,gc,runtime,tmux,tmp,work}
-          chmod 700 "$test_root/runtime"
-          export HOME="$test_root/home"
-          export GC_HOME="$test_root/gc"
-          export XDG_RUNTIME_DIR="$test_root/runtime"
-          export TMUX_TMPDIR="$test_root/tmux"
-          export TMPDIR="$test_root/tmp"
-          export GC_DISABLE_USAGE_METRICS=1
-          export DO_NOT_TRACK=1
-          export DOLT_DISABLE_EVENT_FLUSH=1
-          export PATH="${tools.gc}/bin:${tools.bd}/bin:${tools.dolt}/bin:${tools.jq}/bin:${tools.git}/bin:${tools.tmux}/bin:${tools.toolset}/bin:${tools.claude}/bin:${tools.codex}/bin:${package}/bin"
-          ${tools.python}/bin/python3 ${./nix/template-check.py} \
-            ${packs} ${city.template} ${city.defaults} \
-            ${./tests/fixtures/own-pack} ${./README.md} "$test_root/work"
-          touch "$out"
-        '';
         pins = pkgs.runCommand "weforge-pins" { } ''
           pins_tmp="$TMPDIR"
           export HOME="$pins_tmp/home"
@@ -332,7 +297,7 @@
           has_line "$own" DO_NOT_TRACK=1
           has_line "$own" DOLT_DISABLE_EVENT_FLUSH=1
           has_line "$own" WEFORGE_PYTHON=${self.packages.${system}.python}/bin/python3
-          has_line "$own" PATH=/caller:${pkgs.util-linux}/bin:${pkgs.procps}/bin:${pkgs.lsof}/bin:/run/current-system/sw/bin:/nix/var/nix/profiles/default/bin
+          has_line "$own" PATH=/caller:${pkgs.util-linux}/bin:${pkgs.procps}/bin:${pkgs.lsof}/bin
           other=$(probe GC_HOME="$TMPDIR/other")
           if ${pkgs.gnugrep}/bin/grep -q '^GC_SUPERVISOR_SYSTEMD_' <<< "$other"; then
             echo "another GC_HOME inherited delegation" >&2

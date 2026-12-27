@@ -515,21 +515,10 @@ pub(crate) fn atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
     result.map_err(|error: io::Error| format!("cannot write {}: {error}", path.display()))
 }
 
-/// The fragment `city.toml` includes: the one place its path is decided. A city
-/// made from the template includes `routes.toml` at its root, which `gc init
-/// --from` can copy, since it never copies `.gc/`. A city whose `city.toml`
-/// does not include that file has its fragment in the table's directory.
-pub(crate) fn fragment_path(city: &Path, dir: &Path) -> PathBuf {
-    let rooted = city.join(FRAGMENT);
-    let included = fs::read_to_string(city.join("city.toml"))
-        .ok()
-        .and_then(|text| toml::from_str::<toml::Table>(&text).ok())
-        .and_then(|config| config.get("include")?.as_array().cloned())
-        .unwrap_or_default()
-        .iter()
-        .filter_map(toml::Value::as_str)
-        .any(|name| crate::policy::resolve::names_fragment(city, name, &rooted));
-    if included { rooted } else { dir.join(FRAGMENT) }
+/// The fragment `city.toml` includes, in the table's directory: the one place
+/// its path is decided.
+pub(crate) fn fragment_path(dir: &Path) -> PathBuf {
+    dir.join(FRAGMENT)
 }
 
 /// The fragment's file name.
@@ -545,7 +534,7 @@ pub(super) struct Ctx {
 /// Write the fragment where its text changed: whether it did.
 fn fragment(table: &Table, state: &State, city: &Path, ctx: &Ctx) -> Result<bool, String> {
     let rendered = policy_fragment::render(table, state, &ctx.agents, &ctx.providers)?;
-    let path = fragment_path(city, &table.dir(city));
+    let path = fragment_path(&table.dir(city));
     if fs::read_to_string(&path).ok().as_deref() == Some(rendered.as_str()) {
         return Ok(false);
     }
@@ -692,13 +681,18 @@ fn created_id(value: Value) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// What a built factory says of itself, under its root.
+const RELEASE: &str = "share/weforge-factory/release.toml";
+
 /// The pins a route proof records: a city of the factory's names them by the
 /// factory its link names, and a city that imports its packs by `pack.toml`.
 fn pins(city: &Path) -> Result<String, String> {
     let factory = city.join("factory");
     if fs::symlink_metadata(&factory).is_ok() {
-        let release = crate::upgrade::release(&factory)
-            .map_err(|_| "cannot read the factory's release.toml")?;
+        let release: toml::Table = fs::read_to_string(factory.join(RELEASE))
+            .ok()
+            .and_then(|text| toml::from_str(&text).ok())
+            .ok_or("cannot read the factory's release.toml")?;
         let mut pins = Vec::new();
         for (key, label) in [
             ("revision", "weforge-method"),

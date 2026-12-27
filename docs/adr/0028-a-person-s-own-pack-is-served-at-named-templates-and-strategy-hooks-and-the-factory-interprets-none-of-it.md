@@ -101,8 +101,8 @@ pack does not edit the factory's prompts or skills.
 ## Consequences
 
 A city's owner enables their pack with one import line in the city's own
-`pack.toml`, which weforge-commons' ADR 0025 already leaves to them, and no
-upgrade rewrites it.
+`pack.toml`, which weforge-commons' ADR 0025 already leaves to them, and
+nothing of the factory's rewrites it.
 
 The Mayor's prompt in the pack opens with the charter's line, and the
 fragment gains the section. The pack gains the `strategy` command and its

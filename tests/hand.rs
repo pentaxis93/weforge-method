@@ -470,7 +470,7 @@ fn the_six_prompts_render_the_passages_and_a_hand_claims_first() {
             "{agent}: the city's path is not rendered"
         );
         // What a city renders holds no machine's path of the pack's and
-        // no pointer to a file an installed factory does not ship.
+        // no pointer to a file the factory does not ship.
         let given = printed
             .replace(&fixture.path().display().to_string(), "")
             .replace(pack, "");

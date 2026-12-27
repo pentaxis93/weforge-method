@@ -17,7 +17,7 @@ let
   package = factory pkgs.stdenv.hostPlatform.system;
 
   # Run as the account. It applies what is absent and changes nothing that is
-  # there: a profile an upgrade has moved is never set back.
+  # there: a profile the account has moved is never set back.
   install = pkgs.writeShellScript "weforge-factory-install" ''
     set -eu
     profile=$HOME/.local/state/nix/profiles/weforge-factory
@@ -286,8 +286,8 @@ in
 
       # Ahead of the machine's, so that the account's `gc` is the factory's: a
       # gc of the system would write a unit of its own. The factory's bin holds
-      # nothing that NixOS wraps setuid. The path is the profile's, which an
-      # upgrade moves.
+      # nothing that NixOS wraps setuid. The path is the profile's, which holds
+      # still when the account moves to another factory.
       environment.extraInit = ''
         case "''${USER-}" in
         ${lib.concatMapStringsSep " | " lib.escapeShellArg given})
@@ -335,7 +335,7 @@ in
         }
         {
           assertion = accounts == [ ];
-          message = "weforge.factory.city and weforge.factory.accounts are both set, and a machine runs one city (weforge-commons ADR 0045), as an account given the factory does: leave weforge.factory.accounts empty.";
+          message = "weforge.factory.city and weforge.factory.accounts are both set, and a machine runs one city (weforge-commons ADR 0058), as an account given the factory does: leave weforge.factory.accounts empty.";
         }
         {
           assertion = !(config.services.userborn.enable || config.systemd.sysusers.enable);

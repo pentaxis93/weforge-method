@@ -75,7 +75,7 @@ with what would retire it.
 | The benchmark's watch, which tells the Mayor that the tick has slowed, hooks time out or the supervisor is in trouble, and when that ends. | Upstream holding a city to such bounds and telling someone. |
 | The daily mail that has the liaison rewrite its card ([ADR 0051](../adr/0051-the-liaison-s-notebook-may-have-a-private-home-that-every-save-reaches-and-holds-the-operator-s-card.md)). | The card's own retirement. |
 | The mail to the Mayor that a GitHub mirror is behind. | The mirrors' own retirement. |
-| `pin`, which keeps this city's pin of the pack level with the programs installed on its host. | Nothing named; whether this city comes to run from an installed factory is open. |
+| `pin`, which keeps this city's pin of the pack level with the programs installed on its host. | Nothing named. |
 
 ## Upstream's optional layer not taken
 

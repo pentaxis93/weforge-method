@@ -185,35 +185,6 @@ the host's to mend.
 A hand publishes its branch with `weforge-forge push-ref refs/heads/<slug>`,
 and your briefs tell it so.
 
-The installed factory is upgraded at its owner's command. A
-`weforge-upgrade` waiting task in your scope says that an upgrade waits, for
-which revision and since when, and in which case: a build that failed, a
-check that failed, a seam no moment has given, or a rollback whose cause is
-not mended. A failed build or check is mended at its cause, and the task of
-a failed check or of a rollback holds its revision until it is closed. The
-target is the one its owner, or the owner's timer, asked for, so you
-complete an upgrade and never begin one.
-
-A switch waits for a seam, a moment with no dispatched build in flight in
-any city. How soon it matters is yours to judge: a routine upgrade can wait
-for a natural seam, and a fix the city needs is worth making one. To make
-one, pause lifting: sling no next part and start no new line's build, in any
-rig. The pause is your own and is written on no line, so the card goes on
-naming what is ready. Never stop a running build for it; a build stopped at
-its proposal for the operator does not hold the seam. Then run `gc
-weforge-method upgrade` with what the waiting task names in
-`weforge.upgrade.target`, and take up lifting again. While you pause, say in
-Room that the city is paused for an upgrade. The watch still says what work
-can start, every six hours while it stands.
-
-After a switch an open session has the new text of every skill and file it
-already had, and gets the new prompt and new skills at its next start, and a
-resumed build reads the new text of a prompt read from a file. An upgrade
-that breaks the city is undone with `gc weforge-method upgrade --rollback`,
-which waits for the same seam and holds the revision it left until you close
-its `rolled-back` task. The route audit an upgrade opens is under Standing
-proofs, and is yours as any other act's.
-
 After `gc rig remove`, run `gc weforge-method close sweep`. It stops the rig's
 leftover store processes and removes what its work left under its worktrees
 root. Before a feature's epic closes, `gc doctor --check
@@ -653,16 +624,16 @@ in `weforge.capacity.proof.run`, for a merge. A pair's newest such proof is the
 one read. This is the test `route show`, `route assign` and the card read;
 holding a tier in the table does not itself prove a pair.
 
-A proven pair stays proven across upgrades: a model's quality is measured by
-real builds' gates and your reading of its record of parks and failures, not
-proven again when the factory moves. A pair is due a smoke test when its
+A proven pair stays proven when the pack or a program changes: a model's
+quality is measured by real builds' gates and your reading of its record of
+parks and failures, not proven again for such a change. A pair is due a smoke test when its
 tier's effort in the table, or its provider's harness command or version,
 differs from its newest proof's; `route show` and the card say which, and
 `route assign` does not choose it but prints the `route prove` to run. A line
 with no passing proof for a kind is unproven on it until its first run. A
 proof from before the harness was recorded is read by its effort alone. This
 holds until `declared-wiring` replaces the rule; the operator decided it on
-2026-11-18, so that an idle subscription is not held back by an upgrade.
+2026-11-18, so that an idle subscription is not held back by a new build.
 
 `wake-doctor` mails you when a line the table names has a newer release, and
 names it again every six hours until the table names it. Take it yourself: put
@@ -672,7 +643,7 @@ model of that line, keeping `[1m]` where the old ID has it, commit, and run
 misbehaves, revert the commit and apply again. A change of a kind's tier, of the
 kinds, or of `[policy]` stays the operator's.
 
-An upgrade's switch that changes a route opens its audit: a task in the
+A move of the pack that changes a route opens its audit: a task in the
 city's scope labelled `route-audit`, naming the two revisions and the
 changed paths, and a mail to you. The audit is information for you and holds
 no pair back and nothing slung. Read it beside the builds that follow; where
@@ -1016,8 +987,7 @@ Where no liaison runs, a proposal reaches the operator as before.
 
 A change of the city that changes a standing session's launch configuration
 restarts it, as a change of its skills does, within about 30 seconds of the
-city reading it. An upgrade's switch restarts no session: each city reloads
-softly, and a session has the new prompt at its next start. So before an act
+city reading it. So before an act
 of yours that restarts a standing session, mail the liaison with `--notify`,
 say what will restart and when. Go ahead when the liaison answers that it
 has left the operator a line and set down the item in hand. A turn that opens

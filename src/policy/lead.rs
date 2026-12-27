@@ -54,7 +54,7 @@ pub fn leads(city: &Path) -> Result<bool, String> {
 pub fn left(city: &Path) -> bool {
     has_policy(city)
         && table::load(city).is_ok_and(|table| {
-            fs::read_to_string(routes::fragment_path(city, &table.dir(city)))
+            fs::read_to_string(routes::fragment_path(&table.dir(city)))
                 .is_ok_and(|text| text.starts_with(LED))
         })
 }
@@ -69,7 +69,7 @@ pub fn ahead(city: &Path, copy: &Path, env: &Env) -> Result<Option<String>, Stri
     let table = table::load(city)?;
     let dir = table.dir(city);
     let state = routes::load(&dir)?;
-    let fragment = routes::fragment_path(city, &dir);
+    let fragment = routes::fragment_path(&dir);
     // The copy's `city.toml` names the fragment its own way: a relative name
     // is the copy's file, an absolute one the running city's.
     let own = fragment
@@ -122,7 +122,7 @@ pub fn lead(city: &Path, routes: &str, env: &Env) -> Result<Led, String> {
     let city = capacity::city(Some(city), env)?;
     let dir = table::load(&city)?.dir(&city);
     let lock = routes::lock(&dir)?;
-    let path = routes::fragment_path(&city, &dir);
+    let path = routes::fragment_path(&dir);
     let previous = fs::read(&path).ok();
     let held = previous.as_deref().map(String::from_utf8_lossy);
     routes::atomic(&path, transition(held.as_deref(), routes)?.as_bytes())?;

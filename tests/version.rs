@@ -41,7 +41,6 @@ const PROGRAMS: [(&str, &str); 26] = [
     ("weforge-policy", env!("CARGO_BIN_EXE_weforge-policy")),
     ("weforge-settings", env!("CARGO_BIN_EXE_weforge-settings")),
     ("weforge-stop", env!("CARGO_BIN_EXE_weforge-stop")),
-    ("weforge-upgrade", env!("CARGO_BIN_EXE_weforge-upgrade")),
     ("weforge-wait", env!("CARGO_BIN_EXE_weforge-wait")),
     ("weforge-wake", env!("CARGO_BIN_EXE_weforge-wake")),
     ("weforge-watchdog", env!("CARGO_BIN_EXE_weforge-watchdog")),

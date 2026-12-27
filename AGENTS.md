@@ -1,8 +1,8 @@
 # Project instructions
 
 This repository is the one definition of WeForge's factory: a Nix flake that
-pins Gas City, its tools and the coding agents, ships the packs and their
-programs, and holds the template a city is made from. WeForge Method is its
+pins Gas City, its tools and the coding agents and ships the packs and their
+programs. WeForge Method is its
 pack: the Gas City pack by which a city works the WeForge way, from an idea,
 through design and implementation, to a feature merged on the forge the project
 names, Radicle for this repository, and delivered. It connects upstream
@@ -24,9 +24,8 @@ capabilities.
 Checks: `nix flake check`. The [Superpowers integration](methodologies/superpowers/README.md)
 is a second pack in this repository, and `nix flake check` runs its tests.
 
-Delivery target and procedure: an account's installed factory, moved by its
-owner's command, in [docs/delivery.md](docs/delivery.md), which holds the other
-route WeForge's own city takes.
+Delivery target and procedure: WeForge's city on Babbie, in
+[docs/delivery.md](docs/delivery.md).
 
 ## Branches
 

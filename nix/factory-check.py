@@ -2,12 +2,11 @@
 City starts a step's check.
 
 Run by `checks.x86_64-linux.factory`. The arguments are the factory, the
-programs' package, the definition's version and revision, the unit's source, the
-starter's source, a requirements document the artifact gate accepts, sh by store path, and a
-directory to work in.
+programs' package, the definition's version and revision, the unit's source, a
+requirements document the artifact gate accepts, sh by store path, and a directory
+to work in.
 """
 
-import hashlib
 import json
 import os
 import pathlib
@@ -19,9 +18,9 @@ import tomllib
 
 FACTORY, PROGRAMS = (pathlib.Path(arg) for arg in sys.argv[1:3])
 VERSION, REVISION = sys.argv[3:5]
-UNIT_SOURCE, STARTER_SOURCE, REQUIREMENTS = (pathlib.Path(arg) for arg in sys.argv[5:8])
-SHELL = sys.argv[8]
-ROOT = pathlib.Path(sys.argv[9])
+UNIT_SOURCE, REQUIREMENTS = (pathlib.Path(arg) for arg in sys.argv[5:7])
+SHELL = sys.argv[7]
+ROOT = pathlib.Path(sys.argv[8])
 
 PACKS = ["bd", "core", "gascity", "superpowers", "weforge-method", "weforge-superpowers"]
 
@@ -42,7 +41,7 @@ def names(directory):
 def layout():
     expect(
         names(FACTORY),
-        ["bin", "defaults", "libexec", "packs", "share", "template", "weforge.example.toml"],
+        ["bin", "libexec", "packs", "share", "weforge.example.toml"],
         "the factory's top level",
     )
     expect(names(FACTORY / "packs"), PACKS, "packs/")
@@ -51,8 +50,6 @@ def layout():
             fail(f"packs/{pack} holds no pack.toml")
     if not (FACTORY / "packs/gascity/roles/pack.toml").is_file():
         fail("packs/gascity holds no roles pack")
-    expect(names(FACTORY / "template"), ["claude", "codex"], "template/")
-    expect(names(FACTORY / "defaults"), ["city.toml", "claude.toml", "codex.toml"], "defaults/")
     expect(
         names(FACTORY / "share/weforge-factory"),
         ["manifest.toml", "release.toml"],
@@ -111,40 +108,10 @@ def tools():
 
 def release():
     facts = tomllib.loads((FACTORY / "share/weforge-factory/release.toml").read_text())
-    expect(
-        sorted(facts),
-        [
-            "gascity",
-            "gascity_packs",
-            "gc",
-            "python",
-            "revision",
-            "starter",
-            "unit",
-            "version",
-            "wrapper",
-        ],
-        "release.toml's fields",
-    )
-    expect(facts["version"], VERSION, "release.toml's version")
+    expect(sorted(facts), ["gascity_packs", "revision"], "release.toml's fields")
     expect(facts["revision"], REVISION, "release.toml's revision")
     if not re.fullmatch(r"[0-9a-f]{40}", facts["gascity_packs"]):
         fail(f"release.toml's gascity_packs is {facts['gascity_packs']!r}")
-    gc = pathlib.Path(facts["gc"]) / "bin/gc"
-    if not os.access(gc, os.X_OK):
-        fail(f"release.toml's gc holds no bin/gc: {facts['gc']}")
-    unit = (FACTORY / "share/systemd/user/weforge-factory.service").read_bytes()
-    expect(facts["unit"], hashlib.sha256(unit).hexdigest(), "release.toml's unit")
-    python = pathlib.Path(facts["python"]) / "bin/python3"
-    if not os.access(python, os.X_OK):
-        fail(f"release.toml's python holds no bin/python3: {facts['python']}")
-    if not re.fullmatch(r"[0-9a-f]{64}", facts["wrapper"]):
-        fail(f"release.toml's wrapper is {facts['wrapper']!r}")
-    expect(
-        facts["starter"],
-        hashlib.sha256(STARTER_SOURCE.read_bytes()).hexdigest(),
-        "release.toml's starter",
-    )
     reported = subprocess.run(
         [FACTORY / "bin/gc", "version"],
         env={"HOME": str(ROOT), "GC_HOME": str(ROOT / "gc-home"), "PATH": "/nowhere"},
@@ -152,11 +119,7 @@ def release():
         text=True,
         check=True,
     ).stdout.splitlines()
-    expect(
-        reported,
-        [facts["gascity"], f"weforge-factory {VERSION} {REVISION}"],
-        "gc version",
-    )
+    expect(reported[1:], [f"weforge-factory {VERSION} {REVISION}"], "gc version")
 
 
 def unit():

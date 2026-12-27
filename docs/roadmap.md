@@ -36,27 +36,18 @@ merge and delivery.
 - The factory's one definition: the flake pins Gas City, `bd`, Dolt, the
   harnesses and their tools, ships the packs and their programs, and builds them
   into one environment that an account installs as a profile of its own, with
-  its supervisor's unit and a manifest of everything an install places outside
-  the Nix store. A NixOS module gives a named account the same. It is built and
+  its supervisor's unit and a manifest of everything it places outside the Nix
+  store. A NixOS module gives a named account that profile. It is built and
   checked on x86-64 Linux alone
-  ([README](../README.md#install-the-factory),
+  ([README](../README.md#a-machine-that-declares-a-city),
   [ADR 0060](adr/0060-the-weforge-pack-is-installed-with-the-factory-it-runs-on-and-a-city-imports-it-by-path.md)).
-- The city template, one copy for Claude and one for Codex: `gc init --from`
-  makes a city that holds only its owner's choices and imports everything
-  WeForge decides through its `factory` link, with the Mayor's prompt in the
-  pack and doctor checks for what an upgrade cannot reach.
 - The city's settings file, `weforge.toml`: its integrations, each off without
   a file, and its autonomy, each setting off without its line and held by the
-  program that performs the act, so that a city made from the template merges
-  nothing, publishes no issue store and takes no decision from its owner's
-  silence.
+  program that performs the act, so that a city merges nothing, publishes no
+  issue store and takes no decision from its owner's silence without its
+  owner's line.
   `gc weforge-method autonomy` prints the settings
   ([ADR 0061](adr/0061-a-city-s-integrations-and-its-autonomy-are-set-in-its-own-settings-file-and-the-program-that-performs-an-act-holds-its-cautious-default.md)).
-- The upgrade at its owner's command: `gc weforge-method upgrade` checks a
-  revision in a scratch copy of each of the account's cities, waits for a seam
-  between builds, switches the profile and rolls back to the generation before,
-  and nothing else moves an installed factory
-  ([ADR 0062](adr/0062-the-factory-is-upgraded-at-its-owner-s-command.md)).
 - A person's own pack: a city's owner imports a pack of their own, whose
   charter opens the Mayor's prompt and whose strategy tool the Mayor serves
   ([README](../README.md#a-persons-own-pack),
@@ -66,7 +57,7 @@ merge and delivery.
   merged as a pull request by the factory's own App, registered with
   `weforge-github-register` and given its tokens by `weforge-github-token`.
 - The WeForge pack, which imports nothing and which a city imports as
-  `weforge-method`, by path from the installed factory or by a pin in
+  `weforge-method`, by path through a `factory` link or by a pin in
   `packs.lock`: a `publish` formula, a `bridge` order,
   a merge gate and the `formulas-win` doctor check, which carry work through
   the forge and the planning store and check that the pack's formulas win in
@@ -78,7 +69,7 @@ merge and delivery.
   `weforge-policy`, `weforge-launch`, `weforge-own-pack`, `weforge-wait`,
   `weforge-benchmark`, `weforge-packet`, `weforge-item`,
   `weforge-settings`, `weforge-github-token`, `weforge-identity`,
-  `weforge-github-register`, `weforge-github-send` and `weforge-upgrade`.
+  `weforge-github-register` and `weforge-github-send`.
   The flake's `weforge-method` package installs them all, and
   `nix flake check` tests them. The pack calls them by name on `PATH`.
 - Packets: `gc weforge-method packet` (`weforge-packet`) cuts the packet a design
@@ -277,13 +268,11 @@ merge and delivery.
   `weforge-method.radicle` skill describes. A feature's slug, as the skill
   `weforge-method.loop` defines it, names its branch, worktree, spec, plan and
   issues.
-- Delivery by the flake: a merge to `main` reaches an installed factory at its
-  owner's command. WeForge's own city pins the pack in `packs.lock` and
-  takes the programs from its machine's system, and `weforge-pin` moves that
-  pin ([delivery](delivery.md#a-pinned-city)).
+- Delivery by the flake: WeForge's city pins the pack in `packs.lock` and takes
+  the programs from its machine's system, and `weforge-pin` moves that pin
+  ([delivery](delivery.md#procedure)).
 - Architecture decisions that explain how the pack is built.
 
 The [integration's README](../methodologies/superpowers/README.md) describes the
 integration pack. The [delivery procedure](delivery.md) describes how a merge
-reaches an installed factory, how that is verified, and the route WeForge's own
-city takes.
+reaches WeForge's city and how that is verified.

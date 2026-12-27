@@ -72,7 +72,7 @@ impl Findings {
 pub fn check(table: &Table, city: &Path, env: &Env) -> Findings {
     let mut found = Findings::default();
     let dir = table.dir(city);
-    let path = routes::fragment_path(city, &dir);
+    let path = routes::fragment_path(&dir);
     match read_city(city, env) {
         Ok((config, listed)) => {
             listing_findings(table, city, &config, &listed, &path, &mut found);

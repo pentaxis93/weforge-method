@@ -17,7 +17,7 @@ kind = "profile"
 made_by = "install"
 removed_by = "uninstall"
 kept = "no"
-why = "The installed factory: a profile of its own, whose generations hold the installed and the previous factory against a collection of the store. Each generation is a link beside it, its name followed by -<n>-link, which goes with it."
+why = "The installed factory: a profile of its own, whose generations hold a factory against a collection of the store. Each generation is a link beside it, its name followed by -<n>-link, which goes with it."
 
 [[entry]]
 path = "~/.config/systemd/user/weforge-factory.service"
@@ -82,14 +82,6 @@ made_by = "the programs"
 removed_by = "uninstall"
 kept = "yes"
 why = "Each city's liaison notebook, which an uninstall offers to keep."
-
-[[entry]]
-path = "~/.local/state/weforge-method/.upgrade"
-kind = "directory"
-made_by = "the programs"
-removed_by = "uninstall"
-kept = "no"
-why = "The upgrade's own state: its lock and its roots."
 
 [[entry]]
 path = "~/.local/state/weforge/gh"

@@ -1,6 +1,5 @@
-# This is the installed factory's example of weforge.toml, reached through the
-# city's factory link as factory/weforge.example.toml. To use it, copy it to
-# weforge.toml at the city's root and uncomment the lines you want. Each line
+# An example of a city's weforge.toml. To use it, copy it to weforge.toml at the
+# city's root and uncomment the lines you want. Each line
 # of [autonomy] is off without it. The file holds paths, never a secret.
 
 # [autonomy]

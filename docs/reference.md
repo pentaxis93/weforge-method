@@ -61,9 +61,7 @@ records that the step that confirms a merge removes what the work left, by
 `weforge-close`, and
 [ADR 0031](adr/0031-the-city-s-pin-follows-the-pack-by-an-order-and-never-names-a-pack-whose-programs-are-not-installed.md)
 that a city pinned through `packs.lock` has its pin follow the pack by an order
-and never name a pack whose programs are not installed. A city of an installed
-factory has no pin: its factory is upgraded at its owner's command
-([ADR 0062](adr/0062-the-factory-is-upgraded-at-its-owner-s-command.md)).
+and never name a pack whose programs are not installed.
 
 `weforge-method.ship` carries a patch that a hand opens the rest of the way: it
 tidies the patch's history, has the change reviewed where needed, merges it on
@@ -73,11 +71,10 @@ the forge and delivers it.
 
 The pack's root holds `pack.toml`, which imports nothing, `agents/`,
 `formulas/`, `orders/`, `commands/` and `assets/`, and its skills are in
-`skills/`. A city made from the factory's template imports the pack by path,
-through its `factory` link to the installed factory, with no version and no
-entry in `packs.lock`. A city that follows the pack by a pin instead, as
-WeForge's own does, imports a committed checkout through its
-`pack.toml`:
+`skills/`. A city with a `factory` link to the factory's profile imports the
+pack by path through it, with no version and no entry in `packs.lock`. A city
+that follows the pack by a pin instead, as WeForge's own does, imports a
+committed checkout through its `pack.toml`:
 
 ```toml
 [imports.weforge-method]
@@ -100,7 +97,7 @@ The pack's programs are written in Rust, as weforge-commons' ADR 0014
 `weforge-policy`, `weforge-launch`, `weforge-own-pack`, `weforge-wait`,
 `weforge-benchmark`, `weforge-packet`, `weforge-item`,
 `weforge-settings`, `weforge-github-token`, `weforge-identity`,
-`weforge-github-register`, `weforge-github-send` and `weforge-upgrade`, all
+`weforge-github-register` and `weforge-github-send`, all
 built from the crate at the repository root. The flake's package
 `weforge-method` installs them all. Its `postInstall` removes
 only the test double, so a program the crate declares needs no change to the
@@ -155,8 +152,7 @@ A rig's own imports are a higher formula layer than the city's packs, and a
 rig's `gc` import carries the gascity pack's formulas with it, so a city
 imports the pack into each rig beside `gc`. A city that works with Superpowers
 gives each rig four imports: `gc`, `superpowers`, `weforge-method` and
-`weforge-superpowers`. In a city made from the template, `gc rig add` writes
-all four, by path through the `factory` link. In a pinned city the last two come
+`weforge-superpowers`. In a pinned city the last two come
 from one checkout at one commit, and the integration's source is the checkout's
 `methodologies/superpowers` directory:
 
@@ -251,13 +247,11 @@ and then `gc weforge-method close sweep`, which removes what the rig's scope
 left running. The [command's help](../commands/close/help.md) holds the details,
 the lines it prints and its exit codes.
 
-An installed factory moves at its owner's command alone, by `gc weforge-method
-upgrade` ([help](../commands/upgrade/help.md), [delivery](delivery.md#upgrade)).
-A city still pinned through `packs.lock` has its pin follow the pack by itself
+A city pinned through `packs.lock` has its pin follow the pack by itself
 ([ADR
 0031](adr/0031-the-city-s-pin-follows-the-pack-by-an-order-and-never-names-a-pack-whose-programs-are-not-installed.md)).
 The pack ships no order, command or check of it: such a city runs `weforge-pin`
-from an order of its own, and the installed factory leaves the program out.
+from an order of its own, and the factory's profile leaves the program out.
 When the programs installed on its machine are the default branch's head's, it
 moves the pin in `packs.lock` to the head, in a scratch copy of the city that
 installs, lints and checks the new pin before the move is proposed and merged
@@ -308,7 +302,8 @@ charter holds what is the operator's own; otherwise the prompt renders without
 one.
 
 An owner turns the liaison off with a patch of the agent that sets
-`suspended = true`. No upgrade rewrites a patch in the city's own files. With
+`suspended = true`. Nothing of the factory's rewrites a patch in the city's own
+files. With
 the liaison off there is no session, and a proposal goes to the operator at once
 through the carrier, as in a city without a liaison.
 
@@ -536,8 +531,8 @@ the model and tier it runs at, after any move and under any open proof. `policy
 apply` writes `routes.toml`, the complete routes fragment the city includes, with an entry for every agent the
 city lists at its kind's tier and what every session of a provider is given at
 its start, reloads softly, and records what each agent runs at. The owner runs
-it after editing the table. The pin and the upgrade run it after each move of
-the pack, and lead the new pack's routes in ahead of the move
+it after editing the table. The pin runs it after each move of
+the pack, and leads the new pack's routes in ahead of the move
 ([ADR 0067](adr/0067-a-move-of-the-pack-leads-the-new-routes-in-ahead-of-it.md)).
 `gc weforge-method hand` takes the kind from the bead's phase or `--kind`.
 A hand working alone starts on the kind's provider. A hand working with
@@ -714,9 +709,8 @@ then `15m`.
 factory do without its owner: the merge, the passing of a proposal at silence
 and the publishing of stores, each off without its line.
 
-In a city made from the template, the factory's defaults already set the
-orders' recipients and skip the remotes patrol, the pack declares the Mayor's
-channel, and `weforge.toml` names the ping files and sets the autonomy settings
+The pack declares the Mayor's channel, and `weforge.toml` names the ping files
+and sets the autonomy settings
 ([README](../README.md#what-it-does-without-you)). A city pinned through
 `packs.lock` configures the pack in `city.toml` and its settings file, as
 follows:
@@ -730,7 +724,7 @@ follows:
   own hub on the machine. No environment variable or argument sets it.
 - The bridge makes the hubs: each rig's, `<rig>.git`, and the city's own where
   the city's store sets no `sync.remote` and has no origin but the hub made for
-  it, as in a city new from the factory's template. That hub is
+  it, as in a new city. That hub is
   `<city>-city-<hash>.git`, the hash taken of the city's path, so that it is
   not the `<city>.git` that a rig or another city of that name may have. A city
   store that sets no
@@ -805,12 +799,10 @@ result, and the act says what to send back where the city cannot.
 ## Install
 
 The factory is this repository's flake: one environment holding Gas City, `bd`,
-Dolt, the harnesses, their tools, the packs, the programs and the city template
-at one revision. An account installs it as a profile of its own, by hand as the
-[README](../README.md#install-the-factory) gives it, or through the flake's
-`nixosModules.default`. A city is made from its template and imports the packs
-through its `factory` link.
+Dolt, the harnesses, their tools, the packs and the programs at one revision.
+The flake's `nixosModules.default` gives it to an account
+([README](../README.md#a-machine-that-declares-a-city)).
 
-The [delivery procedure](delivery.md) covers how a merge reaches an installed
-factory, and the city that still takes the pack by its pin. The
+The [delivery procedure](delivery.md) covers how a merge reaches WeForge's city,
+which takes the pack by its pin. The
 [roadmap](roadmap.md) describes where the project is heading.

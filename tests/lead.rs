@@ -1,12 +1,11 @@
 //! No load of a city resolves an agent against a new pack by the old routes.
-//! `weforge-pin` and `weforge-upgrade` move a pack under a city that the real
-//! `gc` composes, and the city is loaded where a controller could load it: at
+//! `weforge-pin` moves a pack under a city that the real `gc` composes, and the city is loaded where a controller could load it: at
 //! the reload asked for ahead of the move, and between the pack's move and the
 //! last write of the routes. The package's check provides `gc`; a run
 //! elsewhere without it says it was skipped.
 //!
 //! Everything but `gc`'s reading of a city is stood in for: the forge, the
-//! profile's switch, the store, the reload, and the other checks.
+//! store, the reload, and the other checks.
 
 mod support;
 
@@ -81,9 +80,9 @@ struct City {
 }
 
 impl City {
-    /// A city that imports the pack by `import` and includes the routes as
-    /// `include`, from the table's directory `dir`.
-    fn new(gc: PathBuf, dir: &str, include: &str, import: impl Fn(&Path) -> String) -> City {
+    /// A city that imports the pack by `import` and includes the routes from
+    /// the table's directory `dir`.
+    fn new(gc: PathBuf, dir: &str, import: impl Fn(&Path) -> String) -> City {
         let h = Harness::new();
         let root = h.root.path().canonicalize().unwrap();
         let path = root.join("city");
@@ -92,7 +91,7 @@ impl City {
         }
         let supervisor = Supervisor::new(&root);
         let city = City {
-            fragment: path.join(include),
+            fragment: path.join(dir).join("routes.toml"),
             h,
             root,
             path,
@@ -113,7 +112,7 @@ at=$1 mover= p=$$
 while [ "$p" -gt 1 ] && [ -z "$mover" ]; do
     case $(cat /proc/$p/comm) in
     weforge-policy) at=apply ;;
-    weforge-pin | weforge-upgrade) mover=$p ;;
+    weforge-pin) mover=$p ;;
     esac
     read -r _ _ _ p _ </proc/$p/stat
 done
@@ -287,7 +286,7 @@ esac
 fn pinned(gc: PathBuf) -> City {
     let source = |root: &Path| format!("source = \"file://{}/pack\"\n", root.display());
     let dir = ".gc/weforge-capacity";
-    let city = City::new(gc, dir, &format!("{dir}/routes.toml"), source);
+    let city = City::new(gc, dir, source);
     pack(&city.root.join("pack"), &["liaison"]);
     for dir in ["pack", "city"] {
         city.git(dir, &["init", "-q", "-b", "main"]);
@@ -373,96 +372,6 @@ fn a_pins_move_on_whose_routes_apply_would_fail_moves_nothing() {
     assert!(!city.root.join("reload.err").exists());
 }
 
-/// A city of a factory whose pack has the agents `old`, and the built factory
-/// whose pack has `new`.
-fn factories(gc: PathBuf, old: &[&str], new: &[&str]) -> (City, String) {
-    let city = City::new(gc, "state", "routes.toml", |_| {
-        "source = \"./factory/packs/weforge-method\"\n".to_owned()
-    });
-    let factory = |name: &str, revision: &str, agents: &[&str]| {
-        let dir = city.root.join(name);
-        write(
-            &dir.join("share/weforge-factory/release.toml"),
-            &format!("version = \"0.1.0\"\nrevision = \"{revision}\"\n"),
-        );
-        pack(&dir.join("packs/weforge-method"), agents);
-        fs::create_dir(dir.join("bin")).unwrap();
-        city.gc_stand_in(&dir.join("bin/gc"));
-        stand_in(&dir.join("bin/weforge-settings"), "");
-        dir
-    };
-    let installed = factory("installed-factory", &"1".repeat(40), old);
-    let candidate = factory("candidate-factory", &"2".repeat(40), new);
-
-    let profile = city
-        .root
-        .join("home/.local/state/nix/profiles/weforge-factory");
-    fs::create_dir_all(profile.parent().unwrap()).unwrap();
-    symlink(&installed, profile.with_file_name("weforge-factory-1-link")).unwrap();
-    symlink("weforge-factory-1-link", &profile).unwrap();
-    symlink(&profile, city.path.join("factory")).unwrap();
-    // The pack moves in the running city by the profile's switch.
-    let root = city.root.display();
-    stand_in(
-        &city.h.bin.join("nix-env"),
-        &format!(
-            "[ \"$3\" = --set ] || exit 0\n\
-             n=$(($(ls -d \"$2\"-*-link | wc -l) + 1))\n\
-             ln -s \"$4\" \"$2-$n-link\"; ln -sfn \"$2-$n-link\" \"$2\"\n\
-             '{root}/observe' moved\n"
-        ),
-    );
-    for tool in ["nix-store", "flock", "systemctl"] {
-        stand_in(&city.h.bin.join(tool), "");
-    }
-    write(
-        &city.supervisor.home.join("cities.toml"),
-        &format!("[[cities]]\nname = \"city\"\npath = \"{root}/city\"\n"),
-    );
-    city.apply();
-    (city, candidate.display().to_string())
-}
-
-fn upgrade(city: &City, target: &str) -> Output {
-    city.run(env!("CARGO_BIN_EXE_weforge-upgrade"), &[target])
-}
-
-#[test]
-fn an_upgrade_that_adds_an_agent_never_loads_it_or_its_namesake_unrouted() {
-    let Some(gc) = real_gc() else { return };
-    let (city, target) = factories(gc, &["liaison"], &["liaison", "mayor"]);
-
-    let output = upgrade(&city, &target);
-
-    assert_eq!(output.status.code(), Some(0), "{}", said(&output));
-    assert_eq!(city.loaded("reload"), None);
-    assert_eq!(city.loaded("moved").unwrap(), ["liaison", "mayor", "mayor"]);
-    city.ends_with(&["liaison", "mayor", "mayor"]);
-}
-
-/// A rollback makes no check that would refuse a pack that drops a routed
-/// agent, and until the switch that agent still runs.
-#[test]
-fn a_rollback_that_drops_an_agent_keeps_it_routed_until_the_switch() {
-    let Some(gc) = real_gc() else { return };
-    let (city, target) = factories(gc, &["liaison"], &["liaison", "scribe"]);
-    let output = upgrade(&city, &target);
-    assert_eq!(output.status.code(), Some(0), "{}", said(&output));
-    city.forget();
-
-    let output = upgrade(&city, "--rollback");
-
-    assert_eq!(output.status.code(), Some(0), "{}", said(&output));
-    assert_eq!(
-        city.loaded("reload").unwrap(),
-        ["liaison", "mayor", "scribe"]
-    );
-    // Until the new routes stand alone, the entry of the agent dropped refuses
-    // the load.
-    assert_eq!(city.loaded("moved"), None);
-    city.ends_with(&["liaison", "mayor"]);
-}
-
 /// Kill the mover at `point`, and say what the city loads after it.
 fn killed(city: &City, point: &str, run: impl Fn() -> Output) -> Option<Vec<String>> {
     write(&city.root.join("kill"), point);
@@ -483,13 +392,6 @@ fn a_move_killed_at_any_step_is_ended_by_the_next_run() {
         let left = killed(&city, point, || pin(&city));
         assert_eq!(left.is_some(), loads, "{point}");
         let output = pin(&city);
-        assert_eq!(output.status.code(), Some(0), "{point}: {}", said(&output));
-        city.ends_with(&all);
-
-        let (city, target) = factories(gc.clone(), &["liaison"], &all[..2]);
-        let left = killed(&city, point, || upgrade(&city, &target));
-        assert_eq!(left.is_some(), loads, "{point}");
-        let output = upgrade(&city, &target);
         assert_eq!(output.status.code(), Some(0), "{point}: {}", said(&output));
         city.ends_with(&all);
     }

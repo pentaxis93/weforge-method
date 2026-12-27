@@ -209,20 +209,15 @@ supplies the exit status.
 ## Apply
 
 `apply` writes the routes fragment that `city.toml` includes, so that no agent
-of the city runs on a model written by hand. The fragment is `routes.toml` at
-the city's root where `city.toml` includes that file, as a city made from the
-factory's template does, and `routes.toml` in `capacity.toml`'s `dir`
-otherwise. Gas City watches the city's root, so a controller may load a
-fragment there before `apply`'s soft reload reaches it, and a session whose
-model changed may then restart. Where a city keeps an agent of its own beside
+of the city runs on a model written by hand. The fragment is `routes.toml` in
+`capacity.toml`'s `dir`. Where a city keeps an agent of its own beside
 a pack's agent of the same name, as it may its Mayor, the entry for its own
 says `rig = "*"`: Gas City applies a city patch of a bare name to the pack's
 agent alone. A patch of that agent in `city.toml` needs the same line. The
 owner of the city runs `apply`
 after editing the table, after a pack update adds or removes an agent, and when
-`check` says the fragment is out of date. `weforge-upgrade`, and in a city
-still pinned through `packs.lock` the program of its own pin order, runs it
-after each move of the pack.
+`check` says the fragment is out of date. In a city pinned through `packs.lock`,
+the program of its own pin order runs it after each move of the pack.
 It lists the city's agents, writes one entry for each, naming its provider,
 model and effort, and reloads softly: a kind's role at its kind's model and
 effort, and any other agent at its launch route (see Launch routes). The

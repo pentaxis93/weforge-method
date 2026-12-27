@@ -16,9 +16,8 @@ gc weforge-method route failed <task> --reason <text>
 
 `--city <path>` names the city when `GC_CITY`, which gc sets for a pack
 command, does not. Without either the command is refused. The table is
-`capacity.toml` in that city; its `dir` holds the routes state, and the
-fragment is `routes.toml` at the city's root where `city.toml` includes it, or
-in that `dir` otherwise.
+`capacity.toml` in that city; its `dir` holds the routes state and the
+fragment, `routes.toml`.
 
 ## Show and assign
 

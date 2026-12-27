@@ -31,13 +31,6 @@ enum Command {
     /// Say whether the file is valid: exit 0 when it is or is absent, 1 when
     /// it is not, naming each error.
     Check,
-    /// Name each line the city copied from the installed template that now
-    /// differs from it, or a missing factory link: exit 0 with none, 1 with
-    /// any, 2 when a file cannot be read.
-    Remainder,
-    /// Name each template the city and its own packs define that nothing
-    /// calls: exit 0 with none, 1 with any, 2 when a file cannot be read.
-    TemplateNames,
     /// Name each bead typed feature in the city's scope and each rig's: exit 0
     /// with none, 1 with any, 2 when there is none to name and a scope could
     /// not be listed.
@@ -62,8 +55,6 @@ fn main() -> ExitCode {
     match cli.command {
         Command::Autonomy => autonomy(&city),
         Command::Check => check(&city),
-        Command::Remainder => remainder(&city),
-        Command::TemplateNames => template_names(&city),
         Command::FeatureType => feature_type(&city),
     }
 }
@@ -81,47 +72,6 @@ fn found(lines: &[String], one: &str, more: &str) -> ExitCode {
 fn unread(why: &str) -> ExitCode {
     eprintln!("{why}");
     ExitCode::from(2)
-}
-
-fn remainder(city: &std::path::Path) -> ExitCode {
-    match city_check::remainder(city) {
-        Ok(None) => {
-            println!("no factory link");
-            ExitCode::FAILURE
-        }
-        Ok(Some(lines)) if lines.is_empty() => ExitCode::SUCCESS,
-        Ok(Some(lines)) => found(
-            &lines,
-            "line differs from the installed template",
-            "lines differ from the installed template",
-        ),
-        Err(why) => unread(&why),
-    }
-}
-
-fn template_names(city: &std::path::Path) -> ExitCode {
-    match city_check::template_names(city) {
-        Ok(None) => {
-            println!("no factory link: there is no installed prompt to compare with");
-            ExitCode::SUCCESS
-        }
-        Ok(Some(names)) => {
-            let status = if names.uncalled.is_empty() {
-                ExitCode::SUCCESS
-            } else {
-                found(
-                    &names.uncalled,
-                    "template nothing calls",
-                    "templates nothing calls",
-                )
-            };
-            for line in &names.unread {
-                println!("{line}");
-            }
-            status
-        }
-        Err(why) => unread(&why),
-    }
 }
 
 fn feature_type(city: &std::path::Path) -> ExitCode {

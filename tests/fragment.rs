@@ -391,9 +391,6 @@ fn the_fragment_carries_the_closure() {
         // A part's closure: publish's, and whoever closes the last task's.
         "Publish closes a merged part's convoy and the part.",
         "Whoever closes the last task of a part left open, its merge recorded on it as `weforge.close.merged_commit`, closes the part with `Merged as <commit>`.",
-        // The factory is its owner's to upgrade, and what waits says so.
-        "The installed factory is upgraded at its owner's command.",
-        "A `weforge-upgrade` waiting task in your scope says that an upgrade waits",
         // What a removed rig and a closing epic need.
         "After `gc rig remove`, run `gc weforge-method close sweep`.",
         "Before a feature's epic closes, `gc doctor --check weforge-method:left-behind` reports nothing of the feature",
@@ -1726,32 +1723,6 @@ fn the_fragment_knows_three_phases_and_no_deploy() {
     let text = squash(&text);
     for gone in ["deploy task", "`deploy`", "plan, build and deploy"] {
         assert!(!text.contains(gone), "still says {gone:?}");
-    }
-}
-
-#[test]
-fn the_fragment_makes_a_seam_for_an_upgrade() {
-    let text = squash(&read_fragment());
-    for phrase in [
-        "says that an upgrade waits, for which revision and since when, and in which case",
-        "How soon it matters is yours to judge",
-        "a routine upgrade can wait for a natural seam, and a fix the city needs is worth making one",
-        "sling no next part and start no new line's build, in any rig",
-        "The pause is your own and is written on no line, so the card goes on naming what is ready",
-        "Never stop a running build for it",
-        "a build stopped at its proposal for the operator does not hold the seam",
-        "run `gc weforge-method upgrade` with what the waiting task names in `weforge.upgrade.target`, and take up lifting again",
-        "say in Room that the city is paused for an upgrade",
-        "The watch still says what work can start, every six hours while it stands",
-        "so you complete an upgrade and never begin one",
-        "gets the new prompt and new skills at its next start",
-        "a resumed build reads the new text of a prompt read from a file",
-        "`gc weforge-method upgrade --rollback`, which waits for the same seam and holds the revision it left until you close its `rolled-back` task",
-        "The route audit an upgrade opens",
-        "A proven pair stays proven across upgrades",
-        "An upgrade's switch restarts no session",
-    ] {
-        assert!(text.contains(phrase), "missing {phrase:?}");
     }
 }
 

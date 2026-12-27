@@ -35,7 +35,6 @@ pub mod state;
 pub mod stop;
 pub mod supervisor_api;
 pub mod tidy;
-pub mod upgrade;
 pub mod version;
 pub mod wait;
 pub mod wake;

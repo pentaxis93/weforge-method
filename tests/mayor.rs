@@ -83,7 +83,7 @@ fn the_prompt_takes_the_city_from_gas_city() {
         assert!(prompt.contains(text), "the prompt lacks {text}");
     }
     assert!(!prompt.contains(".IssuePrefix"));
-    // A city fresh from the template has no prefix in its site.toml.
+    // A city may have no prefix in its site.toml.
     assert!(!prompt.contains("site.toml"));
     // The city's facts come before the methodology's line, and both before the
     // role's duties.

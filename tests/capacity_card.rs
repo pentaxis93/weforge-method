@@ -1313,6 +1313,29 @@ fn a_credit_pool_shows_what_is_left_rounded_down_and_the_day_s_spend_rounded_up(
 }
 
 #[test]
+fn a_credit_pool_shows_its_verified_balance_and_next_expiry() {
+    let mut verified = status("ledger-est");
+    verified["verified_credit"] = json!({
+        "remaining_micros": 89_999_069u64,
+        "next_expiry": {"at": 1802563200u64, "micros": 10_000_000u64}
+    });
+    assert_eq!(
+        credit_line(&verified),
+        "  Gemini API  ~$89.99 verified credit left · $10.00 drops on 2027-02-14 · $1.21 in 24h"
+    );
+    let city = CardCity::new();
+    gate(&credit(&city, None), &verified);
+    let row = json_burn_row(&card_json(&city), "gemini-api");
+    assert_eq!(
+        row["credit"]["verified_credit"],
+        json!({
+            "remaining_usd": 89.999_069,
+            "next_expiry": {"at": "2027-02-14T00:00:00Z", "usd": 10.0}
+        })
+    );
+}
+
+#[test]
 fn a_pool_latched_on_a_402_shows_it_exhausted() {
     assert_eq!(
         credit_line(&status("exhausted-402")),
@@ -1490,6 +1513,7 @@ socket = "/run/weforge-gemini/api.sock"
         remaining_micros: 40_200_000,
         burn_24h_micros: 0,
         basis: "ledger-est".into(),
+        verified_credit: None,
         gauge_at: Some(at),
     };
     let failure = |at: weforge_method::clock::Utc| Reading::Failure {

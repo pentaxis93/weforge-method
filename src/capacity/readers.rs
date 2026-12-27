@@ -13,7 +13,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::Env;
-use super::readings::Reading;
+use super::readings::{Reading, VerifiedCredit};
 use crate::clock::Utc;
 use crate::process::{run_bounded, run_lines};
 
@@ -103,6 +103,7 @@ struct CreditStatus {
     remaining_micros: u64,
     burn_24h_micros: u64,
     basis: String,
+    verified_credit: Option<VerifiedCredit>,
 }
 
 /// Ask a credit pool's gate for its `status` over its Unix socket. The gate
@@ -149,6 +150,7 @@ fn credit(
         remaining_micros: status.remaining_micros,
         burn_24h_micros: status.burn_24h_micros,
         basis: status.basis,
+        verified_credit: status.verified_credit,
         gauge_at: Some(answered(env, now)),
     }])
 }

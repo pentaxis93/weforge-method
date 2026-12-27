@@ -58,6 +58,8 @@ pub enum Reading {
         burn_24h_micros: u64,
         /// `"ledger-est"`, `"unconfigured"` or `"exhausted-402"`.
         basis: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        verified_credit: Option<VerifiedCredit>,
         #[serde(
             default,
             with = "optional_utc",
@@ -65,6 +67,20 @@ pub enum Reading {
         )]
         gauge_at: Option<Utc>,
     },
+}
+
+/// Confirmed spendable credit after deducting the gate's bookings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub struct VerifiedCredit {
+    pub remaining_micros: u64,
+    pub next_expiry: Option<CreditExpiry>,
+}
+
+/// The drop in the verified figure at a UTC Unix timestamp.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub struct CreditExpiry {
+    pub at: u64,
+    pub micros: u64,
 }
 
 impl Reading {

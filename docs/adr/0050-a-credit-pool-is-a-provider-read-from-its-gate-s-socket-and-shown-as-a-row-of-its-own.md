@@ -55,10 +55,12 @@ time the gate answered as its gauge time. Lines of the other kinds, and the
 failure line, are unchanged, and a reader of the record that knows only them
 still reads each as it did.
 
-The card shows a credit pool as one row of its own: what is left of a month's
-credit and the last day's spend, with no percent or projection.
+The card shows a credit pool as one row of its own. It gives the verified
+remaining credit and the next expiry when the gate supplies them, or the
+monthly pace from an older gate, beside the last day's spend.
 Its JSON row has `kind` `credit`, where a window's has `window`, and a
-`credit` object of the figures in dollars. The row's `kind` follows the
+`credit` object of the figures in dollars, with a `verified_credit` object
+when the gate supplies a verified estimate. The row's `kind` follows the
 provider's reader, not whether a reading has come: a pool the gate has never
 answered is a `credit` row in state `missing` with its failure and no figures,
 and the card never makes a balance up for it. Rows of windows keep every field
@@ -89,5 +91,5 @@ bind more than one WeForge repository: ADR 0043, "A credit gate's status answer
 carries its estimate under one of three bases, as the capacity meter reads it"
 (`rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`,
 `docs/adr/0043-a-credit-gate-s-status-answer-carries-its-estimate-under-one-of-three-bases-as-the-capacity-meter-reads-it.md`,
-as amended on 2026-12-23). This record decides the meter's side, and a change to
+as amended on 2026-12-27). This record decides the meter's side, and a change to
 the answer's fields is made there first.

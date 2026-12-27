@@ -485,11 +485,21 @@ fn failure_text(failure: &burn::Failure, now: Utc) -> String {
 /// A credit pool's figures as the JSON gives them, in dollars.
 fn credit_json(credit: &burn::CreditBurn) -> Value {
     let dollars = |micros: u64| micros as f64 / 1_000_000.0;
-    json!({
+    let mut result = json!({
         "remaining_usd": dollars(credit.remaining_micros),
         "burn_24h_usd": dollars(credit.burn_24h_micros),
         "basis": credit.basis,
-    })
+    });
+    if let Some(verified) = credit.verified_credit {
+        result["verified_credit"] = json!({
+            "remaining_usd": dollars(verified.remaining_micros),
+            "next_expiry": verified.next_expiry.map(|expiry| json!({
+                "at": Utc(expiry.at).to_string(),
+                "usd": dollars(expiry.micros),
+            })),
+        });
+    }
+    result
 }
 
 /// Money on the card: dollars and cents, the cents rounded down for a
@@ -508,10 +518,29 @@ fn dollars(micros: u64, round_up: bool) -> String {
 /// word for a missing key follows the reading's basis, not its age, so an old
 /// no-key reading still says so, and not a balance of zero.
 fn credit_text(row: &Row, credit: &burn::CreditBurn, now: Utc) -> String {
-    let mut result = match credit.basis.as_str() {
-        "unconfigured" => "unconfigured (no key)".to_owned(),
-        "exhausted-402" => "exhausted (http 402)".to_owned(),
-        _ => format!(
+    let mut result = match (credit.basis.as_str(), credit.verified_credit) {
+        ("unconfigured", _) => "unconfigured (no key)".to_owned(),
+        ("exhausted-402", _) => "exhausted (http 402)".to_owned(),
+        (_, Some(verified)) => {
+            let mut line = format!(
+                "~${} verified credit left",
+                dollars(verified.remaining_micros, false)
+            );
+            if let Some(expiry) = verified.next_expiry {
+                let at = Utc(expiry.at).to_string();
+                let day = at.split_once('T').map_or(at.as_str(), |(day, _)| day);
+                line.push_str(&format!(
+                    " · ${} drops on {day}",
+                    dollars(expiry.micros, false)
+                ));
+            }
+            line.push_str(&format!(
+                " · ${} in 24h",
+                dollars(credit.burn_24h_micros, true)
+            ));
+            line
+        }
+        (_, None) => format!(
             "~${} of a month's credit left · ${} in 24h",
             dollars(credit.remaining_micros, false),
             dollars(credit.burn_24h_micros, true)

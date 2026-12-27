@@ -138,8 +138,7 @@ GitHub those the App made. There are two adapters. Radicle's serves every verb.
 GitHub's acts as the factory's App, from the settings
 `.config/weforge/github.toml` under the running account's home and the token
 `weforge-github-token` leaves (its own calls with the App's JWT are by `curl`,
-which the minter's unit and account need), and does not yet serve `review`,
-`reviews` or `unread`.
+which the minter's unit and account need), and does not yet serve `unread`.
 
 The pack's `do-work` formula is the gascity pack's with its `prepare-worktree`
 step's prompt replaced. A task blocked on another task of its convoy starts its

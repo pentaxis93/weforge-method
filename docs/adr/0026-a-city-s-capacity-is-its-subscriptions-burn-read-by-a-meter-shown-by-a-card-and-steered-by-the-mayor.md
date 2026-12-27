@@ -10,13 +10,7 @@ Amended 2026-12-22 by [ADR 0052](0052-which-model-does-a-kind-of-work-is-a-city-
 
 Amended 2026-12-22 by [ADR 0055](0055-ready-means-startable-and-no-open-change-is-passed-over.md): the hold is no longer a lever, since a piece that should wait records what it waits for, and the card opens with the work that can start.
 
-Amended 2026-12-24: an allowance is a stock to spend until its reset, so the card says what is left and measures no pace.
-
-Amended 2026-12-25: the city still aims to have each subscription at about 100 percent used at its reset, as a target the Mayor steers toward and not a rule, with no steady speed asked.
-
 Amended 2026-12-25: the older `[groups]` table shape, its retired `gated` key, the card's `routes` array, and `route set` are removed; every table holds `[policy]` and `[kinds.*]`.
-
-Amended 2026-12-26: a steady pace is a normal goal. It follows from the aim of nothing left at the reset, spent on the most valuable work, and no program holds an allowance to it.
 
 Amended 2026-12-25: no second city is stood up beside WeForge's own (weforge-commons `rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`, its ADR 0057), so no hosted city draws on that city's card.
 
@@ -47,28 +41,12 @@ puts it to, and the card shows it under that meter as a share of its own cap,
 with its purpose and reset. The containing meter says what the allowance has
 left.
 
-The card first measured each meter against a straight line to its reset, with a
-target, a band above and below it, and a word for each side. A meter under the
-line read as having room and one over it as having none, whatever was left. So
-reviews were moved off a fuller account onto an emptier one, which ran dry the
-same night, and an account with plenty left was held back. The operator asked
-(2026-12-24) that work go where there is room, that no account run dry while
-another that could do the work has some, and that none of it hang on somebody
-reading a card. So the line, its bands and its words are gone, and a program
-answers which provider has room.
-
-The target went out with them, though the operator never ended it, and the next
-day an account sat nearly unused with days left while nothing in the text
-called that a matter to act on. So the text names the target again (2026-12-25)
-and no program does: the card already forecasts what would be left unused at a
-reset, which is the distance to the target.
-
-What the operator said on 2026-12-24 of an allowance's speed was meant for the
-days of a doubled allowance. On 2026-12-26 they said that a steady pace is a
-normal goal of the city. A pool renews each week and what is unused by then is
-lost, while one that runs out early stops the work that needs it. So the goal is
-nothing left at the reset, spent on the most valuable work, and pace is what
-follows from it, with no line, band or rule to hold a speed.
+A straight line from each meter to its reset, with bands around it and a word
+for each side, was rejected. A meter over the line read as having no room
+whatever was left, so reviews moved onto an account that ran dry the same night
+while one with plenty left was held back. The aim is therefore stated in text,
+and no program holds an allowance to it: the card already forecasts what would
+be left unused at a reset.
 
 The card first showed each meter's newest reading in the meter's record, which
 the meter takes hourly, and marked one old only after the table's freshness

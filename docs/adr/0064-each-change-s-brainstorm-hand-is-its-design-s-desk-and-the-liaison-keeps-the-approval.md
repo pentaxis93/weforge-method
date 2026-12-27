@@ -11,9 +11,6 @@ Amends
 the change's brainstorm hand, and no longer the liaison, cuts a change design's
 packet.
 
-Amended 2026-12-27: a design goes to the app only where the operator's thinking
-changes its result (decision 2).
-
 ## Context
 
 The liaison serves one item at a time so that its conversation stays clear for
@@ -24,22 +21,14 @@ its findings and approved the spec. On a busy day a design waited behind
 unrelated items, and heavy review and triage crowded the conversation kept for
 intent.
 
-The operator decided on 2026-12-16 how a design whose principles are settled is
-made: in one derivation pass, with the operator, in an app outside the city's
-host, reviewed by a model of another family, and derived inside the city only
-in a pinch. On 2026-12-19 they moved the work to a desk of its own, so that a
-design proceeds in the background, with the operator working with that desk
-when they have a window, the liaison keeping the approval of a finished spec
-because a spec binds the city, and a question that is the operator's never
-answered by a guess. They had also decided that less is better than building
-more internal machinery: what the city already has carries the work where it
-can.
-
-On 2026-12-27 they decided which designs come to them: those that would trade
-away part of something they asked for, settle what to trust, or settle how
-something will feel to use. Their time is scarcer than the tokens, and the app
-is for the designs where their thinking changes the result. A design that is
-fully derivable runs in the city without them.
+The operator decided on 2026-12-16 that a design whose principles are settled
+is made in one derivation pass and reviewed by a model of another family. On
+2026-12-19 they moved the work to a desk of its own, so that a design proceeds
+in the background, with the operator working with that desk when they have a
+window, the liaison keeping the approval of a finished spec because a spec
+binds the city, and a question that is the operator's never answered by a
+guess. They had also decided that less is better than building more internal
+machinery: what the city already has carries the work where it can.
 
 The city already starts a hand for each change's brainstorm.
 
@@ -55,14 +44,14 @@ The design is the change `design-desk`, whose spec is
    person's hand. The skill `weforge-method.design-desk` gives its acts, and
    `weforge-method.derivation` stays the method.
 2. **A design goes to the app where the operator's thinking changes its
-   result**: where its brief already shows that it would trade away part of
-   something they asked for, settle what to trust, or settle how something will
-   feel to use. The whole design is then made in that sitting. Every other
-   design is derived in the city by its hand, with no packet, and so is one
-   that needs material that may not go outside the host. Its questions for the
-   operator still go to the operator, and such a point that appears halfway
-   brings them that one question with its background. The Mayor alone calls a
-   pinch.
+   result**, since their time is scarcer than the tokens: where its brief
+   already shows that it would trade away part of something they asked for,
+   settle what to trust, or settle how something will feel to use. The whole
+   design is then made in that sitting. Every other design is derived in the
+   city by its hand, with no packet, and so is one that needs material that may
+   not go outside the host. Its questions for the operator still go to the
+   operator, and such a point that appears halfway brings them that one
+   question with its background. The Mayor alone calls a pinch.
 3. **A wait is recorded on the brainstorm's phase bead.** A wait on the
    operator or on the liaison is the key `weforge.wait.on`, which
    `gc weforge-method wait` writes and the sweep reads as waiting, live or not.

@@ -1495,3 +1495,19 @@ fn every_git_call_that_reaches_github_carries_decision_9_s_options_no_redirect_a
         assert_eq!(token, TOKEN);
     }
 }
+
+#[test]
+fn a_review_comment_is_checked_before_it_is_sent() {
+    let mut s = Sender::new();
+    s.numbered();
+    let path = "repos/octo-owner/scratch/issues/7/comments";
+    let fields = [("body", "Review text\nwith another line")];
+    s.accepts(&api_args("POST", path, &fields), "{}");
+    let sent = s.send(&call("POST", path, &fields));
+    assert_eq!(sent.status, 0, "{}", sent.answer);
+    assert_eq!(
+        s.askings(),
+        vec![("text body".into(), fields[0].1.as_bytes().to_vec())]
+    );
+    assert!(s.calls().contains(&api_args("POST", path, &fields)));
+}

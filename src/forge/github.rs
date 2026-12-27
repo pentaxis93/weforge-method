@@ -21,8 +21,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::{
-    Adapter, ForgeError, Proposal, Result, Review, check_ref, children_env, classify_push, failed,
-    is_full_sha, may_merge, passwd,
+    Adapter, ForgeError, Proposal, Result, Review, check_ref, checked_review, children_env,
+    classify_push, failed, is_full_sha, may_merge, passwd, read_review_record, review_record,
 };
 use crate::clock::Utc;
 use crate::github_register::encode;
@@ -1594,12 +1594,73 @@ impl Adapter for GitHub {
         Ok(json!({"branches": branches}))
     }
 
-    fn review(&self, _id: &str, _review: &Review) -> Result<Value> {
-        unbuilt("review")
+    fn review(&self, id: &str, review: &Review) -> Result<Value> {
+        let body = checked_review(review)?;
+        let number = number_of(id)?;
+        let (pull, state) = self.snapshot(number, false)?;
+        let status = state["status"].as_str().unwrap_or_default();
+        if status != "open" {
+            return Err(ForgeError::Refused(status.into()));
+        }
+        if pull.head_sha != review.head {
+            return Err(ForgeError::Refused("head-moved".into()));
+        }
+        let mut request = Request::new(
+            "POST",
+            format!("{}/issues/{number}/comments", self.api_path),
+        );
+        request.fields = vec![Field::Str(
+            "body".into(),
+            review_record(review.verdict, review.head, review.fingerprint, &body),
+        )];
+        self.read(&request)?;
+        Ok(json!({"announced": true}))
     }
 
-    fn reviews(&self, _id: &str) -> Result<Value> {
-        unbuilt("reviews")
+    fn reviews(&self, id: &str) -> Result<Value> {
+        let number = number_of(id)?;
+        let mut request = Request::new(
+            "GET",
+            format!("{}/issues/{number}/comments?per_page=100", self.api_path),
+        );
+        request.paginate = true;
+        let pages = self.read(&request)?;
+        let mut permissions = HashMap::new();
+        let mut reviews = Vec::new();
+        for comment in entries(&pages, None) {
+            let Some((verdict, head, fingerprint)) =
+                comment["body"].as_str().and_then(read_review_record)
+            else {
+                continue;
+            };
+            let user = &comment["user"];
+            let login = user["login"]
+                .as_str()
+                .ok_or_else(|| ForgeError::Failed("a review has no author login".into()))?;
+            let user_id = user["id"]
+                .as_u64()
+                .ok_or_else(|| ForgeError::Failed("a review has no author id".into()))?;
+            let kind = user["type"]
+                .as_str()
+                .ok_or_else(|| ForgeError::Failed("a review has no author type".into()))?;
+            let counts = if user_id == self.settings.bot_id {
+                true
+            } else if kind == "Bot" {
+                false
+            } else if let Some(counts) = permissions.get(login) {
+                *counts
+            } else {
+                let answer = self.read(&Request::new(
+                    "GET",
+                    format!("{}/collaborators/{login}/permission", self.api_path),
+                ))?;
+                let counts = matches!(answer["permission"].as_str(), Some("admin" | "write"));
+                permissions.insert(login.to_string(), counts);
+                counts
+            };
+            reviews.push(json!({"verdict": verdict, "head": head, "fingerprint": fingerprint, "author": login, "counts": counts}));
+        }
+        Ok(json!({"reviews": reviews}))
     }
 
     fn unread(&self, _id: &str, _head: &str, _to: &str) -> Result<Value> {

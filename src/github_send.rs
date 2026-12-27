@@ -123,15 +123,20 @@ pub fn row(
     let number = |text: &str| {
         !text.is_empty() && !text.starts_with('0') && text.bytes().all(|b| b.is_ascii_digit())
     };
-    let rest = path
-        .strip_prefix(&format!("repos/{repository}/pulls"))
-        .ok_or("the path")?;
-    let one = rest.strip_prefix('/');
-    let rows: &[&[&str]] = match method {
-        "POST" if rest.is_empty() => &[&["title", "head", "base", "body"]],
-        "PATCH" if one.is_some_and(number) => &[&["title", "body"], &["state"]],
-        "PUT"
-            if one
+    let pulls = path.strip_prefix(&format!("repos/{repository}/pulls"));
+    let comment = path
+        .strip_prefix(&format!("repos/{repository}/issues/"))
+        .and_then(|rest| rest.strip_suffix("/comments"))
+        .is_some_and(number);
+    let rows: &[&[&str]] = match (method, pulls) {
+        ("POST", _) if comment => &[&["body"]],
+        ("POST", Some("")) => &[&["title", "head", "base", "body"]],
+        ("PATCH", Some(rest)) if rest.strip_prefix('/').is_some_and(number) => {
+            &[&["title", "body"], &["state"]]
+        }
+        ("PUT", Some(rest))
+            if rest
+                .strip_prefix('/')
                 .and_then(|one| one.strip_suffix("/merge"))
                 .is_some_and(number) =>
         {

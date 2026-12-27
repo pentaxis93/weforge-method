@@ -217,6 +217,29 @@ pub struct Review<'a> {
     pub body_file: &'a str,
 }
 
+/// Validate the review arguments shared by both adapters and read its body.
+pub(crate) fn checked_review(review: &Review<'_>) -> Result<String> {
+    if !is_full_sha(review.head) {
+        return failed("a full head commit SHA is required");
+    }
+    if !matches!(review.verdict, "accept" | "reject") {
+        return failed(format!(
+            "a verdict is accept or reject, not {:?}",
+            review.verdict
+        ));
+    }
+    if review.fingerprint.len() != 64
+        || !review
+            .fingerprint
+            .bytes()
+            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    {
+        return failed("a fingerprint is 64 lower-case hex digits");
+    }
+    std::fs::read_to_string(review.body_file)
+        .map_err(|error| ForgeError::Failed(format!("{}: {error}", review.body_file)))
+}
+
 /// The contract's verbs, as one forge serves them.
 pub trait Adapter {
     fn default_branch(&self) -> Result<Value>;

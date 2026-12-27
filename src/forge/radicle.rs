@@ -16,9 +16,9 @@ use regex::Regex;
 use serde_json::{Value, json};
 
 use super::{
-    Adapter, ForgeError, Proposal, Result, Review, check_ref, children_env, classify_push, failed,
-    fetch_retrying_ref_lock, field, is_full_sha, may_merge, passwd, read_review_record,
-    review_record,
+    Adapter, ForgeError, Proposal, Result, Review, check_ref, checked_review, children_env,
+    classify_push, failed, fetch_retrying_ref_lock, field, is_full_sha, may_merge, passwd,
+    read_review_record, review_record,
 };
 use crate::process::{self, CommandError, Output};
 use crate::radicle_settings;
@@ -754,25 +754,14 @@ impl Adapter for Radicle {
             head,
             verdict,
             fingerprint,
-            body_file,
+            body_file: _,
         } = review;
-        if !is_full_sha(head) {
-            return failed("a full head commit SHA is required");
-        }
-        let flag = match verdict {
-            "accept" => "--accept",
-            "reject" => "--reject",
-            other => return failed(format!("a verdict is accept or reject, not {other:?}")),
+        let body = checked_review(review)?;
+        let flag = if verdict == "accept" {
+            "--accept"
+        } else {
+            "--reject"
         };
-        if fingerprint.len() != 64
-            || !fingerprint
-                .bytes()
-                .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
-        {
-            return failed("a fingerprint is 64 lower-case hex digits");
-        }
-        let body = fs::read_to_string(body_file)
-            .map_err(|error| ForgeError::Failed(format!("{body_file}: {error}")))?;
         let record = review_record(verdict, head, fingerprint, &body);
         self.write_review(id, head, flag, &record)
     }

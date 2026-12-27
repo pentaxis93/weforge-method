@@ -3445,3 +3445,143 @@ fn a_sender_that_is_absent_down_or_cut_off_or_answers_no_json_is_an_error_and_no
         sent_nothing_itself(&m.world);
     }
 }
+
+#[test]
+fn review_writes_the_fixed_part_and_the_body() {
+    let mut world = Real::new();
+    let (_, head) = world.proposed();
+    world.reading(&reading(pull_of("pull-open.json", &head)));
+    let body = "A careful review.\n\nIts second paragraph.\n";
+    let body_file = world.f.root().join("review-body");
+    fs::write(&body_file, body).unwrap();
+    let fingerprint = "8f36c9ebacffcc249fe6b063db97afa8b17afab3229289810b9388663db4c4d0";
+    let record = format!(
+        "Review: accept, at {head}, fingerprint sha256:{fingerprint}.\n\nThis is the factory's own review, made by a separate session of the factory, and not a second person's approval.\n\n{body}"
+    );
+    let post = v![
+        "api",
+        "-X",
+        "POST",
+        format!("{REPO}/issues/5/comments"),
+        "-f",
+        format!("body={record}")
+    ];
+    world.f.answer("gh", &post, &fixture("comment.json"));
+    let body_path = body_file.to_str().unwrap();
+    let result = world.f.ok(&[
+        "review",
+        "5",
+        "--head",
+        &head,
+        "--verdict",
+        "accept",
+        "--fingerprint",
+        fingerprint,
+        "--body-file",
+        body_path,
+    ]);
+    assert_eq!(result, json!({"announced": true}));
+    assert!(world.f.argv("gh").contains(&post));
+}
+
+#[test]
+fn reviews_reads_every_page_and_counts_only_the_app_and_authorized_people() {
+    let mut f = Forge::new();
+    let fingerprint = "8f36c9ebacffcc249fe6b063db97afa8b17afab3229289810b9388663db4c4d0";
+    let record = format!(
+        "Review: accept, at {HEAD}, fingerprint sha256:{fingerprint}.\n\nThis is the factory's own review, made by a separate session of the factory, and not a second person's approval.\n\nBody."
+    );
+    let comment = |login: &str, id: u64, kind: &str, body: &str| json!({"user": {"login": login, "id": id, "type": kind}, "author_association": "OWNER", "body": body});
+    let captured = json_fixture("comments.json");
+    let mut app = json_fixture("app-pull-comments.json")[1].clone();
+    app["user"]["id"] = json!(BOT_ID);
+    app["body"] = json!(record);
+    let pages = json!([
+        [
+            app,
+            comment("owner", 42, "User", &record),
+            captured[0].clone()
+        ],
+        [
+            comment("owner", 42, "User", &record),
+            comment("stranger", 44, "User", &record),
+            comment("writer", 46, "User", &record),
+            comment("other[bot]", 45, "Bot", &record)
+        ]
+    ]);
+    let path = format!("{REPO}/issues/5/comments?per_page=100");
+    f.answer(
+        "gh",
+        &v!["api", "-X", "GET", path, "--paginate", "--slurp"],
+        &pages.to_string(),
+    );
+    f.api(
+        &format!("{REPO}/collaborators/owner/permission"),
+        &fixture("permission-admin.json"),
+    );
+    f.api(
+        &format!("{REPO}/collaborators/stranger/permission"),
+        &fixture("permission-none.json"),
+    );
+    f.api(
+        &format!("{REPO}/collaborators/writer/permission"),
+        &json!({"permission": "write"}).to_string(),
+    );
+    let answer = f.ok(&["reviews", "5"]);
+    let reviews = answer["reviews"].as_array().unwrap();
+    assert_eq!(reviews.len(), 6);
+    assert_eq!(
+        reviews
+            .iter()
+            .map(|r| r["counts"].as_bool().unwrap())
+            .collect::<Vec<_>>(),
+        vec![true, true, true, false, true, false]
+    );
+    assert_eq!(
+        reviews[0],
+        json!({"verdict":"accept", "head":HEAD, "fingerprint":fingerprint, "author":"pentaxis93-weforge[bot]", "counts":true})
+    );
+    let calls = f.argv("gh");
+    assert_eq!(
+        calls
+            .iter()
+            .filter(|a| a
+                .iter()
+                .any(|arg| arg.ends_with("/collaborators/owner/permission")))
+            .count(),
+        1
+    );
+    assert!(!calls.iter().any(|a| {
+        a.iter()
+            .any(|arg| arg == "user" || arg.contains("other[bot]/permission"))
+    }));
+}
+
+#[test]
+fn review_refuses_a_moved_head() {
+    let mut world = Real::new();
+    let (_, head) = world.proposed();
+    world.reading(&reading(pull_of("pull-open.json", &head)));
+    let body_file = world.f.root().join("review-body");
+    fs::write(&body_file, "Review.").unwrap();
+    let result = world.f.refused(&[
+        "review",
+        "5",
+        "--head",
+        OTHER,
+        "--verdict",
+        "accept",
+        "--fingerprint",
+        "8f36c9ebacffcc249fe6b063db97afa8b17afab3229289810b9388663db4c4d0",
+        "--body-file",
+        body_file.to_str().unwrap(),
+    ]);
+    assert_eq!(result["refused"], "head-moved");
+    assert!(
+        !world
+            .f
+            .argv("gh")
+            .iter()
+            .any(|args| args.iter().any(|arg| arg == "POST"))
+    );
+}

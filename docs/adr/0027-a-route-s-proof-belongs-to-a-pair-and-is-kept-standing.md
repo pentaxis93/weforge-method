@@ -101,11 +101,11 @@ of parks and failures stand where invalidation stood. A provider command
 override can limit the usable set; the proof task records how its start and
 resume settings differ.
 
-When an alternate is unproven or due a smoke test, the Mayor can move work
-and prove it together by using the next smallest ready part as its proving
-run. The card distinguishes a proven alternate, one due a smoke test and
-one unproven. The route tool warns when a closed proof still has entries
-in the routes state rather than silently treating an abandoned override
+When an alternate is unproven or due a smoke test, the Mayor does not wait for
+a proof but moves work and proves it together, using the next smallest ready
+part as its proving run. The card distinguishes a proven alternate, one due a
+smoke test and one unproven. The route tool warns when a closed proof still has
+entries in the routes state rather than silently treating an abandoned override
 as the normal route.
 
 ## Consequences

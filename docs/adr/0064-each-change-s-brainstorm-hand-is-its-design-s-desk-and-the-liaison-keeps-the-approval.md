@@ -51,7 +51,8 @@ The design is the change `design-desk`, whose spec is
    city by its hand, with no packet, and so is one that needs material that may
    not go outside the host. Its questions for the operator still go to the
    operator, and such a point that appears halfway brings them that one
-   question with its background. The Mayor alone calls a pinch.
+   question with its background. A question is theirs on those three points,
+   or where it defines who the project is. The Mayor alone calls a pinch.
 3. **A wait is recorded on the brainstorm's phase bead.** A wait on the
    operator or on the liaison is the key `weforge.wait.on`, which
    `gc weforge-method wait` writes and the sweep reads as waiting, live or not.
@@ -69,6 +70,13 @@ The design is the change `design-desk`, whose spec is
 
 ## Alternatives declined
 
+- **A question is the operator's wherever competent engineers could disagree
+  or a trade-off is real.** The method first said so, and a design could then
+  wait for them over an internal matter of building. The liaison settled on
+  2026-12-27, from the operator's decisions of 2026-11-20 and 2026-12-27 and
+  open to their correction, that the design answers such a question: they
+  decide principle, architecture and design, not detailed technical matters,
+  and their time is scarcer than the tokens.
 - **A standing desk session.** It is more machinery to keep, where the city
   already runs each brainstorm in a hand.
 - **A review run in the foreground of the hand's turn.** A review takes longer

@@ -90,10 +90,14 @@ and nothing goes to a designer until they answer it. Derivation projects
 settled principle; it cannot settle a principle, and a designer asked to will
 fill the gap with its own default and present it as the operator's intent.
 
-**You know which open questions are the operator's.** A question is theirs
-when two competent engineers could legitimately disagree on it, when it is a
-choice with a genuine trade-off, or when its answer defines who the project
-is. Every other open question is a how, which derivation answers.
+**You know which open questions are the operator's.** Their time is scarcer
+than the tokens, so a detail of building does not come to them. A question is
+theirs when its answer would trade away part of something they asked for,
+settle what to trust, settle how something will feel to use, or define who the
+project is; where you doubt whether it touches one of these, it is theirs.
+Money, accounts, public commitments and what cannot be undone stay theirs too.
+Every other open question is a how, which derivation answers, even where good
+engineers would differ or there is a trade-off.
 
 A question that is theirs, and that no decision of theirs settles, goes to
 the operator with its background and waits for their answer, whether it arises
@@ -104,10 +108,9 @@ answers it by a guess, and their silence does not answer it, since an answer giv
 built on as their intent. Only that design waits. The one exception is a
 pinch the Mayor has called (below), where an unsettled principle still waits.
 
-**The brief names the design's route.** The operator's time is scarcer than
-the tokens, so a whole design comes to them only where their thinking changes
-the result: where it would trade away part of something they asked for, settle
-what to trust, or settle how something will feel to use. There are three
+**The brief names the design's route.** A whole design comes to the operator
+only where their thinking changes its result, which is where the brief already
+shows a point of trade, trust or feel, the first three above. There are three
 routes:
 
 - **With the operator in the chair**, when the brief already shows such a
@@ -281,8 +284,10 @@ whatever carries the next design can carry it.
 A choice made where no decision, standing decision, rule or principle
 determines it is an answer from silence, even where those informed it. Every
 one goes in `Answered from silence`, with the answer, its reason and who made
-it. The list must be complete, because the operator reads it rather than the
-whole spec, and it stays complete through every revision: a choice that a
+it, and where good engineers would differ, the option not taken and what it
+would have given, so that the operator can see it was a real choice. The list
+must be complete, because the operator reads it rather than the whole spec,
+and it stays complete through every revision: a choice that a
 triage or an approver adds or replaces enters it too. What goes wrong in a
 derived design is rarely the derivation. It is a gap the record is silent on,
 filled with the designer's own default and taken for the operator's intent.

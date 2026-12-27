@@ -541,6 +541,8 @@ fn an_agent_whose_provider_cannot_run_its_model_is_a_mismatch() {
         {"Dir": "alpha", "Name": "hand", "Provider": "hand", "OptionDefaults": {"model": "claude-opus-5-5"}},
         {"Dir": "alpha", "Name": "hand-codex", "Provider": "hand-codex", "OptionDefaults": null},
         // The workspace's provider, through the agent's own name for none.
+        {"Dir": "", "Name": "clerk", "Provider": "", "OptionDefaults": {"model": "gpt-6.2-sol"}},
+        // A control dispatcher runs no model, so none is judged for it.
         {"Dir": "", "Name": "control-dispatcher", "Provider": "", "OptionDefaults": {"model": "gpt-6.2-sol"}},
         // A model the table does not name is not judged.
         {"Dir": "", "Name": "odd", "Provider": "codex", "OptionDefaults": {"model": "some-other-model"}},
@@ -560,11 +562,7 @@ fn an_agent_whose_provider_cannot_run_its_model_is_a_mismatch() {
         named,
         [
             ("hand".to_owned(), "codex".to_owned(), "claude".to_owned()),
-            (
-                "control-dispatcher".to_owned(),
-                "claude".to_owned(),
-                "codex".to_owned()
-            ),
+            ("clerk".to_owned(), "claude".to_owned(), "codex".to_owned()),
         ]
     );
     assert!(

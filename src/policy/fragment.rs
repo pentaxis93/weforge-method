@@ -176,6 +176,9 @@ pub fn mismatches(table: &Table, config: &str) -> Vec<Mismatch> {
     let mut found = Vec::new();
     for agent in agents.into_iter().flatten() {
         let field = |key: &str| agent.get(key).and_then(Value::as_str).unwrap_or_default();
+        if is_control_dispatcher(field("Name")) {
+            continue;
+        }
         let provider = match field("Provider") {
             "" => workspace,
             named => named,

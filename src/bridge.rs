@@ -32,6 +32,7 @@ use std::io::ErrorKind;
 use std::os::fd::AsRawFd;
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 use std::thread;
 
 use regex::Regex;
@@ -185,6 +186,8 @@ struct Scope<'a> {
     env: &'a Env,
     city: &'a Path,
     hubs: &'a Path,
+    /// Held by the one scope that is repacking.
+    repack: &'a Mutex<()>,
     name: String,
     root: PathBuf,
 }
@@ -321,9 +324,13 @@ impl Scope<'_> {
         Ok(())
     }
 
-    /// Remove what a cut-off push left an hour ago or more, and repack when git
-    /// finds that enough has piled up. A hub's large files are compressed
-    /// already, so none is searched for deltas.
+    /// Remove what has been unreachable for an hour or more, and make the hub
+    /// one pack once a push has added another, which can hold the whole store
+    /// again. What was replaced stays loose until its hour is past: a pack of
+    /// its own would count as a second and have every run repack. A hub's large
+    /// files are compressed already, so none is searched for deltas. One hub is
+    /// repacked at a time, so that the volume needs room for one new pack and
+    /// not one for each.
     fn keep_hub(&self, hub: &Path) -> Result<(), Fault> {
         self.git(hub, &["prune", "--expire=1.hour.ago"], &[])?;
         let repack = [
@@ -332,7 +339,9 @@ impl Scope<'_> {
             "-c",
             "gc.auto=1000",
             "-c",
-            "gc.autoPackLimit=5",
+            "gc.autoPackLimit=1",
+            "-c",
+            "gc.cruftPacks=false",
             "-c",
             "gc.autoDetach=false",
             "-c",
@@ -341,6 +350,8 @@ impl Scope<'_> {
             "--auto",
             "--quiet",
         ];
+        // A scope that panicked left nothing here to distrust.
+        let _one = self.repack.lock().unwrap_or_else(PoisonError::into_inner);
         self.git(hub, &repack, &[])?;
         Ok(())
     }
@@ -635,6 +646,7 @@ pub fn run(city: Option<PathBuf>, hubs: &Path, env: &Env) -> i32 {
         Err(error) => return cannot_run(format!("cannot list scopes: {}", error.cause)),
     };
     let (env, city, hubs, publish) = (env, city.as_path(), hubs.as_path(), &publish);
+    let repack = &Mutex::new(());
     let total = found.len();
     let failed: Vec<(String, String)> = thread::scope(|threads| {
         let running: Vec<_> = found
@@ -646,6 +658,7 @@ pub fn run(city: Option<PathBuf>, hubs: &Path, env: &Env) -> i32 {
                         env,
                         city,
                         hubs,
+                        repack,
                         name,
                         root,
                     };

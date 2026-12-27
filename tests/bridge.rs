@@ -785,34 +785,60 @@ fn what_a_cut_off_push_left_goes_after_an_hour() {
 }
 
 #[test]
-fn a_hub_runs_no_maintenance_of_its_own_and_is_repacked_when_packs_pile_up() {
+fn a_hub_runs_no_maintenance_of_its_own_and_is_repacked_to_one_pack() {
     let b = Bridge::new();
     let hub = b.hub(&b.city);
-    // Git keeps what is newly unreachable in a pack of its own, with `.mtimes`.
     let packs = || {
         let entries = fs::read_dir(hub.join("objects/pack")).unwrap();
         entries
             .map(|entry| entry.unwrap().path())
             .filter(|path| path.extension() == Some("pack".as_ref()))
-            .filter(|path| !path.with_extension("mtimes").exists())
             .count()
     };
-    // One pack is left alone; more than five are made one.
-    for round in 0..7 {
+    // Each push replaces the ref with a commit that shares no history. One
+    // pack is left alone; a second is made one with it, and what was replaced
+    // within the hour is held in no pack of its own.
+    for round in 0..2 {
         let tree = b.git(&hub, &["mktree"]);
         let commit = b.git(&hub, &["commit-tree", &tree, "-m", &round.to_string()]);
-        let name = format!("refs/heads/r{round}");
-        b.git(&hub, &["update-ref", &name, &commit]);
+        b.git(&hub, &["update-ref", "refs/dolt/replaced", &commit]);
         b.git(&hub, &["repack", "-q", "-d"]);
-        if round == 0 {
-            b.ok();
-            assert_eq!(packs(), 1);
-        }
+        assert_eq!(packs(), round + 1);
+        b.ok();
+        assert_eq!(packs(), 1);
     }
-    assert!(packs() > 5);
-    b.ok();
-    assert_eq!(packs(), 1);
     assert_eq!(b.git(&hub, &["config", "receive.autoGc"]), "false");
+}
+
+#[test]
+fn one_hub_is_repacked_at_a_time() {
+    use std::os::unix::fs::PermissionsExt;
+    let b = Bridge::new();
+    b.ok();
+    let marks = tempfile::tempdir().unwrap();
+    let (busy, log) = (marks.path().join("busy"), marks.path().join("log"));
+    // git runs this hook as each repack starts, and waits for it.
+    let hook = format!(
+        "#!/bin/sh\nif mkdir {busy:?}; then sleep 1; rmdir {busy:?}; echo alone; \
+         else echo beside; fi >>{log:?}\n"
+    );
+    let roots = [&b.city, &b.rig1, &b.rig2];
+    for root in roots {
+        let hub = b.hub(root);
+        for round in ["one", "two"] {
+            let tree = b.git(&hub, &["mktree"]);
+            let commit = b.git(&hub, &["commit-tree", &tree, "-m", round]);
+            b.git(&hub, &["update-ref", "refs/dolt/replaced", &commit]);
+            b.git(&hub, &["repack", "-q", "-d"]);
+        }
+        let path = hub.join("hooks/pre-auto-gc");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, &hook).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    b.ok();
+    let log = fs::read_to_string(&log).unwrap();
+    assert_eq!(log, "alone\n".repeat(roots.len()));
 }
 
 /// A spool of the store's, `age` old.

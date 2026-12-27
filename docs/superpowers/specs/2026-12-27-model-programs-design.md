@@ -2,9 +2,14 @@
 
 Slug: model-programs
 
-This replaces `weforge-policy`, `weforge-capacity` and `weforge-launch`. It was
-written without opening them, their tests, their help or their specs, by the
-operator's decision of 2026-12-27: the new thing takes its size from the need.
+This replaces `weforge-policy`, `weforge-capacity` and `weforge-launch`: about
+13,300 lines of Rust, 16,300 of tests and 870 of help. By the operator's
+decision of 2026-12-27 the new thing takes its size from the need, so it was
+designed and first reviewed before any of those was opened.
+[The review](2026-12-27-model-programs-design-review.md) stands beside it with
+its answers. The present programs were then read for what the need had left
+unsaid, and [what they taught](#what-the-present-programs-taught) is named
+below.
 
 ## What it is for
 
@@ -16,70 +21,100 @@ Mayor judges.
 
 ## The design in short
 
-**The table is Gas City's own configuration.** Gas City lets one provider
-inherit from another and carry a model, so the table needs no program to turn
-it into routes. A model on a harness is a provider, a kind of work is a
-provider that points at one of those, and a role is one line that names its
-kind.
+**One table says which model does which work.** It is a short file of our own,
+`models.toml`, in the city's repository.
 
-**One small program, `weforge-models`,** does what Gas City does not: it reads
-what is left on each account, moves a kind for a while, starts a run from a
-shell on the right model, and holds an account that is used up.
+**One program, `weforge-models`, does four things.** It shows what is left on
+each account. It writes the table into Gas City's configuration, one line for
+each role. It moves a kind of work for some days, with a reason. It starts a run
+from a shell on the right model.
+
+**Nothing stands between Gas City and a session's start.** Gas City builds each
+start command from the lines written for it. If the program breaks, or the table
+does, sessions go on starting from the last good lines.
 
 | Part | Lines, about |
 | --- | --- |
-| The table, `models.toml`, in the city | 95 of TOML |
-| The program | 640 of Rust |
-| Its tests | 330 |
-| Static settings and agent definitions in the pack | 60 |
+| The table, in the city | 75 of TOML |
+| The program | 950 of Rust |
+| Its tests | 480 |
+| Hand templates, the order and one settings file, in the pack | 50 |
 
 ## The table
 
-`models.toml` stands in the city's repository beside `city.toml`, which
-includes it. It is the operator's. It has three sections, shown here in part:
+It is the operator's. In part:
 
 ```toml
-# 1. Models. A new model is one changed line here.
-[providers.heavyweight-claude]
-base = "provider:claude"
+effort = "high"                       # for every model that takes one
+
+[models.claude]                       # a new model is one changed line here
+premium      = "claude-opus-5-6"
+heavyweight  = "claude-opus-5-6"
+middleweight = "claude-sonnet-5-6"
+lightweight  = "claude-haiku-5-5"
+[models.codex]
+heavyweight  = "gpt-6.2-sol"
+
+[start]                               # an agent that no kind lists
+tier = "heavyweight"
+on = "claude"
+
+[kinds.plan]
+tier = "heavyweight"
+on = "codex"
+why = "Planning works through implementation and verification before a build starts."
+
+[kinds.implement]
+tier = "middleweight"
+on = "claude"
+roles = ["superpowers.implementer", "gc.implementation-worker"]
+why = "…"
+```
+
+- The tiers are fixed in the program, lightest first: `lightweight`,
+  `middleweight`, `heavyweight`, `premium`.
+- A kind without `on` runs on its session's own harness, or, started from a
+  shell, on the account with the most left. Research is the one such kind.
+- Which model does which work is copied unchanged from today's table, with the
+  comments that say why.
+- A Gemini model's name carries its effort, so none is written beside it.
+
+### How it reaches Gas City
+
+`weforge-models refresh` writes `.gc/weforge-models/in-force.toml`, which
+`city.toml` includes. The file holds the table, the moves of the day and the
+holds together:
+
+```toml
+[providers.claude]
+base = "builtin:claude"
 option_defaults = { model = "claude-opus-5-6", effort = "high" }
-[providers.premium-claude]            # the same model, until the operator says otherwise
-base = "provider:heavyweight-claude"
-[providers.heavyweight-codex]
-base = "provider:codex"
-option_defaults = { model = "gpt-6.2-sol", effort = "high" }
 
-# 2. Kinds of work, each with its reason.
-# Planning works through implementation and verification before a build starts.
-[providers.plan]
-base = "provider:heavyweight-codex"
-
-# 3. Roles. A role that runs no model has no line.
 [patches]
 agent = [
-  { rig = "*", name = "superpowers.implementer", provider = "implement" },
-  { rig = "*", name = "superpowers.code-reviewer", provider = "review" },
+  { rig = "*", name = "superpowers.implementer", provider = "claude", option_defaults = { model = "claude-sonnet-5-6", effort = "high" } },
 ]
 ```
 
-A provider named `<tier>-<harness>` is a model. A provider whose base is one of
-those, and which is not itself one, is a kind. That naming is all the program
-needs to know of the table, and it reads it through `gc config show`, so it
-never interprets the configuration by itself.
+1. It reads the table, the moves and the last readings. A table it cannot read
+   whole, or that breaks a rule below, is refused, and the file stays as it was.
+2. It asks Gas City for the agents and writes a line only for those that exist.
+   It does this in a shadow of the city, a temporary directory of links whose
+   `city.toml` includes the candidate, so a city that does not load can still be
+   mended.
+3. It loads the candidate in the same shadow. Only then does it replace the file,
+   by a rename, and ask Gas City for a soft reload, which accepts the change in
+   every open session. No session restarts because the table changed.
+4. A reload that was not answered is asked for again by the next refresh.
 
-- **Ids are written in full.** Gas City 1.5.1 still turns its own short name
-  `opus` into an older model.
-- **Every session starts on what the table says,** because Gas City builds the
-  start command from it. Nothing stands between the table and the start.
-- **Only agents that run a model are named.** The control dispatcher gets no
-  line, so Gas City goes on keeping it alive during a build.
-- **Which model does which work is copied from today's `capacity.toml`,**
-  unchanged.
+The control dispatcher runs no model and gets no line. A role that the table
+names and no pack has is printed by the look.
 
-A table that does not parse leaves the running controller on its old
-configuration, but every `gc` command that loads the city then fails, as with
-any error in `city.toml` today. So a change to the table passes `gc lint .` and
-`weforge-models check` before it merges.
+An order runs the refresh every ten minutes. `for-now` and the pack's pin run it
+at once. A pack's move runs it first with `--next <scratch city>`, which leaves
+out every role the new pack no longer has: a line for a missing agent stops the
+whole city from loading. A change to the table passes `refresh --check` before
+it merges, which writes nothing.
 
 ## What the Mayor sees
 
@@ -89,31 +124,39 @@ any error in `city.toml` today. So a change to the table passes `gc lint .` and
 23:41Z             left   until                  last 3 h   a run there
 Claude   week       62%   Thu 14:00Z, in 3 d       −4       free
          5 hours    80%   01:00Z, in 1 h
-Codex    week        0%   Tue 00:00Z, in 1 d        0       WOULD BE PAID   held: plan, deploy
+Codex    week        0%   Tue 00:00Z, in 1 d        0       WOULD BE PAID   held: 9 roles
 Gemini   NO READING NOW: agy is not signed in
          week       71%   Fri 09:00Z, in 4 d       −1       read 2 h 31 min ago
 
-for now  plan → heavyweight-claude until 2 Jan, since 27 Dec: Codex has no room
-ready    (the list of ready work, as it is today)
+for now  plan → claude until 2 Jan, since 27 Dec: Codex has no room
+machine  load 9 of 24 cores · 61 GiB of 128 free · a Nix build is running
+Next …   (the work that can start, the stages and what runs, as today)
 ```
 
 - **It reads at the moment it is asked.** An old figure appears only where the
-  live reading failed, with its age and the failure's own words.
+  live reading failed, with its age and the failure's kind.
 - **A window whose renewal has passed shows no figure,** only that it renewed
   and has not been read since. That mistake held reviews back for a night.
-- **"A run there" has three values:** `free`; `stops`, where the account is used
-  up and no credit is switched on; and `WOULD BE PAID`, where it is used up and
-  credit is.
-- **"Last 3 h" is a difference of two readings,** not a forecast. There is no
-  pace, no projection and no word made from one.
-- **Each window the account reports is a line.** No window is configured.
+- **"A run there"** is `free`, `stops` where the account is used up and its
+  credit is off, `WOULD BE PAID` where it is on, and `used up, credit not known`
+  where the account does not say. Codex says it itself. Whether the other two do
+  is found out in part 1.
+- **"Last 3 h" is a difference of two readings.** There is no forecast, no pace
+  and no word made from one.
+- **Each window an account reports is a line.** No window is configured.
+- **It needs neither the table nor Gas City** to print the accounts.
+- `--json` gives the same, with each account's `room` and `read_at`. An account
+  that could not be read has no `room`. A reader outside the city, as
+  `one-watcher`, reads this or the newest line of the readings file, which has
+  the same form.
 
-Each reading is appended to one file, `.gc/weforge-models/readings.jsonl`. An
-order runs the same command every ten minutes, so that file has no gaps and the
-hold below is never older than that.
+*Room* means one thing throughout: the least that is left over all of an
+account's live windows, above its floor. An account not read within the hour has
+no known room.
 
-The ready list was rebuilt lately and is not touched. The command prints it
-under the accounts.
+Each reading is a line of `.gc/weforge-models/readings.jsonl`, kept for eight
+weeks. The part of the page from `Next` down, with the rule for ready work, is
+kept as it stands and moves out of `src/capacity/` unchanged.
 
 ## Another model or account, without changing the table
 
@@ -124,130 +167,306 @@ under the accounts.
 | One build elsewhere | the same with `--rig <rig>`, since a rig runs one build at a time |
 | To end it early | `gc weforge-method models for-now plan --end` |
 
-- `--on` names the account and `--tier up` or `down` moves one tier. There is no
-  way to name two tiers, and `--reason` is required. Naming only the account is
-  no longer dressed as a stronger model.
-- **One hand.** The hand command finds the model, and creates the session
-  through Gas City's API with the model as an option of that session. Gas City
-  keeps the option and uses it at each restart, so a restarted hand needs no new
-  move. The choice and its reason are written on the charge bead, and a hand
-  made again for that bead takes them from there.
-- **A kind for some days.** The command writes a second included file,
-  `models-for-now.toml`, which moves the kind's provider, or that rig's roles.
-  Gas City loads the candidate before it replaces the file, so a bad one is
-  refused and nothing changes. When the date has passed, the next reading takes
-  the entry out.
-- That file is in the city's Git, empty, and is changed only in the running
-  checkout. It has to exist: a missing included file stops the city from
-  loading. Restoring the checkout therefore falls back to the table.
+- `--on` names the account, `--tier up` or `down` moves one tier, and `--reason`
+  is required with either, everywhere. A move is always counted from the table,
+  so two of them never add up. One tier from its table is the bound of every
+  kind.
+- **One hand.** The hand command takes the kind from the bead's phase, or from
+  `--kind`. It creates the session through Gas City's API from the hand template
+  of the harness, with the model, the effort and the session's name as options.
+  Gas City refuses an option it does not know, keeps the rest, and uses them at
+  every restart. The choice and its reason go on the charge bead as a comment.
+- **A hand with a person runs on Claude,** whatever its kind's account, because
+  only Claude Code can be reached from the operator's phone. A hand that works
+  alone, by its charge, takes its kind's account.
+- **A kind for some days** is an entry in `.gc/weforge-models/for-now.toml`. The
+  first refresh after its date takes it out.
+- A move onto an account that is held is refused.
+
+A single piece of pool work that is no hand has no command of its own. It is
+moved with its rig.
 
 ## What must never go wrong, and what holds it
 
 | Must hold | What holds it |
 | --- | --- |
-| No paid run without the operator's yes | The hold, below. The switch at the account itself is the stronger guard, and the look shows when it is on. |
-| Sessions start and stay up whatever is wrong with a table or a reading | No program runs between Gas City and a start. A failed reading holds nothing. |
-| A session runs on the model it says, or does not start | The table is the start command. A run from a shell is compared with the harness's own record. |
-| Another maker reviews | `for-now` and `check` refuse a table in which `implement` and `review` have one maker, for each rig. `run --not-by <maker>` never picks that maker. |
-| An old or missing reading says so | The look, above. |
-| Claude has something left for the liaison and the Mayor | The hold, with a floor, below. |
+| No paid run without the operator's yes | The credit switch at the account. Behind it, [the hold](#the-hold). |
+| Running sessions stay up, and starts go on, whatever is wrong with a table or a reading | A bad table is refused and the last good lines stand. A failed reading changes no hold. |
+| A session runs on the model it says | Its start command is made from its line. A shell's run is compared with the harness's own record. |
+| A run outside what its kind takes is refused at the start | `hand` and `run` take a kind and at most one tier. Gas City takes the model from the line alone. |
+| Another maker reviews | [Two makers](#two-makers). |
+| An old or missing reading says so | The look. |
+| Claude has something left for the liaison and the Mayor | The hold's floor. |
 
 ### The hold
 
-When a reading shows an account used up, the program suspends in
-`models-for-now.toml` every agent whose model draws on it, and lifts that when a
-reading shows room. It touches only its own entries, so it never lifts a
-suspension that a person set. Gas City keeps the work queued, and a session
-already at work goes on. The hand command and `run` refuse a held account and
-name the ones with room.
+When a reading shows an account used up, the refresh writes `suspended = true`
+on the line of every pool role that runs there, and leaves it out again when a
+reading shows room or the account's renewal has passed. Gas City keeps the work
+queued, and a session at work goes on. `hand`, `run` and `for-now` read the
+account themselves, refuse one that is used up, and name those with room.
 
-- The standing sessions, the Mayor and the liaison, are never suspended.
-- On the account they run on, the hold begins at 5% of the week instead of
-  nothing, and at nothing in the last twelve hours before it renews. The 5% is
-  the Mayor's to set.
+- **Never held:** the Mayor and the liaison, and every hand. A hand that waits
+  would be ended by it.
+- **The floor.** On the account the Mayor and the liaison run on, the hold begins
+  at 5% of any window instead of nothing, and at nothing in the last twelve hours
+  of the week. The 5% is a constant in the program.
 - The Mayor is mailed once when a hold begins and once when it ends.
-- **What stays open:** up to ten minutes, and a session already running when its
-  account runs out. Closing that would mean stopping sessions at work. Where the
-  account has its credit switched off, neither can cost money.
 
-This is the form in which the mend for a used-up account (`wm-4wx5y5`) carries
-on. That mend goes ahead by itself and is removed with the old programs.
+**Left open,** since closing it costs more than it saves: up to ten minutes
+between readings; a session already at work when its account runs out; a hand
+that wakes, or a session someone starts by hand; the Mayor and the liaison
+themselves; and an account that runs out while it cannot be read. Where the
+account's credit is switched off, none of these costs money. So the switch is the
+guard, and the hold keeps work from piling up behind it.
+
+This is the form in which the mend for a used-up account, which goes ahead by
+itself, is carried on.
+
+### Two makers
+
+- The refresh refuses a table or a move by which `implement` and `review` have
+  one maker in any rig.
+- While a build runs in a rig, no change there makes the reviewer's maker the
+  one that has been implementing. The code already written is that maker's. An
+  end that would do this waits for the build, and the look says so.
+- `run review` and `run critique` need `--not-by <maker>`, never pick that maker,
+  and refuse when no other has room.
+
+What the table cannot see is a change that a hand wrote. Whoever asks for its
+review names its maker.
 
 ### The agents a session starts
 
-They are bound by each harness's own settings, which the pack ships:
+Each harness's own settings bind them, and the refresh writes those from the
+same table:
 
-- **Claude Code.** A definition for each kind names its model by family. An
-  agent with no kind runs at the research tier, by one environment variable. A
-  deny rule refuses an agent call that names a model by itself, and the two
-  built-in agents that ignore that variable. `check` compares each definition
-  with the table.
-- **Codex.** The setting that hides the choice of a model from the agent tool,
-  so an agent runs on its session's own model.
-- **Antigravity.** An agent runs on its session's own model by default.
+- **Claude Code.** The kinds are passed as its agent definitions (`--agents`),
+  each with its model and effort, and an agent of no kind runs at the research
+  tier (`CLAUDE_CODE_SUBAGENT_MODEL` and `CLAUDE_CODE_SUBAGENT_EFFORT`). Three
+  deny rules in the pack's Claude settings refuse a call that names a model by
+  itself, `Agent(model:*)`, and the two built-in agents that ignore that
+  variable, `Agent(Explore)` and `Agent(Plan)`. A fork runs on its session's own
+  model.
+- **Codex.** `agents.default_subagent_model` and its effort give the research
+  tier, and `features.multi_agent_v2.expose_spawn_agent_model_overrides = false`
+  takes the choice of a model away.
+- **Antigravity.** An agent runs on its session's own model. That is how agy
+  works by default, and nothing is written.
 
-A family name in a definition means Claude Code's newest model of that family.
-Between a new release and the city's taking it, an agent could run on another
-version than the table's. The city takes a release at once, so this is accepted
-for keeping a new model one line.
+The faster tier and the second, advising model stay switched off where they are
+today, in the same provider lines.
 
 ### A run started from a shell
 
-`gc weforge-method models run <kind> [--on …] [--tier …] [--not-by <maker>] -- <arguments>`
-starts the harness in its print mode on the kind's model, and afterwards
-compares the model in the harness's own record with the one asked for. It ends
-with an error where they differ. That is the proof a review needs, in one place.
+`gc weforge-method models run <kind> [--on …] [--tier …] [--reason …] [--not-by <maker>] -- <arguments>`
+starts the harness in its print mode on the kind's model. When the run has ended
+it reads the model in the harness's own record, prints it, and fails where that
+is another model or there is no record. That is the proof a review needs, in one
+place, for all three harnesses. It comes after the run: nothing can show earlier
+which model answered.
 
-With `--not-by` it takes the kind's own account when that has another maker and
-room, and otherwise the account in the same tier with the most left. Deny rules
-in each harness's settings refuse a print run started any other way.
+With `--not-by` it takes the kind's own account where that is another maker with
+room, and otherwise the account with the most room at that tier.
+
+A print run started any other way is refused in Claude Code's sessions by deny
+rules on `claude` and `agy` with `-p` and on `codex exec`. In a Codex or
+Antigravity session that way is left open. Such a run carries no proof, so it
+counts for no review.
 
 ## Where the city knows a harness
 
-In two places with one name:
+In one place: `src/harness/`, one file for each, with these items.
 
-1. **How it is started,** its flags, resume and prompt: `[providers.<harness>]`
-   in `models.toml`, over Gas City's built-in. This is Gas City's knowledge.
-2. **What only we ask of it:** one file, `src/models/harness/<harness>.rs`, with
-   five items: read the meter, list the models, the arguments of a print run,
-   the model a run's record shows, and the hand's template.
+| Item | Claude Code | Codex | Antigravity |
+| --- | --- | --- | --- |
+| Read the meter | its usage address, with its own sign-in | `account/rateLimits/read` of its app-server | `agy -p /usage` |
+| Would a run be paid | part 1 finds out | the same answer | part 1 finds out |
+| List the models | its models address | `model/list` of its app-server | `agy models` |
+| Its provider lines | agents, options, switches | the same | none |
+| The arguments of a print run, and the model its record shows | yes | yes | yes |
+| Its hand template, and whether a phone reaches it | yes, yes | yes, no | yes, no |
 
-A new harness is one block, one file, one entry in the list of harnesses, and a
-hand template if hands are to work on it. `harness-adapter`'s part 11 is fitted
-to this: where the wake or the close needs to know something of a harness, it
-becomes an item in the same file. Its look over past runs is not needed.
+None of these runs an agent or spends an allowance. A failure is one of a few
+fixed kinds and never carries the harness's own words, which could hold a
+credential.
 
-## Two mails that belong here
+A new harness is one file, one entry in the list, its models in the table, and a
+hand template if hands are to work on it. This is the layer that
+`harness-adapter`'s part 11 was to make by moving the old code, so that part has
+nothing left to move. What its later parts need of a harness, such as agy's
+command name or the wake's channel, is one more item here.
 
-The order also mails the Mayor once when an account offers a model id it did not
-offer before. It compares today's list with the last one and judges nothing.
+## One more mail
 
-With the hold's two mails this is all the program sends. `one-watcher` reads no
-meter and no model list. It tells when this order keeps failing, as for any
-order.
+The refresh mails the Mayor once when an account offers a model it did not offer
+before. It compares today's list with the last and judges nothing. With the two
+mails of the hold, this is all the program sends. `one-watcher` tells when the
+order keeps failing, as for any order.
 
-## The Gazette
+## What the present programs taught
 
-The design serves it in part. The Gazette runs in its own guest, with roles that
-are not kinds of this table, bound in a file compiled into its program. What it
-lacks is the answer to "which of these has room". `weforge-models room claude
-codex --not-by <maker>` gives it, needs no table and no city, and prints nothing
-where no other maker has room.
+**Taken,** each for the need it serves:
 
-The Gazette would name a second binding for each role and ask before a shift.
-That is a small change in its own repository and is not counted here. The desk
-and the readers' editor stay of two makers, since the second asks with
-`--not-by` the first. Where only one maker has room the Gazette gets no answer
-and does what it does today. Giving up two makers is the operator's.
+| What | Need |
+| --- | --- |
+| Gas City makes an agent of every provider, at the city and in each rig | Smallness. The first draft made each model and kind a provider. Tried with the city's own roles, that gave 365 agents for 213 and made each `gc` call almost half dearer. Hence a table of our own. |
+| The file lies under `.gc`, which Gas City does not watch, and is loaded by a soft reload | Sessions stay up when the table changes |
+| A line for an agent that is gone stops the city from loading | Sessions start whatever is wrong. Hence the shadow, and `--next` before a pack moves. |
+| A hand with a person runs on Claude | The operator reaches it |
+| A hand's kind comes from its bead's phase | Every session starts on what the table says |
+| A build keeps its makers while it runs | Another maker reviews |
+| Codex says itself whether a run would be paid | No paid run |
+| How each meter is asked; agy with its sign-in kept in its file and its log sent nowhere | A true reading that leaves the operator's own sign-in alone |
+| The lines on the machine, on what runs and on the stages | The Mayor decides what starts next, and the briefing gives them |
 
-## Questions for the operator
+**Left behind,** with the need it does not serve or what holds it instead:
+
+- The proofs of a model on a kind, `route prove` and its fellows: ended by the
+  operator. A model's quality shows in real builds.
+- `policy look`, its log of every start and agent, and the hooks that write it:
+  the report of what ran has ended, and a review proves itself.
+- The hook that decides each agent call and shell command: each harness's own
+  settings do it.
+- `policy moves` and the marks on beads: nobody decided by the statistics.
+- `route assign`'s choice of an account for each build: the Mayor makes it from
+  the look.
+- The launcher in front of each hand and its record of hands: Gas City keeps a
+  session's options.
+- Forecasts, words made from them, `brainstorm_cost`, and one meter declared
+  within another: decisions made by them were poor, and each window is a line.
+- `stale_hours`, the doctor's two checks and the hand edit of the file: the
+  refresh is the one writer and runs again within ten minutes.
+- Who may move what: the reason is on record, and the look shows every move that
+  stands.
+- The paid Gemini API's line and its mail: no kind runs there. Its own gate
+  refuses, and `weforge-gemini status` prints its figures. The caller who meets
+  the refusal tells the Mayor, by one changed sentence in that harness's text.
+
+## Size, and why each part is there
+
+| Part | Lines | Why |
+| --- | --- | --- |
+| `harness/` claude, codex, antigravity | 270 | Three accounts answer in three ways |
+| `table.rs` | 95 | Read, refuse, resolve a kind, one tier up or down |
+| `in_force.rs` | 130 | The lines, the shadow, the soft reload |
+| `for_now.rs` | 85 | A kind for some days, one build, two makers |
+| `hold.rs` | 45 | Who is held, the floor, the end |
+| `readings.rs` | 70 | What is left, how old, the last three hours, room |
+| `look.rs` | 115 | What the Mayor reads 25 times a day, the machine among it |
+| `run.rs` | 70 | A run from a shell on the right model, proved |
+| `main.rs` | 70 | Arguments and the three mails |
+| **Program** | **950** | |
+
+The rule for ready work and the page below `Next` are about 1,000 lines that
+stay and are not counted. The hand command loses more than it gains.
+
+The tests, about 480 lines: each account's recorded answer, a failed one and a
+renewed one; what the look prints for each; a bad table that changes nothing; a
+role that is gone; a move by account, by tier and past the last tier; an ended
+date; a hold begun, lifted, kept through a failed reading, and never on a hand;
+the floor and its last twelve hours; two makers, with and without a build
+running; and a run whose record shows another model, or none.
+
+## The change-over
+
+The old programs read `capacity.toml` and write their own file. The new one reads
+`models.toml` and writes its own. **Which of the two wrote the file in force is
+the one switch,** and its first line says it.
+
+1. **The new comes beside the old.** The pack gains the program. The hand
+   command, the old hook and the pack's pin each ask who wrote the file in force,
+   and act as today while it is the old. `models.toml` lands in the city. The
+   Mayor may use the new look at once, and no order runs yet.
+2. **The table is proved on paper.** `refresh --check --against` the city's
+   present configuration prints each agent whose harness, model or effort would
+   change. Each difference is explained or mended.
+3. **The include moves, with nothing in it changed.** The present file is copied
+   to the new place and `city.toml` names that place. The configuration is the
+   same to the letter, so no session sees a change.
+4. **`refresh` writes the file.** The soft reload accepts the new lines in every
+   open session. New sessions start on them. The old hourly order is switched
+   off and the new one on, and the Mayor makes no move between steps 3 and 4.
+5. **The texts and the deny rules follow** in the pack's next version, once a
+   session of each harness has started as the table says.
+6. **The old goes** when all this is seen: one session of each kind the pool runs
+   and one hand on each harness, each on its model by the harness's own record;
+   one kind, one build and one hand moved and moved back; a hold begun and lifted
+   in a scratch city; the last hand of the old templates closed; and three days
+   of the Mayor's work from the new look.
+
+**The way back,** until step 6, is one act: copy the old program's file over the
+file in force and ask for a soft reload. The switch then says the old wrote it,
+and the hand command, the hook and the pin follow. A change to the table in those
+days is made in both files.
+
+Hands that are open when this happens keep their old template, launcher and
+record until they close. New hands use new templates, `hand-on-claude`,
+`hand-on-codex` and `hand-on-antigravity`, so no open hand ever sees its template
+change.
+
+## How the building is cut
+
+1. **The look.** The harness files, the readings and the page. It is of use on
+   its first day and changes nothing.
+2. **The table and its lines.** `table.rs`, `in_force.rs` and `--check`, with the
+   paper proof.
+3. **Moves and the hold,** with the order and the mails, tried in a scratch city.
+4. **Starts.** `run`, the hand command with its templates, and the agents a
+   session starts.
+5. **The change-over,** steps 1 to 5, with the texts.
+6. **The removal** of the old programs, their tests, help, orders, checks and
+   records, with one ADR in their place.
+
+Parts 1 and 2 can be built side by side. 3 and 4 follow 2, and 4 needs 1 as well.
+
+## What was tried and what was only read
+
+**Tried** with the installed Gas City 1.5.1 on a private copy of the city's
+configuration, where nothing can start. The table was rendered by a script of 40
+lines. All 213 agents loaded, none was added, and each resolved to today's
+harness, model and effort but for three groups. The control dispatchers get
+nothing, as decided. Antigravity's own agent needs its role in the table. One rig
+has a review moved to another account today, which would be a move of that rig.
+Also tried: a line for a missing agent stops the load; the shadow of links loads
+and lists the agents; `suspended` on a role's line holds it in every rig; the
+agent definitions pass through the provider's arguments.
+
+**Read** in Gas City's source or a harness's own documentation, and to be tried
+in the part that builds on it: a soft reload accepts the change in open sessions;
+an unchanged configuration under a new include disturbs none; a session's options
+are refused when unknown, kept, and used at a restart; the deny rules; Codex's
+two settings; and the credit switch in Claude's and Gemini's answers. One gap is
+known: when Gas City's own list of options changes, a session restarted after it
+starts without the option it no longer knows, with only a warning in the log.
+
+---
+
+## Answers for the Mayor
+
+What follows is not for whoever builds this.
+
+### The Gazette
+
+The design serves it in part. The Gazette is WeForge's publication. It runs in
+its own guest, with roles of its own bound to models inside its program, and two
+of them, the desk and the readers' editor, have to stay of two makers. What it
+lacks when an account is used up is the answer to which of the others has room.
+`weforge-models --json` gives that, and needs neither a table nor a city.
+
+The Gazette would name a second binding for each role and ask before a shift. That
+is a small change in its own repository. Where only one maker has room it does
+what it does today. Giving up two makers for good is the operator's.
+
+### Questions for the operator
 
 Neither holds up the building.
 
 **1. A kind for work of judgement.** Of 37 recorded moves, 14 to 16 are work that
 `implement` does not fit: judging what can go, finding the cause of a fault,
 prose in an accepted voice, one change across several repositories. The other
-moves came from the missing account, which this design supplies.
+moves came from an account without room, or were the same hands started again,
+and this design answers both.
 
 | Option | Gains | Costs |
 | --- | --- | --- |
@@ -255,111 +474,23 @@ moves came from the missing account, which this design supplies.
 | Keep a move for each case | No change to the table | The same reason written again each week |
 | Raise `implement` a tier | No choice to make | Every build runs on the costlier model |
 
-It is two lines in the table and no code.
+It is four lines in the table and no code.
 
-**2. The facts of a run (2026-12-10).** I found nobody who asks for them today.
-They cost no code: Gas City already records each session's model and tokens
-(`gc costs`), and the readings file shows the meter before and after. One gap:
-its record shows no run on Gemini in the sample I read, so there only a review's
-own record has the model. The decision can stand as it is. It would need code
-only if somebody wants Gemini's runs in the same place.
+**2. The facts of a run, from the decision of 2026-12-10.** I found nobody who
+asks for them today. They cost no code: Gas City records each session's model and
+tokens (`gc costs`), and the readings file shows the meter before and after. One
+gap: the sample I read shows no run on Gemini, so there only a review's own proof
+has the model. The decision can stand as it is. It would need code only if
+somebody wants Gemini's runs in the same place.
 
-## What is left of declared-wiring
+### What is left of declared-wiring
 
 Its points 3, 4 and 5 are met: there are no proofs, no standing set and no
 "unproven", and a model's quality shows in real builds.
 
-Points 1 and 2 remain, the wiring and the permissions declared as data and
-tested at each pack change. They touch none of these programs. Their first
-reason, that a changed comment left every pair unproven, is gone. What is left is
-that a build may park where a model reads a prompt's wiring differently. I have
-not counted how often that happened. I recommend that the Mayor looks for such a
-park on record and, finding none, proposes to the operator that the change ends.
-
-## The change-over
-
-Gas City reloads by itself when an included file changes, and restarts an idle
-session whose start command has changed. On 2026-12-23 the pack moved seconds
-before its settings. So no step here needs two things to arrive together.
-
-1. **The new stands beside the old.** The program is installed under its new
-   name. The table and the empty second file land in the city, included by
-   nothing. The new look runs, and the Mayor may use it at once.
-2. **The table is proved on paper.** With the two files in place of the old
-   fragment, in a copy of the city's configuration, every agent resolves to the
-   same harness, model and effort as today. Each difference is explained or
-   mended.
-3. **The city changes over by one line:** the `include` in `city.toml`. In the
-   same patch the Mayor and the liaison keep exactly today's start command, so
-   neither restarts. A worker with work finishes first. A hand keeps its session.
-4. **The Mayor and the liaison move last,** each by its own line, just before a
-   fresh start of its own.
-5. **The old goes** when all of this is seen: one session of each kind started
-   on the model the table names, by its harness's own record; one hand, one kind
-   and one build moved and moved back; a hold begun and lifted, in a scratch
-   city; and three days of the Mayor's work from the new look.
-
-**The way back,** until step 5, is the same one line. The old programs, their
-fragment and their order stay in place and running until then. While both stand,
-only the old one acts on the old fragment and only the new one on the new.
-
-## What is left out
-
-- Forecasts, paces and the words made from them; the mail that an account has
-  room for more; statistics of moves. The Mayor decided nothing well by them.
-- Proofs of a model, and the audit at each move of the pack.
-- The report of which model each session ran on, ended by the operator.
-- A record of a model switched inside a session. Nobody asked for it.
-- A configured margin, stale time, brainstorm cost or meter cap. No kind runs on
-  the capped model now, and its window would show as a line by itself.
-- The paid Gemini API's credit as a line. No kind runs there, and its own gate
-  guards it. The reading of the present code settles whether someone uses it.
-
-## Size, and why each part is there
-
-| Part | Lines | Why |
-| --- | --- | --- |
-| `harness/` claude, codex, antigravity | 200 | Three accounts answer in three ways |
-| `readings.rs` | 60 | What is left, how old, the last three hours, paid or not |
-| `look.rs` | 65 | What the Mayor reads 25 times a day |
-| `table.rs` | 60 | Kinds, tiers and models from `gc config show`; one tier up or down |
-| `for_now.rs` | 100 | A kind for some days, one build, and the hold |
-| `run.rs` | 60 | A run from a shell on the right model, proved, and `room` |
-| `check.rs` | 45 | Two makers; definitions match the table |
-| `main.rs` | 50 | Arguments and the mails |
-| **Program** | **640** | |
-
-The hand command loses what it knows of launching and gains about 20 lines.
-
-The tests, about 330 lines: a recorded answer of each account, a failed one and
-a renewed one; what the look prints for each; a move by account, by tier and
-past the end of the tiers; a bad candidate refused; an ended date taken out; a
-hold begun, lifted, and a person's suspension left alone; the floor and its last
-twelve hours; two makers refused; and the model in a run's record that differs.
-
-## How the building is cut
-
-1. **The look.** The harness files, the readings and the page. It is of use on
-   its first day and changes nothing.
-2. **The table and the paper proof.** `models.toml`, `table.rs`, `check.rs`.
-3. **Moves and the hold.** `for_now.rs`, the order and the mails, tried in a
-   scratch city.
-4. **Starts.** The hand command, `run`, and the settings for the agents a session
-   starts.
-5. **The change-over,** then the removal of the old programs, their tests, their
-   order and their texts, with one ADR in place of those they rested on.
-
-1 and 2 can be built side by side. 3 and 4 follow 2.
-
-## What was tried and what was only read
-
-**Tried** in a throwaway city with the installed Gas City: the table resolves as
-written; the second file moves a kind and a role and suspends an agent; an empty
-second file loads and a missing one stops the load; a bad one is refused; a
-candidate is checked before it is written; role lines work one to a line.
-
-**Read** in Gas City 1.5.1's source, or in each harness's own documentation:
-session options are kept and used again at a restart; a bad reload keeps the old
-configuration; a suspended agent's session at work goes on; the deny rules and
-the settings for agents. Each is tried in the part that builds on it, before
-anything rests on it.
+Points 1 and 2 remain, the wiring and the permissions declared as data and tested
+at each pack change. They touch none of these programs. Their first reason, that
+a changed comment left every pair unproven, is gone. What is left is that a build
+may park where a model reads a prompt's wiring differently. I have not counted
+how often that happened. I recommend that the Mayor looks for such a park on
+record and, finding none, proposes to the operator that the change ends.

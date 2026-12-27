@@ -1,4 +1,4 @@
-<!-- Two readings by Gemini 4 Neon (High), an independent model of another family than the design's author, run 2026-12-27 through the Antigravity CLI (agy 1.5.20). The run's own transcript shows gemini-4-neon-high for all 37 steps. Kept as returned, except that links to files on the host are reduced to their text. Line numbers in the second reading are those of the design at 2efbdb39. -->
+<!-- Two readings by Gemini 4 Neon (High), an independent model of another family than the design's author, run 2026-12-27 through the Antigravity CLI (agy 1.5.20). The run's own transcript shows gemini-4-neon-high for all 37 steps. Kept as returned, except that links to files on the host are reduced to their text and one store ID is withheld. Line numbers in the second reading are those of the design at 2efbdb39. -->
 
 # Review: the model programs' design
 
@@ -52,7 +52,7 @@ One Rust binary (`dispatch`: ~860 lines source, ~520 lines tests), no daemon, no
 
 **Where my form was smaller, and what should shrink or go:**
 - **The Gazette (`weforge-models room`, spec L229–L241):** Not in the stated need. Without it, the Gazette keeps its compiled bindings until it actually needs dynamic room checks. Keep it only if it is truly ~15 lines over the same readings struct; otherwise cut it from this page (a builder with only this spec has no idea what the Gazette or "the desk and the readers' editor" are).
-- **Non-spec sections bloating a builder/Mayor page (L243–L278):** "Questions for the operator", "What is left of declared-wiring", and historical references (`wm-4wx5y5`, `harness-adapter` part 11, `one-watcher`, `capacity.toml`, dated incidents) belong in a decision note or PR body, not in the design a clean-room builder works from.
+- **Non-spec sections bloating a builder/Mayor page (L243–L278):** "Questions for the operator", "What is left of declared-wiring", and historical references ([a store ID], `harness-adapter` part 11, `one-watcher`, `capacity.toml`, dated incidents) belong in a decision note or PR body, not in the design a clean-room builder works from.
 - **New-model listing across every harness (L212, L222–L223):** Loss without it is bounded by release notes/changelogs. Keep it only for harnesses with a clean model-list command (e.g. `agy models`) and let others return `None`, rather than inviting scraping into `harness/`.
 - **Realistic line count:** `harness/` (200 lines for 3 harnesses × 5 methods) and `for_now.rs` (100 lines for overrides, expiry, hold, candidate check, and preserving human suspensions) are ~150–250 lines under-estimated. Expect ~800–900 lines of Rust; still one sitting, no architectural cut needed.
 
@@ -132,7 +132,8 @@ APPROVE WITH CHANGES
 
 Settled on 2026-12-27 before the present programs were opened. Each claim about
 Gas City was checked in its source, and where the table says "tried", in a
-throwaway city.
+throwaway city. Opening them then changed the table's form, which the next
+section says.
 
 | Finding | Answer |
 | --- | --- |
@@ -153,3 +154,19 @@ throwaway city.
 | 8. The change-over | Taken in substance. `gc reload --soft` is no mend here, since Gas City's own file watch reloads within a second and may come first. The steps are ordered again so that nothing that must stay up changes. |
 | 9. Dropped without a word | Taken: the bound of a kind is one tier from the table, a single piece that is no hand is moved by its rig, and each harness's settings are named by key. |
 | 10. Four sentences read two ways | Taken. |
+
+## What changed after the present programs were read
+
+The design at `2efbdb39` had each model and each kind as a provider of Gas City.
+The present programs' help says that Gas City makes an agent of every provider
+in every scope. Tried with the city's own roles, that gave 365 agents for 213.
+The table is now a file of our own, rendered into one line for each role, which
+is nearer to the form in the first reading. It changes these answers:
+
+| Finding | Now |
+| --- | --- |
+| 1. The second file | There is one rendered file. Its candidate is loaded in a shadow of the city before it replaces the old, as the finding asked. |
+| 2. The merge check | `refresh --check` reads the table and loads the result. |
+| 7. A table that does not parse | It is refused, and Gas City keeps the last good lines, so the claim holds again in full. |
+| 8. The change-over | The file lies where Gas City does not watch, so the soft reload is the only one, and it is used as the finding asked. |
+| 5. Two makers | Added: no move during a build may give the review to the maker that has been implementing. |

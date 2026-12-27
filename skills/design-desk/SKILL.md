@@ -88,10 +88,9 @@ review, triage, session record, and approval.
    file under `<scratch>/<slug>/`.
 2. Cut the packet by `weforge-method.packet`, with a public `--dest` and never
    `--allow-private`.
-3. Send it to the operator's phone:
-   `tailscale file cp <packet-file> <target>:`. `<city>/AGENTS.md` says
-   where the target is named; read it there, and write it into no
-   bead, mail, commit, or file of a public repository.
+3. Send it to the operator's phone by the command `<city>/AGENTS.md` gives,
+   and write the device's name into no bead, mail, commit, or file of a public
+   repository.
 4. Note on `<bead>` the packet's name, its pinned commits, and its path, so
    that the operator can also open it from a workstation.
 5. Record the wait on the operator (section 5) and end your turn. Send no

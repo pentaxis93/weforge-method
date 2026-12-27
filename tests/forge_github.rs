@@ -3484,31 +3484,18 @@ fn review_writes_the_fixed_part_and_the_body() {
     assert!(world.f.argv("gh").contains(&post));
 }
 
-#[test]
-fn reviews_reads_every_page_and_counts_only_the_app_and_authorized_people() {
+fn review_comment(login: &str, id: u64, kind: &str, body: &str, association: &str) -> Value {
+    json!({"user": {"login": login, "id": id, "type": kind}, "author_association": association, "body": body})
+}
+
+fn review_body() -> String {
+    format!(
+        "Review: accept, at {HEAD}, fingerprint sha256:8f36c9ebacffcc249fe6b063db97afa8b17afab3229289810b9388663db4c4d0.\n\nThis is the factory's own review, made by a separate session of the factory, and not a second person's approval.\n\nBody."
+    )
+}
+
+fn read_review_pages(pages: Value) -> (Value, Vec<Vec<String>>) {
     let mut f = Forge::new();
-    let fingerprint = "8f36c9ebacffcc249fe6b063db97afa8b17afab3229289810b9388663db4c4d0";
-    let record = format!(
-        "Review: accept, at {HEAD}, fingerprint sha256:{fingerprint}.\n\nThis is the factory's own review, made by a separate session of the factory, and not a second person's approval.\n\nBody."
-    );
-    let comment = |login: &str, id: u64, kind: &str, body: &str| json!({"user": {"login": login, "id": id, "type": kind}, "author_association": "OWNER", "body": body});
-    let captured = json_fixture("comments.json");
-    let mut app = json_fixture("app-pull-comments.json")[1].clone();
-    app["user"]["id"] = json!(BOT_ID);
-    app["body"] = json!(record);
-    let pages = json!([
-        [
-            app,
-            comment("owner", 42, "User", &record),
-            captured[0].clone()
-        ],
-        [
-            comment("owner", 42, "User", &record),
-            comment("stranger", 44, "User", &record),
-            comment("writer", 46, "User", &record),
-            comment("other[bot]", 45, "Bot", &record)
-        ]
-    ]);
     let path = format!("{REPO}/issues/5/comments?per_page=100");
     f.answer(
         "gh",
@@ -3528,20 +3515,52 @@ fn reviews_reads_every_page_and_counts_only_the_app_and_authorized_people() {
         &json!({"permission": "write"}).to_string(),
     );
     let answer = f.ok(&["reviews", "5"]);
-    let reviews = answer["reviews"].as_array().unwrap();
-    assert_eq!(reviews.len(), 6);
+    (answer, f.argv("gh"))
+}
+
+#[test]
+fn reviews_reads_only_comments_that_carry_the_record() {
+    let (answer, _) = read_review_pages(json!([[
+        review_comment("owner", 42, "User", &review_body(), "OWNER"),
+        json_fixture("comments.json")[0].clone()
+    ]]));
+    assert_eq!(answer["reviews"].as_array().unwrap().len(), 1);
     assert_eq!(
-        reviews
+        answer["reviews"][0],
+        json!({"verdict":"accept", "head":HEAD, "fingerprint":"8f36c9ebacffcc249fe6b063db97afa8b17afab3229289810b9388663db4c4d0", "author":"owner", "counts":true})
+    );
+}
+
+#[test]
+fn a_review_by_the_factorys_app_counts() {
+    let mut app = json_fixture("app-pull-comments.json")[1].clone();
+    app["user"]["id"] = json!(BOT_ID);
+    app["body"] = json!(review_body());
+    let (answer, calls) = read_review_pages(json!([[app]]));
+    assert_eq!(answer["reviews"][0]["author"], "pentaxis93-weforge[bot]");
+    assert_eq!(answer["reviews"][0]["counts"], true);
+    assert!(!calls.iter().any(|a| {
+        a.iter()
+            .any(|arg| arg == "user" || arg.contains("/permission"))
+    }));
+}
+
+#[test]
+fn a_review_by_an_account_with_write_access_counts() {
+    let (answer, calls) = read_review_pages(json!([[
+        review_comment("owner", 42, "User", &review_body(), "NONE"),
+        review_comment("owner", 42, "User", &review_body(), "NONE"),
+        review_comment("writer", 46, "User", &review_body(), "NONE")
+    ]]));
+    assert_eq!(
+        answer["reviews"]
+            .as_array()
+            .unwrap()
             .iter()
             .map(|r| r["counts"].as_bool().unwrap())
             .collect::<Vec<_>>(),
-        vec![true, true, true, false, true, false]
+        vec![true, true, true]
     );
-    assert_eq!(
-        reviews[0],
-        json!({"verdict":"accept", "head":HEAD, "fingerprint":fingerprint, "author":"pentaxis93-weforge[bot]", "counts":true})
-    );
-    let calls = f.argv("gh");
     assert_eq!(
         calls
             .iter()
@@ -3551,10 +3570,97 @@ fn reviews_reads_every_page_and_counts_only_the_app_and_authorized_people() {
             .count(),
         1
     );
-    assert!(!calls.iter().any(|a| {
-        a.iter()
-            .any(|arg| arg == "user" || arg.contains("other[bot]/permission"))
-    }));
+}
+
+#[test]
+fn a_review_by_an_account_without_it_or_by_another_bot_does_not() {
+    let (answer, calls) = read_review_pages(json!([[
+        review_comment("stranger", 44, "User", &review_body(), "OWNER"),
+        review_comment("other[bot]", 45, "Bot", &review_body(), "OWNER")
+    ]]));
+    assert_eq!(
+        answer["reviews"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["counts"].as_bool().unwrap())
+            .collect::<Vec<_>>(),
+        vec![false, false]
+    );
+    assert!(
+        !calls
+            .iter()
+            .any(|a| a.iter().any(|arg| arg.contains("other[bot]/permission")))
+    );
+}
+
+#[test]
+fn the_comments_association_is_not_read() {
+    let (answer, _) = read_review_pages(json!([[
+        review_comment("owner", 42, "User", &review_body(), "NONE"),
+        review_comment("stranger", 44, "User", &review_body(), "OWNER")
+    ]]));
+    assert_eq!(answer["reviews"][0]["counts"], true);
+    assert_eq!(answer["reviews"][1]["counts"], false);
+}
+
+#[test]
+fn reviews_reads_every_page() {
+    let (answer, calls) = read_review_pages(json!([
+        [review_comment("owner", 42, "User", &review_body(), "OWNER")],
+        [review_comment("writer", 46, "User", &review_body(), "NONE")]
+    ]));
+    assert_eq!(answer["reviews"].as_array().unwrap().len(), 2);
+    assert_eq!(answer["reviews"][0]["author"], "owner");
+    assert_eq!(answer["reviews"][1]["author"], "writer");
+    assert!(
+        calls
+            .iter()
+            .any(|a| a.contains(&"--paginate".to_string()) && a.contains(&"--slurp".to_string()))
+    );
+}
+
+#[test]
+fn review_refuses_a_closed_or_merged_proposal() {
+    for (name, status) in [
+        ("pull-closed.json", "archived"),
+        ("pull-merged.json", "merged"),
+    ] {
+        let mut world = Real::new();
+        let (_, head) = world.proposed();
+        let mut pull = pull_of(name, &head);
+        if status == "merged" {
+            world.git(
+                &world.work,
+                &["merge", "-q", "--no-ff", "-m", "merge", &head],
+            );
+            world.publish("refs/heads/main");
+            pull["merge_commit_sha"] = json!(world.head());
+        }
+        world.reading(&reading(pull));
+        let body_file = world.f.root().join("review-body");
+        fs::write(&body_file, "Review.").unwrap();
+        let result = world.f.refused(&[
+            "review",
+            "5",
+            "--head",
+            &head,
+            "--verdict",
+            "accept",
+            "--fingerprint",
+            "8f36c9ebacffcc249fe6b063db97afa8b17afab3229289810b9388663db4c4d0",
+            "--body-file",
+            body_file.to_str().unwrap(),
+        ]);
+        assert_eq!(result, json!({"refused": status}));
+        assert!(
+            !world
+                .f
+                .argv("gh")
+                .iter()
+                .any(|args| args.iter().any(|arg| arg == "POST"))
+        );
+    }
 }
 
 #[test]

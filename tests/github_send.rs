@@ -223,6 +223,11 @@ fn rows() -> Vec<Row<'static>> {
     vec![
         ("POST", PULLS.to_string(), OPEN.to_vec()),
         (
+            "POST",
+            format!("repos/{REPOSITORY}/issues/7/comments"),
+            vec![("body", "Review text")],
+        ),
+        (
             "PATCH",
             format!("{PULLS}/7"),
             vec![("title", "A change"), ("body", "Words.")],
@@ -384,6 +389,21 @@ fn a_call_outside_the_table_is_an_error_before_any_check() {
     #[allow(clippy::type_complexity)]
     let cases: Vec<(&str, &str, Vec<(&str, &str)>)> = vec![
         ("GET", PULLS, vec![]),
+        (
+            "POST",
+            "repos/octo-owner/scratch/issues/007/comments",
+            vec![("body", "x")],
+        ),
+        (
+            "POST",
+            "repos/octo-owner/other/issues/7/comments",
+            vec![("body", "x")],
+        ),
+        (
+            "POST",
+            "repos/octo-owner/scratch/issues/7/comments",
+            vec![("body", "x"), ("title", "y")],
+        ),
         (
             "PUT",
             "repos/octo-owner/scratch/contents/x",

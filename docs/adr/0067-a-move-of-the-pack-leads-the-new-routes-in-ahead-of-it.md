@@ -9,6 +9,9 @@ Proposed
 Amends ADRs [31](0031-the-city-s-pin-follows-the-pack-by-an-order-and-never-names-a-pack-whose-programs-are-not-installed.md)
 and [62](0062-the-factory-is-upgraded-at-its-owner-s-command.md).
 
+Amended 2026-12-27 by [ADR 71](0071-the-factory-has-no-installer-and-no-city-template.md): no factory is upgraded or rolled back, so
+`weforge-pin` alone moves a pack under a running city.
+
 ## Context
 
 In a city whose table holds `[policy]`, every agent's provider, model and

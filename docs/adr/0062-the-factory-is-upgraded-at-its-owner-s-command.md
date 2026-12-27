@@ -4,7 +4,7 @@ Date: 2026-12-23
 
 ## Status
 
-Proposed
+Superseded 2026-12-27 by [ADR 71](0071-the-factory-has-no-installer-and-no-city-template.md).
 
 Supersedes ADR [31](0031-the-city-s-pin-follows-the-pack-by-an-order-and-never-names-a-pack-whose-programs-are-not-installed.md)
 for a city of an installed factory.

@@ -11,6 +11,9 @@ Amended 2026-12-26: WeForge hosts no factory for anyone else (weforge-commons
 0045). One city to a machine stands. A hosted city here is one the module
 declares, not a client's.
 
+Amended 2026-12-27 by [ADR 71](0071-the-factory-has-no-installer-and-no-city-template.md): nothing here upgrades a factory, and an account
+moves its profile with Nix.
+
 ## Context
 
 A hosted city has a machine of its own, and one city runs to a machine

@@ -6,6 +6,11 @@ Date: 2026-12-23
 
 Proposed
 
+Amended 2026-12-26: WeForge hosts no factory for anyone else (weforge-commons
+`rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`, its ADR 0058, which supersedes its ADR
+0045). One city to a machine stands. A hosted city here is one the module
+declares, not a client's.
+
 ## Context
 
 A hosted city has a machine of its own, and one city runs to a machine

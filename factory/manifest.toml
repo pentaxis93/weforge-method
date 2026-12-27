@@ -5,8 +5,8 @@
 # not listed. A program's state inside a city belongs to that city. "~" is the
 # account's home.
 #
-# On a hosting each city has an account of its own, which the machine module
-# declares, and "uninstall" there is the city's removal from the hosting.
+# A city the machine module declares has an account of its own, and
+# "uninstall" there is the city's removal from the machine.
 # "kept" answers for that removal: "yes", the city's account keeps the entry,
 # which goes to the city's owner and is not deleted; "no", it does not go with
 # them. An entry that lies inside another has its own answer.

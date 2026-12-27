@@ -122,15 +122,16 @@ Codex alone. No other system has been tried.
 
 ## Install the factory
 
-These steps are for whoever builds the definition themselves. A client's city
-is declared through the flake's machine module instead,
-`nixosModules.default`: its `weforge.factory.city` declares the machine's one
-city, makes its account and gives it the factory, while
+These steps are for whoever builds the definition themselves. The flake's
+machine module, `nixosModules.default`, is the other way: its
+`weforge.factory.city` declares the machine's one city, makes its account and
+gives it the factory, while
 `weforge.factory.accounts` gives the factory to accounts a machine already has
 (a machine sets one of the two, and the city itself is still made in its account,
 as [Make a city](#make-a-city) says;
 [ADR 0057](docs/adr/0057-the-machine-module-declares-a-machine-s-one-city-and-writes-in-its-account-only-what-is-absent.md);
-weforge-commons' ADRs 45, 47 and 57 say what hosting is for).
+weforge-commons' ADRs 57 and 58: WeForge is its operator's one private city
+and hosts no factory for anyone else).
 
 You need x86-64 Linux with systemd, Nix with flakes turned on, and a git
 identity.

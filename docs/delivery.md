@@ -343,10 +343,10 @@ hand's steps.
 ## Install
 
 The [README](../README.md#install-the-factory) gives the steps by hand, from
-building `factory` at a revision to making a city. On WeForge's hosting the
-flake's `nixosModules.default` declares the machine's city and gives its
-account the factory instead; the city is still made in that account, as the
-README says. A first install by hand sets the profile:
+building `factory` at a revision to making a city. The flake's
+`nixosModules.default` instead declares a machine's one city and gives its
+account the factory; the city is still made in that account, as the README
+says. A first install by hand sets the profile:
 
     factory=$(nix build --no-link --print-out-paths '<the factory's address>?rev=<commit>#factory')
     profile=$HOME/.local/state/nix/profiles/weforge-factory

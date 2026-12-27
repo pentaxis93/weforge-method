@@ -13,25 +13,18 @@ as small as it can be adds one more case or guard to a tangled spot, and the
 next session takes that as the way to write there.
 
 The operator decided on 2026-12-27 that every worker tends the place where they
-work, as part of the work itself: they aim for the simplest resulting program
-and not for the smallest change, and take out what their own change has made
-unnecessary. Agents copy the style they see around them, so an investment in
-elegance is worth even more here. The care is to be gentle and steady, with no
-purges.
-
-Maintenance visits, a first look through old code, an independent reader and a
-share of the work set aside for care were not agreed.
+work, as part of the work itself. Since agents copy the style around them, an
+investment in elegance is worth even more here, and the care is to be gentle and
+steady, with no purges.
 
 ## Decision
 
 For what WeForge writes itself, the aim of the simplest resulting program
 replaces the aim of the smallest change. Before adding to a tangled spot, a hand
-straightens it, and it takes out what its change has made unnecessary. A tangle
-off the task's path gets a line on the bead and no work.
+straightens it, and it takes out what its change has made unnecessary.
 
-The hand's prompt says this, since a hand reads it before it writes anything.
-The elegance gate and ship's read of the final diff count such work as part of
-the task, and the gate holds it to the same measure as the rest.
+The hand's prompt says this, since a hand reads it before it writes anything,
+and the elegance gate holds such work to the same measure as the rest.
 
 ## Consequences
 

@@ -25,7 +25,9 @@ gate on a draft or a running turn behind it, so Peek reads the agent's pane.
  cmd/gc/cmd_nudge_test.go                   | 42 ++++++++++++++++++++++
  internal/runtime/tmux/adapter.go           |  5 +++
  internal/runtime/tmux/adapter_unit_test.go | 16 +++++++++
- 4 files changed, 88 insertions(+)
+ scripts/runtime-tmux-tests.manifest        |  1 +
+ scripts/runtime_tmux_manifest_test.go      |  6 ++--
+ 6 files changed, 92 insertions(+), 3 deletions(-)
 
 diff --git a/cmd/gc/cmd_nudge.go b/cmd/gc/cmd_nudge.go
 index e5bf4e41bdbc562c347a58b8a5073a9c6347ac4f..701786d64108e7489e62e0878f48a6a5fe3b764e 100644
@@ -166,3 +168,43 @@ index 50a0c3796635644adbf09be288b93829f8f529fb..11571831f0aaf7ec76bbe08378187948
  func TestProviderListRunningReportsPartialOnNoServer(t *testing.T) {
  	fe := &fakeExecutor{err: ErrNoServer}
  	p := NewProviderWithConfig(Config{SocketName: "x"})
+diff --git a/scripts/runtime-tmux-tests.manifest b/scripts/runtime-tmux-tests.manifest
+index 5f5c50e7276ab136bcef6204574690c682385793..90a359a74b96fe003ae2ace565f205f0bf6d864b 100644
+--- a/scripts/runtime-tmux-tests.manifest
++++ b/scripts/runtime-tmux-tests.manifest
+@@ -19,6 +19,7 @@ TestBuildLaunchCommandUnsetsColorKillersForInteractiveExecutables
+ TestBuildLaunchCommandColorWrapsLongPromptCommand
+ TestProviderAttachRefusesDeadPane
+ TestProviderAttachMissingSessionWrapsRuntimeSentinel
++TestProviderPeekReadsTheAgentPaneOfASplitSession
+ TestProviderListRunningReportsPartialOnNoServer
+ TestProviderListRunningPropagatesNonServerError
+ TestListSessionsAbsorbsNoServer
+diff --git a/scripts/runtime_tmux_manifest_test.go b/scripts/runtime_tmux_manifest_test.go
+index 4e5b7f3e0ec750a27894a0daaadc70b28465adae..cfcad56e6020a898aaaed4d388c18e04ba1f115a 100644
+--- a/scripts/runtime_tmux_manifest_test.go
++++ b/scripts/runtime_tmux_manifest_test.go
+@@ -24,12 +24,12 @@ func TestRuntimeTmuxManifestMatchesCanonicalLinuxIntegrationInventory(t *testing
+ 	if drift := runtimeTmuxManifestDrift(manifest, declared); len(drift) != 0 {
+ 		t.Fatalf("runtime-tmux manifest drift:\n%s\nupdate %s", strings.Join(drift, "\n"), runtimeTmuxManifestRelativePath)
+ 	}
+-	if got, want := len(manifest), 531; got != want {
++	if got, want := len(manifest), 532; got != want {
+ 		t.Fatalf("runtime-tmux manifest contains %d tests, want %d", got, want)
+ 	}
+ 
+ 	untagged := discoverRuntimeTmuxTests(t, dir, "linux", false)
+-	if got, want := len(untagged), 391; got != want {
++	if got, want := len(untagged), 392; got != want {
+ 		t.Fatalf("runtime-tmux untagged inventory contains %d tests, want %d", got, want)
+ 	}
+ 	if got, want := len(declared)-len(untagged), 140; got != want {
+@@ -39,7 +39,7 @@ func TestRuntimeTmuxManifestMatchesCanonicalLinuxIntegrationInventory(t *testing
+ 
+ func TestRuntimeTmuxManifestSixShardsPartitionInventoryExactlyOnce(t *testing.T) {
+ 	manifest := parseRuntimeTmuxManifest(t, filepath.Join(repoRoot(t), runtimeTmuxManifestRelativePath))
+-	wantShardCounts := []int{89, 89, 89, 88, 88, 88}
++	wantShardCounts := []int{89, 89, 89, 89, 88, 88}
+ 	seen := make(map[string]int, len(manifest))
+ 
+ 	for shardIndex := 0; shardIndex < len(wantShardCounts); shardIndex++ {

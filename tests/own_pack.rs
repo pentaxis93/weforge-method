@@ -1,11 +1,11 @@
-//! The example of a person's own pack, `assets/own-pack/`, which the template
-//! check copies and renders: what it must never hold.
+//! A person's own pack: what the example, `assets/own-pack/`, must never hold,
+//! and what the doctor's check says of a pack to Gas City's own renderer.
 
 use std::fs;
 use std::path::Path;
+use std::process::Command;
 
 use regex::Regex;
-
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");
 
 fn read(path: &str) -> String {
@@ -36,5 +36,61 @@ fn the_example_names_no_tool_host_or_person() {
             let found = text.lines().find(|line| pattern.is_match(line));
             assert_eq!(found, None, "{name}: {pattern}");
         }
+    }
+}
+
+/// Gas City exits 0 past a template that fails and says so only on stderr, which
+/// is what the check reads. So the example passes, and a pack whose template
+/// does not parse, or does not render, is named.
+#[test]
+fn the_check_names_a_faulty_pack() {
+    // The package's check (`nix flake check`) provides gc and builds in a
+    // sandbox that names itself, so there a missing gc fails the check.
+    if Command::new("gc").arg("version").output().is_err() {
+        assert!(std::env::var_os("NIX_BUILD_TOP").is_none(), "no gc");
+        eprintln!("skipped: no gc on PATH to render a pack");
+        return;
+    }
+    for (pack, code, words) in [
+        ("assets/own-pack", 0, ""),
+        (
+            "tests/fixtures/own-pack/noparse",
+            2,
+            "template does not parse: charter.template.md",
+        ),
+        (
+            "tests/fixtures/own-pack/norender",
+            2,
+            "prompt render failed: ",
+        ),
+    ] {
+        let home = tempfile::tempdir().unwrap();
+        let city = home.path().join("city");
+        fs::create_dir(&city).unwrap();
+        let source = Path::new(ROOT).join(pack);
+        fs::write(
+            city.join("pack.toml"),
+            format!(
+                "[pack]\nname = \"fixture\"\nschema = 2\n[imports.weforge-method]\nsource = {ROOT:?}\n[imports.my-pack]\nsource = {source:?}\n"
+            ),
+        )
+        .unwrap();
+        fs::write(
+            city.join("city.toml"),
+            "[workspace]\nprovider = \"claude\"\n[providers.claude]\nbase = \"builtin:claude\"\n",
+        )
+        .unwrap();
+        let out = Command::new(env!("CARGO_BIN_EXE_weforge-own-pack"))
+            .args(["check", "--city"])
+            .arg(&city)
+            .env_clear()
+            .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+            .env("HOME", home.path())
+            .env("GC_HOME", home.path().join("gc"))
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&out.stdout);
+        assert_eq!(out.status.code(), Some(code), "{pack}: {said}");
+        assert!(said.contains(words), "{pack}: {said}");
     }
 }

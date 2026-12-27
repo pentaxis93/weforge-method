@@ -150,6 +150,8 @@ rec {
       go test -count=1 -v ./internal/mail/beadmail -run '^TestCheckRoutesReadsUnreadMessagesForTheGivenRoutes$'
       go test -count=1 -v ./internal/materialize -run '^(TestVendorSink|TestSupportedVendorsStable)$'
       go test -count=1 -v ./cmd/gc -run '^TestEffectiveAgentProviderFamily_WrappedAntigravityHasSkillSink$'
+      go test -count=1 -v ./cmd/gc -run '^TestPollerSessionIdleEnoughReadsAntigravityFooter$'
+      ${lib.optionalString (!main) "go test -count=1 -v ./internal/runtime/tmux -run '^TestProviderPeekReadsTheAgentPaneOfASplitSession$'"}
       ${lib.optionalString (!main) "go test -count=1 -v ./internal/materialize -run '^(TestRunCopyLinksLeavesRealDirectories|TestRunCopyLinksRefreshesAndPrunesCopies|TestRunCopyLinksLeavesUserDirectories|TestRunWithoutCopyLinksMakesLinks)$'"}
       ${lib.optionalString (!main) "go test -count=1 -v ./cmd/gc -run '^(TestInternalMaterializeSkillsAntigravityLeavesCopiesInASessionWorkdir|TestInternalMaterializeSkillsAntigravityKeepsLinksAtTheScopeRoot|TestResolveTemplateAntigravityAtScopeRootRendersMaterializeForRetarget|TestWithAntigravityTrust|TestBuildPreparedStart_AntigravityTrustsItsWorkDir)$'"}
       ${lib.optionalString (!main) "go test -count=1 -v ./internal/beads -run '^TestBdStoreReady'"}

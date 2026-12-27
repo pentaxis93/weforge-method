@@ -481,32 +481,6 @@ fn prove_refuses_another_codex_model_while_the_override_stands() {
     assert!(r.gc_calls().is_empty());
 }
 
-/// A city made from the template includes `routes.toml` at its root, so the
-/// route tool writes that file and no other.
-#[test]
-fn prove_writes_the_file_city_toml_includes() {
-    let mut r = Routes::new();
-    let written = fs::read_to_string(r.city.join("city.toml")).unwrap();
-    fs::write(
-        r.city.join("city.toml"),
-        format!("include = [\"routes.toml\"]\n\n{written}"),
-    )
-    .unwrap();
-    r.reads(json!([]));
-    proof_create(&mut r, "workshop", "implement", "claude-sonnet-5-5");
-    r.run(
-        &["prove", "--rig", "workshop", "implement=claude-sonnet-5-5"],
-        0,
-    );
-    let rooted = fs::read_to_string(r.city.join("routes.toml")).unwrap();
-    assert!(rooted.contains("claude-sonnet-5-5"), "{rooted}");
-    assert!(!r.city.join("state/routes.toml").exists());
-    assert_eq!(
-        r.saved()["proofs"]["proof-example"]["pairs"]["implement"],
-        "claude-sonnet-5-5"
-    );
-}
-
 #[test]
 fn invalid_rig_targets_are_refused_before_state_proof_or_reload_changes() {
     for (rig, missing, expected) in [

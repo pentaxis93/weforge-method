@@ -116,7 +116,8 @@ changed:
 
 The operator's decision of 2026-12-22 took the cutover of Babbie's city out of
 `factory-definition`, and with it three of the five points. That plan's "The
-re-cut of 2026-12-22" and the spec's Design, 1, say what stands.
+re-cut of 2026-12-22" and the spec's Design, 1, say what stands. Commit
+`166727d2` holds both.
 
 ### Part 2: weforge-commons, the record
 

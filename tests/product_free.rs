@@ -46,10 +46,6 @@ const PROVIDER: &[Kind] = &[Kind::Provider];
 /// The places that may hold a name: the kinds, a file or a directory ending in
 /// `/`, and the text its line must hold, or none for any line.
 const ALLOWED: &[(&[Kind], &str, &str)] = &[
-    // The definition's own lines for one provider.
-    (PROVIDER, "factory/providers/", ""),
-    (PROVIDER, "factory/defaults/claude.toml", ""),
-    (PROVIDER, "factory/defaults/codex.toml", ""),
     // Reads each provider's own files, or names each provider's models.
     (PROVIDER, "src/capacity/", ""),
     (PROVIDER, "commands/capacity/help.md", ""),

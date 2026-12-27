@@ -21,6 +21,10 @@ added, and restored when the skip is removed.
 Amended 2026-12-25: the operator decided that Babbie is WeForge's hosting and
 that no private city is stood up (weforge-commons ADR 0057).
 
+Amended 2026-12-26: the operator decided that WeForge hosts no factory for
+anyone else (weforge-commons ADR 0058), so the order that put this change
+before the first client's city has no subject left.
+
 Sources read: weforge-method at c39e5462 (including
 `skills/derivation/SKILL.md`, the method followed here); weforge-commons at
 b412dae; the city's repository at e29083c; Gas City at tag v1.5.1 (4f698fe2),

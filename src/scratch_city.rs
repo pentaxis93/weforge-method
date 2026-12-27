@@ -1,8 +1,7 @@
-//! A scratch copy of a city, in which a version of the factory that the city
-//! does not yet run is checked: a detached worktree and its removal, the
+//! A scratch copy of a city, in which `weforge-pin` checks a pack that the city
+//! does not yet run: a detached worktree and its removal, the
 //! environment of a call in the copy, the copy's rigs bound to empty
 //! directories, and the stopping of the processes a check started there.
-//! `weforge-pin` and `weforge-upgrade` share this and nothing else.
 
 use std::ffi::OsStr;
 use std::fs;

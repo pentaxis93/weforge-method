@@ -1,0 +1,210 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: WeForge Gas City series <series@weforge.invalid>
+Date: Sat, 26 Dec 2026 07:28:52 +0000
+Subject: [PATCH] nudge: deliver to an idle antigravity session, whose footer
+ says it waits
+
+A queued nudge is held until the session's terminal has been silent for the
+quiescence window of 3 seconds. An idle Antigravity CLI (1.5.20) writes the
+same 15 bytes, two terminal modes, every 2.1 seconds. tmux counts that as
+window activity, so the window does not pass and a queued nudge or mail notice
+waits until something else opens a turn.
+
+For a session on the antigravity family, read the pane's footer in place of the
+clock: its last line starts with "? for shortcuts" only while the composer is
+empty and no turn runs. A turn or a menu shows "esc to cancel" there, and a
+draft shows no hint, so neither is typed into. The clock is not read for this
+family, since tmux reports whole seconds and a write every 2.1 seconds can read
+as 3 seconds old. Other providers are judged as before.
+
+A nudge is typed into the agent's pane, and Peek read the pane that has the
+focus. In a split session another pane showing the same hint would open the
+gate on a draft or a running turn behind it, so Peek reads the agent's pane.
+---
+ cmd/gc/cmd_nudge.go                        | 25 +++++++++++++
+ cmd/gc/cmd_nudge_test.go                   | 42 ++++++++++++++++++++++
+ internal/runtime/tmux/adapter.go           |  5 +++
+ internal/runtime/tmux/adapter_unit_test.go | 16 +++++++++
+ scripts/runtime-tmux-tests.manifest        |  1 +
+ scripts/runtime_tmux_manifest_test.go      |  6 ++--
+ 6 files changed, 92 insertions(+), 3 deletions(-)
+
+diff --git a/cmd/gc/cmd_nudge.go b/cmd/gc/cmd_nudge.go
+index e5bf4e41bdbc562c347a58b8a5073a9c6347ac4f..701786d64108e7489e62e0878f48a6a5fe3b764e 100644
+--- a/cmd/gc/cmd_nudge.go
++++ b/cmd/gc/cmd_nudge.go
+@@ -1992,6 +1992,11 @@ func pollerSessionIdleEnough(target nudgeTarget, sp runtime.Provider, quiescence
+ 	if quiescence <= 0 {
+ 		return true
+ 	}
++	// An idle Antigravity CLI is never quiet for long, so its footer decides and
++	// the clock is not read.
++	if target.resolved != nil && target.resolved.BuiltinAncestor == "antigravity" {
++		return antigravityAwaitsInput(target.sessionName, sp)
++	}
+ 	if obs.LastActivity != nil && !obs.LastActivity.IsZero() {
+ 		return time.Since(*obs.LastActivity) >= quiescence
+ 	}
+@@ -2012,6 +2017,26 @@ func pollerSessionIdleEnough(target nudgeTarget, sp runtime.Provider, quiescence
+ 	return waiter.WaitForIdle(ctx, target.sessionName, quiescence) == nil
+ }
+ 
++// antigravityAwaitsInput reports whether an Antigravity CLI session shows the
++// footer of an empty composer with no turn running. An idle agy asserts its
++// terminal modes again every two seconds, which tmux counts as activity, in
++// whole seconds, so its activity clock says neither that it waits nor that it
++// works. The footer's hint gives way to "esc to cancel" while a turn runs or a
++// menu is open, and to nothing while the composer holds a draft. A pane that
++// cannot be read, or whose last line is anything else, is not taken for idle.
++func antigravityAwaitsInput(sessionName string, sp runtime.Provider) bool {
++	if sp == nil || sessionName == "" {
++		return false
++	}
++	pane, err := sp.Peek(sessionName, 1)
++	if err != nil {
++		return false
++	}
++	pane = strings.TrimSpace(pane)
++	footer := pane[strings.LastIndex(pane, "\n")+1:]
++	return strings.HasPrefix(strings.TrimSpace(footer), "? for shortcuts")
++}
++
+ func pollerCanDeliverWithoutActivitySignal(target nudgeTarget, sp runtime.Provider) bool {
+ 	if sp == nil || target.sessionName == "" {
+ 		return false
+diff --git a/cmd/gc/cmd_nudge_test.go b/cmd/gc/cmd_nudge_test.go
+index 5e3108b2b77f6bd9de53e6216363da8b911b24df..91938a2b659f0eef181868261ef436f9b0d3b8db 100644
+--- a/cmd/gc/cmd_nudge_test.go
++++ b/cmd/gc/cmd_nudge_test.go
+@@ -1234,6 +1234,48 @@ func TestPollerSessionIdleEnoughUsesSuppliedLastActivity(t *testing.T) {
+ 	}
+ }
+ 
++// Antigravity CLI writes to its terminal every two seconds while it idles, so
++// its footer decides and its activity clock does not.
++func TestPollerSessionIdleEnoughReadsAntigravityFooter(t *testing.T) {
++	const rule = "\n────────────────────\n"
++	const (
++		waiting = "  ok" + rule + ">" + rule + "? for shortcuts      Gemini Hydrogen · low\n\n"
++		working = "⣟  Generating..." + rule + ">" + rule + "esc to cancel        Gemini Hydrogen · low\n"
++		drafted = "  ok" + rule + "> half a line" + rule + "                     Gemini Hydrogen · low\n"
++		quoting = "? for shortcuts" + rule + ">" + rule + "esc to cancel        Gemini Hydrogen · low\n"
++	)
++	for _, tt := range []struct {
++		name     string
++		provider string
++		family   string
++		pane     string
++		quiet    time.Duration
++		want     bool
++	}{
++		{"waiting, wrapped provider", "my-agy", "antigravity", waiting, time.Second, true},
++		{"working", "antigravity", "antigravity", working, time.Second, false},
++		{"a person's unsent draft", "antigravity", "antigravity", drafted, time.Second, false},
++		{"a draft, the clock past the window", "antigravity", "antigravity", drafted, time.Minute, false},
++		{"working, hint quoted above the footer", "antigravity", "antigravity", quoting, time.Second, false},
++		{"empty pane", "antigravity", "antigravity", "", time.Second, false},
++		{"another family", "codex", "codex", waiting, time.Second, false},
++	} {
++		t.Run(tt.name, func(t *testing.T) {
++			fake := runtime.NewFake()
++			fake.SetPeekOutput("sess-worker", tt.pane)
++			target := nudgeTarget{
++				sessionName: "sess-worker",
++				resolved:    &config.ResolvedProvider{Name: tt.provider, BuiltinAncestor: tt.family},
++			}
++			last := time.Now().Add(-tt.quiet)
++			obs := worker.LiveObservation{LastActivity: &last}
++			if got := pollerSessionIdleEnough(target, fake, 3*time.Second, obs); got != tt.want {
++				t.Fatalf("pollerSessionIdleEnough = %v, want %v", got, tt.want)
++			}
++		})
++	}
++}
++
+ func TestPollerSessionIdleEnoughFallsBackToIdleWaitWhenActivityUnavailable(t *testing.T) {
+ 	fake := runtime.NewFake()
+ 	if err := fake.Start(context.Background(), "sess-worker", runtime.Config{}); err != nil {
+diff --git a/internal/runtime/tmux/adapter.go b/internal/runtime/tmux/adapter.go
+index 3dad199e5c08711b849e3c7a8b511dd0a60787ad..9090d6951a63015b5ec1e327d3e16f51389d6211 100644
+--- a/internal/runtime/tmux/adapter.go
++++ b/internal/runtime/tmux/adapter.go
+@@ -665,6 +665,11 @@ func (p *Provider) RemoveMeta(name, key string) error {
+ // Peek captures the last N lines of output from the named session.
+ // If lines <= 0, captures all available scrollback.
+ func (p *Provider) Peek(name string, lines int) (string, error) {
++	// In a split session, read the pane a nudge is typed into, not the one
++	// that has the focus.
++	if pane, err := p.tm.FindAgentPane(name); err == nil && pane != "" {
++		name = pane
++	}
+ 	if lines <= 0 {
+ 		return p.tm.CapturePaneAll(name)
+ 	}
+diff --git a/internal/runtime/tmux/adapter_unit_test.go b/internal/runtime/tmux/adapter_unit_test.go
+index 50a0c3796635644adbf09be288b93829f8f529fb..11571831f0aaf7ec76bbe0837818794851d3810e 100644
+--- a/internal/runtime/tmux/adapter_unit_test.go
++++ b/internal/runtime/tmux/adapter_unit_test.go
+@@ -96,6 +96,22 @@ func TestProviderAttachMissingSessionWrapsRuntimeSentinel(t *testing.T) {
+ 	}
+ }
+ 
++func TestProviderPeekReadsTheAgentPaneOfASplitSession(t *testing.T) {
++	fe := &fakeExecutor{
++		outs: []string{"%0\tagy\t100\n%1\tzsh\t101", "GT_PROCESS_NAMES=agy", "? for shortcuts"},
++	}
++	p := NewProviderWithConfig(Config{SocketName: "x"})
++	p.tm.exec = fe
++
++	if _, err := p.Peek("runner", 1); err != nil {
++		t.Fatalf("Peek: %v", err)
++	}
++	got := strings.Join(fe.calls[len(fe.calls)-1], " ")
++	if !strings.Contains(got, "capture-pane -p -t %0 ") {
++		t.Fatalf("Peek ran %q, want the agent pane %%0 captured", got)
++	}
++}
++
+ func TestProviderListRunningReportsPartialOnNoServer(t *testing.T) {
+ 	fe := &fakeExecutor{err: ErrNoServer}
+ 	p := NewProviderWithConfig(Config{SocketName: "x"})
+diff --git a/scripts/runtime-tmux-tests.manifest b/scripts/runtime-tmux-tests.manifest
+index 5f5c50e7276ab136bcef6204574690c682385793..90a359a74b96fe003ae2ace565f205f0bf6d864b 100644
+--- a/scripts/runtime-tmux-tests.manifest
++++ b/scripts/runtime-tmux-tests.manifest
+@@ -19,6 +19,7 @@ TestBuildLaunchCommandUnsetsColorKillersForInteractiveExecutables
+ TestBuildLaunchCommandColorWrapsLongPromptCommand
+ TestProviderAttachRefusesDeadPane
+ TestProviderAttachMissingSessionWrapsRuntimeSentinel
++TestProviderPeekReadsTheAgentPaneOfASplitSession
+ TestProviderListRunningReportsPartialOnNoServer
+ TestProviderListRunningPropagatesNonServerError
+ TestListSessionsAbsorbsNoServer
+diff --git a/scripts/runtime_tmux_manifest_test.go b/scripts/runtime_tmux_manifest_test.go
+index 4e5b7f3e0ec750a27894a0daaadc70b28465adae..cfcad56e6020a898aaaed4d388c18e04ba1f115a 100644
+--- a/scripts/runtime_tmux_manifest_test.go
++++ b/scripts/runtime_tmux_manifest_test.go
+@@ -24,12 +24,12 @@ func TestRuntimeTmuxManifestMatchesCanonicalLinuxIntegrationInventory(t *testing
+ 	if drift := runtimeTmuxManifestDrift(manifest, declared); len(drift) != 0 {
+ 		t.Fatalf("runtime-tmux manifest drift:\n%s\nupdate %s", strings.Join(drift, "\n"), runtimeTmuxManifestRelativePath)
+ 	}
+-	if got, want := len(manifest), 531; got != want {
++	if got, want := len(manifest), 532; got != want {
+ 		t.Fatalf("runtime-tmux manifest contains %d tests, want %d", got, want)
+ 	}
+ 
+ 	untagged := discoverRuntimeTmuxTests(t, dir, "linux", false)
+-	if got, want := len(untagged), 391; got != want {
++	if got, want := len(untagged), 392; got != want {
+ 		t.Fatalf("runtime-tmux untagged inventory contains %d tests, want %d", got, want)
+ 	}
+ 	if got, want := len(declared)-len(untagged), 140; got != want {
+@@ -39,7 +39,7 @@ func TestRuntimeTmuxManifestMatchesCanonicalLinuxIntegrationInventory(t *testing
+ 
+ func TestRuntimeTmuxManifestSixShardsPartitionInventoryExactlyOnce(t *testing.T) {
+ 	manifest := parseRuntimeTmuxManifest(t, filepath.Join(repoRoot(t), runtimeTmuxManifestRelativePath))
+-	wantShardCounts := []int{89, 89, 89, 88, 88, 88}
++	wantShardCounts := []int{89, 89, 89, 89, 88, 88}
+ 	seen := make(map[string]int, len(manifest))
+ 
+ 	for shardIndex := 0; shardIndex < len(wantShardCounts); shardIndex++ {

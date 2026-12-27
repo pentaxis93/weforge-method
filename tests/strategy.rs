@@ -788,8 +788,8 @@ fn a_hook_served_or_passed_over_is_not_listed_again() {
     );
 }
 
-/// A session may have listed a hook before the factory was upgraded and serve
-/// it after, under the hook's old name.
+/// A session may have listed a hook before the pack moved and serve it after,
+/// under the hook's old name.
 #[test]
 fn a_hook_served_under_its_old_name_is_recorded_under_today_s() {
     let mut t = OwedTest::new();

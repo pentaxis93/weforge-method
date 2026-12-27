@@ -517,7 +517,7 @@ fn apply_fragment(table: &Table, city: &Path, env: &Env) -> Result<(), String> {
     let dir = table.dir(city);
     let _lock = routes::lock(&dir)?;
     let state = routes::load(&dir)?;
-    let path = routes::fragment_path(city, &dir);
+    let path = routes::fragment_path(&dir);
     let workspace = resolve::city_provider(city)?;
     let declares = declares(table, city, &path)?;
     let mut mended = false;

@@ -45,7 +45,7 @@ pub struct State {
 }
 
 /// A key under a hook's old name, under today's. A record may still hold one,
-/// and a session that listed its hooks before an upgrade may serve one after
+/// and a session that listed its hooks before the pack moved may serve one after
 /// it. Without this the hook would be listed as owed again.
 pub(crate) fn current_key(key: &str) -> String {
     let mut parts = key.splitn(3, ':');

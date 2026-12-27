@@ -124,7 +124,7 @@ assert holds "an account given the factory gains a city's settings" (
 );
 assert holds "a city beside an account is not refused" (says both [
   "one city"
-  "ADR 0045"
+  "ADR 0058"
 ]);
 assert holds "a city named for one of NixOS's groups is not refused" (
   says (machine (declare { name = "wheel"; })) [ "wheel" "another name" ]
@@ -281,7 +281,7 @@ runCommand "weforge-module-eval"
     printf '[user]\n\tname = Its Own\n' > "$home/.gitconfig"
     printf '[user]\n\temail = own@example.invalid\n' > "$home/.config/git/config"
     printf '{"user.name":"Its Own","user.email":"own@example.invalid"}' > "$home/.dolt/config_global.json"
-    ln -s /the/build/an/upgrade/set "$home/.local/state/nix/profiles/weforge-factory"
+    ln -s /the/build/the/account/set "$home/.local/state/nix/profiles/weforge-factory"
     echo 'its own unit' > "$home/.config/systemd/user/weforge-factory.service"
     ln -s ../weforge-factory.service "$home/.config/systemd/user/default.target.wants/weforge-factory.service"
     before=$(held)

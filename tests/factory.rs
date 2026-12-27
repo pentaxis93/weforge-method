@@ -224,8 +224,7 @@ fn the_manifest_lists_every_entry_and_how_it_is_removed() {
             "{path}: {removed_by}"
         );
     }
-    // The harnesses' logins stay out of a handover, and so does the upgrade's
-    // state inside the second of these.
+    // The harnesses' logins stay out of a handover.
     assert_eq!(
         handed_over,
         [
@@ -273,12 +272,6 @@ fn the_manifest_lists_every_entry_and_how_it_is_removed() {
         ],
         [
             "~/.local/state/weforge-method",
-            "directory",
-            "the programs",
-            "uninstall",
-        ],
-        [
-            "~/.local/state/weforge-method/.upgrade",
             "directory",
             "the programs",
             "uninstall",

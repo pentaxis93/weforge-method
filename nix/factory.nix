@@ -1,8 +1,7 @@
 # The one environment an account installs, as a Nix profile: every tool and
-# program in one bin, the packs, the template and the defaults a city is made
-# from, the supervisor's unit with its starter, and the account contract. A
-# city's `factory` link names each of them by these paths, which hold still
-# across versions.
+# program in one bin, the packs, the supervisor's unit with its starter, and the
+# account contract. A city's `factory` link names each of them by these paths,
+# which hold still across versions.
 {
   lib,
   runCommand,
@@ -15,12 +14,9 @@
   tools,
   programs,
   packs,
-  template,
-  defaults,
   version,
   revision,
-  # The unwrapped Gas City, and the commit of the gascity packs.
-  gascity,
+  # The commit of the gascity packs.
   gascityPacks,
 }:
 let
@@ -69,28 +65,11 @@ let
 
   unit = builtins.readFile (source + "/factory/weforge-factory.service.in");
 
-  # What the upgrade reads of a generation: which revision it is, and whether
-  # the running supervisor differs from it in Gas City, in its unit, or in what
-  # its sessions were handed by the program that started it.
-  release = writeText "release.toml" (
-    lib.concatStrings (
-      lib.mapAttrsToList (key: value: "${key} = ${builtins.toJSON value}\n") {
-        inherit version revision;
-        gascity = gascity.version;
-        gascity_packs = gascityPacks.rev;
-        gc = "${gascity}";
-        unit = builtins.hashString "sha256" unit;
-        # The wrapper of gc hands the supervisor this Python and its own text,
-        # and a session keeps them until the supervisor starts again.
-        python = "${tools.python}";
-        wrapper = builtins.hashString "sha256" (builtins.readFile (source + "/nix/gc-wrapper.sh"));
-        # The starter is in the running supervisor's line as the unit is.
-        starter = builtins.hashString "sha256" (
-          builtins.readFile (source + "/factory/weforge-supervisor.in")
-        );
-      }
-    )
-  );
+  # The two pins that capacity's routes record for a city of the factory's.
+  release = writeText "release.toml" ''
+    revision = "${revision}"
+    gascity_packs = "${gascityPacks.rev}"
+  '';
 in
 runCommand "weforge-factory-${version}"
   {
@@ -120,8 +99,6 @@ runCommand "weforge-factory-${version}"
     rm "$out/bin/weforge-pin"
 
     cp -R ${packs} "$out/packs"
-    cp -R ${template} "$out/template"
-    cp -R ${defaults} "$out/defaults"
     cp ${source + "/factory/weforge.example.toml"} "$out/weforge.example.toml"
     cp ${source + "/factory/manifest.toml"} "$out/share/weforge-factory/manifest.toml"
     cp ${release} "$out/share/weforge-factory/release.toml"

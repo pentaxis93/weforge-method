@@ -1,30 +1,20 @@
 # Delivering WeForge Method
 
-WeForge Method is delivered as the factory: one Nix profile of an account,
-`~/.local/state/nix/profiles/weforge-factory`, holding Gas City, `bd`, Dolt, the
-harnesses, their tools, the packs, the programs and the city template at one
-revision of this repository. A merge to `main` is delivered to an account when
-its installed factory is at a revision that holds it, and only its owner's
-command moves it. WeForge's own city takes the pack and the programs
-[another way](#a-pinned-city).
-
-## A pinned city
-
-WeForge's city runs the pack
-pinned through `packs.lock`, and its programs as Babbie, the machine it runs on,
-has them installed by the procedure below. The city's own `pin` order moves the
-pin once the installed programs are the head's, and `weforge-pin --check` says
-which is behind. A merge is delivered there when pentaxis93-nix-config's
-`weforge-method` input names it, Babbie has been rebuilt from it, and the pin
-has moved to a commit compatible with the installed build.
+WeForge Method is delivered to WeForge's city, which runs on Babbie: it runs
+the pack pinned through `packs.lock`, and its programs as Babbie has them
+installed by the procedure below. The city's own `pin` order moves the pin once
+the installed programs are the head's, and `weforge-pin --check` says which is
+behind. A merge is delivered when pentaxis93-nix-config's `weforge-method` input
+names it, Babbie has been rebuilt from it, and the pin has moved to a commit
+compatible with the installed build.
 
 Babbie's system takes the [programs](#programs) from this repository's flake
 package `weforge-method`. The pack's orders, commands and gate call them by name
 on `PATH`, so a pack commit and an installed build must agree on the programs'
 contracts.
 
-A city pinned through `packs.lock`, as the weforge city is, runs `weforge-pin` from an order of its own files; the
-pack ships no such order. `weforge-pin` moves the city's pin to the head of the
+The city runs `weforge-pin` from an order of its own files; the pack ships no
+such order. `weforge-pin` moves the city's pin to the head of the
 default branch once the installed programs are the head's. It reads the
 installed build from `/run/current-system/sw/bin/weforge-forge --version`,
 Babbie's system profile, and never from a `PATH` that an order's override sets.
@@ -35,7 +25,7 @@ program compiles in, `skills/derivation/SKILL.md` and
 `skills/packet/selection-rules.md`: the constant `PROGRAM_PATHS` in
 `src/pin.rs`. A build that prints no commit differs.
 
-### Procedure
+## Procedure
 
 Delivery follows the merge, as ship's final step. Run each command from the
 checkout it names.
@@ -340,66 +330,6 @@ exact archive and casting, and its city hand. After a repeat sweep the same
 bead and hand hold the work. Live verification and notice remain the entry
 hand's steps.
 
-## Install
-
-The [README](../README.md#install-the-factory) gives the steps by hand, from
-building `factory` at a revision to making a city. On WeForge's hosting the
-flake's `nixosModules.default` declares the machine's city and gives its
-account the factory instead; the city is still made in that account, as the
-README says. A first install by hand sets the profile:
-
-    factory=$(nix build --no-link --print-out-paths '<the factory's address>?rev=<commit>#factory')
-    profile=$HOME/.local/state/nix/profiles/weforge-factory
-    mkdir -p "$(dirname "$profile")"
-    [ -e "$profile" ] || [ -L "$profile" ] || nix-env --profile "$profile" --set "$factory"
-
-A profile that is already there is left as it is, and moves by the
-[upgrade](#upgrade) alone.
-
-What an install places outside the Nix store, and what removes each thing, is
-listed in [`factory/manifest.toml`](../factory/manifest.toml), installed as
-`share/weforge-factory/manifest.toml`.
-
-## Upgrade
-
-The owner moves an installed factory with one command, run in a city, giving it
-the revision:
-
-    gc weforge-method upgrade '<the factory's address>?rev=<commit>'
-
-No order runs it, no file names a target, and nothing in the factory looks for a
-newer version. No file in a city changes. The [command's
-help](../commands/upgrade/help.md) gives the forms of a revision, the output and
-the exit status. A run takes the account's one lock and then:
-
-- **Checks** the target, built from the revision, in a scratch copy of each of
-  the account's factory cities, with the target's own programs, before anything
-  moves. A build or a check that fails is recorded in a task and mailed to a
-  Mayor, and nothing is switched.
-- **Audits the route.** A target that changes a formula, a step's prompt, a
-  check or a role opens a `route-audit` task in each city.
-- **Waits for a seam.** The profile is switched only when no dispatched build is
-  in flight in any of the account's factory cities; a build stopped at its
-  proposal for the owner's merge does not hold it, nor do a hand's session and
-  the Mayor's. Otherwise a task labelled `weforge-upgrade` records that the
-  upgrade waits, and the Mayor makes a seam by starting no new build, in the way
-  its instructions give, and runs the command again.
-- **Switches** the profile and reloads each city softly, so that no session
-  restarts for the new configuration. A session reads the new text of the files
-  it already had at once, and its new prompt and skills at its next start.
-- **Restarts** the supervisor's unit only where Gas City, the unit, or what the
-  starter and `gc` hand the supervisor changed, keeping the sessions.
-
-`gc weforge-method upgrade --check` says whether an upgrade waits, and the
-doctor's check `weforge-method:upgrade-waits` warns of one.
-
-**Rollback.** `gc weforge-method upgrade --rollback` returns to the generation
-before the installed one, under the same seam, and holds the revision it left.
-The profile keeps the installed generation and the one before it.
-
-An upgrade trusts the revision it is given: there is no release yet and no
-signature to verify, so whoever runs the command chooses the commit.
-
 ## Programs
 
 The programs are `weforge-forge`, `weforge-bridge`, `weforge-merged-check`,
@@ -409,12 +339,12 @@ The programs are `weforge-forge`, `weforge-bridge`, `weforge-merged-check`,
 `weforge-policy`, `weforge-launch`, `weforge-own-pack`, `weforge-wait`,
 `weforge-benchmark`, `weforge-packet`, `weforge-item`,
 `weforge-settings`, `weforge-github-token`, `weforge-identity`,
-`weforge-github-register`, `weforge-github-send` and `weforge-upgrade`,
-built from this repository's flake package `weforge-method`. The installed
-factory holds them in its profile's `bin`, all but `weforge-pin`, which only a
-city pinned through `packs.lock` runs. The pack's orders, commands and gate
-call the programs by name, so a factory installs the two together and they
-cannot disagree.
+`weforge-github-register` and `weforge-github-send`, built from this
+repository's flake package `weforge-method`. The pack's orders, commands and
+gate call them by name. The flake's `factory` package holds them beside the
+tools and the packs, all but `weforge-pin`, for a machine that declares a city
+with `nixosModules.default`; [`factory/manifest.toml`](../factory/manifest.toml)
+lists what that places outside the Nix store.
 
 An account's `~/.config/weforge/workspace.toml` ([ADR
 0012](adr/0012-an-environment-configures-where-scratch-and-worktrees-go.md))
@@ -588,8 +518,7 @@ A pin bump that brings upstream's own wake order retires the pack's
 that changes a formula, step prompt, check, worker role or a program a step or
 gate runs also opens the route audit described in
 [ADR 0024](adr/0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md).
-An upgrade opens it in each city's scope, and a pinned city's `pin` order opens
-it in that city's.
+The city's `pin` order opens it in the city's scope.
 
 ### The weekly rebase
 
@@ -651,8 +580,7 @@ of the [design's proving](superpowers/specs/2026-11-22-gc-main-lane-design.md#th
 Run the others as well where the week's diff touches what they test, each
 judged on the diff's files.
 
-Deliver the week as any other merge, by [Upgrade](#upgrade), or for the
-[pinned city](#a-pinned-city) by its procedure. The design has each delivered
+Deliver the week as any other merge, by [the procedure](#procedure). The design has each delivered
 week judged by the benchmark's timed reading. That reading left this repository
 with city-performance, as did the watch's rule for lane fallbacks (both are in
 history at commit `e51473bd`), so the move back to main first brings them back
@@ -728,15 +656,9 @@ the order in which the Mayor posts them.
 
 In a login shell of the account, confirm that the programs are installed:
 
-    command -v weforge-forge weforge-bridge weforge-merged-check weforge-hand weforge-stop weforge-close weforge-channel weforge-watchdog weforge-wake weforge-derive weforge-evidence-check weforge-capacity weforge-policy weforge-launch weforge-own-pack weforge-wait weforge-benchmark weforge-packet weforge-item weforge-settings weforge-github-token weforge-identity weforge-github-register weforge-github-send weforge-upgrade
+    command -v weforge-forge weforge-bridge weforge-merged-check weforge-hand weforge-stop weforge-close weforge-channel weforge-watchdog weforge-wake weforge-derive weforge-evidence-check weforge-capacity weforge-policy weforge-launch weforge-own-pack weforge-wait weforge-benchmark weforge-packet weforge-item weforge-settings weforge-github-token weforge-identity weforge-github-register weforge-github-send
 
-Every name prints a path in the profile's `bin`. The installed factory leaves
-`weforge-pin` out: a city pinned through `packs.lock` takes it from the flake's
-package `weforge-method`. Then confirm the installed revision. `gc version`
-prints Gas City's version and then `weforge-factory <version> <revision>`, and
-the revision is the merged commit or a later one (`unknown` is a build that does
-not know its commit). `gc supervisor status` answers, and `gc weforge-method
-upgrade --check` exits 0 with nothing printed. `gc doctor --check
+Every name prints a path. `gc supervisor status` answers. `gc doctor --check
 weforge-method:left-behind` is a check of the city's state: an error while `gc
 weforge-method close sweep` would remove something merged work left, and a
 warning for what the sweep only lists.

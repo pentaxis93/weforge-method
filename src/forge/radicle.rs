@@ -3,9 +3,9 @@
 //! Radicle 1.10 uses `cob show` for machine-readable patch state. Git pushes
 //! use no-sync, so a push never waits on the network; each verb that writes to
 //! the forge then announces the repository's refs to its seeds, and reports in
-//! `announced` whether they took it. A failed announcement leaves the write
-//! standing: it is reported, never an error, and the next announcement of the
-//! repository carries it.
+//! `announced` whether its home holds them. A failed announcement leaves the
+//! write standing: it is reported, never an error, and the next announcement of
+//! the repository carries it.
 
 use std::cell::OnceCell;
 use std::collections::HashMap;
@@ -74,6 +74,11 @@ fn did_of(author: &Value) -> Option<String> {
 /// An issue's name outside `rad`'s commands.
 fn reference(name: &str, id: &str) -> String {
     format!("{name} issue {id}")
+}
+
+/// Whether the repository's identity keeps it to the nodes it names.
+fn private(identity: &Value) -> bool {
+    identity["visibility"]["type"] == "private"
 }
 
 /// The last text of an entry's edits, or `body` where it has none.
@@ -338,10 +343,76 @@ impl Radicle {
         self.run("git", &all, &[]).map_err(classify_push)
     }
 
-    /// Ask the seeds to fetch this repository; true when they did.
+    /// Announce the repository's refs; true when its home then holds them.
     fn announce(&self) -> bool {
-        let args = ["sync", "--announce", "--replicas", "1"];
-        self.run("rad", &args, &[]).is_ok()
+        let identity = self.read_json("rad", &["inspect", "--identity"]);
+        let identity = identity.unwrap_or_default();
+        // `rad sync` ends once every preferred seed is in sync, or any
+        // `--replicas` peers, those already in sync among them: a public
+        // repository asks for more than there are. A private one's peers are
+        // the nodes it is shared with, and the first will do, where waiting for
+        // all would wait out one that does not carry it.
+        let replicas = if private(&identity) { "1" } else { "1000" };
+        let args = [
+            "sync",
+            "--announce",
+            "--replicas",
+            replicas,
+            "--timeout",
+            "30s",
+        ];
+        // It exits 0 also where the home took nothing: the status alone says
+        // what arrived, whatever the sync answers.
+        let _ = self.run("rad", &args, &[]);
+        self.held_at_home(&identity).unwrap_or(false)
+    }
+
+    /// Whether the repository's home holds this node's refs, as the home has
+    /// announced itself and `rad sync -v status` marks `✓`. A public
+    /// repository's home is every preferred seed of the node. A private one's
+    /// is another delegate, or where this node is the only delegate, a node the
+    /// repository is shared with.
+    fn held_at_home(&self, identity: &Value) -> Result<bool> {
+        let (_, me) = self.storage()?;
+        let private = private(identity);
+        let homes: Vec<String> = if private {
+            let others = |dids: &Value| -> Vec<String> {
+                let dids = dids.as_array().into_iter().flatten();
+                dids.filter_map(did_of)
+                    .filter_map(|did| did.strip_prefix("did:key:").map(str::to_string))
+                    .filter(|nid| *nid != me)
+                    .collect()
+            };
+            let delegates = others(&identity["delegates"]);
+            if delegates.is_empty() {
+                others(&identity["visibility"]["allow"])
+            } else {
+                delegates
+            }
+        } else {
+            self.read("rad", &["config", "get", "preferredSeeds"])?
+                .lines()
+                .filter_map(|seed| seed.split('@').next())
+                .map(str::to_string)
+                .filter(|nid| *nid != me)
+                .collect()
+        };
+        let status = self.read("rad", &["sync", "-v", "status"])?;
+        // A row is the node, its alias where one is known, then its mark: the
+        // last mark there is, since an alias can be one.
+        let holds = |home: &String| {
+            status.lines().any(|line| {
+                let mut words = line.split_whitespace();
+                let row = words.any(|word| word == home);
+                let mark = words.rfind(|word| ["✓", "✗", "!", "•"].contains(word));
+                row && mark == Some("✓")
+            })
+        };
+        Ok(if private {
+            homes.iter().any(holds)
+        } else {
+            !homes.is_empty() && homes.iter().all(holds)
+        })
     }
 
     /// The name of the repository's default branch, as its identity gives it.

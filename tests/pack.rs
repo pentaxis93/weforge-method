@@ -117,9 +117,9 @@ fn the_programs_check_runs_the_packages_tests() {
     );
 }
 
-/// A city made from the factory's template gets no order, command or check of
-/// the pin's: the program stays in the programs' package for the one city
-/// that still follows the pack by its pin, and that city's own files run it.
+/// The pack ships no order, command or check of the pin's: the program stays in
+/// the programs' package for the one city that follows the pack by its pin, and
+/// that city's own files run it.
 #[test]
 fn the_pack_ships_no_pin_order_command_or_check() {
     fn files(dir: &Path, found: &mut Vec<std::path::PathBuf>) {
@@ -279,7 +279,7 @@ fn the_documents_name_every_program_the_package_installs() {
 
     let readme = fs::read_to_string(Path::new(ROOT).join("docs/reference.md")).unwrap();
     let delivery = fs::read_to_string(Path::new(ROOT).join("docs/delivery.md")).unwrap();
-    // The installed factory's check of its own profile.
+    // The check of an installed build.
     let verified: Vec<&str> = delivery
         .split_once("\n## Verification\n")
         .expect("docs/delivery.md has no Verification section")

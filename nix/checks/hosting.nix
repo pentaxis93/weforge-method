@@ -6,32 +6,28 @@
 # since it takes a virtual machine and many minutes: `nix build .#hosting-check`.
 {
   testers,
-  callPackage,
   python3,
+  runCommand,
   writeShellScript,
   module,
   factory,
 }:
 let
-  second = callPackage ./second-build.nix { inherit factory; };
+  # Another store path for the account's profile to be pointed at.
+  second = runCommand "weforge-factory-second" { } "cp -a ${factory} $out";
   port = 18372;
 
-  # Run as the city's account: a city made as the definition makes one, with a
-  # stand-in agent, and registered. No `dolt config` is run by hand. No harness
-  # is ever logged in.
-  makeCity = writeShellScript "hosting-make-city" ''
-    set -eu
-    city=$HOME/cities/alpha
-    mkdir -p "$city"
-    ln -s "$HOME/.local/state/nix/profiles/weforge-factory" "$city/factory"
-    gc init --from "$city/factory/template/claude" \
-      --skip-provider-readiness --no-start "$city" </dev/null
-    mkdir -p "$city/agents/standin"
-    printf 'scope = "city"\nprovider = "standin"\n' > "$city/agents/standin/agent.toml"
-    echo 'Stand by.' > "$city/agents/standin/prompt.template.md"
-    # Kept running by the supervisor, so that its process shows, after a stop
-    # or a boot, that the city was taken up again.
-    cat >> "$city/overrides.toml" <<'TOML'
+  # A city that imports the factory's packs by its `factory` link, with a
+  # stand-in agent that the supervisor keeps running, so that its process shows,
+  # after a stop or a boot, that the city was taken up again.
+  cityFiles = runCommand "hosting-city" { } ''
+    mkdir -p $out/agents/standin
+    cat > $out/city.toml <<'TOML'
+    [workspace]
+    provider = "claude"
+
+    [providers.claude]
+    base = "builtin:claude"
 
     [providers.standin]
     command = "sh"
@@ -44,6 +40,24 @@ let
     template = "standin"
     mode = "always"
     TOML
+    {
+      printf '[pack]\nname = "city"\nschema = 2\n'
+      for pack in core bd gc:gascity superpowers weforge-method weforge-superpowers; do
+        printf '[imports.%s]\nsource = "./factory/packs/%s"\n' "''${pack%:*}" "''${pack#*:}"
+      done
+    } > $out/pack.toml
+    printf 'scope = "city"\nprovider = "standin"\n' > $out/agents/standin/agent.toml
+    echo 'Stand by.' > $out/agents/standin/prompt.template.md
+  '';
+
+  # Run as the city's account: the city is made and registered. No `dolt config`
+  # is run by hand. No harness is ever logged in.
+  makeCity = writeShellScript "hosting-make-city" ''
+    set -eu
+    city=$HOME/cities/alpha
+    mkdir -p "$city"
+    ln -s "$HOME/.local/state/nix/profiles/weforge-factory" "$city/factory"
+    gc init --from ${cityFiles} --skip-provider-readiness --no-start "$city" </dev/null
     gc register "$city" </dev/null
   '';
 in

@@ -23,7 +23,8 @@ wait    <scope>  <bead ID>  <status>  <age>  <slug or ->  <class>
 
 - A **letter** is an open mail that is unread and addressed to no address an
   open session can receive at: its ID, its alias, an earlier alias or its
-  runtime name. Mail to `human` is a person's and is never listed.
+  runtime name. Mail to `human` is a person's and is never listed, nor is a
+  session's own note of its compaction, the empty `context cycle` mail.
   `now <alias>` says that an open session holds the alias a closed recipient
   had, so that you can send the letter on. Read a letter with `gc mail read
   <mail ID>`, send on what still matters to whoever holds that work now, and

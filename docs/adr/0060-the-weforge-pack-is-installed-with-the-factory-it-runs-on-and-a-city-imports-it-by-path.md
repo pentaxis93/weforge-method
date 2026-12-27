@@ -10,6 +10,9 @@ Amends ADR [19](0019-the-weforge-pack-is-the-method-in-the-city.md).
 
 It carries out, for this repository, weforge-commons (`rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`), its ADR 0025.
 
+Amended 2026-12-27 by [ADR 71](0071-the-factory-has-no-installer-and-no-city-template.md): the factory holds no city template and no defaults,
+and nothing switches its profile at a command of the factory's.
+
 ## Context
 
 [ADR 0019](0019-the-weforge-pack-is-the-method-in-the-city.md) delivered the

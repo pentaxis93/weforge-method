@@ -14,9 +14,8 @@ carry that work from one session to the next.
 The factory is built on Gas City, which runs coding agents and coordinates
 their work across Git repositories. It has one definition, the Nix flake in
 this repository: Gas City, its tools and the coding agents at exact versions,
-our packs and their programs, and the template from which a city is made. We
-run it in one place today, our own, which still takes the packs the older way.
-You can build it yourself by [the steps below](#install-the-factory).
+and our packs and their programs. We run it in one place, our own city, which
+takes the packs by a pin and the programs with its machine's configuration.
 
 The install script at `weforge.build/install.sh` installs the
 [WeForge Hub](https://weforge.build/nodes/seed.weforge.build/rad:zyT4ocmuv2yx1aT2B9CQVwtVoFzr)'s
@@ -51,10 +50,8 @@ the change and opens a patch on Radicle. In our city, where merging is
 turned on, the agent merges the patch once the project's checks pass.
 
 After the merge, a person or agent follows the project's delivery procedure.
-This repository's [delivery procedure](docs/delivery.md) upgrades an installed
-factory at its owner's command: the new revision is built, checked in a scratch
-copy of each city, and switched to when no build is in flight. Our own city
-takes an older route, through the host it runs on.
+This repository's [delivery procedure](docs/delivery.md) brings the programs to
+the machine our city runs on, and the city's pin of the pack follows them.
 
 In one [nine-task build](docs/evidence/2026-12-liaison-discipline.md),
 the first review caught a bug that reset the displayed waiting time on an
@@ -104,119 +101,17 @@ and implementation. The [Superpowers integration](methodologies/superpowers/READ
 connects its workflow to the WeForge pack, which carries the change through
 merge and delivery.
 
-Gas City's `gc doctor` runs the packs' checks of a city. Three of them warn
-about what a city holds that an update of the factory cannot reach:
-
-- `weforge-method:factory-remainder` names each line the city copied from the
-  factory's template that now differs from it, or a missing link to the
-  installed factory.
-- `weforge-method:template-names` names each template the city and its own
-  packs define that nothing calls, such as a misspelt one.
-- `weforge-method:feature-type` names each bead of type `feature`; a feature's
-  record is an epic.
-
-The flake's account check gives an account of a virtual machine on x86-64 Linux
-the factory, makes a city from each copy of the template, Claude's and Codex's,
-and checks both. It delivers no feature, and we have run none end to end on
-Codex alone. No other system has been tried.
-
-## Install the factory
-
-These steps are for whoever builds the definition themselves. A client's city
-is declared through the flake's machine module instead,
-`nixosModules.default`: its `weforge.factory.city` declares the machine's one
-city, makes its account and gives it the factory, while
-`weforge.factory.accounts` gives the factory to accounts a machine already has
-(a machine sets one of the two, and the city itself is still made in its account,
-as [Make a city](#make-a-city) says;
-[ADR 0057](docs/adr/0057-the-machine-module-declares-a-machine-s-one-city-and-writes-in-its-account-only-what-is-absent.md);
-weforge-commons' ADRs 45, 47 and 57 say what hosting is for).
-
-You need x86-64 Linux with systemd, Nix with flakes turned on, and a git
-identity.
-
-1. Build the factory at a revision you choose, and install it as a profile of
-   its own. `<the factory's address>` is a flake reference to this repository.
-   The first build compiles Gas City and the programs.
-
-   ```sh
-   factory=$(nix build --no-link --print-out-paths '<the factory's address>?rev=<commit>#factory')
-   profile=$HOME/.local/state/nix/profiles/weforge-factory
-   mkdir -p "$(dirname "$profile")"
-   [ -e "$profile" ] || [ -L "$profile" ] || nix-env --profile "$profile" --set "$factory"
-   ```
-
-   These steps are for a first install. They leave a profile that is already
-   there as it is, since an installed factory is moved by the
-   [upgrade](#upgrade) alone.
-
-2. Link the supervisor's unit, enable it, start it, and let it run while you
-   are logged out.
-
-   ```sh
-   units=$HOME/.config/systemd/user
-   mkdir -p "$units/default.target.wants"
-   ln -s "$HOME/.local/state/nix/profiles/weforge-factory/share/systemd/user/weforge-factory.service" "$units/"
-   ln -s "$units/weforge-factory.service" "$units/default.target.wants/"
-   systemctl --user daemon-reload
-   systemctl --user start weforge-factory.service
-   loginctl enable-linger
-   ```
-
-   These two links are the ones the machine module makes. Both lead through the
-   profile, so an upgrade moves the unit with everything else; `systemctl --user
-   enable` would record one generation's path, which a later upgrade removes.
-
-3. Put the factory's commands on your shell's `PATH`, in your login shell's
-   startup file, and log in again.
-
-   ```sh
-   export PATH="$HOME/.local/state/nix/profiles/weforge-factory/bin:$PATH"
-   ```
-
-### Make a city
-
-Sign your coding agent in, `claude` with `/login` or `codex login`. Then give
-Dolt your identity, make the city's directory with its link to the installed
-factory, and copy the template into it with Gas City's own command, from
-`template/claude` or `template/codex`:
-
-```sh
-dolt config --global --add user.name "$(git config user.name)"
-dolt config --global --add user.email "$(git config user.email)"
-mkdir ~/my-city
-ln -s ~/.local/state/nix/profiles/weforge-factory ~/my-city/factory
-gc init --from ~/my-city/factory/template/claude ~/my-city
-```
-
-On Codex, also trust the city's directories in your own Codex configuration,
-as Codex asks when you first run it in one. It is your act, like a login, and
-the factory never writes it.
-
-Then add your projects and talk to the city through its liaison:
-
-```sh
-cd ~/my-city
-gc rig add /path/to/your/project
-gc session attach liaison
-```
-
-A project names its forge in its committed `.weforge/config.toml`, and is on
-Radicle where it names none. For Radicle you need an identity and a node of
-your own; for GitHub, see [Working on GitHub](#working-on-github).
+We have run no feature end to end on Codex alone, and have tried no system but
+x86-64 Linux.
 
 ### What it does without you
 
-A city made from the template merges nothing, publishes no issue store and
-takes no decision from your silence. Its work still reaches each project's
-forge: it pushes branches and opens proposals there, for you to merge. To
-change the three settings below, or to connect the factory to your phone, copy
-the example of the settings file and uncomment the lines you want:
-
-```sh
-cd ~/my-city
-cp --no-preserve=mode factory/weforge.example.toml weforge.toml
-```
+A city merges nothing, publishes no issue store and takes no decision from your
+silence. Its work still reaches each project's forge: it pushes branches and
+opens proposals there, for you to merge. To change the three settings below, or
+to connect the factory to your phone, copy
+[the example of the settings file](factory/weforge.example.toml) to
+`weforge.toml` at the city's root and uncomment the lines you want.
 
 | Line under `[autonomy]` | With it | Without it, the default |
 | --- | --- | --- |
@@ -226,13 +121,27 @@ cp --no-preserve=mode factory/weforge.example.toml weforge.toml
 
 Publishing a store publishes every bead and comment in it, where others can
 copy it. `gc weforge-method autonomy` prints each setting and its state. Only
-this file turns one on, and an upgrade never does.
+this file turns one on, and no new version of the factory does.
 
 Each line holds every path the factory's programs have to that act. It does not
 hold a session that runs a forge's tools itself, since the factory works with
 your keys: if you want a branch unwritable, protect it on the forge.
 
-### Usage metrics
+A project names its forge in its committed `.weforge/config.toml`, and is on
+Radicle where it names none. For Radicle you need an identity and a node of
+your own; for GitHub, see [Working on GitHub](#working-on-github).
+
+## A machine that declares a city
+
+The flake's `factory` package is one Nix profile of an account, holding the
+tools, the packs and the programs, and `nixosModules.default` gives it to a
+machine's accounts. Its `weforge.factory.city` declares the machine's one city,
+makes its account and gives it the factory; `weforge.factory.accounts` gives the
+factory to accounts a machine already has (a machine sets one of the two;
+[ADR 0057](docs/adr/0057-the-machine-module-declares-a-machine-s-one-city-and-writes-in-its-account-only-what-is-absent.md);
+weforge-commons' ADR 58: WeForge is its operator's one private city and hosts no
+factory for anyone else). The city itself is made in that account, and this
+repository holds no steps or template for making one.
 
 The factory's `gc` and its supervisor set `GC_DISABLE_USAGE_METRICS=1`,
 `DO_NOT_TRACK=1` and `DOLT_DISABLE_EVENT_FLUSH=1` where you have not set them,
@@ -244,25 +153,12 @@ to anything at all, and `gc` sets it for everything it starts. The `bd` and
 Dolt you run from your own shell are not covered: set `DO_NOT_TRACK=1` and
 `DOLT_DISABLE_EVENT_FLUSH=1` there if you want them quiet.
 
-### Upgrade
-
-Nothing upgrades the factory but its owner's command, run in a city:
-
-```sh
-gc weforge-method upgrade '<the factory's address>?rev=<commit>'
-gc weforge-method upgrade --rollback
-```
-
-It builds and checks the revision before it switches, waits while a build is in
-flight, and keeps the previous generation to roll back to.
-[Delivery](docs/delivery.md#upgrade) says what it does at each step.
-
 ## Stopping a city
 
-The installed factory's supervisor is the user unit `weforge-factory.service`.
+On such a machine the supervisor is the user unit `weforge-factory.service`.
 Stopping that unit leaves the city's sessions, stores, and tmux server running,
-so that an upgrade does not end work in flight. To stop everything of a city's,
-run this as the city's account:
+so that restarting the supervisor does not end work in flight. To stop everything
+of a city's, run this as the city's account:
 
 ```sh
 ~/.local/state/nix/profiles/weforge-factory/libexec/weforge-factory-stop
@@ -274,10 +170,8 @@ else: where a program of the account's still works in a city or a rig, it
 names it and exits with an error. To start everything again, run
 `systemctl --user start weforge-factory.service`.
 
-To uninstall, stop everything, then remove what the installed factory's
-`share/weforge-factory/manifest.toml` marks for removal by `uninstall`. It
-lists everything an install places outside the Nix store. The cities you made
-are yours and are not listed.
+[`factory/manifest.toml`](factory/manifest.toml) lists everything the factory
+places in an account outside the Nix store, and what removes each.
 
 ## A person's own pack
 
@@ -315,12 +209,12 @@ stays owed (`gc weforge-method strategy --help`).
 
 ### Make one and enable it
 
-1. As the account your city runs as, from the city's directory, copy the
-   example, a charter of one line and a strategy tool that is one Markdown file,
-   to a directory of your own that does not yet exist:
+1. As the account your city runs as, from a checkout of this repository, copy
+   the example, a charter of one line and a strategy tool that is one Markdown
+   file, to a directory of your own that does not yet exist:
 
    ```sh
-   cp -rL --no-preserve=mode factory/packs/weforge-method/assets/own-pack "$HOME/my-pack"
+   cp -r assets/own-pack "$HOME/my-pack"
    realpath "$HOME/my-pack"
    ```
 
@@ -340,8 +234,8 @@ stays owed (`gc weforge-method strategy --help`).
 
 4. Run `gc doctor`.
 
-The import is yours: no upgrade rewrites it, and removing it turns the pack
-off. The Mayor reads it, and every later change to the pack, at its next start.
+The import is yours: no new version of the factory rewrites it, and removing it
+turns the pack off. The Mayor reads it, and every later change to the pack, at its next start.
 It begins the record of what your tool has been served with
 `gc weforge-method strategy start`.
 
@@ -373,14 +267,15 @@ meaning, a new strategy hook is a minor version, and renaming or removing a
 name is a major version
 ([ADR 0028](docs/adr/0028-a-person-s-own-pack-is-served-at-named-templates-and-strategy-hooks-and-the-factory-interprets-none-of-it.md)).
 Anything else your pack carries, such as agents, formulas or orders, is yours
-to keep working across upgrades.
+to keep working as the factory moves.
 
 ## Planned
 
 We have yet to cut a release. We plan to move the `weforge` command into this
 repository and, in a separate change, rename the repository to `weforge`. The
-[design of the factory's definition](docs/superpowers/specs/2026-11-13-factory-definition-design.md)
-gives the reasons behind the factory's defaults, and we keep a
+design of the factory's definition, at commit `166727d2` in
+`docs/superpowers/specs/2026-11-13-factory-definition-design.md`, gives its
+reasons, and we keep a
 [record of the versions we build together](docs/evidence/2026-11-factory-definition.md).
 
 ## Next

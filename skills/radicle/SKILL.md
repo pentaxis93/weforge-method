@@ -14,6 +14,34 @@ Resolve `rad` and `git-remote-rad` from the project's toolchain and check
 `rad --version` and the relevant `--help`; the installed help is
 authoritative, and the examples here match Radicle 1.10.2.
 
+## Announce what was pushed
+
+A push is saved once the repository's home holds it: for a public repository
+every preferred seed (`rad config get preferredSeeds`), for a private one
+another delegate, or where there is none, a node it is shared with.
+`weforge-forge` announces each write it makes and answers `"announced": false`
+where the home has not confirmed it: the write stands, and the home may not yet
+hold it. After a push of your own, announce it and read what arrived:
+
+```sh
+rad sync --announce --replicas 1000 --timeout 30s   # a private repository: --replicas 1
+rad sync -v status
+```
+
+The home holds the push once its row shows `✓`. The sync's own answer does not
+say so: any `--replicas` peers satisfy it, those in sync already among them, and
+it exits 0 where the home timed out. So a public repository asks for more peers
+than there are, and a private one for one, where asking for all would wait out a
+peer that does not carry it. Without the `✓`, say that the work is not on its
+home yet, and announce again. Where that answers `Nothing to announce`, it has
+sent nothing: read the status again later.
+
+Announcing tells only the peers the node is already connected to. A sync that
+fetches can connect to public seeds from the node's routing table. On a node
+whose policy keeps it out of sessions with public peers, use announcement-only
+sync for these steps. On other nodes, follow the city's peer policy for
+fetching.
+
 ## Inspect the repository
 
 Inspect `rad self`, `rad inspect --identity`, `git remote -v`,

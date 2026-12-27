@@ -61,6 +61,14 @@ fn reshape_keeps_a_methodologys_committed_artifacts() {
     assert!(text.contains(required), "reshape must say: {required}");
 }
 
+#[test]
+fn radicle_announces_a_push_and_reads_what_arrived() {
+    let text = squashed(&skill("radicle"));
+    for command in ["rad sync --announce", "rad sync -v status"] {
+        assert!(text.contains(command), "radicle must give {command}");
+    }
+}
+
 /// Every `rad sync` command the pack's text gives, with the file it is in. A
 /// line ending in a backslash runs on to the next, whitespace is collapsed, and
 /// a command ends at its code span, quote, shell comment or separator.
@@ -103,7 +111,7 @@ fn the_pack_examples_are_safe_on_announcement_only_nodes() {
     }
     for (file, command) in found {
         let words: Vec<&str> = command.split_whitespace().collect();
-        let reads = words.get(2) == Some(&"status");
+        let reads = words.contains(&"status");
         let announces = words.contains(&"--announce") || words.contains(&"-a");
         let fetches = words.contains(&"--fetch") || words.contains(&"-f");
         assert!(

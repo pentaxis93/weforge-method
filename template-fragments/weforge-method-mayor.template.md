@@ -269,7 +269,7 @@ first and is never given up; the operator's sessions, the liaison among them,
 come second; the city's convoy work and its hands come last. When that provider
 would be used up before its reset, convoy work and hands yield first: a build by
 an assignment to another provider, proved as above where its pair needs it, and
-a hand, whose provider the table sets, by waiting. When it is used up, start no
+a hand, which no assignment moves, by waiting. When it is used up, start no
 new work on it until the reset, and say so in Room.
 
 The brainstorm's gate is yours. Every brainstorm opens through you. Open one
@@ -613,7 +613,7 @@ line is a provider's releases of one family, so a newer release keeps its line's
 proofs. A proof covers the kind's roles that the formula routes to and holds in
 every rig. A proof recorded for `janitor` is read as upkeep's. `route show` lists each kind
 with its tier, each provider's model at that tier and its standing, so read a
-pair's standing there; it gates `route assign`, which chooses only among proven
+pair's standing there; it gates `route assign`, which installs only proven
 pairs.
 A pair is proven by a closed city-scope `route-proof` task naming it, closed on
 a merge with `weforge.capacity.proof.result=proved`: the pair at its effort in

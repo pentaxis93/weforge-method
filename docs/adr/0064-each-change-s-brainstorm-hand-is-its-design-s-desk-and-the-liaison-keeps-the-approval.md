@@ -74,9 +74,9 @@ The design is the change `design-desk`, whose spec is
   or a trade-off is real.** The method first said so, and a design could then
   wait for them over an internal matter of building. The liaison settled on
   2026-12-27, from the operator's decisions of 2026-11-20 and 2026-12-27 and
-  open to their correction, that the design answers such a question: they
-  decide principle, architecture and design, not detailed technical matters,
-  and their time is scarcer than the tokens.
+  open to their correction, that neither makes a question theirs by itself:
+  they decide principle, architecture and design, not detailed technical
+  matters, and their time is scarcer than the tokens.
 - **A standing desk session.** It is more machinery to keep, where the city
   already runs each brainstorm in a hand.
 - **A review run in the foreground of the hand's turn.** A review takes longer

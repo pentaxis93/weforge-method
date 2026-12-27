@@ -173,7 +173,7 @@ each pair it chooses
 ([ADR 0027](0027-a-route-s-proof-belongs-to-a-pair-and-is-kept-standing.md)).
 The tool keeps `routes.json` and renders `routes.toml`, the fragment the city
 includes, outside git beside the readings. A writer replaces the fragment
-whole by rename, with every agent's default beneath the assignments and
+whole by rename, with the agents' defaults beneath the assignments and
 proofs. A reader uses the saved state without regenerating the fragment, since
 a read must leave even overrides made outside the tool intact. The city cannot
 load without the fragment, so writers never remove it. They lock the route state
@@ -188,7 +188,7 @@ Assign chooses, at each sling, the providers a build's implementing and
 reviewing run on. A running build is never stopped to save an allowance. The
 Mayor's own provider's points have an order: the Mayor's running first, the
 operator's sessions next, and convoy work and hands last. The latter yield
-first: a hand, whose provider the table sets, by waiting, and a build by
+first: a hand, which no assignment moves, by waiting, and a build by
 assignment to another provider. Where the pair there is unproven or
 due a smoke test, the next smallest ready part is its proving run, and only
 what cannot go with that run waits: having the work wait for a proof was set
@@ -213,9 +213,8 @@ reset and not earlier, and an account's paid credits are never spent.
 
 The `models-current` doctor check warns when a provider offers a newer model
 in a family, the resolved configuration names a model outside the table, or
-the locally cached model list is stale. It changes nothing itself. A newer
-release of a proven line keeps its proof once the table names it, while a new
-line is an unproven pair
+the locally cached model list is stale. It changes nothing itself: a new
+release or line enters by the table
 ([ADR 0070](0070-a-model-line-takes-its-newest-release-and-keeps-its-proof.md)).
 
 ## Consequences

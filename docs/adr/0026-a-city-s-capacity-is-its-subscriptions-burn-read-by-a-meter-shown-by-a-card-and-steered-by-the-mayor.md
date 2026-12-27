@@ -10,10 +10,6 @@ Amended 2026-12-22 by [ADR 0052](0052-which-model-does-a-kind-of-work-is-a-city-
 
 Amended 2026-12-22 by [ADR 0055](0055-ready-means-startable-and-no-open-change-is-passed-over.md): the hold is no longer a lever, since a piece that should wait records what it waits for, and the card opens with the work that can start.
 
-Amended 2026-12-24: an allowance is a stock to spend until its reset, so the card says what is left and measures no pace.
-
-Amended 2026-12-25: the city still aims to have each subscription at about 100 percent used at its reset, as a target the Mayor steers toward and not a rule, with no steady speed asked.
-
 Amended 2026-12-25: the older `[groups]` table shape, its retired `gated` key, the card's `routes` array, and `route set` are removed; every table holds `[policy]` and `[kinds.*]`.
 
 Amended 2026-12-25: no second city is stood up beside WeForge's own (weforge-commons `rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`, its ADR 0057), so no hosted city draws on that city's card.
@@ -45,21 +41,12 @@ puts it to, and the card shows it under that meter as a share of its own cap,
 with its purpose and reset. The containing meter says what the allowance has
 left.
 
-The card first measured each meter against a straight line to its reset, with a
-target, a band above and below it, and a word for each side. A meter under the
-line read as having room and one over it as having none, whatever was left. So
-reviews were moved off a fuller account onto an emptier one, which ran dry the
-same night, and an account with plenty left was held back. The operator asks no
-steady speed of an allowance (2026-12-24): work goes where there is room, no
-account runs dry while another that could do the work has some, and none of it
-hangs on somebody reading a card. So the line, its bands and its words are gone,
-and a program answers which provider has room.
-
-The target went out with them, though the operator never ended it, and the next
-day an account sat nearly unused with days left while nothing in the text
-called that a matter to act on. So the text names the target again (2026-12-25)
-and no program does: the card already forecasts what would be left unused at a
-reset, which is the distance to the target.
+A straight line from each meter to its reset, with bands around it and a word
+for each side, was rejected. A meter over the line read as having no room
+whatever was left, so reviews moved onto an account that ran dry the same night
+while one with plenty left was held back. The aim is therefore stated in text,
+and no program holds an allowance to it: the card already forecasts what would
+be left unused at a reset.
 
 The card first showed each meter's newest reading in the meter's record, which
 the meter takes hourly, and marked one old only after the table's freshness
@@ -89,9 +76,11 @@ commands read one city table, `capacity.toml`, tracked in that city's
 repository. The table names the freshness, providers and
 readers, the Mayor's provider and a brainstorm's cost, and declares each
 meter that is part of another's capacity, with its use.
-Capacity classes name each provider's models. Groups name the roles that
-move together, their class ranges, effort per provider, default, proving
-formula and standing alternatives. These are city settings, not pack constants.
+Its classes of model are the tiers, and each kind of work names its tier and
+why, the roles that take it and the formula its proofs run through, and may be
+tied to one provider
+([ADR 0052](0052-which-model-does-a-kind-of-work-is-a-city-s-table-resolved-by-one-program-and-refused-at-the-harness-s-doors.md)).
+These are city settings, not pack constants.
 
 The city-scoped `capacity-meter` order runs `weforge-capacity meter` regularly,
 with no work gate. Each provider has a reader. `claude-oauth-usage` reads the
@@ -178,37 +167,45 @@ told, as any meter's is: the budget of the city's runs there is the Mayor's,
 and it is read against that meter. Naming its models in the classes is what
 would make it a route.
 
-`gc weforge-method route` shows, sets and proves group or role routes within
-the table's ranges. A normal swap needs a standing proof for the pair
+`gc weforge-method route` shows the city's routes, assigns the providers of a
+build or of upkeep, and proves pairs. An assignment needs a standing proof for
+each pair it chooses
 ([ADR 0027](0027-a-route-s-proof-belongs-to-a-pair-and-is-kept-standing.md)).
 The tool keeps `routes.json` and renders `routes.toml`, the fragment the city
 includes, outside git beside the readings. A writer replaces the fragment
-whole by rename, with every role's default beneath the overrides. A reader
-uses the saved state without regenerating the fragment, since a read must
-leave even overrides made outside the tool intact. The city cannot load
-without the fragment, so writers never remove it. They lock the route state
-through their reload so concurrent swaps cannot lose each other's work.
+whole by rename, with the agents' defaults beneath the assignments and
+proofs. A reader uses the saved state without regenerating the fragment, since
+a read must leave even overrides made outside the tool intact. The city cannot
+load without the fragment, so writers never remove it. They lock the route state
+through their reload so concurrent writers cannot lose each other's work.
 The tool calls `gc reload --soft` to preserve running sessions, warns when
 configuration drift could not be accepted and sessions may drain, and records
-the swap and reason on the city's capacity bead. A failed reload leaves the
-written routes in place for recovery.
+a part's assignment on the part, with the reason for a provider named or a
+tier moved. A failed reload leaves the written routes in place for recovery.
 
-The Mayor has three levers. Lift starts a queued line's plan or slings its
-build. Hold or push waits at a part's close or slings its successor. Swap
-moves a group to another provider with room, using the route tool. A running
-build is never stopped to save an allowance; a hold takes effect at a part's close. The
+The Mayor has two levers. Lift starts a queued line's plan or slings its build.
+Assign chooses, at each sling, the providers a build's implementing and
+reviewing run on. A running build is never stopped to save an allowance. The
 Mayor's own provider's points have an order: the Mayor's running first, the
 operator's sessions next, and convoy work and hands last. The latter yield
-first by swapping where a proven route exists, or waiting where none does.
-The Mayor opens a brainstorm when its provider has the table's brainstorm cost
-left, and looks more closely first when that account would be used up before its
-reset or the meter within it for design is near its cap. It starts no new work
-on its own provider once that is used up.
+first: a hand, which no assignment moves, by waiting, and a build by
+assignment to another provider. Where the pair there is unproven or
+due a smoke test, the next smallest ready part is its proving run, and only
+what cannot go with that run waits: having the work wait for a proof was set
+aside on 2026-12-27, since waiting proves nothing and the pair would still be
+unproven at the next shortage. The Mayor opens a brainstorm when its provider
+has the table's brainstorm cost left, and looks more closely first when that
+account would be used up before its reset or the meter within it for design is
+near its cap. It starts no new work on its own provider once that is used up.
 
-The city aims to have each subscription at about 100 percent used at its reset,
-since using the tokens is what the city is for and an allowance unused then is
-lost. It is a target the Mayor steers toward with judgement, not a rule or a
-gate, and no steady speed is asked. The Mayor steers by which ready work goes
+The city aims to leave nothing of a subscription at its reset, spent on the most
+valuable work, since using the tokens is what the city is for, an allowance
+unused then is lost and one that runs out early stops the work that needs it. A
+pool is therefore spent at about what is left divided by the time left, worked
+out again as things change. Ahead of that, only the most important work is
+taken, closing first; behind it, more is opened; between pools, a piece goes to
+the one with the most left for its time. It is a target the Mayor steers toward
+with judgement, not a rule or a gate. The Mayor steers by which ready work goes
 first and which provider it runs on, never by holding or stopping work, and room
 is a reason to start ready work, never to invent work. The margin kept below the
 target is the Mayor's: running to zero is acceptable in the last night before a
@@ -216,17 +213,17 @@ reset and not earlier, and an account's paid credits are never spent.
 
 The `models-current` doctor check warns when a provider offers a newer model
 in a family, the resolved configuration names a model outside the table, or
-the locally cached model list is stale. A table change that introduces a
-model is a route act under ADR 0027, not an automatic upgrade.
+the locally cached model list is stale. It changes nothing itself: a new
+release or line enters by the table
+([ADR 0070](0070-a-model-line-takes-its-newest-release-and-keeps-its-proof.md)).
 
 ## Consequences
 
 The Mayor can choose work from each meter's burn, read when the card runs and
-dated where it cannot be, and from progress, without a second
-controller or a patch to city configuration for each swap. A hold or swap
-reason names the meter and whether it has room, never its figures, because the
-store is public. The card's facts do not themselves decide how hard the city
-runs.
+dated where it cannot be, and from progress, without a second controller or a
+patch to city configuration for each choice. An assignment's reason names the
+meter and whether it has room, never its figures, because the store is public.
+The card's facts do not themselves decide how hard the city runs.
 
 The city must supply its table and include an already rendered routes
 fragment. The readings and routes directory must survive pack pin moves.

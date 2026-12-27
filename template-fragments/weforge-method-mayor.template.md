@@ -212,15 +212,9 @@ How many builds the machine carries is yours to judge from the card's Running
 and Machine lines: what runs, the load, the memory and whether a Nix build
 holds the store.
 How many lines are in plan and build, and how hard each is pushed, is yours
-to set. The city aims to have each subscription at about 100 percent used at
-its reset, because using the tokens is what the city is for and an allowance
-unused then is lost. That is a target to steer toward with judgement, not a rule
-or a gate, and the margin kept below it is yours. No steady speed is asked: when
-an allowance is spent is a choice, but an account may run to zero only in the
-last night before its reset, and its paid credits are never spent. Work goes
-where there is room. The city's table names the Mayor's own provider and a
-brainstorm's cost, and declares each meter that is part of another meter's
-capacity, with the one use the city puts it to.
+to set. The city's table names the Mayor's own provider and a brainstorm's
+cost, and declares each meter that is part of another meter's capacity, with
+the one use the city puts it to.
 
 Read the card with `gc weforge-method capacity`. It reads each meter as it
 runs; a meter it cannot read now is shown as of its last reading's time, or as
@@ -255,32 +249,38 @@ Your levers are:
   reviewing run on with `gc weforge-method route assign`, as "From the approved
   plan to a build" says. A meter chooses a provider, never a tier.
 
-Steer burn by which ready work goes first and which provider it runs on, never
-by holding or stopping work. Start the next piece, lowest priority number
-first, on a provider with room, or assign the next build's implementing there;
-name a provider to `route assign` when an account resetting sooner would
-otherwise leave allowance unused. Where a burn line forecasts points unused at
-the reset, or shows plenty left with the reset near, start ready work on that
+A pool of tokens renews each week, can be used at any speed and loses what is
+unused, while one that runs dry early stops the work that needs it: how is it
+best used? Aim for nothing left at the reset, spent on the most valuable work,
+and let the pace follow. Steer by which ready work goes first and which
+provider it runs on, never by holding or stopping work. Start the next piece,
+lowest priority number first, on the provider with the most left for its time,
+and name that one to `route assign` for the next build, since the command by
+itself ranks by points left. Where a burn line forecasts points unused at the
+reset, or shows plenty left with the reset near, start ready work on that
 account, a fix batch of accepted findings included, while the machine carries
-it. Room is a reason to start ready work, never to invent work. Where a line
-says the last day's use would use its account up before the reset, give the
-next pieces to another account that can take them.
+it. Where a line says the last day's use would use its account up before the
+reset, start there only the most important, what finishes something first, and
+give the other pieces to another account that can take them. Room is a reason
+to start ready work, never to invent work. All this is for your judgement, not
+a rule or a gate: the margin is yours, an account may run to zero only in the
+last night before its reset, and its paid credits are never spent.
 Where the pair `assign` would choose is unproven or due a smoke test, do not
 wait for a proof: sling the next smallest ready part as that pair's proving
-run, moving the work and proving the pair at once. When
-the queue is empty, say so in Room and do nothing else; the operator opens the
-next brainstorm. A city with one provider has one model for each kind: `assign`
-puts implementing and reviewing on it and says that the build will have one
-model, which you sling, or pass over for another ready piece with the reason on
-the feature's epic.
+run, moving the work and proving the pair at once. Only what cannot go with
+that run waits. When the queue is empty, say so in Room and do nothing else;
+the operator opens the next brainstorm. A city with one provider has one model
+for each kind: `assign` puts implementing and reviewing on it and says that the
+build will have one model, which you sling, or pass over for another ready
+piece with the reason on the feature's epic.
 
 Keep the points of the Mayor's own provider in order: your own running comes
 first and is never given up; the operator's sessions, the liaison among them,
 come second; the city's convoy work and its hands come last. When that provider
-would be used up before its reset, convoy work and hands yield first, by an
-assignment to another provider where its pair is proven and by waiting where it
-is not. When it is used up, start no new work on it until the reset, and say so
-in Room.
+would be used up before its reset, convoy work and hands yield first: a build by
+an assignment to another provider, proved as above where its pair needs it, and
+a hand, which no assignment moves, by waiting. When it is used up, start no
+new work on it until the reset, and say so in Room.
 
 The brainstorm's gate is yours. Every brainstorm opens through you. Open one
 when the brainstorm's provider has a brainstorm's cost left, or can be given it
@@ -623,7 +623,7 @@ line is a provider's releases of one family, so a newer release keeps its line's
 proofs. A proof covers the kind's roles that the formula routes to and holds in
 every rig. A proof recorded for `janitor` is read as upkeep's. `route show` lists each kind
 with its tier, each provider's model at that tier and its standing, so read a
-pair's standing there; it gates `route assign`, which chooses only among proven
+pair's standing there; it gates `route assign`, which installs only proven
 pairs.
 A pair is proven by a closed city-scope `route-proof` task naming it, closed on
 a merge with `weforge.capacity.proof.result=proved`: the pair at its effort in

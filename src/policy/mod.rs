@@ -185,6 +185,14 @@ pub fn hand_base(template: &str) -> &'static str {
     }
 }
 
+/// Whether an agent, by its name or qualified name, is Gas City's control
+/// dispatcher, which the policy gives no entry: Gas City keeps it alive while a
+/// control bead is open only while it names no provider
+/// (`internal/config/config.go`, `IsDeterministicControlDispatcher`).
+pub fn is_control_dispatcher(agent: &str) -> bool {
+    agent.rsplit(['/', '.']).next() == Some("control-dispatcher")
+}
+
 /// Whether a model's id names its own effort as its last part, as a Gemini
 /// slug such as `gemini-4-neon-high` does. Antigravity refuses `--effort`
 /// beside such a slug, so no effort option is written for it.

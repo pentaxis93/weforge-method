@@ -21,16 +21,14 @@ its findings and approved the spec. On a busy day a design waited behind
 unrelated items, and heavy review and triage crowded the conversation kept for
 intent.
 
-The operator decided on 2026-12-16 how a design whose principles are settled is
-made: in one derivation pass, with the operator, in an app outside the city's
-host, reviewed by a model of another family, and derived inside the city only
-in a pinch. On 2026-12-19 they moved the work to a desk of its own, so that a
-design proceeds in the background, with the operator working with that desk
-when they have a window, the liaison keeping the approval of a finished spec
-because a spec binds the city, and a question that is the operator's never
-answered by a guess. They had also decided that less is better than building
-more internal machinery: what the city already has carries the work where it
-can.
+The operator decided on 2026-12-16 that a design whose principles are settled
+is made in one derivation pass and reviewed by a model of another family. On
+2026-12-19 they moved the work to a desk of its own, so that a design proceeds
+in the background, with the operator working with that desk when they have a
+window, the liaison keeping the approval of a finished spec because a spec
+binds the city, and a question that is the operator's never answered by a
+guess. They had also decided that less is better than building more internal
+machinery: what the city already has carries the work where it can.
 
 The city already starts a hand for each change's brainstorm.
 
@@ -45,11 +43,16 @@ The design is the change `design-desk`, whose spec is
    when they have a window, and what they give there crosses as it does with a
    person's hand. The skill `weforge-method.design-desk` gives its acts, and
    `weforge-method.derivation` stays the method.
-2. **A design goes to the app whenever the operator can carry it there**, even
-   where no open question is theirs. A design that needs material that may not
-   go outside the host is derived in the city by its hand, with no packet, and
-   its questions for the operator still go to the operator. The Mayor alone
-   calls a pinch.
+2. **A design goes to the app where the operator's thinking changes its
+   result**, since their time is scarcer than the tokens: where its brief
+   already shows that it would trade away part of something they asked for,
+   settle what to trust, or settle how something will feel to use. The whole
+   design is then made in that sitting. Every other design is derived in the
+   city by its hand, with no packet, and so is one that needs material that may
+   not go outside the host. Its questions for the operator still go to the
+   operator, and such a point that appears halfway brings them that one
+   question with its background. Which questions are theirs, the method's
+   skill says. The Mayor alone calls a pinch.
 3. **A wait is recorded on the brainstorm's phase bead.** A wait on the
    operator or on the liaison is the key `weforge.wait.on`, which
    `gc weforge-method wait` writes and the sweep reads as waiting, live or not.
@@ -67,6 +70,13 @@ The design is the change `design-desk`, whose spec is
 
 ## Alternatives declined
 
+- **A question is the operator's wherever competent engineers could disagree
+  or a trade-off is real.** The method first said so, and a design could then
+  wait for them over an internal matter of building. The liaison settled on
+  2026-12-27, from the operator's decisions of 2026-11-20 and 2026-12-27 and
+  open to their correction, that neither makes a question theirs by itself:
+  they decide principle, architecture and design, not detailed technical
+  matters, and their time is scarcer than the tokens.
 - **A standing desk session.** It is more machinery to keep, where the city
   already runs each brainstorm in a hand.
 - **A review run in the foreground of the hand's turn.** A review takes longer

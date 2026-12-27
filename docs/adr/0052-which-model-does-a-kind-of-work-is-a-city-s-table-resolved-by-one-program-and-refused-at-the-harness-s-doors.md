@@ -72,8 +72,11 @@ defaults spend no premium tier until a city's owner writes that they should.
 `weforge-policy`, run as `gc weforge-method policy`, is the one place a kind
 becomes a provider, a model and its effort. It writes every agent of the
 city's configuration into the routes fragment, so that none runs on a model
-written by hand. A kind's roles take their kind's route. An agent no kind lists
-takes its launch route, and without one the research tier
+written by hand. Gas City's control dispatcher is the exception: it runs a
+program and no model, and Gas City keeps it alive while a build has open
+control beads only while it names no provider. A kind's roles take their kind's
+route. An agent no kind lists takes its launch route, and without one the
+research tier
 ([ADR 0047](0047-a-session-starts-on-its-launch-route-apart-from-the-research-floor.md)).
 A hand takes the kind its work's phase gives, or the kind named where the work
 carries no phase. For each build the route tool assigns a provider to implement

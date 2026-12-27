@@ -4,7 +4,7 @@
 
 use crate::clock::Utc;
 
-use super::readings::Reading;
+use super::readings::{Reading, VerifiedCredit};
 use super::table::{Table, provider_of};
 
 /// How far from the card's time a live reading's gauge may be and still be
@@ -58,6 +58,7 @@ pub struct CreditBurn {
     pub remaining_micros: u64,
     pub burn_24h_micros: u64,
     pub basis: String,
+    pub verified_credit: Option<VerifiedCredit>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -407,6 +408,7 @@ fn credit_row(
             remaining_micros,
             burn_24h_micros,
             basis,
+            verified_credit,
             gauge_at,
             ..
         },
@@ -434,6 +436,7 @@ fn credit_row(
         remaining_micros: *remaining_micros,
         burn_24h_micros: *burn_24h_micros,
         basis: basis.clone(),
+        verified_credit: *verified_credit,
     });
     row
 }

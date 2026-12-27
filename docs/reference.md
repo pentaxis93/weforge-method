@@ -555,10 +555,10 @@ until its harness, the harness's version, or its effort changes. The card's
 Routes lines show the same tiers, proofs and assignments, each assignment at
 the model and tier it runs at, after any move and under any open proof. `policy
 apply` writes `routes.toml`, the complete routes fragment the city includes, with an entry for every agent the
-city lists at its kind's tier and what every session of a provider is given at
-its start, reloads softly, and records what each agent runs at. The owner runs
-it after editing the table. The pin runs it after each move of
-the pack, and leads the new pack's routes in ahead of the move
+city lists, control dispatchers apart, at its kind's tier and what every session
+of a provider is given at its start, reloads softly, and records what each agent
+runs at. The owner runs it after editing the table. The pin runs it after each
+move of the pack, and leads the new pack's routes in ahead of the move
 ([ADR 0067](adr/0067-a-move-of-the-pack-leads-the-new-routes-in-ahead-of-it.md)).
 `gc weforge-method hand` takes the kind from the bead's phase or `--kind`.
 A hand working alone starts on the kind's provider. A hand working with

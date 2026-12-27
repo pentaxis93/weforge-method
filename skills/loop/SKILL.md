@@ -86,9 +86,10 @@ session that had the conversation wrote. It ends at the approved spec on the
 slug's branch in the home, with the epic's brief rewritten to match. A spec is
 approved once it has passed [the elegance gate](#the-elegance-gate), a model of
 another family than its author's has reviewed it and each finding is triaged.
-The operator approves a spec they shape; the liaison approves the spec of a
-brainstorm it carried as the operator's envoy. The brainstorm's session closes
-its phase bead with the spec's commit in the reason.
+The liaison approves a design desk's spec and the spec of a brainstorm it
+carried as the operator's envoy; the operator approves a spec they shape with a
+hand. The brainstorm's session closes its phase bead with the spec's commit in
+the reason.
 
 **Plan.** A fresh session in the home writes the plan, its parts, one for each
 repository, and each part's tasks. `gc weforge-method derive <plan> --part <n>`
@@ -136,7 +137,9 @@ down who uses the thing and what they need of it, what would be lost without
 it and what already bounds that loss, and the form you would build from
 nothing, with about how many lines it takes. Then read the code and its
 callers. What it holds beyond your form earns its place piece by piece, or
-goes; that it is planned, written or tested earns nothing.
+goes; that it is planned, written or tested earns nothing. Straightening our own
+code on the task's path, and taking out what the change made unnecessary, is part
+of the task and not unrelated work, and is held to this same measure.
 
 1. Do without the guard whose failure would cost little, the second guard
    behind one that holds, the case nobody has met, the option nobody sets, and
@@ -225,9 +228,10 @@ A session a person asks what to take lists the ready work, in one scope with
 `bd ready --exclude-type epic` or across every scope with `gc --city <city>
 ready`, proposes what it would take and why, and claims once the person agrees.
 
-File work the moment it is noticed, linked to the work that revealed it. In the
-part's scope, work of this feature is a task of the part, and other work stands
-alone:
+File work the moment it is noticed, linked to the work that revealed it. A
+tangle in our own code off a hand's path is not filed: it is one line on the
+hand's bead. In the part's scope, work of this feature is a task of the part,
+and other work stands alone:
 
 ```sh
 bd create "<title>" --parent <part> --no-inherit-labels -l <slug> --deps discovered-from:<id> -p <N>

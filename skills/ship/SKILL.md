@@ -95,8 +95,9 @@ summarizes the review and the fixes.
 ## 3. Merge
 
 Run the project's checks on the final tree, and read the final diff against the
-default branch: it holds the proposal's work and nothing else, such as a
-methodology's ignored working files.
+default branch: it holds the proposal's work, with the straightening of our own
+code on its task's path and the removal of what it made unnecessary, and nothing
+else, such as a methodology's ignored working files.
 
 Where `github-mirrors` is on `PATH`, scan for secrets before the merge the
 commit the merge will name, the reviewed head, against the default branch's

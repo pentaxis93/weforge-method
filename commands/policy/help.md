@@ -27,11 +27,11 @@ command, does not. Without either the command is refused.
 pack's default, its provider tie, roles and formula, the reason it is given,
 and the model and effort each provider offers at that tier. It then prints the
 policy's `speed` and `second`, and names each agent of the city that no kind
-lists, except the hand's, which takes its kind from its charge. An unlisted
-agent starts on its launch route (see Launch routes), on its own provider where
-it is Gas City's agent for one (see Apply), and one of a provider the table
-gives no launch route and no model at the research tier keeps that provider's
-defaults. A table without `[launch]`
+lists, except the hand's, which takes its kind from its charge, and a control
+dispatcher, which gets no entry. An unlisted agent starts on its launch route
+(see Launch routes), on its own provider where it is Gas City's agent for one
+(see Apply), and one of a provider the table gives no launch route and no model
+at the research tier keeps that provider's defaults. A table without `[launch]`
 starts it at the research tier. Where the table holds `[launch]`, `show` prints
 `launch provider <provider>`, then `launch <provider> <tier> <model> <effort>`
 for each provider's launch default and `launch <role> <provider> <tier> <model>
@@ -220,7 +220,8 @@ after editing the table, after a pack update adds or removes an agent, and when
 the program of its own pin order runs it after each move of the pack.
 It lists the city's agents, writes one entry for each, naming its provider,
 model and effort, and reloads softly: a kind's role at its kind's model and
-effort, and any other agent at its launch route (see Launch routes). The
+effort, and any other agent at its launch route (see Launch routes). A control
+dispatcher gets no entry. The
 fragment also holds what every session of a provider is given at its start:
 the provider's launch default as the model and effort of a session that names
 none, the research tier as the floor for the agents a session starts, the four

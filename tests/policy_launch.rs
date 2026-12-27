@@ -90,7 +90,7 @@ const AGENTS: [&str; 16] = [
     "claude",
     "codex",
     "antigravity",
-    "core.control-dispatcher",
+    "studio.clerk",
     "studio.scribe",
     "weforge-method.hand",
     "weforge-method.hand-codex",
@@ -200,10 +200,7 @@ fn an_agent_no_kind_lists_starts_on_the_launch_provider_whatever_the_workspace()
     let table = load(&format!("{TABLE}{LAUNCH}")).unwrap();
     for workspace in ["claude", "codex"] {
         let (fragment, text) = render(&table, workspace);
-        for (name, rig) in [
-            ("core.control-dispatcher", false),
-            ("gc.design-author", true),
-        ] {
+        for (name, rig) in [("studio.clerk", false), ("gc.design-author", true)] {
             assert_eq!(
                 route(entry(&fragment, name, rig)),
                 ["claude", "claude-opus-5-5", "high"],
@@ -304,7 +301,7 @@ fn a_table_without_launch_starts_every_session_at_the_research_tier() {
         "claude-sonnet-5-5"
     );
     assert_eq!(
-        route(entry(&fragment, "core.control-dispatcher", false)),
+        route(entry(&fragment, "studio.clerk", false)),
         ["codex", "gpt-6.1-terra", "high"],
         "{text}"
     );
@@ -544,6 +541,8 @@ fn an_agent_whose_provider_cannot_run_its_model_is_a_mismatch() {
         {"Dir": "alpha", "Name": "hand", "Provider": "hand", "OptionDefaults": {"model": "claude-opus-5-5"}},
         {"Dir": "alpha", "Name": "hand-codex", "Provider": "hand-codex", "OptionDefaults": null},
         // The workspace's provider, through the agent's own name for none.
+        {"Dir": "", "Name": "clerk", "Provider": "", "OptionDefaults": {"model": "gpt-6.2-sol"}},
+        // A control dispatcher runs no model, so none is judged for it.
         {"Dir": "", "Name": "control-dispatcher", "Provider": "", "OptionDefaults": {"model": "gpt-6.2-sol"}},
         // A model the table does not name is not judged.
         {"Dir": "", "Name": "odd", "Provider": "codex", "OptionDefaults": {"model": "some-other-model"}},
@@ -563,11 +562,7 @@ fn an_agent_whose_provider_cannot_run_its_model_is_a_mismatch() {
         named,
         [
             ("hand".to_owned(), "codex".to_owned(), "claude".to_owned()),
-            (
-                "control-dispatcher".to_owned(),
-                "claude".to_owned(),
-                "codex".to_owned()
-            ),
+            ("clerk".to_owned(), "claude".to_owned(), "codex".to_owned()),
         ]
     );
     assert!(

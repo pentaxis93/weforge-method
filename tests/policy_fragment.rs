@@ -841,6 +841,34 @@ fn apply_lists_writes_the_fragment_by_rename_and_reloads_softly() {
     );
 }
 
+/// An older program wrote the control dispatcher an entry, which had the
+/// controller end it in the middle of a build: an apply over that fragment
+/// leaves nothing of the entry, and does not report the agent as unlisted.
+#[test]
+fn apply_leaves_nothing_of_an_older_entry_for_the_control_dispatcher() {
+    let mut city = Apply::new();
+    city.stale();
+    fs::write(
+        city.routes(),
+        "[[patches.agent]]\nname = \"core.control-dispatcher\"\nprovider = \"claude\"\n",
+    )
+    .unwrap();
+    city.config(&BOTH);
+    city.listing(&[
+        ("core.control-dispatcher", "claude"),
+        ("alpha/core.control-dispatcher", "claude"),
+        ("alpha/gc.design-author", "claude"),
+    ]);
+    city.reload();
+    let output = city.run();
+    assert_eq!(output.status.code(), Some(0), "{}", text(&output));
+    let written = fs::read_to_string(city.routes()).unwrap();
+    assert!(written.contains("gc.design-author"), "{written}");
+    assert!(!written.contains("control-dispatcher"), "{written}");
+    let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
+    assert!(!stdout.contains("control-dispatcher"), "{stdout}");
+}
+
 #[test]
 fn apply_mends_a_fragment_that_names_an_agent_the_configuration_lacks() {
     let mut city = Apply::new();
@@ -1763,6 +1791,13 @@ fn gas_city_s_agent_for_a_provider_keeps_its_provider() {
         "alpha/codex",
         "alpha/antigravity",
         "alpha/gc.design-author",
+        // A control dispatcher runs a program and no model. Gas City keeps one
+        // alive while a build has open control beads only while it names no
+        // provider, so an entry for it, added for completeness, would leave
+        // builds standing with no word to anyone.
+        "core.control-dispatcher",
+        "alpha/core.control-dispatcher",
+        "alpha/ops.core.control-dispatcher",
     ]
     .map(str::to_owned)
     .to_vec();
@@ -1809,10 +1844,12 @@ fn gas_city_s_agent_for_a_provider_keeps_its_provider() {
         held(&applied, "alpha/gc.design-author"),
         is("claude", "claude-haiku-5-5", "high")
     );
+    assert!(!text.contains("control-dispatcher"), "{text}");
     assert!(
-        applied
-            .iter()
-            .all(|line| !line["agent"].as_str().unwrap().ends_with("antigravity")),
+        applied.iter().all(|line| {
+            let agent = line["agent"].as_str().unwrap();
+            !agent.ends_with("antigravity") && !agent.ends_with("control-dispatcher")
+        }),
         "{applied:?}"
     );
 }

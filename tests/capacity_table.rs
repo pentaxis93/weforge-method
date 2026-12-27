@@ -599,6 +599,7 @@ fn credit(at: Utc) -> Reading {
         remaining_micros: 40_200_000,
         burn_24h_micros: 1_200_000,
         basis: "ledger-est".into(),
+        verified_credit: None,
         gauge_at: Some(at),
     }
 }

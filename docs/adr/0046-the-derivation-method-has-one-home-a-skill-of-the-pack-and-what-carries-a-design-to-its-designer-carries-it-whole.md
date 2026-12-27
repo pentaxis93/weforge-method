@@ -8,15 +8,14 @@ Proposed
 
 ## Context
 
-Since 2026-12-16, by the operator's standing decision on how a design is
-made, a design whose principles are settled is derived in one session, with
-the operator answering only the questions that are theirs, and its spec is
-reviewed by a model of another family against the live repositories before
-the liaison approves it. The designer works in an app that cannot read the
-city's repositories, so the liaison sends it a packet: the brief, the
-sources, and the instruction to derive what can be derived and to list every
-answer that rests on no decision. In a pinch the same session runs in the
-city as a hand.
+Since 2026-12-16, by the operator's standing decision on how a design is made,
+a design whose principles are settled is derived in one session, with the
+operator answering only the questions that are theirs, and its spec is reviewed
+by a model of another family against the live repositories before the liaison
+approves it. A designer in an app cannot read the city's repositories, so it is
+sent a packet: the brief, the sources, and the instruction to derive what can
+be derived and to list every answer that rests on no decision. A designer in
+the city reads the repositories itself.
 
 The method existed only inside those packets. The liaison wrote it afresh
 into each one, so each run's designer read a different text, and what one
@@ -51,12 +50,11 @@ finds the same text. Four forms were weighed:
 ## Decision
 
 The derivation method is the skill `weforge-method.derivation`, at
-`skills/derivation/SKILL.md`, and that file is its one text. Whatever carries
-a design's context to its designer (a packet, a reader of the mirrors, a
-hand on the pinch route) carries this file whole, as committed in this
-repository, and records the commit it carried, so that a spec can be traced
-to the method its designer was given. No other text restates the
-method; a text that needs it points here.
+`skills/derivation/SKILL.md`, and that file is its one text. Whatever carries a
+design's context to its designer (a packet, a reader of the mirrors, a hand in
+the city) carries this file whole, as committed in this repository, and records
+the commit it carried, so that a spec can be traced to the method its designer
+was given. No other text restates the method; a text that needs it points here.
 
 The skill holds the whole method, for each of its parts: the readiness test
 before a design goes to derivation, the derivation itself, the spec's form,

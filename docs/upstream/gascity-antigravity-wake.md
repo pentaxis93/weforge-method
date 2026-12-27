@@ -67,8 +67,8 @@ therefore brings the wait back, and types nothing where it should not.
 In v1.5.1 `Peek` reads the pane that has the focus, while a nudge is typed into
 the agent's pane. In a session a person has split, another pane showing the same
 hint would open the gate on a draft or a running turn behind it. So on the
-release line `Peek` reads the agent's pane, as a nudge does; `main` already
-does.
+release line `Peek` reads the agent's pane, as a nudge does; `main` reads the
+pane it marked as the agent's when it started the session.
 
 Two limits remain. The footer is read before gc claims the nudge and types it,
 and not again while tmux waits its turn to type, so a line a person begins in

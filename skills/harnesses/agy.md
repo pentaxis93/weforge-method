@@ -342,8 +342,8 @@ Without the patch an idle session is never woken: gc waits for 3 seconds without
 terminal output, and an idle agy writes 15 bytes every 2.1 seconds.
 
 If nudges stop waking idle sessions after a move of agy's version, look at that
-line first (`tmux capture-pane -p`), since a new wording of the hint brings the
-wait back. `gc nudge status <session>` shows what is held, and
+line first (`tmux capture-pane -p -t <agy's pane>`), since a new wording of the
+hint brings the wait back. `gc nudge status <session>` shows what is held, and
 `gc session nudge --delivery immediate` types without asking whether the
 session is idle.
 

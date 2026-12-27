@@ -841,6 +841,34 @@ fn apply_lists_writes_the_fragment_by_rename_and_reloads_softly() {
     );
 }
 
+/// An older program wrote the control dispatcher an entry, which had the
+/// controller end it in the middle of a build: an apply over that fragment
+/// leaves nothing of the entry, and does not report the agent as unlisted.
+#[test]
+fn apply_leaves_nothing_of_an_older_entry_for_the_control_dispatcher() {
+    let mut city = Apply::new();
+    city.stale();
+    fs::write(
+        city.routes(),
+        "[[patches.agent]]\nname = \"core.control-dispatcher\"\nprovider = \"claude\"\n",
+    )
+    .unwrap();
+    city.config(&BOTH);
+    city.listing(&[
+        ("core.control-dispatcher", "claude"),
+        ("alpha/core.control-dispatcher", "claude"),
+        ("alpha/gc.design-author", "claude"),
+    ]);
+    city.reload();
+    let output = city.run();
+    assert_eq!(output.status.code(), Some(0), "{}", text(&output));
+    let written = fs::read_to_string(city.routes()).unwrap();
+    assert!(written.contains("gc.design-author"), "{written}");
+    assert!(!written.contains("control-dispatcher"), "{written}");
+    let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
+    assert!(!stdout.contains("control-dispatcher"), "{stdout}");
+}
+
 #[test]
 fn apply_mends_a_fragment_that_names_an_agent_the_configuration_lacks() {
     let mut city = Apply::new();

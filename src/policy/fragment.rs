@@ -13,8 +13,8 @@ use super::resolve::{
     Move, Resolved, Start, launch_default, launch_provider, launch_route, resolve_with,
 };
 use super::{
-    SHORT_NAMES, carries_effort, codex_policy_args, hand_base, is_hand_template, matches_role,
-    quote, tier_name,
+    SHORT_NAMES, carries_effort, codex_policy_args, hand_base, is_control_dispatcher,
+    is_hand_template, matches_role, quote, tier_name,
 };
 
 /// The pack's provider for a hand, which Gas City lists a hand's session on.
@@ -281,8 +281,9 @@ impl Patch {
 
 /// The fragment for `table`: the header, the provider sections, and one entry
 /// for each agent in `agents` (qualified names, as the live listing gives
-/// them), each at its kind's tier. A kind that cannot be resolved is an error:
-/// the fragment names no agent at a model it was not given.
+/// them) that runs a model, each at its kind's tier. A kind that cannot be
+/// resolved is an error: the fragment names no agent at a model it was not
+/// given.
 pub fn render(
     table: &Table,
     state: &State,
@@ -301,10 +302,16 @@ fn build(
     let mut text = "# weforge-policy apply writes this file; city.toml includes it.\n".to_owned();
     let mut patches = Vec::new();
     let providers = &providers.declaring(table);
+    // No entry, by any route, reaches a control dispatcher.
+    let agents: Vec<String> = agents
+        .iter()
+        .filter(|agent| !is_control_dispatcher(agent))
+        .cloned()
+        .collect();
     sections(table, providers, &mut text)?;
-    entries(table, providers, agents, &mut text, &mut patches)?;
-    assigned(table, state, providers, agents, &mut text, &mut patches)?;
-    proved(table, state, providers, agents, &mut text, &mut patches)?;
+    entries(table, providers, &agents, &mut text, &mut patches)?;
+    assigned(table, state, providers, &agents, &mut text, &mut patches)?;
+    proved(table, state, providers, &agents, &mut text, &mut patches)?;
     Ok((text, patches))
 }
 

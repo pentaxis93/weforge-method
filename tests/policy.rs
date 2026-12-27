@@ -113,7 +113,8 @@ const CODEX_HEAVYWEIGHT: &str =
 
 /// What `gc agent list --json` answers: the agents of the city's
 /// configuration, qualified by rig where a rig's.
-const AGENTS: [&str; 6] = [
+const AGENTS: [&str; 7] = [
+    "core.control-dispatcher",
     "mayor",
     "weforge-method.liaison",
     "weforge-method.hand",

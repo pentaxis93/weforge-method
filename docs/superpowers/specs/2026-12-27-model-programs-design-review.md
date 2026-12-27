@@ -1,4 +1,4 @@
-<!-- Two readings by Gemini 4 Neon (High), an independent model of another family than the design's author, run 2026-12-27 through the Antigravity CLI (agy 1.5.20). The run's own transcript shows gemini-4-neon-high for all 37 steps. Kept as returned, except that links to files on the host are reduced to their text and one store ID is withheld. Line numbers in the second reading are those of the design at 2efbdb39. -->
+<!-- Three readings by Gemini 4 Neon (High), an independent model of another family than the design's author, run 2026-12-27 through the Antigravity CLI (agy 1.5.20). The run's own transcript shows gemini-4-neon-high for all 57 steps. Kept as returned, except that links to files on the host are reduced to their text and one store ID is withheld. Line numbers in the second reading are those of the design at 2efbdb39, and in the third those of its revision, before the last answers. -->
 
 # Review: the model programs' design
 
@@ -170,3 +170,70 @@ is nearer to the form in the first reading. It changes these answers:
 | 7. A table that does not parse | It is refused, and Gas City keeps the last good lines, so the claim holds again in full. |
 | 8. The change-over | The file lies where Gas City does not watch, so the soft reload is the only one, and it is used as the finding asked. |
 | 5. Two makers | Added: no move during a build may give the review to the maker that has been implementing. |
+
+## Third reading: the revised design
+
+### Where the new form fails (Q2, most serious first)
+
+1. **Pack move with `--next` breaks newly added roles and aborted moves (spec L114–L116).**
+   - *Case:* On an aborted move, removed roles stay unrouted (and unheld) until the next refresh. Worse, if the new pack **adds** a role, `--next` cannot write it pre-move without breaking the running city (`ErrPatchTargetNotFound`, patch.go:490); when `pin` moves the checkout, Gas City's watcher reloads first, starting the new role on `[start]` (wrong maker or held account)—why lead.rs:121–166 had `transition`/`settle`/`back`.
+   - *Mend:* Run `refresh` immediately after move and on abort; either name the brief new-role window open, or keep `lead`'s union/settle/back.
+
+2. **The hold on `rig = "*"` breaks rig-scoped `for-now` and misses implicit/unlisted pool agents (spec L95, L203–L206).**
+   - *Case:* If `plan` is on Codex except `for-now --rig r1 --on claude` and Codex runs out, `suspended = true` on `rig = "*"` suspends `r1` on Claude too because `r1`'s override has `Suspended == nil` (patch.go:49). Also, implicit provider pool agents (`<rig>/claude`, `<rig>/codex`, compose.go:710) and unlisted `[start]` agents have no kind line and are never held.
+   - *Mend:* Emit per-rig lines (never `rig = "*"` with `suspended = true`) whenever a role has a rig override on another account, and suspend all non-exempt pool agents whose effective account is held.
+
+3. **Change-over rollback, Step 4→5 gap, and Step 3 hard reload (spec L377–L401).**
+   - *Case A:* Step 3 points `city.toml` at `.gc/weforge-models/in-force.toml`, but rollback (L398–L400) copies the old file there without restoring `city.toml`'s `include`; subsequent `weforge-policy apply`/`pin` writes to the old path or fails in shadow.rs:108–114.
+   - *Case B:* Step 4 writes the new header (disabling `weforge-policy admit`) while Step 5's deny rules wait for the next pack version, leaving `Agent(model:*)`, `Agent(Explore)`, and bare print runs unguarded.
+   - *Case C:* Moving the include path changes `config.Revision` (revision.go:46), firing a watch hard reload that drains sessions if any prior drift sat unloaded.
+   - *Mend:* Rollback restores `city.toml`'s `include`; ship `Agent(...)` deny rules in Step 1; confirm zero pending drift before Step 3.
+
+4. **The shadow is circular, path-fragile, and unlocked (spec L101–L106).**
+   - *Case:* Step 2 loads the candidate before rendering it; a `/tmp` shadow breaks `../` relative paths (shadow.rs:31–45); and without a lock, concurrent order + `for-now`/`pin` refreshes race on `in-force.toml`.
+   - *Mend:* Lock `.gc/weforge-models/refresh.lock`, place a unique temp shadow beside the canonical city dir, list agents with a bare provider-only file, then validate the rendered candidate.
+
+5. **Soft reload gaps (soft_reload.go:124–127, city_runtime.go:1195–1201, L1424).**
+   - *Case:* Waiting 10 minutes after an unanswered reload (L108) splits CLI starts (new file) from the controller (old config), and any watched edit triggers a **hard** reload (`manualReload == nil`) draining drifted sessions. Separately, soft reload skips open sessions absent from `desired` (soft_reload.go:124–127), so asleep `on_demand` named sessions still hit drift reset (session_reconciler.go:3627–3666).
+   - *Mend:* Retry `gc reload --soft` on busy/timeout (program.rs:702–735); leave the brief watch race and asleep-named reset open and soften L107.
+
+---
+
+### Answers to the ten findings not true of the revised text (Q1)
+
+- **Finding 8 (soft reload is the only load):** Fails on #3C and #5 above.
+- **Finding 9 (settings named by key):** L251–L258 still omit `agents.default_subagent_reasoning_effort` (mod.rs:97), `CLAUDE_CODE_DISABLE_FAST_MODE`, `CLAUDE_CODE_DISABLE_ADVISOR_TOOL` (fragment.rs:444–449), and `features.fast_mode=false` (mod.rs:102). *Mend:* Name them.
+- **Finding 10 (`models run --reason`):** L170–L171 requires `--reason` on `models run` without saying where it goes. *Mend:* State whether `run` logs it or omits `--reason`.
+- *(All other answers match the revised text.)*
+
+---
+
+### Wrong or missing under "Taken" / "Left behind" (Q3)
+
+- **Wrong under "Taken":** *"Codex says itself whether a run would be paid"* (L142, L284, L319). readers.rs:412 only checks `ordinaryUsageAllowed != false`, not whether paid credits are enabled (`WOULD BE PAID` vs `stops`). *Mend:* Verify Codex's credit switch in Part 1 alongside Claude and Gemini.
+- **Left behind unnamed:**
+  - `ANTHROPIC_DEFAULT_{OPUS,SONNET,HAIKU}_MODEL` (fragment.rs:435–442). *Mend:* Keep those three env lines in `in_force.rs`.
+  - `floor_gaps` / `mismatches` checks (fragment.rs:53–212): if `city.toml` declares `[providers.claude]`, `deepMergeProvider` silently drops `in-force.toml`'s `option_defaults` (compose.go:1328–1458). *Mend:* Keep a small post-load check verifying shadow-loaded `OptionDefaults`.
+  - `weforge-policy resolve`, `weforge-policy move`, the `hand` check refusing a Codex hand whose charge changed to `Works: with a person` (hand.rs:463–467), and wake.rs:33's use of `capacity::pipeline::Stores`. *Mend:* Name them (and keep `pipeline::Stores`).
+
+---
+
+### Bigger than it is worth (Q4)
+
+- **Deferring `for-now` expiry while a build runs (spec L230–L232):** Couples `for_now.rs`/`refresh` to live build state and adds pending-end state for a rare case already bounded by `run review --not-by` and Mayor timing. *Mend:* Cut automatic build-wait deferral (at most refuse explicit `--end` during a build, or drop build-state checks entirely).
+
+APPROVE WITH CHANGES
+
+## The author's answers to the third reading
+
+| Finding | Answer |
+| --- | --- |
+| 1. A pack that adds a role, or a move that fails | The refresh runs again right after either. The seconds in which a new role starts as `[start]` says are named as open. |
+| 2. A hold on every rig | Taken, and confirmed by trial. A role gets a line for each rig where they differ, and agents that no kind lists are held too. |
+| 3. The change-over | Taken in all three cases. For the second, the old hook stays until the deny rules replace it in one version, since a deny rule beside a hook that sets a model could refuse every agent call. |
+| 4. The shadow | Taken: a lock, a place beside the city, and the agents listed from the provider lines alone. |
+| 5. The soft reload | Taken: it asks again until answered. The two small gaps are named as open. |
+| Settings by key, and `run --reason` | Taken. |
+| What Codex says | Taken: it says that ordinary use has ended, and the city treats that as paid. |
+| Left behind unnamed | Taken: the three short names and the check of what Gas City resolves are kept, and the rest is named. |
+| Too big: an end that waits for a build | Cut. The rare case is named as open. |

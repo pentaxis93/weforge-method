@@ -379,8 +379,9 @@ to keep working across upgrades.
 
 We have yet to cut a release. We plan to move the `weforge` command into this
 repository and, in a separate change, rename the repository to `weforge`. The
-[design of the factory's definition](docs/superpowers/specs/2026-11-13-factory-definition-design.md)
-gives the reasons behind the factory's defaults, and we keep a
+design of the factory's definition, at commit `166727d2` in
+`docs/superpowers/specs/2026-11-13-factory-definition-design.md`, gives the
+reasons behind the factory's defaults, and we keep a
 [record of the versions we build together](docs/evidence/2026-11-factory-definition.md).
 
 ## Next

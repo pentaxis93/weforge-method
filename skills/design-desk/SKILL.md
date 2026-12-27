@@ -333,8 +333,9 @@ Review #<n>: <verified reviewer model> (<family>) | <verdict> | blocking=<N> sho
 Spec: <home>:<path> @ <commit>
 ```
 
-A design derived in the city has `Route: in-city` and `Packet: none`. A
-further review adds a `Review #<n>:` line, and a second derivation a further
-record. `none` is the normal state of the app limit note. A note the operator gives later, even after the close, is added to the same
-bead, closed or not, as a comment headed `Design session cost note`. The record
-is public text: the slug and no store ID, and no personal detail.
+A design on the `in-city` route has `Packet: none`. A further review adds a
+`Review #<n>:` line, and a second derivation a further record. `none` is the
+normal state of the app limit note. A note the operator gives later, even after
+the close, is added to the same bead, closed or not, as a comment headed
+`Design session cost note`. The record is public text: the slug and no store
+ID, and no personal detail.

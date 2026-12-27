@@ -245,16 +245,16 @@ best used? Aim for nothing left at the reset, spent on the most valuable work,
 and let the pace follow. Steer by which ready work goes first and which
 provider it runs on, never by holding or stopping work. Start the next piece,
 lowest priority number first, on the provider with the most left for its time,
-or name it to `route assign` for the next build. Where a burn line forecasts
-points unused at the reset, or shows plenty left with the reset near, start
-ready work on that account, a fix batch of accepted findings included, while
-the machine carries it. Where a line says the last day's use would use its
-account up before the reset, give the next pieces to another account that can
-take them; where none can, start there only the most important, what finishes
-something first. Room is a reason to start ready work, never to invent work.
-All this is for your judgement, not a rule or a gate: the margin is yours, an
-account may run to zero only in the last night before its reset, and its paid
-credits are never spent.
+and name that one to `route assign` for the next build, since the command by
+itself ranks by points left. Where a burn line forecasts points unused at the
+reset, or shows plenty left with the reset near, start ready work on that
+account, a fix batch of accepted findings included, while the machine carries
+it. Where a line says the last day's use would use its account up before the
+reset, start there only the most important, what finishes something first, and
+give the other pieces to another account that can take them. Room is a reason
+to start ready work, never to invent work. All this is for your judgement, not
+a rule or a gate: the margin is yours, an account may run to zero only in the
+last night before its reset, and its paid credits are never spent.
 Where the pair `assign` would choose is unproven or due a smoke test, do not
 wait for a proof: sling the next smallest ready part as that pair's proving
 run, moving the work and proving the pair at once. When

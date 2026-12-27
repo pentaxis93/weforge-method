@@ -36,8 +36,35 @@ fn identity() -> Value {
     json!({
         "payload": {"xyz.radicle.project": {"defaultBranch": "main",
             "description": "Methodology adapters for agent harnesses", "name": "weforge-method"}},
-        "delegates": [AUTHOR], "threshold": 1, "visibility": {"type": "private"},
+        "delegates": [AUTHOR], "threshold": 1,
+        "visibility": {"type": "private", "allow": [OWNER]},
     })
+}
+
+/// `rad sync -v status` as 1.10.3 prints it, one row a node.
+fn sync_status(rows: &[(&str, &str)]) -> String {
+    let row = |(did, mark): &(&str, &str)| {
+        let nid = did.strip_prefix("did:key:").unwrap_or(did);
+        format!("│ {nid}   seed   {mark}   7702726   1 hour ago   │\n")
+    };
+    rows.iter().map(row).collect()
+}
+
+/// The announcement of a repository that asks rad for `replicas`: of the
+/// private one [`identity`] describes, the first will do.
+fn announce_of(replicas: &str) -> [String; 6] {
+    v![
+        "sync",
+        "--announce",
+        "--replicas",
+        replicas,
+        "--timeout",
+        "30s"
+    ]
+}
+
+fn announce_args() -> [String; 6] {
+    announce_of("1")
 }
 
 fn revision(revision_id: &str, oid: &str, timestamp: u64) -> Value {
@@ -282,14 +309,23 @@ impl Forge {
         );
     }
 
+    /// An announcement that ends as `code` says, and what the adapter then
+    /// reads of the repository's home, which holds the refs where it is 0.
     fn announce_answer(&mut self, code: i64) {
-        self.answer_full(
-            "rad",
-            &v!["sync", "--announce", "--replicas", "1"],
-            "",
-            "",
-            code,
+        let mark = if code == 0 { "✓" } else { "✗" };
+        self.answer_full("rad", &announce_args(), "", "", code);
+        self.home_answers(&identity(), &sync_status(&[(OWNER, mark)]));
+    }
+
+    /// What says whether the home holds what was announced.
+    fn home_answers(&mut self, identity: &Value, status: &str) {
+        self.answer(
+            "git",
+            &v!["config", "--get", "remote.rad.pushurl"],
+            &format!("rad://z2LuffJQq988nTwt4xePkdaD8kpYE/{NID}\n"),
         );
+        self.answer("rad", &v!["inspect", "--identity"], &identity.to_string());
+        self.answer("rad", &v!["sync", "-v", "status"], status);
     }
 
     fn identity_answer(&mut self) {
@@ -897,19 +933,8 @@ fn propose_opens_a_patch_and_returns_its_id() {
         payload,
         json!({"id": PATCH, "revision": HEAD, "announced": true})
     );
-    assert_eq!(f.git_calls().last().unwrap(), &json!(push));
-    let calls = f.calls();
-    let tail: Vec<&Value> = calls[calls.len() - 2..]
-        .iter()
-        .map(|c| &c["argv"])
-        .collect();
-    assert_eq!(
-        tail,
-        vec![
-            &json!(["patch", "set", PATCH]),
-            &json!(["sync", "--announce", "--replicas", "1"])
-        ]
-    );
+    assert_eq!(f.pushes().last().unwrap(), &json!(push));
+    assert_announced(&f, &["patch", "set", PATCH]);
 }
 
 #[test]
@@ -947,7 +972,7 @@ fn propose_folds_a_message_to_ascii_before_the_push() {
     args[6] = "loop-in-city: the city\u{2019}s record \u{2014} done".into();
     let (result, _) = go(&mut f, &args, &[], Repo::Default);
     assert_eq!(result.status, 0, "{}", result.stderr);
-    assert_eq!(f.git_calls().last().unwrap(), &json!(push));
+    assert_eq!(f.pushes().last().unwrap(), &json!(push));
 }
 
 #[test]
@@ -984,7 +1009,7 @@ fn propose_folds_every_character_git_would_quote_in_a_push_option() {
     args[6] = "slug: the \"title\"\t\\ done\u{b}\u{1c}\u{a0}end".into();
     let (result, _) = go(&mut f, &args, &[], Repo::Default);
     assert_eq!(result.status, 0, "{}", result.stderr);
-    assert_eq!(f.git_calls().last().unwrap(), &json!(push));
+    assert_eq!(f.pushes().last().unwrap(), &json!(push));
 
     // Real git hands each option to a remote helper; none arrives quoted,
     // while a raw double quote, last, does.
@@ -1132,17 +1157,16 @@ fn assert_updated(f: &Forge, result: &Output, payload: &Value, push: &[String]) 
         &json!({"id": PATCH, "revision": HEAD, "announced": true})
     );
     assert_eq!(f.pushes(), vec![json!(push)]);
-    let calls = f.calls();
-    assert_eq!(
-        calls[calls.len() - 2]["argv"],
-        json!([
+    assert_announced(
+        f,
+        &[
             "patch",
             "edit",
             PATCH,
             "--message=gascity-pilot: Forge",
             "--message=First paragraph with a wrapped line.",
-            "--message=Second $(literal) `paragraph`."
-        ])
+            "--message=Second $(literal) `paragraph`.",
+        ],
     );
 }
 
@@ -1201,7 +1225,7 @@ fn propose_attaches_messages_so_a_leading_hyphen_is_no_option() {
     let open_args = open.propose_args(&[]);
     let (result, _) = go(&mut open, &open_args, &[], Repo::Default);
     assert_eq!(result.status, 0, "{}", result.stderr);
-    assert_eq!(open.git_calls().last().unwrap(), &json!(open_push));
+    assert_eq!(open.pushes().last().unwrap(), &json!(open_push));
 
     // Updating a patch attaches every paragraph to `--message=`, so clap
     // never reads a paragraph beginning with `- ` or `--` as an option.
@@ -1246,8 +1270,7 @@ fn propose_attaches_messages_so_a_leading_hyphen_is_no_option() {
         payload,
         json!({"id": PATCH, "revision": HEAD, "announced": true})
     );
-    let calls = edit.calls();
-    assert_eq!(calls[calls.len() - 2]["argv"], json!(edit_call));
+    assert_announced(&edit, &edit_call);
 }
 
 #[test]
@@ -1767,11 +1790,8 @@ fn merge_fast_forwards_the_base_without_force() {
     let (result, payload) = run_args(&mut f, &["merge", PATCH]);
     assert_eq!(result.status, 0, "{}", result.stderr);
     assert_eq!(payload, json!({"merged_commit": HEAD, "announced": true}));
-    assert_eq!(
-        f.calls().last().unwrap()["argv"],
-        json!(["sync", "--announce", "--replicas", "1"])
-    );
-    assert_eq!(f.git_calls().last().unwrap(), &json!(push));
+    assert!(writes(&f).contains(&json!(announce_args())));
+    assert_eq!(f.pushes().last().unwrap(), &json!(push));
     assert_eq!(f.pushes().len(), 1);
     assert!(
         !push
@@ -2014,23 +2034,19 @@ fn already_merged_patch_returns_record_without_pushing() {
 fn delete_removes_patch_and_its_head_ref() {
     let mut f = Forge::new();
     f.answer("rad", &v!["patch", "delete", PATCH], "");
-    f.answer(
-        "git",
-        &v![
-            "push",
-            "-o",
-            "no-sync",
-            "rad",
-            format!(":refs/heads/patches/{PATCH}")
-        ],
-        "",
-    );
+    let push = v![
+        "push",
+        "-o",
+        "no-sync",
+        "rad",
+        format!(":refs/heads/patches/{PATCH}")
+    ];
+    f.answer("git", &push, "");
     f.announce_answer(0);
     let (result, payload) = run_args(&mut f, &["delete", PATCH]);
     assert_eq!(result.status, 0, "{}", result.stderr);
     assert_eq!(payload, json!({"announced": true}));
-    let tools: Vec<Value> = f.calls().iter().map(|c| c["tool"].clone()).collect();
-    assert_eq!(tools, vec![json!("rad"), json!("git"), json!("rad")]);
+    assert_announced(&f, &push);
 }
 
 #[test]
@@ -2048,7 +2064,92 @@ fn push_ref_pushes_exactly_that_ref() {
     let (result, payload) = run_args(&mut f, &["push-ref", "refs/dolt/data"]);
     assert_eq!(result.status, 0, "{}", result.stderr);
     assert_eq!(payload, json!({"announced": true}));
-    assert_eq!(f.git_calls(), vec![json!(push)]);
+    assert_eq!(f.pushes(), vec![json!(push)]);
+}
+
+#[test]
+fn announced_says_whether_the_home_holds_the_refs() {
+    // `rad sync` is content with any peer, so only the home's own answer
+    // counts: each preferred seed of a public repository, and for a private
+    // one another delegate, or a node it is shared with where there is none.
+    const SEED: &str = "z6MkusZXALaFL46hkVKbJEXNV3VHz3yd2qNBdD6t6rt8RHo2";
+    let public = json!({"delegates": [AUTHOR], "threshold": 1});
+    let shared = identity();
+    let mut delegated = identity();
+    delegated["delegates"] = json!([AUTHOR, STRANGER]);
+    let seeds = format!("{SEED}@seed.example:8776\n");
+    let held = |who| sync_status(&[(AUTHOR, "✓"), (who, "✓")]);
+    // An alias is anyone's choice, a mark among them.
+    let named_as_a_mark = held(SEED).replace("seed   ✓", "✓   ✗");
+    let cases = [
+        (
+            "the seed holds them",
+            &public,
+            seeds.as_str(),
+            held(SEED),
+            true,
+        ),
+        (
+            "only a peer does",
+            &public,
+            seeds.as_str(),
+            held(OWNER),
+            false,
+        ),
+        (
+            "one seed of two does",
+            &public,
+            &format!("{seeds}{}@b.example:8776\n", &STRANGER[8..]),
+            held(SEED),
+            false,
+        ),
+        ("no seed is named", &public, "", held(SEED), false),
+        (
+            "the seed only calls itself by the mark",
+            &public,
+            seeds.as_str(),
+            named_as_a_mark,
+            false,
+        ),
+        (
+            "another delegate does",
+            &delegated,
+            "",
+            held(STRANGER),
+            true,
+        ),
+        (
+            "only an allowed node does",
+            &delegated,
+            "",
+            held(OWNER),
+            false,
+        ),
+        ("the node it is shared with", &shared, "", held(OWNER), true),
+        ("only this node does", &shared, "", held(AUTHOR), false),
+    ];
+    for (what, identity, preferred, status, announced) in cases {
+        let mut f = Forge::new();
+        let push = v![
+            "push",
+            "-o",
+            "no-sync",
+            "rad",
+            "refs/dolt/data:refs/dolt/data"
+        ];
+        f.answer("git", &push, "");
+        let replicas = if identity["visibility"]["type"] == "private" {
+            "1"
+        } else {
+            "1000"
+        };
+        f.answer_full("rad", &announce_of(replicas), "", "", 0);
+        f.answer("rad", &v!["config", "get", "preferredSeeds"], preferred);
+        f.home_answers(identity, &status);
+        let (result, payload) = run_args(&mut f, &["push-ref", "refs/dolt/data"]);
+        assert_eq!(result.status, 0, "{what}: {}", result.stderr);
+        assert_eq!(payload, json!({"announced": announced}), "{what}");
+    }
 }
 
 #[test]
@@ -2508,12 +2609,26 @@ fn run_owned(f: &mut Forge, args: Vec<String>) -> (Output, Value) {
     run_args(f, &args)
 }
 
+/// `write` was announced, and the home's status read after.
+fn assert_announced(f: &Forge, write: &[impl serde::Serialize]) {
+    let calls: Vec<Value> = f.calls().iter().map(|c| c["argv"].clone()).collect();
+    let announced = json!(announce_args());
+    let at = calls.iter().position(|argv| *argv == announced);
+    let at = at.expect("an announcement");
+    let written = json!(write);
+    assert!(
+        calls[..at].contains(&written),
+        "not announced after {written}"
+    );
+    assert!(calls[at..].contains(&json!(["sync", "-v", "status"])));
+}
+
 /// The calls that wrote to the forge: a patch's review, or an announcement.
 fn writes(f: &Forge) -> Vec<Value> {
     f.calls()
         .iter()
         .map(|c| c["argv"].clone())
-        .filter(|argv| argv[0] == "patch" || argv[0] == "sync")
+        .filter(|argv| argv[0] == "patch" || argv[1] == "--announce")
         .collect()
 }
 
@@ -2528,35 +2643,26 @@ fn radicle_review_records_on_the_revision_at_the_head() {
         let body = "The review's first paragraph.\n\n- A second, with a dash.";
         fs::write(&f.body, body).unwrap();
         let record = record_of(verdict, HEAD, PRINT, body);
-        f.answer(
-            "rad",
-            &v![
-                "patch",
-                "review",
-                PATCH,
-                "--revision",
-                REVISION,
-                flag,
-                "-m",
-                record
-            ],
-            "",
-        );
+        let review = v![
+            "patch",
+            "review",
+            PATCH,
+            "--revision",
+            REVISION,
+            flag,
+            "-m",
+            record
+        ];
+        f.answer("rad", &review, "");
         f.announce_answer(0);
         let args = review_args(&f, HEAD, verdict);
         let (result, payload) = run_owned(&mut f, args);
         assert_eq!(result.status, 0, "{verdict}: {}", result.stderr);
         assert_eq!(payload, json!({"announced": true}), "{verdict}");
-        // The three reads, the review and the announcement, and nothing else.
-        let calls = f.calls();
-        assert_eq!(calls.len(), 5, "{verdict}: {calls:?}");
-        assert_eq!(calls[3]["argv"][0], "patch");
-        assert_eq!(calls[3]["argv"][1], "review");
-        assert_eq!(
-            calls[4]["argv"],
-            json!(["sync", "--announce", "--replicas", "1"])
-        );
-        assert!(f.git_calls().is_empty(), "{verdict}");
+        // The one write is the review, and it is announced.
+        assert_announced(&f, &review);
+        assert_eq!(writes(&f), [json!(review), json!(announce_args())]);
+        assert!(f.pushes().is_empty(), "{verdict}");
     }
 }
 

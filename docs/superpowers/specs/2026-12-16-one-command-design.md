@@ -989,9 +989,9 @@ The feature is complete when:
   `docs/superpowers/plans/2026-12-05-light-install.md`: its part in
   weforge-infra, its task 3.4, and what it asks of this feature.
 - weforge-method,
-  `docs/superpowers/specs/2026-11-13-factory-definition-design.md`: the
-  version and the release's form; and ADRs 0001 and 0002 of the pack's
-  series.
+  `docs/superpowers/specs/2026-11-13-factory-definition-design.md`, as commit
+  `166727d2` holds it: the version and the release's form; and ADRs 0001 and
+  0002 of the pack's series.
 - The Hub's repository at the head of its `main` on 2026-12-16:
   `docs/release.md`, `release/install.sh`, the command's crate with its
   manifest, build script and tests, `contracts/`, `CONTRIBUTING.md`, the

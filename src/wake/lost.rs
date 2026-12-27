@@ -34,6 +34,10 @@ use crate::workflow::{StoreRead, rig_of};
 /// told of.
 const PERSON: &str = "human";
 
+/// Gas City's label on the mail `gc handoff --auto` sends a session, from
+/// itself, when its context is compacted.
+const CONTEXT_CYCLE: &str = "gc:auto-handoff";
+
 /// The types of bead that are not work: Gas City's own
 /// (`RequiredCustomTypes` in its `internal/doctor/checks_custom_types.go`).
 const NOT_WORK: [&str; 14] = [
@@ -52,6 +56,14 @@ const NOT_WORK: [&str; 14] = [
     "startup-health-episode",
     "step",
 ];
+
+/// Whether `row` is mail that waits on a reader: unread, and not the empty
+/// note of a session's own compaction. A handoff that says something waits like
+/// any other mail.
+fn waits_to_be_read(row: &Value) -> bool {
+    let empty = row["description"].as_str().unwrap_or_default().is_empty();
+    is_unread(row) && !(empty && labels(row).any(|label| label == CONTEXT_CYCLE))
+}
 
 /// Each open session's addresses, by the session's ID.
 pub(super) type Mailboxes = HashMap<String, Vec<String>>;
@@ -118,7 +130,7 @@ pub(super) struct Letter<'a> {
     pub(super) age: u64,
 }
 
-/// The unread mail of `mail`, the city's open mail, older than `limit` seconds
+/// The waiting mail of `mail`, the city's open mail, older than `limit` seconds
 /// at an address none of `mailboxes` holds, but the person's, oldest first.
 pub(super) fn letters<'a>(
     mail: &'a [Value],
@@ -128,7 +140,7 @@ pub(super) fn letters<'a>(
 ) -> Found<Letter<'a>> {
     let taken: HashSet<&str> = mailboxes.values().flatten().map(String::as_str).collect();
     let mut found = Found::new();
-    for row in mail.iter().filter(|row| is_unread(row)) {
+    for row in mail.iter().filter(|row| waits_to_be_read(row)) {
         // A mail addressed to no one is one no session will take.
         let to = text(row, "assignee").unwrap_or("-");
         if to == PERSON || taken.contains(to) {
@@ -165,11 +177,11 @@ pub(super) struct Holder<'a> {
 }
 
 /// Each open session that is a hand, or is assigned one of `beads`, is not in
-/// a turn, and holds unread mail at least `RESTART_AFTER` seconds old. The
+/// a turn, and holds waiting mail at least `RESTART_AFTER` seconds old. The
 /// Mayor and the liaison, whose turns the owed case opens, are left out. A
 /// mail counts by its own age, whatever the session has done since: its
 /// activity does not show that it saw the mail. Every sender counts, the
-/// session itself among them.
+/// session itself among them, but for its note of a compaction.
 pub(super) fn holders<'a>(
     sessions: &'a [Value],
     beads: &'a [Value],
@@ -201,7 +213,7 @@ pub(super) fn holders<'a>(
             continue;
         };
         let mut oldest: Option<(&str, u64)> = None;
-        for row in mail.iter().filter(|row| is_unread(row)) {
+        for row in mail.iter().filter(|row| waits_to_be_read(row)) {
             if !text(row, "assignee").is_some_and(|to| addresses.iter().any(|held| held == to)) {
                 continue;
             }
@@ -621,6 +633,26 @@ mod tests {
                 .items
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn a_session_s_note_of_its_compaction_wakes_nobody_and_hides_no_mail() {
+        let note = |to: &str| {
+            let mut note = mail(to, "2026-11-01T00:00:00Z");
+            note["labels"] = json!(["gc:auto-handoff", "thread:t-2"]);
+            note
+        };
+        let hand = [session(HAND, "active", IDLE)];
+        let boxes = mailboxes(&[record("wf-s1", json!({"alias": HAND}))]);
+        let mut rows = vec![note(HAND), note("gone")];
+        assert!(holders(&hand, &[], &rows, &boxes, now()).items.is_empty());
+        assert!(letters(&rows, &boxes, now(), LIMIT).items.is_empty());
+        rows.extend([mail(HAND, LEFT), mail("gone", "2026-11-01T00:00:00Z")]);
+        assert_eq!(holders(&hand, &[], &rows, &boxes, now()).items.len(), 1);
+        assert_eq!(letters(&rows, &boxes, now(), LIMIT).items.len(), 1);
+        let mut asked = note("gone");
+        asked["description"] = json!("Resume the deployment check");
+        assert_eq!(letters(&[asked], &boxes, now(), LIMIT).items.len(), 1);
     }
 
     #[test]

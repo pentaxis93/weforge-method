@@ -219,7 +219,7 @@
           export GC_DISABLE_USAGE_METRICS=1
           export DO_NOT_TRACK=1
           export DOLT_DISABLE_EVENT_FLUSH=1
-          cp ${./docs/superpowers/builds/factory-definition-flake/requirements.md} "$test_root/requirements.md"
+          cp ${./tests/fixtures/build-requirements.md} "$test_root/requirements.md"
           ${tools.jq}/bin/jq -n '{metadata: {
             "gc.build.artifact_schema": "gc.build.requirements.v1",
             "gc.build.artifact_path_keys": "gc.implementation.summary_path",
@@ -260,7 +260,7 @@
                 ${factory} ${package} ${version} ${self.rev or "unknown"} \
                 ${./factory/weforge-factory.service.in} \
                 ${./factory/weforge-supervisor.in} \
-                ${./docs/superpowers/builds/factory-definition-flake/requirements.md} \
+                ${./tests/fixtures/build-requirements.md} \
                 ${pkgs.runtimeShell} "$TMPDIR/factory"
               touch "$out"
             '';

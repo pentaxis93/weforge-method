@@ -234,16 +234,18 @@ tells a key once. How long it is remembered depends on what it is:
 | Kind | Remembered until |
 | --- | --- |
 | Something that stands: startable work, a stopped session, a check that is down | it is not found at two runs in a row. A disk has its lower line |
+| A session in one state for 12 hours | that state ends, whatever waits come and go meanwhile |
 | Something with a date: a bead's date, an item's | the date changes or the bead closes |
 | Something that happened: a build's end, an answer | something follows it: the piece it concerns is closed, taken up or built again; the answer is acknowledged |
 
 What a run could not judge is neither told nor forgotten.
 
 **The order of writing.** The run first saves its state in one step: the place in
-the event log and the letters still to send, each named by the time of its run to
-the second. Then it sends, with that name at the head of the subject, as in
-`watch 1227-235510: 3 things need you`. A name made from the clock is not used
-again when the state is lost, as a counter would be. Then it marks each as sent.
+the event log and the letters still to send, each named by its reader and the time
+of its run to the second. Then it sends, with that name at the head of the
+subject, as in `watch mayor 20261227-235510: 3 things need you`. A name made from
+the clock is not used again when the state is lost, as a counter would be.
+Then it marks each as sent.
 If it dies before the first save, the next run reads
 the same events again. If it dies between a send and its mark, the next run looks
 for that name in the subjects of the log's `mail.sent` events before it sends.
@@ -327,9 +329,12 @@ terminal shows.
 - *A turn since the nudge:* the file's last change of state is later than the
   nudge, in a process that was running when the nudge came. A process that
   started since is a new session, and is nudged anew before anything else. So a
-  short turn between two looks is seen. The time of the last prompt in the same
-  file does not serve, since a turn that a finished command began leaves it as
-  it was.
+  short turn between two looks is seen. The time of the last prompt in the
+  same file does not serve, since a turn that a finished command began leaves it
+  as it was. One change is no turn: a background command that ends turns `shell`
+  into `idle`. So where the session was in `shell` at the nudge, is `idle` now
+  and the letter still lies unread, the alarm nudges once more and judges by that
+  second nudge.
 - *An act:* any event in the log whose actor is that session.
 - *Gone:* no such process is alive, and tmux has no session of that name.
 
@@ -349,9 +354,10 @@ its mail or is gone, it also restarts, once for that case. If the case still
 stands 30 minutes later, it rings the phone. It rings at once where the other is
 stuck too or the mail cannot be sent.
 
-A session in a turn is never restarted, however quiet it is. Straight before a
-restart the alarm reads the file and the end of the log again, and stops if the
-letter was taken or a turn has begun. Nor is the Mayor restarted while a prompt
+A session in a turn is never restarted, however quiet it is. A restart needs a
+nudge on record for that letter and that process. Straight before it the alarm
+reads the file and the end of the log again, and stops if the letter was taken or
+a turn has begun. Nor is the Mayor restarted while a prompt
 waits in its session, while the supervisor cannot say whether one does, or while
 someone has pressed a key at a terminal attached to it in the last 15 minutes. A
 restart that fails counts as mail that could not be sent.
@@ -618,8 +624,9 @@ taken its place in the open. **Each effect has one owner at each step:**
    killed at its work, a hand waiting on a long command, a part without its
    label, an order failing three times, a build failing, a proposal nobody
    delivers, a lasting 404, a watcher switched off, a Mayor that takes no turn.
-   The waiting hand must not be told of at all; everything else once, to the
-   right one. The silent days show only that the new sees what the old saw. The
+   The
+   waiting hand, whose command runs for less than 12 hours, must not be told of at
+   all; everything else once, to the right one. The silent days show only that the new sees what the old saw. The
    drills show that it sees what the old did not, and that a letter, a restart
    and a ring arrive, the ring by the proposals' path and by the alarm's. They
    also show that the standing list is printed at a restart and at a compaction.
@@ -628,7 +635,8 @@ taken its place in the open. **Each effect has one owner at each step:**
    the city's settings skips `wake-sweep`, `wake-closed`, `watchdog` and
    `benchmark`, takes out the overrides that name them, and adds `wheel-entry`,
    still silent, with the Wheel's two settings moved to it. `wake-doctor` is
-   skipped only once the model programs are in force. Until then it runs on, and
+   skipped only once the model programs are in force and their release check has
+   told of a release in a drill. Until then it runs on, and
    a full scratch share may be told twice. An override that names a skipped
    order makes Gas City pass over every override after it. After a reload the
    outgoing dispatcher may finish the pass it is in, and the new one is put in
@@ -644,7 +652,8 @@ taken its place in the open. **Each effect has one owner at each step:**
 4. **Live.** A second edit lets the watcher, the alarm and `wheel-entry` act. A
    line in the silent file was seen by the program and by nobody it was meant
    for. So the first letter to each reader holds all that stands, and every
-   build that ended and every answer that came since the pause began. That is
+   answer that came since the pause began. It also holds every build that ended
+   since the last event the old reader handled, which that reader's state names. That is
    one repeat of what the old ones had told, and it is accepted, because nothing
    that only the new watcher saw is lost. `wheel-entry` takes over the Wheel's
    keys from the sweep's state, since the sweep did send those. The liaison is
@@ -652,7 +661,7 @@ taken its place in the open. **Each effect has one owner at each step:**
    and its first call covers every message the liaison has not marked read.
 5. **The old goes.** After 7 days in which the Mayor and the liaison have relied
    on the two, each says so on the bead. `wake-doctor` and `capacity-meter` go
-   only when the model programs are in force as well. The lines that name the
+   only when the model programs are in force, their release check proven as above. The lines that name the
    old commands leave the procedures and instructions first, then the programs
    and their tests are removed.
 
@@ -660,10 +669,10 @@ taken its place in the open. **Each effect has one owner at each step:**
 new stop acting and end their runs, then the old orders are let run.
 
 - *Finished builds:* the old reader's place in the log is set to the last event
-  the watcher had told, which the watcher's state holds. So no build is told
-  twice and none that ended meanwhile is lost. One case stays open: the old
-  reader does not know which failures were told, so a build whose step had
-  failed is told again when its root closes.
+  the watcher had told, which the watcher's state holds. So no build that
+  ended meanwhile is lost, and none is told twice but in one case, which stays
+  open: the old reader does not know which failures were told, so a build whose
+  step had failed is told again when its root closes.
 - *What stands:* the other old programs tell it once more, in one letter. That
   repeat is accepted, since the way back is taken only when something is wrong.
 - *Proposals* carry their clock in their own metadata, which both read.
@@ -722,8 +731,8 @@ departures and the doctor's checks.
 Codex, on `gpt-6.2-sol`, read the design on 27 December, read-only. Its first
 reading had twelve findings. The second found four of them settled, narrowed eight
 and added two. The third found four of those ten settled, narrowed six and added
-two. All were taken. A last, narrow reading took the answers to the third and the
-Mayor's limit of 12 hours; its verdict stands on the patch.
+two. A fourth, narrow reading took the answers to the third and the Mayor's limit
+of 12 hours, and left small corrections. All were taken.
 
 | Finding | What changed |
 | --- | --- |

@@ -1,12 +1,11 @@
-# The account contract: everything an install places outside the Nix store,
+# The account contract: everything the factory places outside the Nix store,
 # where it is, who makes it, what removes it and whether a city's account keeps
-# it. An installer applies it and an uninstall removes the entries marked
-# "uninstall", and nothing else. The cities an owner makes are theirs and are
-# not listed. A program's state inside a city belongs to that city. "~" is the
-# account's home.
+# it. The cities an owner makes are theirs and are not listed. A program's state
+# inside a city belongs to that city. "~" is the account's home.
 #
-# A city the machine module declares has an account of its own, and
-# "uninstall" there is the city's removal from the machine.
+# A city the machine module declares has an account of its own, and "uninstall"
+# is the city's removal from the machine, which removes the entries marked so
+# and nothing else.
 # "kept" answers for that removal: "yes", the city's account keeps the entry,
 # which goes to the city's owner and is not deleted; "no", it does not go with
 # them. An entry that lies inside another has its own answer.
@@ -41,7 +40,7 @@ kind = "setting"
 made_by = "the machine module"
 removed_by = "the person"
 kept = "no"
-why = "Lingering keeps the supervisor up with no login. The machine module turns it on for every account it gives the factory; on a trial by hand the person does or does not. An uninstall leaves it, since another service of the account may need it."
+why = "Lingering keeps the supervisor up with no login. The machine module turns it on for every account it gives the factory. An uninstall leaves it, since another service of the account may need it."
 
 [[entry]]
 path = "~/.gc"
@@ -81,7 +80,7 @@ kind = "directory"
 made_by = "the programs"
 removed_by = "uninstall"
 kept = "yes"
-why = "Each city's liaison notebook, which an uninstall offers to keep."
+why = "Each city's liaison notebook."
 
 [[entry]]
 path = "~/.local/state/weforge/gh"
@@ -105,7 +104,7 @@ kind = "directory"
 made_by = "the machine module"
 removed_by = "the person"
 kept = "no"
-why = "Dolt's identity, which gc init needs, and Dolt's caches. The machine module sets an identity that names the city, only where the account has none; on an account prepared by hand it is the person's, like git's."
+why = "Dolt's identity, which gc init needs, and Dolt's caches. The machine module sets an identity that names the city, only where the account has none."
 
 [[entry]]
 path = "~/.cache/beads"
@@ -121,7 +120,7 @@ kind = "setting"
 made_by = "the machine module"
 removed_by = "the person"
 kept = "no"
-why = "How the account's shell finds the factory's commands, in the profile's bin. The machine module puts it on the PATH of each account it gives the factory; on an account prepared by hand the person does."
+why = "How the account's shell finds the factory's commands, in the profile's bin. The machine module puts it on the PATH of each account it gives the factory."
 
 # What the harnesses and Nix keep for themselves. The factory writes nothing
 # into a person's own harness configuration. A harness's directory holds a

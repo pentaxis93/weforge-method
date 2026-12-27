@@ -44,6 +44,13 @@ fn the_example_names_no_tool_host_or_person() {
 /// does not parse, or does not render, is named.
 #[test]
 fn the_check_names_a_faulty_pack() {
+    // The package's check (`nix flake check`) provides gc and builds in a
+    // sandbox that names itself, so there a missing gc fails the check.
+    if Command::new("gc").arg("version").output().is_err() {
+        assert!(std::env::var_os("NIX_BUILD_TOP").is_none(), "no gc");
+        eprintln!("skipped: no gc on PATH to render a pack");
+        return;
+    }
     for (pack, code, words) in [
         ("assets/own-pack", 0, ""),
         (
@@ -59,36 +66,20 @@ fn the_check_names_a_faulty_pack() {
     ] {
         let home = tempfile::tempdir().unwrap();
         let city = home.path().join("city");
-        let fragments = city.join("template-fragments");
-        fs::create_dir_all(&fragments).unwrap();
-        fs::create_dir_all(city.join("agents/mayor")).unwrap();
-        for entry in fs::read_dir(Path::new(ROOT).join("template-fragments")).unwrap() {
-            let path = entry.unwrap().path();
-            fs::copy(&path, fragments.join(path.file_name().unwrap())).unwrap();
-        }
+        fs::create_dir(&city).unwrap();
         let source = Path::new(ROOT).join(pack);
         fs::write(
             city.join("pack.toml"),
             format!(
-                "[pack]\nname = \"fixture\"\nschema = 2\n[imports.my-pack]\nsource = \"{}\"\n",
-                source.display()
+                "[pack]\nname = \"fixture\"\nschema = 2\n[imports.weforge-method]\nsource = {ROOT:?}\n[imports.my-pack]\nsource = {source:?}\n"
             ),
         )
         .unwrap();
-        fs::write(city.join("city.toml"), "[workspace]\nname = \"fixture\"\n").unwrap();
-        fs::write(city.join("agents/mayor/agent.toml"), "scope = \"city\"\n").unwrap();
         fs::write(
-            city.join("agents/mayor/prompt.template.md"),
-            "{{ template \"weforge-method-mayor\" . }}\n",
+            city.join("city.toml"),
+            "[workspace]\nprovider = \"claude\"\n[providers.claude]\nbase = \"builtin:claude\"\n",
         )
         .unwrap();
-        // The package's check (`nix flake check`) provides gc and builds in a
-        // sandbox that names itself, so there a missing gc fails the check.
-        if Command::new("gc").arg("version").output().is_err() {
-            assert!(std::env::var_os("NIX_BUILD_TOP").is_none(), "no gc");
-            eprintln!("skipped: no gc on PATH to render a pack");
-            return;
-        }
         let out = Command::new(env!("CARGO_BIN_EXE_weforge-own-pack"))
             .args(["check", "--city"])
             .arg(&city)

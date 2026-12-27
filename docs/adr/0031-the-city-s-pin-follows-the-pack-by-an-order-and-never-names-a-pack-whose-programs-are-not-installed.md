@@ -8,9 +8,9 @@ Proposed
 
 Amends ADR [19](0019-the-weforge-pack-is-the-method-in-the-city.md).
 
-Amended 2026-12-27 by [ADR 71](0071-the-factory-has-no-installer-and-no-city-template.md): WeForge's city keeps this rule, with the order in its own files.
-
 Amended 2026-12-23 by [ADR 0067](0067-a-move-of-the-pack-leads-the-new-routes-in-ahead-of-it.md): in a city of the policy's shape the move leads the new routes in ahead of the pack, and a failed `policy apply` fails the run.
+
+Amended 2026-12-27 by [ADR 71](0071-the-factory-has-no-installer-and-no-city-template.md): WeForge's city keeps this rule, with the order in its own files.
 
 ## Context
 

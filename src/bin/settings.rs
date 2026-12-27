@@ -1,5 +1,5 @@
 //! `weforge-settings`: what the city's settings file says, and the doctor's
-//! other checks of a city.
+//! feature-type check of a city.
 
 use std::ffi::OsString;
 use std::path::PathBuf;

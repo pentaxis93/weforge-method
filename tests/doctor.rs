@@ -728,6 +728,17 @@ fn beads(rows: &[(&str, &str)]) -> Value {
 
 #[test]
 fn a_feature_typed_bead_is_named_and_an_epic_is_not() {
+    let directory = PathBuf::from(ROOT).join("doctor/feature-type");
+    for file in ["doctor.toml", "help.md", "run.sh"] {
+        assert!(directory.join(file).is_file(), "{file}");
+    }
+    let doctor: toml::Table =
+        toml::from_str(&fs::read_to_string(directory.join("doctor.toml")).unwrap()).unwrap();
+    assert_eq!(
+        doctor["description"].as_str(),
+        Some("No scope holds a bead of type feature")
+    );
+
     let city = City::new();
     let (code, printed) = city.features(beads(&[]), beads(&[("al-2", "epic")]));
     assert_eq!(code, 0, "{printed}");

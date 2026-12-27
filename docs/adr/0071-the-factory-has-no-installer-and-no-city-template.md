@@ -8,7 +8,8 @@ Proposed
 
 Supersedes ADR [62](0062-the-factory-is-upgraded-at-its-owner-s-command.md).
 
-Amends ADRs [57](0057-the-machine-module-declares-a-machine-s-one-city-and-writes-in-its-account-only-what-is-absent.md),
+Amends ADRs [31](0031-the-city-s-pin-follows-the-pack-by-an-order-and-never-names-a-pack-whose-programs-are-not-installed.md),
+[57](0057-the-machine-module-declares-a-machine-s-one-city-and-writes-in-its-account-only-what-is-absent.md),
 [60](0060-the-weforge-pack-is-installed-with-the-factory-it-runs-on-and-a-city-imports-it-by-path.md)
 and [67](0067-a-move-of-the-pack-leads-the-new-routes-in-ahead-of-it.md).
 
@@ -54,8 +55,8 @@ A machine that declares a city gets its account and the factory's profile, and
 this repository says no way to make the city in that account. The account moves
 its profile with Nix.
 
-No check here makes a city from all the packs at once. The pin lints them in a
-scratch copy of WeForge's city before it moves that city.
+No check of `nix flake check` lints a city made from all the packs at once. The
+pin lints them in a scratch copy of WeForge's city before it moves that city.
 
 Making or upgrading cities for others again starts from a decision that reverses
 weforge-commons' ADR 0058, and brings its own record.

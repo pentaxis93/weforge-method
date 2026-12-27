@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use std::fs;
 
 use serde_json::Value;
-use weforge_method::capacity::routes::{Proof, State};
+use weforge_method::capacity::routes::State;
 use weforge_method::capacity::table::{self, Table};
 use weforge_method::policy::fragment::{self, Providers};
 
@@ -85,12 +85,11 @@ codex = { tier = "heavyweight", effort = "medium" }
 "#;
 
 /// The agents of a city and one rig, as the live listing names them.
-const AGENTS: [&str; 18] = [
+const AGENTS: [&str; 16] = [
     "mayor",
     "claude",
     "codex",
     "antigravity",
-    "core.control-dispatcher",
     "studio.clerk",
     "studio.scribe",
     "weforge-method.hand",
@@ -98,7 +97,6 @@ const AGENTS: [&str; 18] = [
     "alpha/claude",
     "alpha/codex",
     "alpha/antigravity",
-    "alpha/core.control-dispatcher",
     "alpha/gc.design-author",
     "alpha/superpowers.implementer",
     "alpha/superpowers.code-reviewer",
@@ -216,41 +214,6 @@ fn an_agent_no_kind_lists_starts_on_the_launch_provider_whatever_the_workspace()
             "{workspace}: {text}"
         );
     }
-}
-
-/// A control dispatcher runs a program and no model. Gas City keeps one alive
-/// while a build has open control beads only while it names no provider; one
-/// that names a provider is ended while it makes a drain's item workflows, and
-/// the build stands still with no word to anyone. An entry written for it, for
-/// completeness, would bring that back.
-#[test]
-fn no_entry_reaches_a_control_dispatcher_by_any_route() {
-    let table = load(&format!("{TABLE}{LAUNCH}")).unwrap();
-    // A proof of research reaches every agent of the rig no kind lists.
-    let state = State {
-        proofs: BTreeMap::from([(
-            "t1".into(),
-            Proof {
-                rig: "alpha".into(),
-                pairs: BTreeMap::from([("research".into(), "gpt-6.1-terra".into())]),
-            },
-        )]),
-        ..State::default()
-    };
-    let agents: Vec<String> = AGENTS.map(str::to_owned).to_vec();
-    let providers = Providers::new("claude", PROVIDERS);
-    let text = fragment::render(&table, &state, &agents, &providers).unwrap();
-    assert!(text.contains(r#"# proof "t1" research"#), "{text}");
-    assert!(!text.contains("control-dispatcher"), "{text}");
-    // Nor does the record of what each agent runs name one.
-    let applied = fragment::applied(&table, &state, &agents, &providers).unwrap();
-    assert!(
-        applied.iter().all(|line| !line["agent"]
-            .as_str()
-            .unwrap()
-            .contains("control-dispatcher")),
-        "{applied:?}"
-    );
 }
 
 #[test]

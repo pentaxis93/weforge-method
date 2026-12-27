@@ -302,7 +302,6 @@ fn build(
     let mut text = "# weforge-policy apply writes this file; city.toml includes it.\n".to_owned();
     let mut patches = Vec::new();
     let providers = &providers.declaring(table);
-    // No entry, by any route, reaches a control dispatcher.
     let agents: Vec<String> = agents
         .iter()
         .filter(|agent| !is_control_dispatcher(agent))

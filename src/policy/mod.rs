@@ -186,11 +186,9 @@ pub fn hand_base(template: &str) -> &'static str {
 }
 
 /// Whether an agent, by its name or qualified name, is Gas City's control
-/// dispatcher. It runs a program and no model, so the policy says nothing of
-/// it. Gas City counts a dispatcher as one only while it names no provider
-/// (`internal/config/config.go`, `IsDeterministicControlDispatcher`), and only
-/// then keeps it alive while a control bead is open. Given one, the controller
-/// ends it while it makes a drain's item workflows, and the build stands still.
+/// dispatcher, which the policy gives no entry: Gas City keeps it alive while a
+/// control bead is open only while it names no provider
+/// (`internal/config/config.go`, `IsDeterministicControlDispatcher`).
 pub fn is_control_dispatcher(agent: &str) -> bool {
     let name = agent.rsplit('/').next().unwrap_or(agent);
     matches_role("control-dispatcher", name)

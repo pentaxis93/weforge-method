@@ -1791,6 +1791,12 @@ fn gas_city_s_agent_for_a_provider_keeps_its_provider() {
         "alpha/codex",
         "alpha/antigravity",
         "alpha/gc.design-author",
+        // A control dispatcher runs a program and no model. Gas City keeps one
+        // alive while a build has open control beads only while it names no
+        // provider, so an entry for it, added for completeness, would leave
+        // builds standing with no word to anyone.
+        "core.control-dispatcher",
+        "alpha/core.control-dispatcher",
     ]
     .map(str::to_owned)
     .to_vec();
@@ -1837,10 +1843,12 @@ fn gas_city_s_agent_for_a_provider_keeps_its_provider() {
         held(&applied, "alpha/gc.design-author"),
         is("claude", "claude-haiku-5-5", "high")
     );
+    assert!(!text.contains("control-dispatcher"), "{text}");
     assert!(
-        applied
-            .iter()
-            .all(|line| !line["agent"].as_str().unwrap().ends_with("antigravity")),
+        applied.iter().all(|line| {
+            let agent = line["agent"].as_str().unwrap();
+            !agent.ends_with("antigravity") && !agent.ends_with("control-dispatcher")
+        }),
         "{applied:?}"
     );
 }

@@ -221,9 +221,7 @@ the program of its own pin order runs it after each move of the pack.
 It lists the city's agents, writes one entry for each, naming its provider,
 model and effort, and reloads softly: a kind's role at its kind's model and
 effort, and any other agent at its launch route (see Launch routes). A control
-dispatcher gets no entry and stays as Gas City ships it: it runs a program and
-no model, and Gas City keeps it alive while a build has open control beads only
-while it names no provider. The
+dispatcher gets no entry. The
 fragment also holds what every session of a provider is given at its start:
 the provider's launch default as the model and effort of a session that names
 none, the research tier as the floor for the agents a session starts, the four

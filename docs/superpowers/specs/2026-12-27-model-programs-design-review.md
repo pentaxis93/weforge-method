@@ -127,3 +127,29 @@ Ordered most serious first.
 
 APPROVE WITH CHANGES
 
+
+## The author's answers
+
+Settled on 2026-12-27 before the present programs were opened. Each claim about
+Gas City was checked in its source, and where the table says "tried", in a
+throwaway city.
+
+| Finding | Answer |
+| --- | --- |
+| Size: the Gazette's `room` | Taken, and further than asked: the command goes. `models --json` already says which accounts have room, and it now works without a city. |
+| Size: what is not for the builder | Taken. The answers to the Mayor stand apart, after the design. |
+| Size: new models only from a clean list | Taken. A harness without such a command gives no list, and the design names which. |
+| Size: 150 to 250 lines too few | Taken as the honest figure for the harness files and `for_now.rs`. |
+| 1. `[providers.x]` in the second file loses its base | Taken. The file holds patches alone. Its other half is declined: `-f` puts the candidate after the old file, but a patch given twice is accepted and the later one wins (tried), so every new entry is tested; an entry taken out cannot be a bad one. |
+| 2. `gc lint .` does not read the table | Taken. `gc config show --validate` does (tried). |
+| 3. Paid runs on four paths | A move onto a held account is refused, and each write of the file works out the holds again. A failed reading changes no hold: one that stands goes on until its account renews. Left open and named: a hand that wakes, a session made by hand, the standing sessions. The author found a fifth: suspending the hands' own template would end a hand that waits, so the hold covers the pool's roles alone. |
+| 4.1 Two moves add up to two tiers | Taken, by a simpler way: the program reads `models.toml` itself, so every move is counted from the table. |
+| 4.2 A session starts without an option it cannot honour | Half taken. Gas City refuses such an option when the session is made (`handler_session_create.go:109`). What is left is a restart after Gas City's own list has changed, and it is named as open. |
+| 4.3 `--on` cannot change a session's harness | Taken. It picks that harness's hand template. |
+| 4.4 A print run is proved after it has run | Taken, and it fails where the record is missing. |
+| 5. Two makers, for a moved hand | `run review` refuses to start without `--not-by`. Writing the maker on the bead is declined: the session that asks for the review knows whose work it is. |
+| 6. The five-hour window | Taken: the 5% holds for each window of that account. |
+| 7. "Whatever is wrong with a table" | Taken. The claim is narrowed, and the look needs neither the table nor Gas City to print the accounts. |
+| 8. The change-over | Taken in substance. `gc reload --soft` is no mend here, since Gas City's own file watch reloads within a second and may come first. The steps are ordered again so that nothing that must stay up changes. |
+| 9. Dropped without a word | Taken: the bound of a kind is one tier from the table, a single piece that is no hand is moved by its rig, and each harness's settings are named by key. |
+| 10. Four sentences read two ways | Taken. |

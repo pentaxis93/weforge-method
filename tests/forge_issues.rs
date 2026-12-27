@@ -22,38 +22,6 @@ fn comment(text: &str, factory: bool) -> IssueComment {
 }
 
 #[test]
-fn the_newest_take_up_by_the_factory_is_read_and_a_quoted_one_is_not() {
-    let issue = Issue {
-        id: "1".into(),
-        reference: "a/b#1".into(),
-        title: "test".into(),
-        author: "owner".into(),
-        factory: false,
-        counts: true,
-        at: json!(1),
-        text: String::new(),
-        status: "open".into(),
-        labels: vec![],
-        comments: vec![
-            comment("Taken up as `first`; it closes when the work lands.", true),
-            comment(
-                "Taken up as `stranger`; it closes when the work lands.",
-                false,
-            ),
-            comment(
-                "> Taken up as `quoted`; it closes when the work lands.",
-                true,
-            ),
-            comment(
-                "Taken up as `last-work`; it closes when the work lands.",
-                true,
-            ),
-        ],
-    };
-    assert_eq!(taken_up(&issue).as_deref(), Some("last-work"));
-}
-
-#[test]
 fn a_proposal_names_what_it_resolves_once() {
     let body = add_resolutions(
         "Body.\n\nResolves #2.",
@@ -267,7 +235,11 @@ fn issues_turned_off_is_refused() {
 fn another_repository_is_read_by_in() {
     let mut w = World::new(true);
     let path = "repos/other/project";
-    w.api(&format!("{path}/issues/5"), &gh_issue(5, "bot", 990001));
+    w.api(&format!("{path}/issues/5"), &gh_issue(5, "person", 20));
+    w.api(
+        &format!("{path}/collaborators/person/permission"),
+        &json!({"permission":"write"}),
+    );
     w.pages(
         &format!("{path}/issues/5/comments?per_page=100"),
         &json!([[]]),
@@ -275,6 +247,7 @@ fn another_repository_is_read_by_in() {
     let (status, answer) = w.exec(&["issue", "5", "--in", "other/project"]);
     assert_eq!(status, 0, "{answer}");
     assert_eq!(answer["reference"], "other/project#5");
+    assert_eq!(answer["counts"], true);
 }
 #[test]
 fn a_stranger_does_not_count_and_the_owner_does() {
@@ -314,20 +287,20 @@ fn closed_as_not_planned_duplicate_or_without_a_reason_is_closed() {
 const RID: &str = "rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY";
 const DID: &str = "did:key:z6Mkj8Xj5E73628Jhxv2JgTkhWqPod7LNqZsiw9JP5kC6JBD";
 const ISSUE: &str = "47b66747b277eee71bff4d0af973a2cbf304b80d";
-fn rad_context(w: &mut World) {
+fn rad_context(w: &mut World, rid: &str, name: &str, delegate: &str) {
     w.answer("rad", &["inspect", "--rid"], &format!("{RID}\n"), "", 0);
     w.answer(
         "rad",
-        &["inspect", RID, "--payload"],
-        &json!({"xyz.radicle.project":{"name":"weforge-commons"}}).to_string(),
+        &["inspect", rid, "--payload"],
+        &json!({"xyz.radicle.project":{"name":name}}).to_string(),
         "",
         0,
     );
     w.answer("rad", &["self", "--did"], &format!("{DID}\n"), "", 0);
     w.answer(
         "rad",
-        &["inspect", RID, "--delegates"],
-        &format!("{DID}\n"),
+        &["inspect", rid, "--delegates"],
+        &format!("{delegate}\n"),
         "",
         0,
     );
@@ -338,7 +311,7 @@ fn rad_object() -> serde_json::Value {
 #[test]
 fn an_edited_text_is_read_as_last_edited() {
     let mut w = World::new(false);
-    rad_context(&mut w);
+    rad_context(&mut w, RID, "weforge-commons", DID);
     let mut issue = rad_object();
     issue["thread"]["comments"][ISSUE]["edits"]
         .as_array_mut()
@@ -353,7 +326,7 @@ fn an_edited_text_is_read_as_last_edited() {
 #[test]
 fn a_deleted_radicle_issue_is_passed_over() {
     let mut w = World::new(false);
-    rad_context(&mut w);
+    rad_context(&mut w, RID, "weforge-commons", DID);
     let missing = "33dc1b7f45f58baa0f809156acb2c6cf745c73d0";
     w.rad_list(RID, &format!("{ISSUE}\n{missing}\n"));
     w.rad_show(RID, ISSUE, &rad_object().to_string(), "", 0);
@@ -396,7 +369,7 @@ fn issue_reads_every_comment_page() {
 }
 
 #[test]
-fn github_recognizes_only_the_factorys_unquoted_take_up() {
+fn the_newest_take_up_by_the_factory_is_read_and_a_quoted_one_is_not() {
     let mut w = World::new(true);
     w.api(&format!("{REPO}/issues/5"), &gh_issue(5, "bot", 990001));
     w.api(
@@ -510,22 +483,7 @@ fn completed_issue_is_solved() {
 fn radicle_counts_delegates_and_recognizes_the_newest_factory_take_up() {
     let mut w = World::new(false);
     let delegate = "did:key:z6MkDelegate";
-    w.answer("rad", &["inspect", "--rid"], &format!("{RID}\n"), "", 0);
-    w.answer(
-        "rad",
-        &["inspect", RID, "--payload"],
-        &json!({"xyz.radicle.project":{"name":"weforge-commons"}}).to_string(),
-        "",
-        0,
-    );
-    w.answer("rad", &["self", "--did"], &format!("{DID}\n"), "", 0);
-    w.answer(
-        "rad",
-        &["inspect", RID, "--delegates"],
-        &format!("{delegate}\n"),
-        "",
-        0,
-    );
+    rad_context(&mut w, RID, "weforge-commons", delegate);
     let mut issue = rad_object();
     let second = issue["thread"]["timeline"][1].as_str().unwrap().to_string();
     issue["thread"]["comments"][ISSUE]["author"] = json!("z6MkStranger");
@@ -550,7 +508,7 @@ fn radicle_counts_delegates_and_recognizes_the_newest_factory_take_up() {
 fn radicle_closed_reasons_and_issue_fields_match_the_contract() {
     for (reason, expected) in [("solved", "solved"), ("other", "closed")] {
         let mut w = World::new(false);
-        rad_context(&mut w);
+        rad_context(&mut w, RID, "weforge-commons", DID);
         let mut issue = rad_object();
         issue["state"] = json!({"status":"closed", "reason":reason});
         w.rad_show(RID, ISSUE, &issue.to_string(), "", 0);
@@ -596,7 +554,7 @@ fn adapters_return_the_same_issue_and_list_shapes() {
         &json!([[gh_issue(5, "bot", 990001)]]),
     );
     let mut rad = World::new(false);
-    rad_context(&mut rad);
+    rad_context(&mut rad, RID, "weforge-commons", DID);
     rad.rad_list(RID, &format!("{ISSUE}\n"));
     rad.rad_show(RID, ISSUE, &rad_object().to_string(), "", 0);
     let (a, gi) = gh.exec(&["issue", "5"]);
@@ -629,7 +587,7 @@ fn adapters_return_the_same_issue_and_list_shapes() {
 fn radicle_issue_list_filters_closed_and_all_includes_it() {
     for all in [false, true] {
         let mut w = World::new(false);
-        rad_context(&mut w);
+        rad_context(&mut w, RID, "weforge-commons", DID);
         let mut issue = rad_object();
         issue["state"] = json!({"status":"closed", "reason":"solved"});
         w.rad_list(RID, &format!("{ISSUE}\n"));
@@ -658,7 +616,7 @@ fn radicle_short_issue_ids_require_exactly_one_match() {
         ),
     ] {
         let mut w = World::new(false);
-        rad_context(&mut w);
+        rad_context(&mut w, RID, "weforge-commons", DID);
         w.rad_list(RID, &listing);
         w.rad_show(RID, ISSUE, &rad_object().to_string(), "", 0);
         let (status, answer) = w.exec(&["issue", "47b6"]);
@@ -673,25 +631,10 @@ fn radicle_short_issue_ids_require_exactly_one_match() {
 fn radicle_rejects_unknown_or_missing_issue_status() {
     for state in [json!({"status":"future"}), json!({})] {
         let mut w = World::new(false);
-        rad_context(&mut w);
+        rad_context(&mut w, RID, "weforge-commons", DID);
         let mut issue = rad_object();
         issue["state"] = state;
-        w.answer(
-            "rad",
-            &[
-                "cob",
-                "show",
-                "--repo",
-                RID,
-                "--type",
-                "xyz.radicle.issue",
-                "--object",
-                ISSUE,
-            ],
-            &issue.to_string(),
-            "",
-            0,
-        );
+        w.rad_show(RID, ISSUE, &issue.to_string(), "", 0);
         let (status, answer) = w.exec(&["issue", ISSUE]);
         assert_eq!(status, 1, "{answer}");
     }
@@ -700,24 +643,21 @@ fn radicle_rejects_unknown_or_missing_issue_status() {
 #[test]
 fn another_repositorys_issue_is_read_by_in_on_radicle() {
     let mut w = World::new(false);
-    rad_context(&mut w);
     let other_rid = "rad:z2LuffJQq988nTwt4xePkdaD8kpYE";
+    let other_delegate = "did:key:z6MkOtherDelegate";
+    rad_context(&mut w, other_rid, "other-project", other_delegate);
     w.answer(
         "rad",
-        &["inspect", other_rid, "--payload"],
-        &json!({"xyz.radicle.project":{"name":"other-project"}}).to_string(),
-        "",
-        0,
-    );
-    w.answer(
-        "rad",
-        &["inspect", other_rid, "--delegates"],
+        &["inspect", RID, "--delegates"],
         &format!("{DID}\n"),
         "",
         0,
     );
-    w.rad_show(other_rid, ISSUE, &rad_object().to_string(), "", 0);
+    let mut issue = rad_object();
+    issue["thread"]["comments"][ISSUE]["author"] = json!(other_delegate);
+    w.rad_show(other_rid, ISSUE, &issue.to_string(), "", 0);
     let (status, answer) = w.exec(&["issue", ISSUE, "--in", other_rid]);
     assert_eq!(status, 0, "{answer}");
     assert_eq!(answer["reference"], format!("other-project issue {ISSUE}"));
+    assert_eq!(answer["counts"], true);
 }

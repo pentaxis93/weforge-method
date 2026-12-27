@@ -51,7 +51,11 @@ fn the_check_names_a_faulty_pack() {
             2,
             "template does not parse: charter.template.md",
         ),
-        ("tests/fixtures/own-pack/norender", 2, "prompt render failed: "),
+        (
+            "tests/fixtures/own-pack/norender",
+            2,
+            "prompt render failed: ",
+        ),
     ] {
         let home = tempfile::tempdir().unwrap();
         let city = home.path().join("city");

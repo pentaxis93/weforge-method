@@ -350,7 +350,9 @@ session is idle.
 The hooks gc installs in the session's `.agents/hooks.json` (`gascity-prime`,
 `gascity-nudge-drain`, `gascity-mail-check`) run before each model invocation:
 unread mail reached a session's context with no command of its own, and the
-prime's beacon line came with later turns too.
+prime's beacon line came with later turns too. So a nudge queued while a turn
+runs may reach that turn at its next model call, with no turn of its own after
+it: seen on 2026-12-27, where the model answered the turn's task alone.
 
 ### A tool server for an agent
 

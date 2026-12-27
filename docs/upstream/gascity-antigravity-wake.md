@@ -84,6 +84,11 @@ cleared. The session ran a Claude model, `claude-sonnet-5-5-low`. The footer and
 the gate do not depend on the model, and turns on `gemini-4-hydrogen-low` showed
 the same footer that day.
 
+A nudge queued during a turn does not always wait for the gate. gc's
+`gascity-nudge-drain` hook runs before each model call, so where the turn calls
+the model again it takes the nudge into that turn, and no turn of its own opens.
+Seen on 2026-12-27, in a turn that waited on a command.
+
 The hint also shows for about 3 seconds while a session starts, before agy runs
 the prompt it was started with. A line typed in that moment does not displace the
 prompt: agy ran the prompt first and the line after it.

@@ -424,9 +424,12 @@ fn factory_take_up_words_match_the_reader() {
 #[test]
 fn completed_issue_is_solved() {
     let mut w = World::new(true);
-    let mut value = gh_issue(5, "bot", 990001);
-    value["state"] = json!("closed");
-    value["state_reason"] = json!("completed");
+    let value: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/github/issue-closed.json")).unwrap();
+    w.api(
+        &format!("{REPO}/collaborators/pentaxis93/permission"),
+        &json!({"permission":"admin"}),
+    );
     w.api(&format!("{REPO}/issues/5"), &value);
     w.pages(
         &format!("{REPO}/issues/5/comments?per_page=100"),
@@ -490,4 +493,205 @@ fn radicle_counts_delegates_and_recognizes_the_newest_factory_take_up() {
     assert_eq!(a["counts"], false);
     assert_eq!(a["comments"][0]["counts"], true);
     assert_eq!(a["taken_up"], "last");
+}
+
+#[test]
+fn radicle_closed_reasons_and_issue_fields_match_the_contract() {
+    for (reason, expected) in [("solved", "solved"), ("other", "closed")] {
+        let mut w = World::new(false);
+        rad_context(&mut w);
+        let mut issue = rad_object();
+        issue["state"] = json!({"status":"closed", "reason":reason});
+        w.answer(
+            "rad",
+            &[
+                "cob",
+                "show",
+                "--repo",
+                RID,
+                "--type",
+                "xyz.radicle.issue",
+                "--object",
+                ISSUE,
+            ],
+            &issue.to_string(),
+            "",
+            0,
+        );
+        let (status, answer) = w.exec(&["issue", ISSUE]);
+        assert_eq!(status, 0, "{answer}");
+        assert_eq!(answer["status"], expected);
+        let mut keys: Vec<_> = answer
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        keys.sort();
+        assert_eq!(
+            keys,
+            [
+                "at",
+                "author",
+                "comments",
+                "counts",
+                "id",
+                "labels",
+                "reference",
+                "status",
+                "taken_up",
+                "text",
+                "title"
+            ]
+        );
+    }
+}
+
+#[test]
+fn adapters_return_the_same_issue_and_list_shapes() {
+    let mut gh = World::new(true);
+    gh.api(&format!("{REPO}/issues/5"), &gh_issue(5, "bot", 990001));
+    gh.pages(
+        &format!("{REPO}/issues/5/comments?per_page=100"),
+        &json!([[]]),
+    );
+    gh.pages(
+        &format!("{REPO}/issues?state=open&per_page=100"),
+        &json!([[gh_issue(5, "bot", 990001)]]),
+    );
+    let mut rad = World::new(false);
+    rad_context(&mut rad);
+    rad.answer(
+        "rad",
+        &["cob", "list", "--repo", RID, "--type", "xyz.radicle.issue"],
+        &format!("{ISSUE}\n"),
+        "",
+        0,
+    );
+    rad.answer(
+        "rad",
+        &[
+            "cob",
+            "show",
+            "--repo",
+            RID,
+            "--type",
+            "xyz.radicle.issue",
+            "--object",
+            ISSUE,
+        ],
+        &rad_object().to_string(),
+        "",
+        0,
+    );
+    let (a, gi) = gh.exec(&["issue", "5"]);
+    let (b, ri) = rad.exec(&["issue", ISSUE]);
+    assert_eq!((a, b), (0, 0), "{gi} {ri}");
+    assert_eq!(
+        gi.as_object().unwrap().keys().collect::<Vec<_>>(),
+        ri.as_object().unwrap().keys().collect::<Vec<_>>()
+    );
+    assert_eq!(gi["status"], ri["status"]);
+    let (a, gl) = gh.exec(&["issues"]);
+    let (b, rl) = rad.exec(&["issues"]);
+    assert_eq!((a, b), (0, 0), "{gl} {rl}");
+    assert_eq!(
+        gl["issues"][0]
+            .as_object()
+            .unwrap()
+            .keys()
+            .collect::<Vec<_>>(),
+        rl["issues"][0]
+            .as_object()
+            .unwrap()
+            .keys()
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(gl["issues"][0]["status"], rl["issues"][0]["status"]);
+}
+
+#[test]
+fn radicle_issue_list_filters_closed_and_all_includes_it() {
+    for all in [false, true] {
+        let mut w = World::new(false);
+        rad_context(&mut w);
+        let mut issue = rad_object();
+        issue["state"] = json!({"status":"closed", "reason":"solved"});
+        w.answer(
+            "rad",
+            &["cob", "list", "--repo", RID, "--type", "xyz.radicle.issue"],
+            &format!("{ISSUE}\n"),
+            "",
+            0,
+        );
+        w.answer(
+            "rad",
+            &[
+                "cob",
+                "show",
+                "--repo",
+                RID,
+                "--type",
+                "xyz.radicle.issue",
+                "--object",
+                ISSUE,
+            ],
+            &issue.to_string(),
+            "",
+            0,
+        );
+        let (status, answer) = w.exec(if all {
+            &["issues", "--all"]
+        } else {
+            &["issues"]
+        });
+        assert_eq!(status, 0, "{answer}");
+        assert_eq!(answer["issues"].as_array().unwrap().len(), usize::from(all));
+        if all {
+            assert_eq!(answer["issues"][0]["status"], "solved");
+        }
+    }
+}
+
+#[test]
+fn radicle_short_issue_ids_require_exactly_one_match() {
+    for (listing, expected) in [
+        (format!("{ISSUE}\n"), 0),
+        (String::new(), 1),
+        (
+            format!("{ISSUE}\n47b6000000000000000000000000000000000000\n"),
+            1,
+        ),
+    ] {
+        let mut w = World::new(false);
+        rad_context(&mut w);
+        w.answer(
+            "rad",
+            &["cob", "list", "--repo", RID, "--type", "xyz.radicle.issue"],
+            &listing,
+            "",
+            0,
+        );
+        w.answer(
+            "rad",
+            &[
+                "cob",
+                "show",
+                "--repo",
+                RID,
+                "--type",
+                "xyz.radicle.issue",
+                "--object",
+                ISSUE,
+            ],
+            &rad_object().to_string(),
+            "",
+            0,
+        );
+        let (status, answer) = w.exec(&["issue", "47b6"]);
+        assert_eq!(status, expected, "{answer}");
+        if status == 0 {
+            assert_eq!(answer["id"], ISSUE);
+        }
+    }
 }

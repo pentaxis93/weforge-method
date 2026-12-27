@@ -3348,3 +3348,49 @@ fn a_radicle_update_keeps_old_resolution_sentences() {
     assert_eq!(result.status, 0, "{answer}");
     assert_eq!(f.pushes(), vec![json!(push)]);
 }
+
+#[test]
+fn folded_description_keeps_requested_resolution() {
+    let mut f = Forge::new();
+    fs::write(
+        &f.body,
+        format!("A line with no full stop\nResolves issue {PATCH}.\n"),
+    )
+    .unwrap();
+    f.answer(
+        "git",
+        &v!["rev-parse", "--verify", format!("{BASE}^{{commit}}")],
+        &format!("{BASE}\n"),
+    );
+    let push = vv![
+        "push",
+        "-o",
+        "no-sync",
+        "-o",
+        format!("patch.base={BASE}"),
+        "-o",
+        "patch.message=gascity-pilot: Forge",
+        "-o",
+        format!("patch.message=A line with no full stop Resolves issue {PATCH}."),
+        "-o",
+        format!("patch.message=Resolves issue {PATCH}."),
+        "rad",
+        format!("{HEAD}:refs/patches")
+    ];
+    f.answer_full("git", &push, "", &format!("Patch {PATCH} opened\n"), 0);
+    f.answer("rad", &v!["patch", "set", PATCH], "");
+    f.announce_answer(0);
+    let args = f.propose_args(&["--resolves", PATCH]);
+    let (result, answer) = go(&mut f, &args, &[], Repo::Default);
+    assert_eq!(result.status, 0, "{answer}");
+    assert_eq!(f.pushes(), vec![json!(push)]);
+}
+
+#[test]
+fn radicle_rejects_wrong_resolution_id() {
+    let mut f = Forge::new();
+    let args = f.propose_args(&["--resolves", "123"]);
+    let (result, answer) = go(&mut f, &args, &[], Repo::Default);
+    assert_eq!(result.status, 1, "{answer}");
+    assert!(answer["error"].as_str().unwrap().contains("full issue ID"));
+}

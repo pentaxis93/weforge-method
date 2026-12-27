@@ -168,6 +168,10 @@ fn execute(cli: &Cli) -> Result<Value, ForgeError> {
             let taken = forge::issues::taken_up(&issue);
             let mut answer = serde_json::to_value(issue)
                 .map_err(|error| ForgeError::Failed(error.to_string()))?;
+            answer
+                .as_object_mut()
+                .expect("issue object")
+                .remove("factory");
             answer["taken_up"] = json!(taken);
             Ok(answer)
         }

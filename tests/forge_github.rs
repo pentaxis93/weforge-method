@@ -3766,3 +3766,25 @@ fn proposal_update_preserves_github_resolution_sentences() {
     );
     assert_eq!(world.writes(), vec![args]);
 }
+
+#[test]
+fn github_state_reports_resolution_sentences() {
+    let mut world = Real::new();
+    let (_base, head) = world.change(BOT_EMAIL);
+    let mut pull = pull_of("pull-open.json", &head);
+    pull["body"] = json!("A change. Resolves #2. Resolves #3.");
+    let answer = world.state(&reading(pull));
+    assert_eq!(answer["resolves"], json!(["2", "3"]));
+}
+
+#[test]
+fn github_rejects_wrong_resolution_id() {
+    let (mut world, base, head) = new_proposal(BOT_EMAIL);
+    let (result, answer) = world.propose(
+        &base,
+        &head,
+        &["--branch", "topic", "--resolves", "not-a-number"],
+    );
+    assert_eq!(result.status, 1, "{answer}");
+    assert!(answer["error"].as_str().unwrap().contains("issue number"));
+}

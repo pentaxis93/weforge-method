@@ -297,7 +297,13 @@ impl Radicle {
             counts: first.counts,
             at: first.at,
             text: first.text,
-            status: value["state"]["status"].as_str().unwrap_or_default().into(),
+            status: if value["state"]["status"] == "closed" && value["state"]["reason"] == "solved"
+            {
+                "solved"
+            } else {
+                value["state"]["status"].as_str().unwrap_or_default()
+            }
+            .into(),
             labels: value["labels"]
                 .as_array()
                 .into_iter()
@@ -699,8 +705,13 @@ impl Adapter for Radicle {
             .as_ref()
             .and_then(|state| state["description"].as_str())
             .unwrap_or_default();
-        let body = super::issues::add_resolutions(&body, resolves, old_body, false)?;
         let break_between = Regex::new(r"\n\s*\n").expect("a regex");
+        let folded = break_between
+            .split(body.trim())
+            .map(|part| part.lines().collect::<Vec<_>>().join(" "))
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        let body = super::issues::add_resolutions(&folded, resolves, old_body, false)?;
         let mut messages = vec![unquoted(title)];
         for part in break_between.split(body.trim()) {
             if !part.trim().is_empty() {

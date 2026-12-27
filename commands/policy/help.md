@@ -28,10 +28,10 @@ pack's default, its provider tie, roles and formula, the reason it is given,
 and the model and effort each provider offers at that tier. It then prints the
 policy's `speed` and `second`, and names each agent of the city that no kind
 lists, except the hand's, which takes its kind from its charge, and a control
-dispatcher, which gets no entry. An unlisted agent starts on its launch route (see Launch routes), on its own provider where
-it is Gas City's agent for one (see Apply), and one of a provider the table
-gives no launch route and no model at the research tier keeps that provider's
-defaults. A table without `[launch]`
+dispatcher, which gets no entry. An unlisted agent starts on its launch route
+(see Launch routes), on its own provider where it is Gas City's agent for one
+(see Apply), and one of a provider the table gives no launch route and no model
+at the research tier keeps that provider's defaults. A table without `[launch]`
 starts it at the research tier. Where the table holds `[launch]`, `show` prints
 `launch provider <provider>`, then `launch <provider> <tier> <model> <effort>`
 for each provider's launch default and `launch <role> <provider> <tier> <model>

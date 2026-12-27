@@ -8,7 +8,7 @@ use std::process::ExitCode;
 use clap::Parser;
 use weforge_method::clock::Utc;
 use weforge_method::github_settings::{Settings, VARIABLE};
-use weforge_method::github_token::{mint, minter_home, refuse_named_places, send_dir, withdraw};
+use weforge_method::github_token::{mint, minter_home, refuse_named_places, send_dir};
 
 #[derive(Parser)]
 #[command(
@@ -21,7 +21,8 @@ struct Cli {}
 /// What happened: a token until its expiry, or nothing to do.
 enum Minted {
     Until(Utc),
-    Unfinished(String),
+    /// There are no settings in this file.
+    Nothing(PathBuf),
 }
 
 fn run() -> Result<Minted, String> {
@@ -32,22 +33,9 @@ fn run() -> Result<Minted, String> {
         .filter(|value| !value.is_empty())
         .map(PathBuf::from)
         .unwrap_or_else(|| home.join("public/github.toml"));
-    let unfinished = |what: &str| {
-        Ok(Minted::Unfinished(format!(
-            "the registration is not finished: {what} in {}; nothing written",
-            file.display()
-        )))
+    let Some(settings) = Settings::find(&file).map_err(|error| error.0)? else {
+        return Ok(Minted::Nothing(file));
     };
-    let Some(settings) = Settings::partial(&file).map_err(|error| error.0)? else {
-        return unfinished("there are no settings");
-    };
-    if settings.installation_id.is_none() {
-        // What stands where the sessions read may be a token that writes.
-        if !matches!(send, Ok(None)) {
-            withdraw(&settings.token_file)?;
-        }
-        return unfinished("installation_id is missing");
-    }
     Ok(Minted::Until(mint(&home, &settings, send)?.expires_at))
 }
 
@@ -58,8 +46,11 @@ fn main() -> ExitCode {
             println!("{expiry}");
             ExitCode::SUCCESS
         }
-        Ok(Minted::Unfinished(why)) => {
-            println!("weforge-github-token: {why}");
+        Ok(Minted::Nothing(file)) => {
+            println!(
+                "weforge-github-token: there are no settings in {}; nothing written",
+                file.display()
+            );
             ExitCode::SUCCESS
         }
         Err(error) => {

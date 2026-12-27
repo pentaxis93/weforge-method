@@ -445,9 +445,6 @@ struct Asking<'a> {
 
 impl<'a> Asking<'a> {
     fn new(home: &'a Path, settings: &Settings) -> Result<Asking<'a>, String> {
-        let installation_id = settings
-            .installation_id
-            .ok_or("the settings name no installation")?;
         let own: HashMap<OsString, OsString> = std::env::vars_os().collect();
         let now = Utc::now(&own).map_err(|error| error.to_string())?;
         let env = child_env(home)?;
@@ -456,7 +453,7 @@ impl<'a> Asking<'a> {
             home,
             env,
             jwt,
-            installation_id,
+            installation_id: settings.installation_id,
         })
     }
 

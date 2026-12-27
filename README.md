@@ -300,23 +300,11 @@ That is also where we record decisions that bind more than one project.
 
 ## Working on GitHub
 
-A factory that works on GitHub acts as a GitHub App of its owner's, registered
-once from the pack's manifest, as the minter's account on the factory's
-machine:
-
-1. Run `weforge-github-register <your GitHub login>` at a terminal there. It
-   talks you through the rest, one step at a time.
-2. Open the link it prints, in any browser, a phone's included, signed in to
-   GitHub as the login you gave, and create the App; another account's App is
-   refused. If the browser then shows a page that does not load, paste its address
-   into the terminal.
-3. Install the App on the repositories you choose, with Only select
-   repositories. The command waits for the installation and prints the
-   repositories it holds.
-
-Run again, the command goes on from where it stopped. A lost key is never
-restored from a copy: make a new one in the App's settings and give it to the
-command, which `--replace-key` asks for although the key in place works. Where
+A factory that works on GitHub acts as a GitHub App of its owner's. The owner
+makes the App at GitHub and installs it, with Only select repositories, on the
+repositories the factory may reach;
+[the delivery guide](docs/delivery.md#a-machine-that-works-on-github) says what
+the factory's machine then needs, and how a lost key is replaced. Where
 a factory's workers could become administrator of its machine, a session that
 did could read the key. The factory's programs write only to the repositories
 the App is installed on. Tried on a public repository outside that list, GitHub

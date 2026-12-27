@@ -34,7 +34,7 @@ pub fn write(
         .map(Path::new);
     let file = github_settings::settings_file(crate::forge::passwd(), variable)
         .map_err(|error| error.0)?;
-    let (name, email) = Settings::active(&file).map_err(|error| error.0)?.identity();
+    let (name, email) = Settings::read(&file).map_err(|error| error.0)?.identity();
     // Git's own variables, as a hook's environment holds them, would name
     // another configuration than `repo`'s.
     let mut env = env.clone();

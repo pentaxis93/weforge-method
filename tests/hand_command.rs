@@ -1531,6 +1531,6 @@ fn a_hand_whose_identity_cannot_be_written_does_not_start() {
     f.rigs();
     let output = f.run(&["rig", SLUG, "--no-attach"]);
     assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
-    assert!(stderr(&output).contains("weforge-github-register"));
+    assert!(stderr(&output).contains("docs/delivery.md"));
     assert_eq!(f.worktrees(), 1);
 }

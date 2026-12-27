@@ -26,8 +26,7 @@ use super::{
     review_record,
 };
 use crate::clock::Utc;
-use crate::github_register::encode;
-use crate::github_settings::{self, Active, Settings};
+use crate::github_settings::{self, Settings};
 use crate::github_token::send_dir;
 use crate::process::{self, CommandError, Output};
 
@@ -409,6 +408,19 @@ fn first_line(stderr: &str, status: i32) -> String {
     }
 }
 
+/// `text` as one part of a URL.
+fn encode(text: &str) -> String {
+    let mut encoded = String::new();
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&byte) {
+            encoded.push(byte as char);
+        } else {
+            encoded.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    encoded
+}
+
 /// The owner and name of the repository `url` names on github.com.
 fn repository_of(url: &str) -> Result<(String, String)> {
     const NAME: &str = r"([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+?)(?:\.git)?";
@@ -536,7 +548,7 @@ pub(crate) struct App {
     dir: PathBuf,
     env: HashMap<OsString, OsString>,
     token: String,
-    settings: Active,
+    settings: Settings,
 }
 
 impl App {
@@ -547,10 +559,10 @@ impl App {
         let entry = passwd();
         let env = children_env(entry.clone(), &[".local/bin"])?;
         let file = github_settings::own_settings_file().map_err(failed_settings)?;
-        let settings = Settings::active(&file).map_err(failed_settings)?;
+        let settings = Settings::read(&file).map_err(failed_settings)?;
         let now = Utc::now(&std::env::vars_os().collect())
             .map_err(|error| ForgeError::Failed(error.to_string()))?;
-        let token = read_token(&settings.settings.token_file, now)?;
+        let token = read_token(&settings.token_file, now)?;
         let home = entry.map(|(home, _)| home).unwrap_or_default();
         let config = config_dir(&home)?;
         let env = github_env(&env, &token, &config);
@@ -631,7 +643,7 @@ impl Owner for App {
             {
                 Err(ForgeError::Exists {
                     reason: "exists".into(),
-                    id: format!("{}/{name}", self.settings.settings.owner_login),
+                    id: format!("{}/{name}", self.settings.owner_login),
                 })
             }
             Answer::Http { code, message, .. } => Err(http(code, &message)),

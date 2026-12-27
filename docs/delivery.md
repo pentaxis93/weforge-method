@@ -344,8 +344,8 @@ The programs are `weforge-forge`, `weforge-bridge`, `weforge-merged-check`,
 `weforge-evidence-check`, `weforge-capacity`, `weforge-pin`,
 `weforge-policy`, `weforge-launch`, `weforge-own-pack`, `weforge-wait`,
 `weforge-benchmark`, `weforge-packet`, `weforge-item`,
-`weforge-settings`, `weforge-github-token`, `weforge-identity`,
-`weforge-github-register` and `weforge-github-send`, built from this
+`weforge-settings`, `weforge-github-token`, `weforge-identity` and
+`weforge-github-send`, built from this
 repository's flake package `weforge-method`. The pack's orders, commands and
 gate call them by name. The flake's `factory` package holds them beside the
 tools and the packs, all but `weforge-pin`, for a machine that declares a city
@@ -368,8 +368,21 @@ the minter `weforge-github-token` run by a timer as an account of its own, and
 the factory's settings for GitHub in the workers' account. The minter's unit and
 its account need `curl` on their path: the calls made with the App's JWT are
 `curl`'s. The machine's own configuration
-declares them. `weforge-github-register` writes the settings and the key, once,
-as the minter's account.
+declares them.
+
+The owner provides the App, once. At GitHub it is private, has no webhook, holds
+the permissions that `PERMISSIONS` lists in
+[`src/github_token.rs`](../src/github_token.rs), and is installed on the
+repositories the factory may reach. On the machine, in the minter's home,
+`public/github.toml`, readable by every account, holds `client_id`,
+`installation_id`, `slug`, `bot_login`, `bot_id`, `owner_id`, `owner_login`,
+`key_path` and `token_file`, none of them a secret, and `key_path` names the
+App's private key, which the minter alone reads.
+
+A lost key is never restored from a copy. Make a new one in the App's settings,
+put it at `key_path`, run the minter once to see that it mints, and delete the
+old one at GitHub. WeForge's own machine does this as weforge-infra's
+`docs/operations.md` says, under "A new key for the factory's GitHub App".
 
 ### A machine with a sender
 
@@ -662,7 +675,7 @@ the order in which the Mayor posts them.
 
 In a login shell of the account, confirm that the programs are installed:
 
-    command -v weforge-forge weforge-bridge weforge-merged-check weforge-hand weforge-stop weforge-close weforge-channel weforge-watchdog weforge-wake weforge-derive weforge-evidence-check weforge-capacity weforge-policy weforge-launch weforge-own-pack weforge-wait weforge-benchmark weforge-packet weforge-item weforge-settings weforge-github-token weforge-identity weforge-github-register weforge-github-send
+    command -v weforge-forge weforge-bridge weforge-merged-check weforge-hand weforge-stop weforge-close weforge-channel weforge-watchdog weforge-wake weforge-derive weforge-evidence-check weforge-capacity weforge-policy weforge-launch weforge-own-pack weforge-wait weforge-benchmark weforge-packet weforge-item weforge-settings weforge-github-token weforge-identity weforge-github-send
 
 Every name prints a path. `gc supervisor status` answers. `gc doctor --check
 weforge-method:left-behind` is a check of the city's state: an error while `gc

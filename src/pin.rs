@@ -91,7 +91,7 @@ const SUPERPOWERS_ROUTE_DIRS: [&str; 1] = ["template-fragments/"];
 /// names. A module named only further down is left out: following every name
 /// reaches most of the crate. `tests/pin.rs` derives this list from the route's
 /// files and the sources, and fails when they part.
-pub const ROUTE_PROGRAM_PATHS: [&str; 30] = [
+pub const ROUTE_PROGRAM_PATHS: [&str; 29] = [
     "commands/close/run.sh",
     "commands/stop/run.sh",
     "src/bin/close.rs",
@@ -108,7 +108,6 @@ pub const ROUTE_PROGRAM_PATHS: [&str; 30] = [
     "src/forge/mod.rs",
     "src/forge/project.rs",
     "src/forge/radicle.rs",
-    "src/github_register.rs",
     "src/github_settings.rs",
     "src/github_token.rs",
     "src/hand.rs",

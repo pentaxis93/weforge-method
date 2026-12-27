@@ -8,10 +8,9 @@
 //! own file has no App. `WEFORGE_GITHUB_SETTINGS`, an absolute path, names
 //! another file for tests alone.
 //!
-//! A file is absent, partial (without `installation_id` or `bot_id`, as the
-//! registration leaves it until the App is installed) or active. Each reader
-//! says which it takes: [`Settings::partial`] for the registration and the
-//! minter, [`Settings::active`] for every other.
+//! The owner writes it, by hand, beside an App made at GitHub. A file is
+//! whole or an error. No file is an error too, except to the minter, which a
+//! machine runs before it has an App.
 
 use std::ffi::OsStr;
 use std::fmt;
@@ -24,8 +23,8 @@ use serde::Deserialize;
 /// The variable that names the settings file for the tests.
 pub const VARIABLE: &str = "WEFORGE_GITHUB_SETTINGS";
 
-/// The command that writes the settings.
-const REGISTER: &str = "weforge-github-register";
+/// Where a reader learns what the file holds.
+const GUIDE: &str = "\"A machine that works on GitHub\" in weforge-method's docs/delivery.md";
 
 /// Why the settings could not be read.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,75 +38,38 @@ impl fmt::Display for SettingsError {
 
 impl std::error::Error for SettingsError {}
 
-/// What a settings file holds, whether or not the App is installed yet.
+/// What a settings file holds.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
     pub client_id: String,
-    pub installation_id: Option<u64>,
+    pub installation_id: u64,
     pub slug: String,
     pub bot_login: String,
-    pub bot_id: Option<u64>,
+    pub bot_id: u64,
     pub owner_id: u64,
     pub owner_login: String,
     pub key_path: PathBuf,
     pub token_file: PathBuf,
 }
 
-/// The settings of an App that is installed.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Active {
-    pub settings: Settings,
-    pub installation_id: u64,
-    pub bot_id: u64,
-}
-
-impl Active {
+impl Settings {
     /// The name and address the factory's commits carry: the App's bot.
     pub fn identity(&self) -> (String, String) {
-        let login = &self.settings.bot_login;
+        let login = &self.bot_login;
         (
             login.clone(),
             format!("{}+{login}@users.noreply.github.com", self.bot_id),
         )
     }
-}
 
-impl Settings {
     /// `text` as the settings in `file`.
     pub fn parse(file: &Path, text: &str) -> Result<Settings, SettingsError> {
         toml::from_str(text).map_err(|error| refuse(file, error.message()))
     }
 
-    /// The file's text of these settings.
-    pub fn to_toml(&self) -> String {
-        let text = |value: &str| toml::Value::String(value.into()).to_string();
-        let path = |value: &Path| text(&value.to_string_lossy());
-        let mut file = format!("client_id = {}\n", text(&self.client_id));
-        if let Some(id) = self.installation_id {
-            file.push_str(&format!("installation_id = {id}\n"));
-        }
-        file.push_str(&format!(
-            "slug = {}\nbot_login = {}\n",
-            text(&self.slug),
-            text(&self.bot_login)
-        ));
-        if let Some(id) = self.bot_id {
-            file.push_str(&format!("bot_id = {id}\n"));
-        }
-        file.push_str(&format!(
-            "owner_id = {}\nowner_login = {}\nkey_path = {}\ntoken_file = {}\n",
-            self.owner_id,
-            text(&self.owner_login),
-            path(&self.key_path),
-            path(&self.token_file)
-        ));
-        file
-    }
-
-    /// The settings in `file`, finished or not, or `None` where there is no
-    /// such file.
-    pub fn partial(file: &Path) -> Result<Option<Settings>, SettingsError> {
+    /// The settings in `file`, or `None` where there is no such file.
+    pub fn find(file: &Path) -> Result<Option<Settings>, SettingsError> {
         let text = match fs::read_to_string(file) {
             Ok(text) => text,
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
@@ -116,35 +78,18 @@ impl Settings {
         Settings::parse(file, &text).map(Some)
     }
 
-    /// The settings in `file` of an App that is registered and installed.
-    pub fn active(file: &Path) -> Result<Active, SettingsError> {
-        let Some(settings) = Settings::partial(file)? else {
-            return Err(refuse(file, "there are no settings for GitHub"));
-        };
-        let unfinished = |name: &str| {
-            refuse(
-                file,
-                format!("the registration is not finished, {name} is missing"),
-            )
-        };
-        let installation_id = settings
-            .installation_id
-            .ok_or_else(|| unfinished("installation_id"))?;
-        let bot_id = settings.bot_id.ok_or_else(|| unfinished("bot_id"))?;
-        Ok(Active {
-            settings,
-            installation_id,
-            bot_id,
-        })
+    /// The settings in `file`, which must be there.
+    pub fn read(file: &Path) -> Result<Settings, SettingsError> {
+        Settings::find(file)?.ok_or_else(|| refuse(file, "there are no settings for GitHub"))
     }
 }
 
-/// An error that names the file and the command that writes it.
+/// An error that names the file and the guide to it.
 fn refuse(file: &Path, why: impl fmt::Display) -> SettingsError {
     // One line, whatever the parser's message spans.
     let why = why.to_string();
     let why = why.split_whitespace().collect::<Vec<_>>().join(" ");
-    SettingsError(format!("{}: {why}; run {REGISTER}", file.display()))
+    SettingsError(format!("{}: {why}; see {GUIDE}", file.display()))
 }
 
 /// Where the settings are: the file `variable` names, else the one under the
@@ -195,8 +140,8 @@ mod tests {
         Some((home.display().to_string(), "factory".into()))
     }
 
-    fn read(passwd: Option<(String, String)>) -> Result<Active, SettingsError> {
-        Settings::active(&settings_file(passwd, None)?)
+    fn read(passwd: Option<(String, String)>) -> Result<Settings, SettingsError> {
+        Settings::read(&settings_file(passwd, None)?)
     }
 
     #[test]
@@ -206,7 +151,7 @@ mod tests {
         let settings = read(account(tmp.path(), Some(FILE))).unwrap();
         assert_eq!(settings.installation_id, 880001);
         assert_eq!(settings.bot_id, 990001);
-        assert_eq!(settings.settings.key_path, Path::new("/k"));
+        assert_eq!(settings.key_path, Path::new("/k"));
         assert_eq!(
             settings.identity(),
             (
@@ -237,9 +182,9 @@ mod tests {
             error.starts_with(&format!("{}/.config/weforge/github.toml: ", home.display())),
             "{error}"
         );
-        assert!(error.ends_with("; run weforge-github-register"), "{error}");
+        assert!(error.ends_with(&format!("; see {GUIDE}")), "{error}");
         assert_eq!(
-            Settings::partial(&home.join(".config/weforge/github.toml")),
+            Settings::find(&home.join(".config/weforge/github.toml")),
             Ok(None)
         );
         assert!(read(None).is_err());
@@ -253,6 +198,7 @@ mod tests {
             "client_id = ".to_string(),
             format!("{FILE}extra = 1\n"),
             FILE.replace("owner_id = 770001\n", ""),
+            FILE.replace("installation_id = 880001\n", ""),
         ]
         .iter()
         .enumerate()
@@ -260,45 +206,11 @@ mod tests {
             let home = tmp.path().join(n.to_string());
             let error = read(account(&home, Some(text))).unwrap_err().0;
             assert!(error.contains("github.toml: "), "{error}");
-            assert!(error.ends_with("; run weforge-github-register"), "{error}");
+            assert!(error.ends_with(&format!("; see {GUIDE}")), "{error}");
         }
         // A directory where the file should be cannot be read.
         let home = tmp.path().join("dir");
         fs::create_dir_all(home.join(".config/weforge/github.toml")).unwrap();
         assert!(read(account(&home, None)).is_err());
-    }
-
-    #[test]
-    fn what_is_written_is_read_back() {
-        let file = Path::new("/settings");
-        let mut settings = Settings::parse(file, FILE).unwrap();
-        settings.owner_login = "a \"quoted\" \\ one".into();
-        for installed in [true, false] {
-            if !installed {
-                settings.installation_id = None;
-                settings.bot_id = None;
-            }
-            assert_eq!(
-                Settings::parse(file, &settings.to_toml()),
-                Ok(settings.clone())
-            );
-        }
-    }
-
-    #[test]
-    fn a_partial_file_is_read_only_as_partial() {
-        let tmp = tempfile::tempdir().unwrap();
-        for missing in ["installation_id = 880001\n", "bot_id = 990001\n"] {
-            let text = FILE.replace(missing, "");
-            let home = tmp.path().join(&missing[..3]);
-            let passwd = account(&home, Some(&text));
-            let file = settings_file(passwd.clone(), None).unwrap();
-            assert!(Settings::partial(&file).unwrap().is_some());
-            let error = read(passwd).unwrap_err().0;
-            assert!(
-                error.contains("the registration is not finished"),
-                "{error}"
-            );
-        }
     }
 }

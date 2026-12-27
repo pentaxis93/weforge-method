@@ -34,20 +34,15 @@ impl Project {
             )
             .unwrap();
         }
-        project.settings(true);
+        project.settings();
         project
     }
 
-    fn settings(&self, finished: bool) {
-        let installed = if finished {
-            "installation_id = 880001\n"
-        } else {
-            ""
-        };
+    fn settings(&self) {
         fs::write(
             self.root.join("github.toml"),
             format!(
-                "client_id = \"Iv23liSCRATCH\"\n{installed}slug = \"a-weforge\"\n\
+                "client_id = \"Iv23liSCRATCH\"\ninstallation_id = 880001\nslug = \"a-weforge\"\n\
                  bot_login = \"{NAME}\"\nbot_id = 990001\nowner_id = 770001\n\
                  owner_login = \"a\"\nkey_path = \"/k\"\ntoken_file = \"/t\"\n"
             ),
@@ -139,13 +134,13 @@ fn a_project_on_radicle_is_left_as_it_is() {
 }
 
 #[test]
-fn unfinished_settings_are_an_error_that_writes_nothing() {
+fn missing_settings_are_an_error_that_writes_nothing() {
     let p = Project::new(Some("github"));
-    p.settings(false);
+    fs::remove_file(p.root.join("github.toml")).unwrap();
     let output = p.identity();
     assert_eq!(output.status.code(), Some(1));
     let said = String::from_utf8_lossy(&output.stderr);
-    assert!(said.contains("the registration is not finished"), "{said}");
+    assert!(said.contains("there are no settings"), "{said}");
     assert_eq!(p.configured(&p.repo, "user.name"), "");
 }
 

@@ -96,8 +96,8 @@ The pack's programs are written in Rust, as weforge-commons' ADR 0014
 `weforge-derive`, `weforge-evidence-check`, `weforge-capacity`, `weforge-pin`,
 `weforge-policy`, `weforge-launch`, `weforge-own-pack`, `weforge-wait`,
 `weforge-benchmark`, `weforge-packet`, `weforge-item`,
-`weforge-settings`, `weforge-github-token`, `weforge-identity`,
-`weforge-github-register` and `weforge-github-send`, all
+`weforge-settings`, `weforge-github-token`, `weforge-identity` and
+`weforge-github-send`, all
 built from the crate at the repository root. The flake's package
 `weforge-method` installs them all. Its `postInstall` removes
 only the test double, so a program the crate declares needs no change to the

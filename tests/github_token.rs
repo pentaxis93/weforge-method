@@ -70,7 +70,7 @@ impl Minter {
             key,
             env,
         };
-        minter.settings(Some(880001));
+        minter.settings();
         minter.answers(&[]);
         // The double logs the request `curl` read with the JWT taken out, so
         // that the log shows the very JWT was in it and holds none.
@@ -86,15 +86,12 @@ impl Minter {
         minter
     }
 
-    fn settings(&self, installation_id: Option<u64>) {
-        let installation = installation_id
-            .map(|id| format!("installation_id = {id}\n"))
-            .unwrap_or_default();
+    fn settings(&self) {
         fs::write(
             self.home.join("public/github.toml"),
             format!(
-                "client_id = \"Iv23liSCRATCH\"\n{installation}slug = \"a-weforge\"\n\
-                 bot_login = \"a-weforge[bot]\"\nowner_id = 770001\nowner_login = \"a\"\n\
+                "client_id = \"Iv23liSCRATCH\"\ninstallation_id = 880001\nslug = \"a-weforge\"\n\
+                 bot_login = \"a-weforge[bot]\"\nbot_id = 990001\nowner_id = 770001\nowner_login = \"a\"\n\
                  key_path = \"{}\"\ntoken_file = \"{}\"\n",
                 self.key.display(),
                 self.token_file.display()
@@ -349,18 +346,14 @@ fn a_missing_or_unreadable_key_and_a_refusal_print_no_secret() {
 }
 
 #[test]
-fn no_installation_is_no_write_and_no_alarm() {
+fn no_settings_are_no_write_and_no_alarm() {
     let m = Minter::new();
-    m.settings(None);
-    for _ in 0..2 {
-        let output = m.run();
-        assert_eq!(output.status, 0, "{}", output.stderr);
-        assert!(output.stdout.contains("the registration is not finished"));
-        assert!(!m.token_file.exists());
-        assert!(m.h.calls().is_empty());
-        // And with no settings at all.
-        let _ = fs::remove_file(m.home.join("public/github.toml"));
-    }
+    fs::remove_file(m.home.join("public/github.toml")).unwrap();
+    let output = m.run();
+    assert_eq!(output.status, 0, "{}", output.stderr);
+    assert!(output.stdout.contains("there are no settings"));
+    assert!(!m.token_file.exists());
+    assert!(m.h.calls().is_empty());
 }
 
 #[test]
@@ -594,7 +587,7 @@ fn a_run_that_fails_at_the_signing_the_call_the_answer_or_the_write_leaves_the_s
     // The write: a name whose file beside it is too long to be made.
     let (mut m, _) = Minter::with_sender();
     m.token_file = m.token_file.with_file_name("t".repeat(253));
-    m.settings(Some(880001));
+    m.settings();
     m.old_token();
     m.both();
     let output = m.run();
@@ -606,15 +599,6 @@ fn a_run_that_fails_at_the_signing_the_call_the_answer_or_the_write_leaves_the_s
     );
     assert!(!m.token_file.exists());
     assert_eq!(m.h.calls().len(), 1);
-
-    // A registration not finished mints nothing, and leaves nothing either.
-    let (m, _) = Minter::with_sender();
-    m.old_token();
-    m.settings(None);
-    let output = m.run();
-    assert_eq!(output.status, 0, "{}", output.stderr);
-    assert!(!m.token_file.exists());
-    assert!(m.h.calls().is_empty());
 }
 
 #[test]

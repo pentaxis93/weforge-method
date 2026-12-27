@@ -53,8 +53,8 @@ merge and delivery.
   [ADR 0028](adr/0028-a-person-s-own-pack-is-served-at-named-templates-and-strategy-hooks-and-the-factory-interprets-none-of-it.md)).
 - A GitHub adapter of the forge contract, built and not yet proven against
   GitHub: a project that names GitHub is proposed, checked, waited for, reviewed
-  and merged as a pull request by the factory's own App, registered with
-  `weforge-github-register` and given its tokens by `weforge-github-token`, its
+  and merged as a pull request by the factory's own App, which its owner makes
+  and `weforge-github-token` gives its tokens, its
   issues are read, taken up and closed, a repository is created in the owner's
   account, and `weforge-pin` moves the pin of a city whose repository is there.
 - One path to a project's forge: the pack's skills and fragments deliver a
@@ -72,8 +72,8 @@ merge and delivery.
   `weforge-derive`, `weforge-evidence-check`, `weforge-capacity`, `weforge-pin`,
   `weforge-policy`, `weforge-launch`, `weforge-own-pack`, `weforge-wait`,
   `weforge-benchmark`, `weforge-packet`, `weforge-item`,
-  `weforge-settings`, `weforge-github-token`, `weforge-identity`,
-  `weforge-github-register` and `weforge-github-send`.
+  `weforge-settings`, `weforge-github-token`, `weforge-identity` and
+  `weforge-github-send`.
   The flake's `weforge-method` package installs them all, and
   `nix flake check` tests them. The pack calls them by name on `PATH`.
 - Packets: `gc weforge-method packet` (`weforge-packet`) cuts the packet a design

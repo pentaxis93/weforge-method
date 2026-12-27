@@ -51,8 +51,8 @@ The design is the change `design-desk`, whose spec is
    city by its hand, with no packet, and so is one that needs material that may
    not go outside the host. Its questions for the operator still go to the
    operator, and such a point that appears halfway brings them that one
-   question with its background. A question is theirs on those three points,
-   or where it defines who the project is. The Mayor alone calls a pinch.
+   question with its background. Which questions are theirs, the method's
+   skill says. The Mayor alone calls a pinch.
 3. **A wait is recorded on the brainstorm's phase bead.** A wait on the
    operator or on the liaison is the key `weforge.wait.on`, which
    `gc weforge-method wait` writes and the sweep reads as waiting, live or not.

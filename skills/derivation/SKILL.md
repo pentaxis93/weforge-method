@@ -285,12 +285,12 @@ A choice made where no decision, standing decision, rule or principle
 determines it is an answer from silence, even where those informed it. Every
 one goes in `Answered from silence`, with the answer, its reason and who made
 it, and where good engineers would differ, the option not taken and what it
-would have given, so that the operator can see it was a real choice. The list
-must be complete, because the operator reads it rather than the whole spec,
-and it stays complete through every revision: a choice that a
-triage or an approver adds or replaces enters it too. What goes wrong in a
-derived design is rarely the derivation. It is a gap the record is silent on,
-filled with the designer's own default and taken for the operator's intent.
+would have given. The list must be complete, because the operator reads it
+rather than the whole spec, and it stays complete through every revision: a
+choice that a triage or an approver adds or replaces enters it too. What goes
+wrong in a derived design is rarely the derivation. It is a gap the record is
+silent on, filled with the designer's own default and taken for the operator's
+intent.
 
 ### With no one in the chair
 

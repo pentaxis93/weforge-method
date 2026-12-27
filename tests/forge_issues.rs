@@ -396,6 +396,72 @@ fn issue_reads_every_comment_page() {
 }
 
 #[test]
+fn github_recognizes_only_the_factorys_unquoted_take_up() {
+    let mut w = World::new(true);
+    w.api(&format!("{REPO}/issues/5"), &gh_issue(5, "bot", 990001));
+    w.api(
+        &format!("{REPO}/collaborators/person/permission"),
+        &json!({"permission":"write"}),
+    );
+    let comment = |id, login, user_id, kind, body| {
+        json!({
+            "id": id, "user": {"login": login, "id": user_id, "type": kind},
+            "body": body, "created_at": "today"
+        })
+    };
+    w.pages(
+        &format!("{REPO}/issues/5/comments?per_page=100"),
+        &json!([[
+            comment(
+                1,
+                "factory",
+                990001,
+                "Bot",
+                "Taken up as `first`; it closes when the work lands."
+            ),
+            comment(
+                2,
+                "factory",
+                990001,
+                "Bot",
+                "Taken up as `last`; it closes when the work lands."
+            ),
+            comment(
+                3,
+                "person",
+                20,
+                "User",
+                "Taken up as `person`; it closes when the work lands."
+            ),
+            comment(
+                4,
+                "other-bot",
+                21,
+                "Bot",
+                "Taken up as `other`; it closes when the work lands."
+            ),
+            comment(
+                5,
+                "factory",
+                990001,
+                "Bot",
+                "> Taken up as `quoted`; it closes when the work lands."
+            )
+        ]]),
+    );
+    let (status, answer) = w.exec(&["issue", "5"]);
+    assert_eq!(status, 0, "{answer}");
+    let factories: Vec<_> = answer["comments"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|comment| comment["factory"].as_bool().unwrap())
+        .collect();
+    assert_eq!(factories, [true, true, false, false, true]);
+    assert_eq!(answer["taken_up"], "last");
+}
+
+#[test]
 fn factory_take_up_words_match_the_reader() {
     assert_eq!(
         weforge_method::forge::issues::take_up_words("my-change"),
@@ -635,11 +701,23 @@ fn radicle_rejects_unknown_or_missing_issue_status() {
 fn another_repositorys_issue_is_read_by_in_on_radicle() {
     let mut w = World::new(false);
     rad_context(&mut w);
-    w.rad_show(RID, ISSUE, &rad_object().to_string(), "", 0);
-    let (status, answer) = w.exec(&["issue", ISSUE, "--in", RID]);
-    assert_eq!(status, 0, "{answer}");
-    assert_eq!(
-        answer["reference"],
-        format!("weforge-commons issue {ISSUE}")
+    let other_rid = "rad:z2LuffJQq988nTwt4xePkdaD8kpYE";
+    w.answer(
+        "rad",
+        &["inspect", other_rid, "--payload"],
+        &json!({"xyz.radicle.project":{"name":"other-project"}}).to_string(),
+        "",
+        0,
     );
+    w.answer(
+        "rad",
+        &["inspect", other_rid, "--delegates"],
+        &format!("{DID}\n"),
+        "",
+        0,
+    );
+    w.rad_show(other_rid, ISSUE, &rad_object().to_string(), "", 0);
+    let (status, answer) = w.exec(&["issue", ISSUE, "--in", other_rid]);
+    assert_eq!(status, 0, "{answer}");
+    assert_eq!(answer["reference"], format!("other-project issue {ISSUE}"));
 }

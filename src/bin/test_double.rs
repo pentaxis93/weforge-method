@@ -425,6 +425,27 @@ fn answers(tool: &str, args: &[String]) {
         );
         fs::write(path, format!("{}\n\n{section}", text.trim_end())).expect("created tasks.md");
     }
+    // An answer may write files, as `gc import install` rewrites `packs.lock`,
+    // and may fetch into a repository, as the forge's `default-branch` does:
+    // `fetches` is the repository, where it fetches from and the ref.
+    for (path, text) in answer
+        .get("writes")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+    {
+        fs::write(path, text.as_str().unwrap_or_default())
+            .unwrap_or_else(|error| die(&format!("cannot write {path}: {error}")));
+    }
+    if let Some(words) = answer.get("fetches").and_then(Value::as_array) {
+        let words: Vec<&str> = words.iter().filter_map(Value::as_str).collect();
+        let fetched = std::process::Command::new("git")
+            .args(["-C", words[0], "fetch", "-q", words[1], words[2]])
+            .status();
+        if !fetched.is_ok_and(|status| status.success()) {
+            die(&format!("cannot fetch {words:?}"));
+        }
+    }
     let stdout = match answer.get("stdout").and_then(Value::as_str) {
         Some(stdout) => stdout.to_owned(),
         None if tool == "gc" && code == 0 => gc_mail_reply(args, &answer).unwrap_or_default(),

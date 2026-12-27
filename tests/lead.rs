@@ -315,6 +315,7 @@ fn pinned(gc: PathBuf) -> City {
             r#"case "$3" in
 default-branch) printf '{{"branch":"main","head":"%s"}}' "$(git -C "$2" rev-parse main)" ;;
 propose) echo "$5" >'{root}/proposed'; echo '{{"id":"p1"}}' ;;
+state) echo '{{"status":"open","ci":"none"}}' ;;
 merge) printf '{{"merged_commit":"%s"}}' "$(cat '{root}/proposed')" ;;
 esac
 "#

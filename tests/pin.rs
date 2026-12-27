@@ -80,6 +80,9 @@ struct Fixture {
     declares: bool,
     /// The run is by hand: its environment names no city.
     by_hand: bool,
+    /// The date git reads in the program's environment. The pack's commits
+    /// are made at `DATE`.
+    clock: &'static str,
 }
 
 impl Fixture {
@@ -146,6 +149,7 @@ impl Fixture {
             supervisor,
             declares: false,
             by_hand: false,
+            clock: DATE,
         };
         fixture.write_city(&fixture.pin.clone());
         git(
@@ -191,8 +195,10 @@ impl Fixture {
     fn packs_lock(&self, sha: &str) -> String {
         let source = self.source();
         format!(
-            "schema = 1\n\n[packs.\"{source}\"]\nversion = \"sha:{sha}\"\ncommit = \"{sha}\"\n\n\
-             [packs.\"https://github.com/gastownhall/gascity-packs/tree/main/gascity\"]\nversion = \"sha:{GASCITY}\"\ncommit = \"{GASCITY}\"\n"
+            "schema = 1\n\n[packs.\"{source}\"]\nversion = \"sha:{sha}\"\ncommit = \"{sha}\"\n\
+             fetched = \"2026-11-10T08:00:00Z\"\n\n\
+             [packs.\"https://github.com/gastownhall/gascity-packs/tree/main/gascity\"]\nversion = \"sha:{GASCITY}\"\ncommit = \"{GASCITY}\"\n\
+             fetched = \"2026-11-02T21:30:35Z\"\n"
         )
     }
 
@@ -234,6 +240,13 @@ impl Fixture {
             .push(json!({"stdout": stdout, "code": code}));
     }
 
+    /// Give the last answer queued for the call a further effect of the double's.
+    fn effect(&mut self, tool: &str, args: &[String], name: &str, value: Value) {
+        let key = serde_json::to_string(&json!([tool, args])).unwrap();
+        let queued = self.answers[&key].as_array().unwrap().len();
+        self.answers[&key][queued - 1][name] = value;
+    }
+
     fn gc_in(&mut self, city: &Path, args: &[&str], stdout: &str, code: i64) {
         let mut full = vec!["--city".to_string(), city.display().to_string()];
         full.extend(args.iter().map(|arg| arg.to_string()));
@@ -253,11 +266,19 @@ impl Fixture {
         self.forge_at(repo, &args, stdout, code);
     }
 
-    /// `weforge-forge merge <proposal>` in `repo`, naming the commit proposed
+    /// `weforge-forge state <proposal> --wait` in `repo`, which a merge waits
+    /// behind; `ci` is how the checks then stand.
+    fn forge_wait(&mut self, repo: &Path, proposal: &str, head: &str, ci: &str) {
+        let answer = json!({"status": "open", "head": head, "ci": ci}).to_string();
+        self.forge_at(repo, &["state", proposal, "--wait"], &answer, 0);
+    }
+
+    /// `weforge-forge merge <proposal>` in `repo`, after the wait, naming the commit proposed
     /// and the city. A merge that goes through is first refused `unreviewed`
     /// and then told the change was not read, as a forge that holds reviews has
     /// it.
     fn forge_merge(&mut self, repo: &Path, proposal: &str, head: &str, answer: &Value, code: i64) {
+        self.forge_wait(repo, proposal, head, "none");
         if code == 0 {
             self.merge_answers(repo, proposal, head, &json!({"refused": "unreviewed"}), 3);
             self.forge_unread(repo, proposal, head, r#"{"announced": true}"#, 0);
@@ -402,9 +423,36 @@ impl Fixture {
         }
         fs::write(clone.join("pack.toml"), self.pack_toml(&self.head)).unwrap();
         fs::write(clone.join("city.toml"), self.city_toml(&self.head)).unwrap();
-        git(&clone, &["add", "pack.toml", "city.toml"]);
+        git(&clone, &["add", "pack.toml", "city.toml", "packs.lock"]);
         git(&clone, &["commit", "-q", "-m", &self.subject()]);
         git(&clone, &["rev-parse", "HEAD"])
+    }
+
+    /// The move's commit where the copy's install writes the lock: the entries
+    /// it moved carry the head's date, not the run's.
+    fn move_commit_with_lock(&self) -> String {
+        git(
+            &self.root,
+            &["clone", "-q", self.city.to_str().unwrap(), "expected"],
+        );
+        let stamped = lock_fetched(self, "2026-11-14T12:00:00Z");
+        fs::write(self.root.join("expected/packs.lock"), stamped).unwrap();
+        self.move_commit()
+    }
+
+    /// Have the copy's `gc import install` write the lock, in a run at
+    /// `fetched`.
+    fn copy_installs(&mut self, fetched: &str) {
+        let copy = self.copy();
+        let args = ["--city", copy.to_str().unwrap(), "import", "install"].map(String::from);
+        let lock = copy.join("packs.lock").display().to_string();
+        let written = json!({ lock: lock_fetched(self, fetched) });
+        self.effect("gc", &args, "writes", written);
+    }
+
+    /// The branch a move proposes from.
+    fn pin_branch(&self) -> String {
+        format!("pin-{}", short(&self.head))
     }
 
     /// The calls of a move that passes its checks, from the city's default
@@ -447,10 +495,12 @@ impl Fixture {
         }
     }
 
-    fn proposes(&mut self, commit: &str, proposal: &str) {
+    /// One `propose` in the copy, and what it answers.
+    fn propose_answers(&mut self, commit: &str, stdout: &str, code: i64) {
         let copy = self.copy();
         let body = copy.join(".gc/weforge-pin-body.md").display().to_string();
         let (base, subject) = (self.city_head.clone(), self.subject());
+        let branch = self.pin_branch();
         self.forge_at(
             &copy,
             &[
@@ -463,10 +513,17 @@ impl Fixture {
                 &subject,
                 "--body-file",
                 &body,
+                "--branch",
+                &branch,
             ],
-            &json!({"id": proposal}).to_string(),
-            0,
+            stdout,
+            code,
         );
+    }
+
+    fn proposes(&mut self, commit: &str, proposal: &str) {
+        let copy = self.copy();
+        self.propose_answers(commit, &json!({"id": proposal}).to_string(), 0);
         self.forge_merge(
             &copy,
             proposal,
@@ -527,8 +584,8 @@ impl Fixture {
                 self.root.join("outcome.json").display().to_string(),
             );
         }
-        env.insert("GIT_AUTHOR_DATE".into(), DATE.into());
-        env.insert("GIT_COMMITTER_DATE".into(), DATE.into());
+        env.insert("GIT_AUTHOR_DATE".into(), self.clock.into());
+        env.insert("GIT_COMMITTER_DATE".into(), self.clock.into());
         env.insert("STUB_FIXTURE".into(), fixture.display().to_string());
         env.insert("STUB_LOG".into(), self.h.log.display().to_string());
         env.insert("STUB_READ".into(), ".gc/site.toml".into());
@@ -987,6 +1044,7 @@ fn a_pin_behind_with_level_programs_moves_through_the_copy() {
             "gc copy lint",
             "gc copy doctor",
             "forge copy propose",
+            "forge copy state",
             "forge copy merge",
             "forge copy unread",
             "forge copy merge",
@@ -1456,6 +1514,7 @@ fn an_unfinished_move_is_resumed_and_never_proposed_twice() {
     write_progress(&f, "proposed", "", &commit);
     let city = f.city.clone();
     f.forge_merge(&city, "p1", &commit, &json!({"merged_commit": commit}), 0);
+    city_default(&mut f, &commit);
     f.gc(&["import", "install"], "", 0);
     f.tasks(json!([]));
 
@@ -1465,9 +1524,11 @@ fn an_unfinished_move_is_resumed_and_never_proposed_twice() {
     assert_eq!(
         f.names(),
         [
+            "forge city state",
             "forge city merge",
             "forge city unread",
             "forge city merge",
+            "forge city default-branch",
             "gc city import install",
             "forge checkout default-branch",
             "gc city bd list",
@@ -1502,6 +1563,7 @@ fn a_move_finished_by_resuming_runs_policy_apply_after_the_install() {
     write_progress(&f, "proposed", "", &commit);
     let city = f.city.clone();
     f.forge_merge(&city, "p1", &commit, &json!({"merged_commit": commit}), 0);
+    city_default(&mut f, &commit);
     f.gc(&["import", "install"], "", 0);
     f.tasks(json!([]));
 
@@ -1849,6 +1911,7 @@ fn a_resumed_move_names_its_city_to_the_merge() {
     write_progress(&f, "proposed", "", &commit);
     let city = f.city.clone();
     f.forge_merge(&city, "p1", &commit, &json!({"merged_commit": commit}), 0);
+    city_default(&mut f, &commit);
     f.gc(&["import", "install"], "", 0);
     f.tasks(json!([]));
     let output = f.run(&[]);
@@ -1867,6 +1930,7 @@ fn a_change_that_cannot_be_recorded_as_unread_is_not_merged() {
     write_progress(&f, "proposed", "", &commit);
     let city = f.city.clone();
     let unreviewed = json!({"refused": "unreviewed"});
+    f.forge_wait(&city, "p1", &commit, "none");
     f.merge_answers(&city, "p1", &commit, &unreviewed, 3);
     f.forge_unread(&city, "p1", &commit, r#"{"error": "no node"}"#, 1);
     proposal_state(&mut f, "open", &commit, None);
@@ -2171,6 +2235,8 @@ fn a_proposal_merged_by_the_operator_is_finished() {
     // Without the city's merge line the forge refuses whatever the status.
     refuses_merge(&mut f, "operator-merge");
     proposal_state(&mut f, "merged", &commit, Some(&commit));
+    // Read once to bring the operator's merge in, and once by the resumed step.
+    city_default(&mut f, &commit);
     city_default(&mut f, &commit);
     f.gc(&["import", "install"], "", 0);
     f.tasks(json!([]));
@@ -2183,12 +2249,13 @@ fn a_proposal_merged_by_the_operator_is_finished() {
     // The operator's commit may be on the forge alone: the read fetches it
     // before the checkout is brought to it.
     assert_eq!(
-        f.names()[..4],
+        f.names()[..5],
         [
+            "forge city state",
             "forge city merge",
             "forge city state",
             "forge city default-branch",
-            "gc city import install",
+            "forge city default-branch",
         ]
     );
 }
@@ -2204,6 +2271,7 @@ fn a_running_checkout_pulled_past_the_merged_commit_finishes_the_move() {
     git(&f.city, &["add", "other.txt"]);
     git(&f.city, &["commit", "-q", "-m", "Main goes on"]);
     let ahead = git(&f.city, &["rev-parse", "HEAD"]);
+    city_default(&mut f, &ahead);
     f.gc(&["import", "install"], "", 0);
     f.tasks(json!([]));
 
@@ -2219,6 +2287,14 @@ fn a_proposal_that_waits_for_the_operator_or_failed_to_merge_is_kept() {
     for (reason, code, answer) in [
         ("operator-merge", 3, json!({"refused": "operator-merge"})),
         ("ci-pending", 3, json!({"refused": "ci-pending"})),
+        ("ci-failed", 3, json!({"refused": "ci-failed"})),
+        (
+            "blocked",
+            3,
+            json!({"refused": "blocked", "message": "a rule"}),
+        ),
+        // The proposal still ends in the factory's commit.
+        ("head-moved", 3, json!({"refused": "head-moved"})),
         ("an error", 1, json!({"error": "no network"})),
     ] {
         let mut f = Fixture::with(BASE, DOCS, DOCS);
@@ -2334,6 +2410,265 @@ fn a_move_that_changes_only_a_program_a_step_runs_opens_the_audit() {
         "{}",
         stdout(&output)
     );
+}
+
+// The pin of a city whose repository is on GitHub.
+
+/// The arguments after `--repo <repo>` of each `verb` call of the forge program.
+fn forge_calls(f: &Fixture, verb: &str) -> Vec<Vec<String>> {
+    f.h.calls()
+        .iter()
+        .filter(|call| call["tool"] == "weforge-forge" && call["argv"][2] == verb)
+        .map(|call| {
+            call["argv"].as_array().unwrap()[2..]
+                .iter()
+                .map(|arg| arg.as_str().unwrap().to_string())
+                .collect()
+        })
+        .collect()
+}
+
+#[test]
+fn the_proposal_names_a_branch_and_the_merge_its_head() {
+    let mut f = Fixture::with(BASE, DOCS, DOCS);
+    // The run's date is not the head's, which the commit takes for both its own.
+    f.clock = "2027-01-02T03:04:05+0000";
+    f.site();
+    f.tasks(json!([]));
+    let commit = f.move_commit();
+    f.move_calls(&commit, "p1");
+
+    let output = f.run(&[]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let branch = f.pin_branch();
+    let proposed = &forge_calls(&f, "propose")[0];
+    assert!(
+        proposed
+            .windows(2)
+            .any(|pair| pair == ["--branch", &branch]),
+        "{proposed:?}"
+    );
+    for merge in merges(&f) {
+        assert!(
+            merge.windows(2).any(|pair| pair == ["--head", &commit]),
+            "{merge:?}"
+        );
+    }
+    assert_eq!(forge_calls(&f, "state"), [["state", "p1", "--wait"]]);
+    let names = f.names();
+    let at = |name: &str| names.iter().position(|call| call == name).unwrap();
+    assert!(at("forge copy state") < at("forge copy merge"), "{names:?}");
+}
+
+#[test]
+fn a_pending_check_is_waited_for_and_then_resumed() {
+    let mut f = Fixture::with(BASE, DOCS, DOCS);
+    f.site();
+    f.tasks(json!([]));
+    let commit = f.move_commit_with_lock();
+    let (city, copy) = (f.city.clone(), f.copy());
+    let base = f.city_head.clone();
+    city_default(&mut f, &base);
+    f.checks(&copy, None);
+    f.copy_installs("2027-01-02T03:04:05Z");
+    f.propose_answers(&commit, r#"{"id": "p1"}"#, 0);
+    f.forge_wait(&copy, "p1", &commit, "pending");
+    f.merge_answers(&copy, "p1", &commit, &json!({"refused": "ci-pending"}), 3);
+
+    let output = f.run(&[]);
+
+    assert_eq!(output.status.code(), Some(1), "{}", stdout(&output));
+    assert!(
+        stderr(&output).contains("ci-pending"),
+        "{}",
+        stderr(&output)
+    );
+    assert!(f.progress_file().exists());
+    assert_eq!(git(&f.city, &["rev-parse", "HEAD"]), base);
+
+    let before = f.names().len();
+    f.answers.clear();
+    f.forge_wait(&city, "p1", &commit, "pass");
+    let merged = json!({"merged_commit": commit});
+    f.merge_answers(&city, "p1", &commit, &merged, 0);
+    city_default(&mut f, &commit);
+    f.gc(&["import", "install"], "", 0);
+    let head = f.head.clone();
+    f.forge_head(&head);
+    f.tasks(json!([]));
+
+    let output = f.run(&[]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(
+        f.names()[before..],
+        [
+            "forge city state",
+            "forge city merge",
+            "forge city default-branch",
+            "gc city import install",
+            "forge checkout default-branch",
+            "gc city bd list",
+        ]
+    );
+    assert_eq!(git(&f.city, &["rev-parse", "HEAD"]), commit);
+    assert!(!f.progress_file().exists());
+}
+
+#[test]
+fn a_merge_that_wrote_another_commit_levels_the_checkout_to_it() {
+    for step in ["proposed", "merged"] {
+        let mut f = Fixture::with(BASE, DOCS, DOCS);
+        let proposed = merged_move(&f);
+        // A squash, written on the forge alone.
+        let remote = f.root.join("forge");
+        git(&f.root, &["clone", "-q", f.city.to_str().unwrap(), "forge"]);
+        let tree = git(&remote, &["rev-parse", &format!("{proposed}^{{tree}}")]);
+        let squash = git(
+            &remote,
+            &["commit-tree", &tree, "-p", &f.city_head, "-m", "Squash"],
+        );
+        git(&remote, &["branch", "squashed", &squash]);
+        let merged = if step == "merged" { &squash } else { "" };
+        write_progress(&f, step, merged, &proposed);
+        let city = f.city.clone();
+        if step == "proposed" {
+            f.forge_wait(&city, "p1", &proposed, "pass");
+            let answer = json!({"merged_commit": squash});
+            f.merge_answers(&city, "p1", &proposed, &answer, 0);
+        }
+        city_default(&mut f, &squash);
+        let args = ["--repo", city.to_str().unwrap(), "default-branch"].map(String::from);
+        let fetches = json!([city, remote, "squashed"]);
+        f.effect("weforge-forge", &args, "fetches", fetches);
+        f.gc(&["import", "install"], "", 0);
+        f.tasks(json!([]));
+
+        let output = f.run(&[]);
+
+        assert_eq!(output.status.code(), Some(0), "{step}: {}", stderr(&output));
+        assert_eq!(git(&f.city, &["rev-parse", "HEAD"]), squash, "{step}");
+        assert!(!f.progress_file().exists(), "{step}");
+    }
+}
+
+/// `packs.lock` as `gc import install` writes it for the head in a run at
+/// `fetched`: the entries it moved carry that time, the other keeps its own.
+fn lock_fetched(f: &Fixture, fetched: &str) -> String {
+    let (source, head) = (f.source(), &f.head);
+    let pack = |source: &str| {
+        format!(
+            "[packs.\"{source}\"]\nversion = \"sha:{head}\"\ncommit = \"{head}\"\n\
+             fetched = \"{fetched}\"\n\n"
+        )
+    };
+    format!(
+        "schema = 1\n\n{}{}\
+         [packs.\"https://github.com/gastownhall/gascity-packs/tree/main/gascity\"]\n\
+         version = \"sha:{GASCITY}\"\ncommit = \"{GASCITY}\"\n\
+         fetched = \"2026-11-02T21:30:35Z\"\n",
+        pack(&source),
+        pack(&format!("{source}//methodologies/superpowers"))
+    )
+}
+
+#[test]
+fn a_lost_answer_to_propose_finds_the_same_proposal() {
+    let mut f = Fixture::with(BASE, DOCS, DOCS);
+    f.clock = "2027-01-02T03:04:05+0000";
+    f.site();
+    // The commit both runs make, though each installs at its own time.
+    let commit = f.move_commit_with_lock();
+    let (copy, base, head) = (f.copy(), f.city_head.clone(), f.head.clone());
+
+    for (answer, code, ran) in [
+        (r#"{"error": "no answer"}"#, 1, "2027-01-02T03:04:05Z"),
+        (r#"{"id": "p1"}"#, 0, "2027-01-02T03:14:05Z"),
+    ] {
+        f.answers.clear();
+        f.forge_head(&head);
+        f.tasks(json!([]));
+        city_default(&mut f, &base);
+        f.checks(&copy, None);
+        f.copy_installs(ran);
+        f.propose_answers(&commit, answer, code);
+        if code == 0 {
+            let merged = json!({"merged_commit": commit});
+            f.forge_merge(&copy, "p1", &commit, &merged, 0);
+            f.gc(&["import", "install"], "", 0);
+        }
+
+        let output = f.run(&[]);
+
+        assert_eq!(
+            output.status.code(),
+            Some(code as i32),
+            "{}",
+            stderr(&output)
+        );
+    }
+    assert_eq!(git(&f.city, &["rev-parse", "HEAD"]), commit);
+    assert!(!f.progress_file().exists());
+}
+
+#[test]
+fn a_proposal_from_an_older_city_head_is_withdrawn() {
+    let mut f = Fixture::with(BASE, DOCS, DOCS);
+    f.site();
+    f.tasks(json!([]));
+    let commit = f.move_commit();
+    let (copy, base) = (f.copy(), f.city_head.clone());
+    city_default(&mut f, &base);
+    f.checks(&copy, None);
+    let exists = r#"{"refused": "proposal-exists", "id": "7"}"#;
+    f.propose_answers(&commit, exists, 3);
+    f.forge_at(&copy, &["delete", "7"], r#"{"announced": true}"#, 0);
+    f.proposes(&commit, "p2");
+
+    let output = f.run(&[]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let names = f.names();
+    let from = names
+        .iter()
+        .position(|call| call == "forge copy propose")
+        .unwrap();
+    assert_eq!(
+        names[from..from + 4],
+        [
+            "forge copy propose",
+            "forge copy delete",
+            "forge copy propose",
+            "forge copy state",
+        ]
+    );
+    assert_eq!(git(&f.city, &["rev-parse", "HEAD"]), commit);
+    assert!(!f.progress_file().exists());
+}
+
+#[test]
+fn on_radicle_the_move_is_as_before() {
+    // Radicle runs no check, so the wait answers at once, and its merge still
+    // asks for the record that no session read the change.
+    let mut f = Fixture::with(BASE, DOCS, DOCS);
+    f.site();
+    f.tasks(json!([]));
+    let commit = f.move_commit();
+    f.move_calls(&commit, "p1");
+
+    let output = f.run(&[]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(
+        stdout(&output).trim(),
+        format!("moved: pin {}..{}", short(&f.commits[BASE]), short(&f.head))
+    );
+    assert_eq!(forge_calls(&f, "state").len(), 1);
+    assert_eq!(forge_calls(&f, "unread").len(), 1);
+    assert_eq!(merges(&f).len(), 2);
+    assert!(forge_calls(&f, "delete").is_empty());
+    assert_eq!(git(&f.city, &["rev-parse", "HEAD"]), commit);
 }
 
 /// Every file under `dir`, at any depth, as text.

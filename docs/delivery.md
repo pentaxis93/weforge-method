@@ -268,6 +268,12 @@ checkout it names.
    again by itself, records such a task too. The run leaves the proposal as it
    is, and that head alone while the task is open: settle the proposal on the
    forge, then close the task.
+   The run proposes from the branch `pin-<first 12 of the head>` and, before
+   it merges, waits for the checks a forge runs. It records no task where the
+   merge waits for the operator, a check is unfinished or has failed, or a rule
+   of the repository's withholds it: the run fails and keeps the proposal, and
+   the next run tries it again. A proposal the branch still holds for an older
+   head of the city is withdrawn and made again.
    A move that changes a formula, step prompt, check, worker role or a program
    a step or gate runs also opens the route audit described below. The pin is
    moved when

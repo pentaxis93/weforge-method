@@ -15,8 +15,10 @@
 //!
 //! A move left at its proposal is merged by the next run. A proposal that does
 //! not merge because the target moved past it is made again on the new target;
-//! one the forge refuses for good, which is any reason but the operator's merge
-//! and checks still running, is told once and held, never merged again.
+//! one the forge refuses for good is told once and held, never merged again.
+//! The operator's merge, checks unfinished or failed, a repository's rule that
+//! withholds the merge and a head that still reads as the factory's are not for
+//! good: the proposal stays recorded and the next run tries it again.
 //!
 //! Its lines, one each on standard output: `level:`, `waiting:`, `moved:`,
 //! `dropped:`, `failed:`, `held:`, `opened:`, `blocked:` and `left:`; with
@@ -781,6 +783,9 @@ fn resume(ctx: &Ctx, mut progress: Progress) -> Result<(), Stop> {
         write_progress(ctx, &progress)?;
     }
     if progress.step == "merged" {
+        // A forge may write the merged commit itself, as a squash does: this
+        // read brings it into the city before the checkout moves to it.
+        default_head(ctx)?;
         move_running(ctx, &progress)?;
         progress.step = "level".into();
         write_progress(ctx, &progress)?;
@@ -812,15 +817,27 @@ impl Unmerged {
     }
 }
 
-/// Merge the recorded proposal, at the commit this program proposed and no
-/// other, and read the merged commit. Where the forge merges only reviewed
-/// work, it is told what is true of this change: a program made it and no
-/// session read it.
+/// `weforge-forge`'s answer in `repo`, exit 3 being its refusal with a reason.
+fn ask_forge(env: &Env, repo: &Path, words: &[OsString]) -> Result<(process::Output, Value), Stop> {
+    let mut args = argv!["--repo", repo].to_vec();
+    args.extend_from_slice(words);
+    let output = call(env, repo, "weforge-forge", &args, &[3])?;
+    let answer = serde_json::from_str(&output.stdout)
+        .map_err(|error| Stop::Failed(format!("weforge-forge: {error}")))?;
+    Ok((output, answer))
+}
+
+fn refusal(output: &process::Output) -> Stop {
+    Stop::Failed(format!("weforge-forge exited 3: {}", output.stdout.trim()))
+}
+
+/// Merge the recorded proposal once its checks have ended, at the commit this
+/// program proposed and no other, and read the merged commit. Where the forge
+/// merges only reviewed work, it is told what is true of this change: a program
+/// made it and no session read it.
 fn merge(ctx: &Ctx, repo: &Path, progress: &Progress) -> Result<String, Unmerged> {
     let ask = |verb: &str, option: &str, value: &OsStr| {
-        let args = argv![
-            "--repo",
-            repo,
+        let words = argv![
             verb,
             &progress.proposal,
             "--head",
@@ -828,18 +845,18 @@ fn merge(ctx: &Ctx, repo: &Path, progress: &Progress) -> Result<String, Unmerged
             option,
             value
         ];
-        // Exit 3 is the forge's refusal, with its reason.
-        let output = call(ctx.env, repo, "weforge-forge", &args, &[3]).map_err(Unmerged::failed)?;
-        let answer: Value = serde_json::from_str(&output.stdout)
-            .map_err(|error| Unmerged::failed(Stop::Failed(format!("weforge-forge: {error}"))))?;
+        let (output, answer) = ask_forge(ctx.env, repo, &words).map_err(Unmerged::failed)?;
         if output.status == 3 {
             return Err(Unmerged {
                 refused: text(&answer, "refused").map(str::to_string),
-                error: Stop::Failed(format!("weforge-forge exited 3: {}", output.stdout.trim())),
+                error: refusal(&output),
             });
         }
         Ok(answer)
     };
+    // The wait's own 300 seconds sit well inside the order's timeout.
+    let wait = ["state", &progress.proposal, "--wait"];
+    forge(ctx.env, repo, &wait).map_err(Unmerged::failed)?;
     // A run by hand may have no `GC_CITY`, so the merge is told its city.
     let merge = || ask("merge", "--city", ctx.city.as_os_str());
     let answer = match merge() {
@@ -911,8 +928,11 @@ fn settle(ctx: &Ctx, progress: &Progress, refused: Option<&str>) -> Result<Settl
         return Ok(Settled::Dropped);
     }
     match refused {
-        // Refusals that say not yet: the operator's merge, checks still running.
-        Some("operator-merge" | "ci-pending") => Ok(Settled::Kept),
+        // Refusals that say not yet: the operator's merge, checks to finish or
+        // run again, the repository's rules.
+        Some("operator-merge" | "ci-pending" | "ci-failed" | "blocked") => Ok(Settled::Kept),
+        // The head moved and reads as the factory's commit again.
+        Some("head-moved") if ours => Ok(Settled::Kept),
         Some(reason) => held(reason),
         None => Ok(Settled::Kept),
     }
@@ -1141,6 +1161,9 @@ fn in_copy(
     let head12 = short(&commits.head).to_string();
     write_site(&ctx.city, copy, "weforge-pin-rigs").map_err(failed)?;
 
+    let lock = copy.join("packs.lock");
+    let locked = fs::read_to_string(&lock).unwrap_or_default();
+
     // 3. The twelve version lines, and nothing else.
     for name in ["pack.toml", "city.toml"] {
         let file = copy.join(name);
@@ -1219,6 +1242,11 @@ fn in_copy(
 
     // 7. Commit, propose, merge, bring the running checkout level, install.
     let subject = format!("Move the WeForge packs' pin to {head12}");
+    let date = committed_at(ctx.env, commits)?;
+    if let Ok(installed) = fs::read_to_string(&lock) {
+        fs::write(&lock, stamp_lock(&locked, &installed, &date))
+            .map_err(|error| Stop::Failed(format!("{}: {error}", lock.display())))?;
+    }
     let mut add = vec![OsStr::new("add"), OsStr::new("--")];
     let files: Vec<&str> = ["pack.toml", "city.toml", "packs.lock"]
         .into_iter()
@@ -1248,8 +1276,11 @@ fn in_copy(
         clear_progress(ctx)?;
         return Ok(Inside::Done);
     }
+    let mut dated = ctx.env.clone();
+    dated.insert("GIT_AUTHOR_DATE".into(), date.clone().into());
+    dated.insert("GIT_COMMITTER_DATE".into(), date.into());
     git(
-        ctx.env,
+        &dated,
         copy,
         &[
             OsStr::new("commit"),
@@ -1286,31 +1317,22 @@ fn in_copy(
     };
     let restarts = "starts again from step 1";
     let resumes = "resumes from the recorded proposal";
-    let proposed = forge(
-        ctx.env,
-        copy,
-        &[
-            OsStr::new("propose"),
-            OsStr::new("--head"),
-            OsStr::new(&commit),
-            OsStr::new("--base"),
-            OsStr::new(base),
-            OsStr::new("--title"),
-            OsStr::new(&subject),
-            OsStr::new("--body-file"),
-            body.as_os_str(),
-        ],
-    )
-    .map_err(|error| done("the commit", restarts, error))?;
-    let proposal = text(&proposed, "id")
-        .ok_or_else(|| {
-            done(
-                "the commit",
-                restarts,
-                Stop::Failed("the forge named no proposal".into()),
-            )
-        })?
-        .to_string();
+    let branch = format!("pin-{head12}");
+    let words = argv![
+        "propose",
+        "--head",
+        &commit,
+        "--base",
+        base,
+        "--title",
+        &subject,
+        "--body-file",
+        &body,
+        "--branch",
+        &branch
+    ];
+    let proposal =
+        propose(ctx, copy, &words).map_err(|error| done("the commit", restarts, error))?;
     let mut progress = Progress {
         head: commits.head.clone(),
         branch: city_branch.to_string(),
@@ -1337,6 +1359,70 @@ fn in_copy(
     finish_in_city(ctx).map_err(|error| done("the merge and the checkout", resumes, error))?;
     clear_progress(ctx)?;
     Ok(Inside::Done)
+}
+
+/// Propose the move's commit and return the proposal. One the pin's branch
+/// still holds, made on an older city head, is withdrawn first.
+fn propose(ctx: &Ctx, copy: &Path, words: &[OsString]) -> Result<String, Stop> {
+    let (mut output, mut answer) = ask_forge(ctx.env, copy, words)?;
+    if output.status == 3
+        && text(&answer, "refused") == Some("proposal-exists")
+        && let Some(older) = text(&answer, "id")
+    {
+        forge(ctx.env, copy, &["delete", older])?;
+        (output, answer) = ask_forge(ctx.env, copy, words)?;
+    }
+    if output.status == 3 {
+        return Err(refusal(&output));
+    }
+    text(&answer, "id")
+        .map(str::to_string)
+        .ok_or_else(|| Stop::Failed("the forge named no proposal".into()))
+}
+
+/// The pack head's committer date, as `YYYY-MM-DDTHH:MM:SSZ`. The move's commit
+/// and its lock take it, so that a run that starts again on the same city head
+/// makes the same commit, which the forge knows a lost proposal by.
+fn committed_at(env: &Env, commits: &Commits) -> Result<String, Stop> {
+    let mut utc = env.clone();
+    utc.insert("TZ".into(), "UTC0".into());
+    let args = [
+        "log",
+        "-1",
+        "--date=format-local:%Y-%m-%dT%H:%M:%SZ",
+        "--format=%cd",
+        &commits.head,
+    ];
+    let output = git(&utc, &commits.checkout, &args, &[])?;
+    Ok(output.stdout.trim().to_string())
+}
+
+/// The `packs.lock` the install wrote, with `date` as the `fetched` of each
+/// entry it changed from `before`. An entry it left keeps its own, so that a
+/// city that already holds the move has nothing to commit.
+fn stamp_lock(before: &str, installed: &str, date: &str) -> String {
+    let kept: BTreeSet<&str> = before.split("\n[").map(str::trim_end).collect();
+    let fetched = format!("fetched = \"{date}\"");
+    let entries: Vec<String> = installed
+        .split("\n[")
+        .map(|entry| {
+            if kept.contains(entry.trim_end()) {
+                return entry.to_string();
+            }
+            let lines: Vec<&str> = entry
+                .split('\n')
+                .map(|line| {
+                    if line.starts_with("fetched = ") {
+                        fetched.as_str()
+                    } else {
+                        line
+                    }
+                })
+                .collect();
+            lines.join("\n")
+        })
+        .collect();
+    entries.join("\n[")
 }
 
 /// `text` with the `version` line of each import table set to `sha:<head>`,

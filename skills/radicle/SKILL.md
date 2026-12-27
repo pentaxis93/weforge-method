@@ -16,11 +16,39 @@ authoritative, and the examples here match Radicle 1.10.2. The
 [patch manual](https://github.com/radicle-dev/heartwood/blob/7f5de25223c43ee90365fbbca85fc1bdfb41797f/rad-patch.1.adoc)
 explains the push refs.
 
-`-o no-sync` pushes without waiting for network replication. A refused push is a
-blocker to report. A patch is updated only through `weforge-forge propose --id`,
-which replaces no commit the factory did not make; the target branch is only
-ever fast-forwarded.
+`-o no-sync` pushes without waiting for network replication, and "Announce what
+was pushed" says what follows. A refused push is a blocker to report. A patch is
+updated only through `weforge-forge propose --id`, which replaces no commit the
+factory did not make; the target branch is only ever fast-forwarded.
 Push a branch by its full refspec, never a branch that tracks the default branch.
+
+## Announce what was pushed
+
+A push is saved once the repository's home holds it: for a public repository
+every preferred seed (`rad config get preferredSeeds`), for a private one
+another delegate, or where there is none, a node it is shared with.
+`weforge-forge` announces each write it makes and answers `"announced": false`
+where the home has not confirmed it: the write stands, and the home may not yet
+hold it. After a push of your own, announce it and read what arrived:
+
+```sh
+rad sync --announce --replicas 1000 --timeout 30s   # a private repository: --replicas 1
+rad sync -v status
+```
+
+The home holds the push once its row shows `✓`. The sync's own answer does not
+say so: any `--replicas` peers satisfy it, those in sync already among them, and
+it exits 0 where the home timed out. So a public repository asks for more peers
+than there are, and a private one for one, where asking for all would wait out a
+peer that does not carry it. Without the `✓`, say that the work is not on its
+home yet, and announce again. Where that answers `Nothing to announce`, it has
+sent nothing: read the status again later.
+
+Announcing tells only the peers the node is already connected to. A sync that
+fetches can connect to public seeds from the node's routing table. On a node
+whose policy keeps it out of sessions with public peers, use announcement-only
+sync for these steps. On other nodes, follow the city's peer policy for
+fetching.
 
 ## Inspect the repository
 
@@ -170,15 +198,8 @@ report it as waiting for the operator's merge, and try no other way to merge
 it. A refusal `target-moved` means the target has moved. Report any other
 refusal; after an error, read the patch's state before anything else.
 
-The program pushes with `-o no-sync` and announces the merge; where it answers
-`"announced": false`, the merge stands and the seeds may not yet hold it.
-After a merge pushed with `-o no-sync`, announce it with
-`rad sync --announce --replicas 1`, the form `weforge-forge propose` uses.
-Announcing tells only the peers the node is already connected to. A sync
-that fetches can connect to public seeds from the node's routing table.
-On a node whose policy keeps it out of sessions with public peers, use
-announcement-only sync for these steps. On
-other nodes, follow the city's peer policy for fetching.
+The program pushes with `-o no-sync` and announces the merge, as "Announce what
+was pushed" says.
 
 If the target has moved, rebase the patch onto it and publish a new revision
 first. Once the target contains the patch head, Radicle records the patch as

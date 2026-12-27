@@ -18,6 +18,7 @@ use serde_json::Value;
 use crate::process::CommandError;
 
 pub(crate) mod github;
+pub mod issues;
 pub mod project;
 mod radicle;
 
@@ -207,6 +208,7 @@ pub struct Proposal<'a> {
     pub id: Option<&'a str>,
     pub lease: Option<&'a str>,
     pub branch: Option<&'a str>,
+    pub resolves: &'a [String],
 }
 
 /// A review of a proposal at `head`.
@@ -242,6 +244,8 @@ pub(crate) fn checked_review(review: &Review<'_>) -> Result<String> {
 
 /// The contract's verbs, as one forge serves them.
 pub trait Adapter {
+    fn issue(&self, repository: Option<&str>, id: &str) -> Result<issues::Issue>;
+    fn issues(&self, repository: Option<&str>, all: bool) -> Result<Vec<issues::Issue>>;
     fn default_branch(&self) -> Result<Value>;
     fn state(&self, id: &str, fetch: bool) -> Result<Value>;
     fn propose(&self, proposal: &Proposal) -> Result<Value>;

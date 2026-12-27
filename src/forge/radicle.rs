@@ -170,6 +170,144 @@ impl Radicle {
         serde_json::from_str(&self.read(program, args)?).or_else(|error| failed(error.to_string()))
     }
 
+    fn issue_rid(&self, repository: Option<&str>) -> Result<String> {
+        let rid = match repository {
+            Some(rid) => rid.to_string(),
+            None => self.read("rad", &["inspect", "--rid"])?,
+        };
+        if !rid.starts_with("rad:z")
+            || rid.len() <= 5
+            || !rid[5..]
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() && !matches!(b, b'0' | b'O' | b'I' | b'l'))
+        {
+            return failed("a Radicle repository must be a RID (rad:z...)");
+        }
+        Ok(rid)
+    }
+
+    fn issue_ids(&self, rid: &str) -> Result<Vec<String>> {
+        Ok(self
+            .read(
+                "rad",
+                &["cob", "list", "--repo", rid, "--type", "xyz.radicle.issue"],
+            )?
+            .lines()
+            .map(str::to_string)
+            .collect())
+    }
+
+    fn issue_object(&self, rid: &str, id: &str) -> Result<Option<Value>> {
+        match self.run(
+            "rad",
+            &[
+                "cob",
+                "show",
+                "--repo",
+                rid,
+                "--type",
+                "xyz.radicle.issue",
+                "--object",
+                id,
+            ],
+            &[],
+        ) {
+            Ok(output) => serde_json::from_str(&output.stdout)
+                .map(Some)
+                .map_err(|error| ForgeError::Failed(error.to_string())),
+            Err(error)
+                if error.output.contains(&format!(
+                    "object `{id}` of type `xyz.radicle.issue` was not found"
+                )) =>
+            {
+                Ok(None)
+            }
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    fn issue_context(&self, rid: &str) -> Result<(String, String, Vec<String>)> {
+        let payload = self.read_json("rad", &["inspect", rid, "--payload"])?;
+        let name = payload["xyz.radicle.project"]["name"]
+            .as_str()
+            .ok_or_else(|| ForgeError::Failed("repository has no name".into()))?
+            .to_string();
+        let factory = self.factory_did()?;
+        let delegates = self
+            .read("rad", &["inspect", rid, "--delegates"])?
+            .lines()
+            .filter_map(|line| line.split_whitespace().next())
+            .filter_map(|did| did_of(&Value::String(did.to_string())))
+            .collect();
+        Ok((name, factory, delegates))
+    }
+
+    fn issue_value(
+        &self,
+        id: &str,
+        value: &Value,
+        context: &(String, String, Vec<String>),
+    ) -> Result<super::issues::Issue> {
+        let thread = field(value, "thread")?;
+        let timeline = field(thread, "timeline")?
+            .as_array()
+            .ok_or_else(|| ForgeError::Failed("issue timeline is not a list".into()))?;
+        let comments = field(thread, "comments")?;
+        let mut ordered = Vec::new();
+        for item in timeline {
+            let Some(comment_id) = item.as_str() else {
+                return failed("issue timeline has a non-string entry");
+            };
+            let Some(comment) = comments.get(comment_id).filter(|c| !c.is_null()) else {
+                continue;
+            };
+            let author = did_of(field(comment, "author")?)
+                .ok_or_else(|| ForgeError::Failed("comment has no author".into()))?;
+            let factory = author == context.1;
+            let counts = factory || context.2.contains(&author);
+            let at = comment["edits"]
+                .as_array()
+                .and_then(|edits| edits.first())
+                .and_then(|edit| edit["timestamp"].as_u64())
+                .map_or(Value::Null, |millis| {
+                    json!(crate::clock::Utc(millis / 1000).to_string())
+                });
+            ordered.push(super::issues::IssueComment {
+                id: comment_id.to_string(),
+                author,
+                at,
+                text: last_text(
+                    comment.get("edits"),
+                    comment["body"].as_str().unwrap_or_default(),
+                ),
+                factory,
+                counts,
+            });
+        }
+        if ordered.is_empty() {
+            return failed("issue has no description");
+        }
+        let first = ordered.remove(0);
+        Ok(super::issues::Issue {
+            id: id.into(),
+            reference: format!("{} issue {id}", context.0),
+            title: value["title"].as_str().unwrap_or_default().into(),
+            author: first.author,
+            factory: first.factory,
+            counts: first.counts,
+            at: first.at,
+            text: first.text,
+            status: value["state"]["status"].as_str().unwrap_or_default().into(),
+            labels: value["labels"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|x| x.as_str().map(str::to_string))
+                .collect(),
+            comments: ordered,
+        })
+    }
+
     /// `git push` without a sync. Explicit refusals are classified alike for
     /// every verb, and nothing is retried.
     fn push(&self, args: &[&str]) -> Result<Output> {
@@ -247,6 +385,7 @@ impl Radicle {
             "base": base,
             "title": patch["title"],
             "description": description,
+            "resolves": super::issues::resolve_ids(&description, false),
         }))
     }
 
@@ -459,6 +598,44 @@ impl Radicle {
 }
 
 impl Adapter for Radicle {
+    fn issue(&self, repository: Option<&str>, id: &str) -> Result<super::issues::Issue> {
+        let rid = self.issue_rid(repository)?;
+        let full = if is_full_sha(id) {
+            id.to_string()
+        } else {
+            let matches: Vec<String> = self
+                .issue_ids(&rid)?
+                .into_iter()
+                .filter(|item| item.starts_with(id) && !id.is_empty())
+                .collect();
+            if matches.len() != 1 {
+                return failed("an issue ID must identify exactly one issue");
+            }
+            matches[0].clone()
+        };
+        let context = self.issue_context(&rid)?;
+        let value = self
+            .issue_object(&rid, &full)?
+            .ok_or_else(|| ForgeError::Failed(format!("issue {full} was not found")))?;
+        self.issue_value(&full, &value, &context)
+    }
+
+    fn issues(&self, repository: Option<&str>, all: bool) -> Result<Vec<super::issues::Issue>> {
+        let rid = self.issue_rid(repository)?;
+        let context = self.issue_context(&rid)?;
+        let mut found = Vec::new();
+        for id in self.issue_ids(&rid)? {
+            if let Some(value) = self.issue_object(&rid, &id)? {
+                let mut issue = self.issue_value(&id, &value, &context)?;
+                if all || issue.status == "open" {
+                    issue.comments.clear();
+                    found.push(issue);
+                }
+            }
+        }
+        Ok(found)
+    }
+
     fn default_branch(&self) -> Result<Value> {
         let branch = self.default_branch_name()?;
         // Keep the canonical tip separate from branches used by callers.
@@ -493,6 +670,7 @@ impl Adapter for Radicle {
             id,
             lease,
             branch: _,
+            resolves,
         } = proposal;
         if !is_full_sha(head) {
             return failed("a full head commit SHA is required");
@@ -516,6 +694,12 @@ impl Adapter for Radicle {
         // with repeated options and fold wrapped lines within each paragraph.
         let body = fs::read_to_string(body_file)
             .map_err(|error| ForgeError::Failed(format!("{body_file}: {error}")))?;
+        let old_state = id.map(|id| self.state(id, false)).transpose()?;
+        let old_body = old_state
+            .as_ref()
+            .and_then(|state| state["description"].as_str())
+            .unwrap_or_default();
+        let body = super::issues::add_resolutions(&body, resolves, old_body, false)?;
         let break_between = Regex::new(r"\n\s*\n").expect("a regex");
         let mut messages = vec![unquoted(title)];
         for part in break_between.split(body.trim()) {
@@ -533,8 +717,8 @@ impl Adapter for Radicle {
             .flat_map(|option| ["-o", option.as_str()])
             .collect();
         let patch_id = if let Some(id) = id {
-            let old = self.state(id, false)?;
-            require_open(&old)?;
+            let old = old_state.as_ref().expect("state read for an update");
+            require_open(old)?;
             let present = old["head"].as_str().unwrap_or_default();
             // The push replaces the factory's own ref and nothing else. What
             // the patch has as its head may be the owner's revision, which the

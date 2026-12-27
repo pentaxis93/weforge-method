@@ -447,7 +447,7 @@ fn go(f: &mut Forge, args: &[String], env: &[(String, String)], repo: Repo) -> (
 fn today(payload: &Value) -> Value {
     let mut today = payload.clone();
     let fields = today.as_object_mut().expect("an answer");
-    for added in ["base", "title", "description"] {
+    for added in ["base", "title", "description", "resolves"] {
         assert!(fields.remove(added).is_some(), "no {added}: {payload}");
     }
     today
@@ -3148,4 +3148,203 @@ fn merge_of_another_head_is_refused_on_radicle() {
     assert_eq!(result.status, 3, "{payload}");
     assert_eq!(payload, json!({"refused": "head-moved"}));
     assert!(f.pushes().is_empty());
+}
+
+fn issue_context_answers(f: &mut Forge) {
+    f.answer("rad", &v!["inspect", "--rid"], &format!("{RID}\n"));
+    f.answer(
+        "rad",
+        &v!["inspect", RID, "--payload"],
+        &json!({"xyz.radicle.project":{"name":"weforge-method"}}).to_string(),
+    );
+    f.answer("rad", &v!["self", "--did"], &format!("{AUTHOR}\n"));
+    f.answer(
+        "rad",
+        &v!["inspect", RID, "--delegates"],
+        &format!("{OWNER} (owner)\n"),
+    );
+}
+
+fn issue_fixture() -> Value {
+    serde_json::from_str(include_str!("fixtures/radicle/issue.json")).unwrap()
+}
+
+#[test]
+fn an_edited_text_is_read_as_last_edited() {
+    let mut f = Forge::new();
+    issue_context_answers(&mut f);
+    let mut issue = issue_fixture();
+    let timeline = issue["thread"]["timeline"].as_array().unwrap().clone();
+    let id = timeline[0].as_str().unwrap();
+    issue["thread"]["comments"][id]["edits"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"body":"edited", "timestamp":999}));
+    f.answer(
+        "rad",
+        &v![
+            "cob",
+            "show",
+            "--repo",
+            RID,
+            "--type",
+            "xyz.radicle.issue",
+            "--object",
+            id
+        ],
+        &issue.to_string(),
+    );
+    let (result, answer) = run_args(&mut f, &["issue", id]);
+    assert_eq!(result.status, 0, "{answer}");
+    assert_eq!(answer["text"], "edited");
+    assert_ne!(answer["at"], 999);
+}
+
+#[test]
+fn a_deleted_radicle_issue_is_passed_over() {
+    let mut f = Forge::new();
+    issue_context_answers(&mut f);
+    let issue = issue_fixture();
+    let id = issue["thread"]["timeline"][0].as_str().unwrap();
+    f.answer(
+        "rad",
+        &v!["cob", "list", "--repo", RID, "--type", "xyz.radicle.issue"],
+        &format!("{id}\n{PATCH}\n"),
+    );
+    f.answer(
+        "rad",
+        &v![
+            "cob",
+            "show",
+            "--repo",
+            RID,
+            "--type",
+            "xyz.radicle.issue",
+            "--object",
+            id
+        ],
+        &issue.to_string(),
+    );
+    f.answer_full(
+        "rad",
+        &v![
+            "cob",
+            "show",
+            "--repo",
+            RID,
+            "--type",
+            "xyz.radicle.issue",
+            "--object",
+            PATCH
+        ],
+        "",
+        &format!("object `{PATCH}` of type `xyz.radicle.issue` was not found"),
+        1,
+    );
+    let (result, answer) = run_args(&mut f, &["issues"]);
+    assert_eq!(result.status, 0, "{answer}");
+    assert_eq!(answer["issues"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn todays_callers_are_served_unchanged() {
+    let mut f = Forge::new();
+    let mut obj = patch_object();
+    described(
+        &mut obj["revisions"][PATCH],
+        &[&format!("The change. Resolves issue {PATCH}.")],
+    );
+    f.object_answer(Some(obj));
+    let (result, payload) = run_args(&mut f, &["state", PATCH]);
+    assert_eq!(result.status, 0, "{payload}");
+    assert_eq!(payload["resolves"], json!([PATCH]));
+    assert_eq!(
+        today(&payload),
+        json!({"status":"open", "head":HEAD, "merged_commit":null, "ci":"none"})
+    );
+}
+
+#[test]
+fn another_repositorys_issue_is_read_by_in_on_radicle() {
+    let mut f = Forge::new();
+    let rid = "rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY";
+    let issue = issue_fixture();
+    let id = issue["thread"]["timeline"][0].as_str().unwrap();
+    f.answer(
+        "rad",
+        &v!["inspect", rid, "--payload"],
+        &json!({"xyz.radicle.project":{"name":"weforge-commons"}}).to_string(),
+    );
+    f.answer("rad", &v!["self", "--did"], &format!("{AUTHOR}\n"));
+    f.answer(
+        "rad",
+        &v!["inspect", rid, "--delegates"],
+        &format!("{OWNER}\n"),
+    );
+    f.answer(
+        "rad",
+        &v![
+            "cob",
+            "show",
+            "--repo",
+            rid,
+            "--type",
+            "xyz.radicle.issue",
+            "--object",
+            id
+        ],
+        &issue.to_string(),
+    );
+    let (result, answer) = run_args(&mut f, &["issue", id, "--in", rid]);
+    assert_eq!(result.status, 0, "{answer}");
+    assert_eq!(answer["reference"], format!("weforge-commons issue {id}"));
+}
+
+#[test]
+fn a_radicle_update_keeps_old_resolution_sentences() {
+    let mut f = Forge::new();
+    let mut obj = patch_object();
+    obj["revisions"] = json!({PATCH:revision_by(PATCH,AUTHOR,OLD)});
+    obj["timeline"] = json!([PATCH]);
+    described(
+        &mut obj["revisions"][PATCH],
+        &[&format!("Old. Resolves issue {PATCH}.")],
+    );
+    f.object_answer(Some(obj));
+    own_answer(&mut f, Some(OLD));
+    f.answer_full(
+        "git",
+        &v!["merge-base", "--is-ancestor", OLD, HEAD],
+        "",
+        "",
+        0,
+    );
+    let sentence = format!("Resolves issue {PATCH}. Resolves issue {BASE}.");
+    let mut push = vv!["push", "-o", "no-sync"];
+    push.extend(message_options());
+    push.extend(vv![
+        "-o",
+        format!("patch.message={sentence}"),
+        "rad",
+        format!("{HEAD}:refs/heads/patches/{PATCH}")
+    ]);
+    f.answer("git", &push, "");
+    f.answer(
+        "rad",
+        &v![
+            "patch",
+            "edit",
+            PATCH,
+            "--message=gascity-pilot: Forge",
+            "--message=First paragraph with a wrapped line.",
+            "--message=Second $(literal) `paragraph`.",
+            format!("--message={sentence}")
+        ],
+        "",
+    );
+    f.announce_answer(0);
+    let args = f.propose_args(&["--id", PATCH, "--resolves", BASE]);
+    let (result, answer) = go(&mut f, &args, &[], Repo::Default);
+    assert_eq!(result.status, 0, "{answer}");
+    assert_eq!(f.pushes(), vec![json!(push)]);
 }

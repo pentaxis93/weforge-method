@@ -585,6 +585,107 @@ impl GitHub {
         Ok(adapter)
     }
 
+    fn issue_repository(&self, repository: Option<&str>) -> Result<String> {
+        match repository {
+            None => Ok(self.api_path.clone()),
+            Some(name) => {
+                let mut parts = name.split('/');
+                let valid = |part: &str| {
+                    !part.is_empty()
+                        && part
+                            .bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+                        && part != "."
+                        && part != ".."
+                };
+                match (parts.next(), parts.next(), parts.next()) {
+                    (Some(owner), Some(name), None) if valid(owner) && valid(name) => {
+                        Ok(format!("repos/{owner}/{name}"))
+                    }
+                    _ => failed("a GitHub repository must be <owner>/<name>"),
+                }
+            }
+        }
+    }
+
+    fn issue_read(&self, request: &Request) -> Result<Value> {
+        match self.api(request)? {
+            Answer::Ok { body, .. } => Ok(body),
+            Answer::Http { code: 410, .. } => Err(ForgeError::Refused("issues-off".into())),
+            Answer::Http { code, message, .. } => Err(http(code, &message)),
+        }
+    }
+
+    fn issue_author(
+        &self,
+        path: &str,
+        user: &Value,
+        permissions: &mut HashMap<String, bool>,
+    ) -> Result<(String, bool, bool)> {
+        let login = user["login"]
+            .as_str()
+            .ok_or_else(|| ForgeError::Failed("an issue author has no login".into()))?;
+        let id = user["id"]
+            .as_u64()
+            .ok_or_else(|| ForgeError::Failed("an issue author has no id".into()))?;
+        let kind = user["type"]
+            .as_str()
+            .ok_or_else(|| ForgeError::Failed("an issue author has no type".into()))?;
+        let factory = id == self.settings.bot_id;
+        let counts = if factory {
+            true
+        } else if kind == "Bot" {
+            false
+        } else if let Some(counts) = permissions.get(login) {
+            *counts
+        } else {
+            let permission = self.read(&Request::new(
+                "GET",
+                format!("{path}/collaborators/{login}/permission"),
+            ))?;
+            let counts = matches!(permission["permission"].as_str(), Some("admin" | "write"));
+            permissions.insert(login.to_string(), counts);
+            counts
+        };
+        Ok((login.to_string(), factory, counts))
+    }
+
+    fn issue_value(
+        &self,
+        path: &str,
+        value: &Value,
+        permissions: &mut HashMap<String, bool>,
+    ) -> Result<super::issues::Issue> {
+        let number = value["number"]
+            .as_u64()
+            .ok_or_else(|| ForgeError::Failed("an issue has no number".into()))?;
+        let (author, factory, counts) = self.issue_author(path, &value["user"], permissions)?;
+        let status = match value["state"].as_str() {
+            Some("open") => "open",
+            Some("closed") if value["state_reason"] == "completed" => "solved",
+            Some("closed") => "closed",
+            _ => return failed("an issue has unknown status"),
+        };
+        Ok(super::issues::Issue {
+            id: number.to_string(),
+            reference: format!("{}#{number}", path.strip_prefix("repos/").unwrap_or(path)),
+            title: value["title"].as_str().unwrap_or_default().to_string(),
+            author,
+            factory,
+            counts,
+            at: value["created_at"].clone(),
+            text: value["body"].as_str().unwrap_or_default().to_string(),
+            status: status.to_string(),
+            labels: value["labels"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|label| label["name"].as_str().map(str::to_string))
+                .collect(),
+            comments: Vec::new(),
+        })
+    }
+
     /// Run `program` in the checkout under the adapter's environment, with the
     /// token taken out of whatever it says.
     fn run(
@@ -1048,6 +1149,7 @@ impl GitHub {
             "base": base,
             "title": pull.title,
             "description": pull.body,
+            "resolves": super::issues::resolve_ids(&pull.body, true),
             "branch": pull.head_ref,
         });
         if fetch {
@@ -1262,10 +1364,11 @@ impl GitHub {
         if !descends && proposal.lease != Some(present) {
             return Err(ForgeError::ProposalMoved(present.to_string()));
         }
+        let body = super::issues::add_resolutions(body, proposal.resolves, &pull.body, true)?;
         let mut request = Request::new("PATCH", format!("{}/pulls/{number}", self.api_path));
         request.fields = vec![
             Field::Str("title".into(), proposal.title.into()),
-            Field::Str("body".into(), body.into()),
+            Field::Str("body".into(), body),
         ];
         self.read(&request)?;
         if present != head {
@@ -1381,6 +1484,53 @@ fn unbuilt<T>(verb: &str) -> Result<T> {
 }
 
 impl Adapter for GitHub {
+    fn issue(&self, repository: Option<&str>, id: &str) -> Result<super::issues::Issue> {
+        let path = self.issue_repository(repository)?;
+        let number = id
+            .parse::<u64>()
+            .ok()
+            .filter(|n| *n > 0 && id.bytes().all(|b| b.is_ascii_digit()))
+            .ok_or_else(|| ForgeError::Failed("an issue number is required".into()))?;
+        let value = self.issue_read(&Request::new("GET", format!("{path}/issues/{number}")))?;
+        if value.get("pull_request").is_some() {
+            return failed(format!("{number} is a pull request, not an issue"));
+        }
+        let mut permissions = HashMap::new();
+        let mut issue = self.issue_value(&path, &value, &mut permissions)?;
+        let mut request = Request::new(
+            "GET",
+            format!("{path}/issues/{number}/comments?per_page=100"),
+        );
+        request.paginate = true;
+        let pages = self.issue_read(&request)?;
+        for comment in entries(&pages, None) {
+            let (author, factory, counts) =
+                self.issue_author(&path, &comment["user"], &mut permissions)?;
+            issue.comments.push(super::issues::IssueComment {
+                id: comment["id"].to_string(),
+                author,
+                factory,
+                counts,
+                at: comment["created_at"].clone(),
+                text: comment["body"].as_str().unwrap_or_default().to_string(),
+            });
+        }
+        Ok(issue)
+    }
+
+    fn issues(&self, repository: Option<&str>, all: bool) -> Result<Vec<super::issues::Issue>> {
+        let path = self.issue_repository(repository)?;
+        let state = if all { "all" } else { "open" };
+        let mut request = Request::new("GET", format!("{path}/issues?state={state}&per_page=100"));
+        request.paginate = true;
+        let pages = self.issue_read(&request)?;
+        let mut permissions = HashMap::new();
+        entries(&pages, None)
+            .filter(|issue| issue.get("pull_request").is_none())
+            .map(|value| self.issue_value(&path, value, &mut permissions))
+            .collect()
+    }
+
     fn default_branch(&self) -> Result<Value> {
         let (branch, head) = self.default_head()?;
         Ok(json!({"branch": branch, "head": head}))
@@ -1433,6 +1583,7 @@ impl Adapter for GitHub {
         match (number, proposal.branch) {
             (Some(number), _) => self.update_proposal(number, proposal, &default_branch, &body),
             (None, Some(branch)) => {
+                let body = super::issues::add_resolutions(&body, proposal.resolves, "", true)?;
                 self.open_proposal(proposal, branch, (&default_branch, &default_head), &body)
             }
             (None, None) => failed("propose on GitHub needs --branch"),

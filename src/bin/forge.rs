@@ -32,6 +32,17 @@ struct Cli {
 #[derive(Subcommand)]
 enum Verb {
     DefaultBranch,
+    Issues {
+        #[arg(long)]
+        all: bool,
+        #[arg(long = "in")]
+        repository: Option<String>,
+    },
+    Issue {
+        id: String,
+        #[arg(long = "in")]
+        repository: Option<String>,
+    },
     Propose {
         #[arg(long, required = true)]
         head: String,
@@ -51,6 +62,8 @@ enum Verb {
         /// one; Radicle needs none.
         #[arg(long)]
         branch: Option<String>,
+        #[arg(long)]
+        resolves: Vec<String>,
     },
     State {
         id: String,
@@ -150,6 +163,20 @@ fn execute(cli: &Cli) -> Result<Value, ForgeError> {
     }
     let adapter = forge::open(Path::new(&cli.repo), cli.forge.as_deref())?;
     match &cli.verb {
+        Verb::Issue { id, repository } => {
+            let issue = adapter.issue(repository.as_deref(), id)?;
+            let taken = forge::issues::taken_up(&issue);
+            let mut answer = serde_json::to_value(issue)
+                .map_err(|error| ForgeError::Failed(error.to_string()))?;
+            answer["taken_up"] = json!(taken);
+            Ok(answer)
+        }
+        Verb::Issues { all, repository } => {
+            let issues = adapter.issues(repository.as_deref(), *all)?;
+            Ok(
+                json!({"issues": issues.iter().map(|issue| json!({"id":issue.id, "reference":issue.reference, "title":issue.title, "status":issue.status, "labels":issue.labels})).collect::<Vec<_>>()}),
+            )
+        }
         Verb::Propose {
             head,
             base,
@@ -158,6 +185,7 @@ fn execute(cli: &Cli) -> Result<Value, ForgeError> {
             id,
             lease,
             branch,
+            resolves,
         } => adapter.propose(&Proposal {
             head,
             base,
@@ -166,6 +194,7 @@ fn execute(cli: &Cli) -> Result<Value, ForgeError> {
             id: id.as_deref(),
             lease: lease.as_deref(),
             branch: branch.as_deref(),
+            resolves,
         }),
         Verb::PushRef { r#ref, lease } => adapter.push_ref(r#ref, lease.as_deref()),
         Verb::DeleteRef { r#ref, lease } => adapter.delete_ref(r#ref, lease),

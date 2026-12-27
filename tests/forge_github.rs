@@ -3691,3 +3691,78 @@ fn review_refuses_a_moved_head() {
             .any(|args| args.iter().any(|arg| arg == "POST"))
     );
 }
+
+#[test]
+fn proposal_resolves_are_sent_once_to_github() {
+    let (mut world, base, head) = new_proposal(BOT_EMAIL);
+    let args = v![
+        "api",
+        "-X",
+        "POST",
+        PULLS,
+        "-f",
+        "title=Change",
+        "-f",
+        "head=topic",
+        "-f",
+        "base=main",
+        "-f",
+        format!("body={}\n\nResolves #2. Resolves #3.", BODY.trim_end())
+    ];
+    world.f.answer("gh", &args, &fixture("pull-opened.json"));
+    assert_submitted(
+        world.propose(
+            &base,
+            &head,
+            &[
+                "--branch",
+                "topic",
+                "--resolves",
+                "2",
+                "--resolves",
+                "3",
+                "--resolves",
+                "2",
+            ],
+        ),
+        "1",
+        &head,
+    );
+    assert_eq!(world.writes(), vec![args]);
+}
+
+#[test]
+fn proposal_update_preserves_github_resolution_sentences() {
+    let mut world = Real::new();
+    let (base, present) = world.change(BOT_EMAIL);
+    world.on_github(&present);
+    world.repository();
+    let mut pull = pull_of("pull-open.json", &present);
+    pull["head"]["repo"] = json!({"full_name":"octo-owner/scratch"});
+    pull["number"] = json!(1);
+    pull["head"]["ref"] = json!("topic");
+    pull["body"] = json!("Old description. Resolves #7.");
+    world.f.answer(
+        "gh",
+        &v!["api", "-X", "GET", format!("{PULLS}/1"), "--include"],
+        &format!("HTTP/2.0 200 OK\r\nDate: {LATER}\r\n\r\n{pull}"),
+    );
+    let head = world.committed("round", BOT_EMAIL);
+    let args = v![
+        "api",
+        "-X",
+        "PATCH",
+        format!("{PULLS}/1"),
+        "-f",
+        "title=Change",
+        "-f",
+        format!("body={}\n\nResolves #7. Resolves #8.", BODY.trim_end())
+    ];
+    world.f.answer("gh", &args, &fixture("pull-opened.json"));
+    assert_submitted(
+        world.propose(&base, &head, &["--id", "1", "--resolves", "8"]),
+        "1",
+        &head,
+    );
+    assert_eq!(world.writes(), vec![args]);
+}

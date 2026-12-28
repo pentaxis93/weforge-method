@@ -353,13 +353,7 @@ pub fn json(card: &Card) -> Value {
         "assignments": assignments,
         "warnings": warnings,
         "running": work::running_json(&card.pipeline.running),
-        "machine": {
-            "load": card.machine.load,
-            "cores": card.machine.cores,
-            "memory_available": card.machine.available,
-            "memory_total": card.machine.total,
-            "nix_build": card.machine.nix_build
-        }
+        "machine": card.machine.json()
     })
 }
 

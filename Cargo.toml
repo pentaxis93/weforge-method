@@ -20,6 +20,10 @@ name = "weforge-capacity"
 path = "src/bin/capacity.rs"
 
 [[bin]]
+name = "weforge-models"
+path = "src/bin/models.rs"
+
+[[bin]]
 name = "weforge-bridge"
 path = "src/bin/bridge.rs"
 

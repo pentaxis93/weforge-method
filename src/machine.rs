@@ -5,6 +5,8 @@ use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use serde_json::{Value, json};
+
 use crate::process::Env;
 
 /// The variable that names another process filesystem; it is for tests.
@@ -30,6 +32,16 @@ impl Machine {
             && self.available.is_some()
             && self.total.is_some()
             && self.nix_build.is_some()
+    }
+
+    pub fn json(&self) -> Value {
+        json!({
+            "load": self.load,
+            "cores": self.cores,
+            "memory_available": self.available,
+            "memory_total": self.total,
+            "nix_build": self.nix_build
+        })
     }
 
     /// The host in one line.

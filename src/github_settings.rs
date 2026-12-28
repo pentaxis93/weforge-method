@@ -79,12 +79,13 @@ impl Settings {
     }
 
     /// Where `file` says the sessions' token is, whether or not the rest of it
-    /// can be used. Never where it says the key is, since what stands there is
-    /// taken away.
+    /// can be used. Never a private key, however it is named, since what stands
+    /// there is taken away.
     pub fn token_file(file: &Path) -> Option<PathBuf> {
         let table: toml::Table = toml::from_str(&fs::read_to_string(file).ok()?).ok()?;
-        let path = table.get("token_file")?;
-        (table.get("key_path") != Some(path)).then_some(path.as_str()?.into())
+        let path = PathBuf::from(table.get("token_file")?.as_str()?);
+        let key = fs::read_to_string(&path).is_ok_and(|text| text.contains("PRIVATE KEY"));
+        (!key).then_some(path)
     }
 
     /// The settings in `file`, which must be there.

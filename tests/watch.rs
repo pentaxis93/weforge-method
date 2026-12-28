@@ -918,6 +918,13 @@ fn a_suspended_session_is_told_of_only_when_its_wait_is_met() {
     city.beads.pop();
     city.again()
         .tells(&["can be woken: nothing it waits for is left."]);
+
+    // Listed asleep while its process runs, it sleeps nowhere.
+    let mut unreached = City::new();
+    let alias = unreached.hand("demo", "alone", "asleep");
+    unreached.harness(&alias, "busy", 0, true);
+    unreached.run().quiet();
+    unreached.again().quiet();
 }
 
 #[test]

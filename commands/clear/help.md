@@ -15,11 +15,13 @@ gc weforge-method clear [<bead or alias>] --given-up "<why>"
 
 - With no piece, the caller's own: the one bead its alias holds, or the alias
   where it holds none.
+- Another hand's piece, a build or a feature is given up by the Mayor or a
+  person alone.
 - `--done`, the work is finished. `--set-down`, it stops here unfinished, and
   the bead stays open. `--given-up`, it will never land: the written decision,
   which covers each commit the piece's folders, branches, parked attempts and
-  open proposal stand at as it is given. A bead that is closed, or carries the record of an
-  earlier clear, needs none of the three.
+  open proposal stand at as it is given. A bead that is closed, or carries the
+  record of an earlier clear, needs none of the three.
 - `--proposal <id>` names the proposal the work went through, where the merge
   changed the commits so far that nothing else proves them. A clear that is run
   again remembers it.
@@ -42,6 +44,7 @@ alias>"`. `git worktree list -v` says whose a locked folder is.
 
 A hand working under its feature's own slug, whose bead carries the slug as a
 label, leaves an unlanded branch and the scratch for the next phase.
+`--set-down` keeps what has not landed, which is named and not counted as left.
 
 ## What it refuses
 

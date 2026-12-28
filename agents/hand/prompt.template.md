@@ -166,9 +166,10 @@ mail, is to clear its piece: `gc weforge-method clear --done "<what was done>"`,
 or `--set-down "<why>"` where the work stops unfinished, or `--given-up "<why>"`
 where it will never land; `--help` says what each removes. A hand whose work
 another is to merge is cleared by the Mayor when it has landed, and a hand
-removes nothing else of itself. A second folder it makes is locked to it, `git
-worktree add --lock --reason "piece <bead or alias>" <path> ...`, so that the
-clearing finds it; `git worktree list -v` and `gc bd show` say whose a folder
+removes nothing else of itself. A second folder it makes goes under the rig's
+`worktrees/` or the city's `.gc/worktrees/` and is locked to it, `git worktree
+add --lock --reason "piece <bead or alias>" <path> ...`, so that the clearing
+finds it; `git worktree list -v` and `gc bd show` say whose a folder
 is. Files a repository's own rules ignore go with their folder. Its scratch goes
 under `<scratch>/<slug>/`, which the hand command makes, and nowhere else.
 No hand edits the city's `[autonomy]` table in `weforge.toml`, which is the

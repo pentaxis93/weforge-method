@@ -297,6 +297,30 @@ impl City {
         self.run(&[], &words)
     }
 
+    /// The forge's open proposal `id` of `branch` at `head`.
+    fn proposal(&self, id: u8, head: &str, branch: &str) {
+        let state = json!({"status": "open", "head": head, "branch": branch});
+        self.put(&format!("proposal-{id}.json"), &state.to_string());
+    }
+
+    /// The hand's bead, closed at `at`.
+    fn closed(&self, at: &str) {
+        self.edit(|state| {
+            state["beads"][0]["status"] = json!("closed");
+            state["beads"][0]["closed_at"] = json!(at);
+        });
+    }
+
+    /// A hand whose tracked settings file Gas City has written its hooks into.
+    fn hooked(&self) -> PathBuf {
+        fs::create_dir(self.rig.join(".claude")).unwrap();
+        let head = self.commit(&self.rig, ".claude/settings.json", "{}\n");
+        self.land(&head);
+        let folder = self.hand();
+        fs::write(folder.join(".claude/settings.json"), "{\"hooks\":1}\n").unwrap();
+        folder
+    }
+
     fn comment(&self, id: &str) -> String {
         self.found("beads", id)["comments"].to_string()
     }
@@ -308,8 +332,11 @@ fn a_hand_that_ends_itself_leaves_nothing_of_its_work() {
     let folder = city.hand();
     let head = city.commit(&folder, "new", "x\n");
     city.git(&folder, &["push", "-q", "origin", "s"]);
+    city.git(
+        &city.at("."),
+        &["clone", "-q", "forge.git", "scratch/s/clone"],
+    );
     city.land(&head);
-    city.put("scratch/s/notes", "x");
 
     let said = city.own(&["--done", "it works"]);
 
@@ -340,10 +367,92 @@ fn what_has_not_landed_is_pushed_kept_and_named_with_its_reason() {
         (&json!("open"), &json!("mayor"))
     );
     let comment = city.comment("wm-1");
-    assert!(
-        comment.contains(&format!("kept at {head}, which has not landed")),
-        "{comment}"
+    for line in [
+        "Cleared as done by a person: half".into(),
+        format!("left: branch s of {}: kept at {head}", city.rig.display()),
+    ] {
+        assert!(comment.contains(&line), "{line}: {comment}");
+    }
+}
+
+#[test]
+fn work_set_down_keeps_what_has_not_landed_and_sends_no_letter() {
+    let city = City::new();
+    let folder = city.hand();
+    city.commit(&folder, "new", "x\n");
+
+    let said = city.own(&["--set-down", "later"]);
+
+    assert!(!folder.exists(), "{said}");
+    assert_eq!(city.branch("s"), (true, true), "{said}");
+    assert_eq!(city.read("mail"), "", "the word keeps the branch");
+    assert_eq!(city.found("beads", "wm-1")["status"], "open");
+    let comment = city.comment("wm-1");
+    assert!(comment.contains(&format!("Cleared as set down by {ALIAS}: later")));
+    assert!(comment.contains("kept: branch s: kept at"), "{comment}");
+}
+
+#[test]
+fn a_closed_bead_with_something_left_is_open_with_the_mayor_again() {
+    let city = City::new();
+    let folder = city.hand();
+    city.commit(&folder, "new", "x\n");
+    city.closed("2026-03-01T00:00:00Z");
+
+    let (code, said) = city.other(&[]);
+
+    assert_eq!(code, 1, "{said}");
+    let bead = city.found("beads", "wm-1");
+    assert_eq!(
+        (&bead["status"], &bead["assignee"]),
+        (&json!("open"), &json!("mayor"))
     );
+}
+
+#[test]
+fn a_hand_takes_no_other_repositorys_branch_and_gives_up_no_other_piece() {
+    let city = City::new();
+    city.git(&city.at("."), &["clone", "-q", "forge.git", "other"]);
+    let other = city.at("other");
+    city.git(&other, &["branch", "s"]);
+    city.edit(|state| {
+        let rig = json!({"name": "q", "prefix": "qq", "path": other});
+        state["rigs"].as_array_mut().unwrap().push(rig);
+    });
+    city.hand();
+
+    let another = [("GC_ALIAS", "r/weforge-method.t")];
+    let words = ["wm-1", "--session", "s1", "--given-up", "no"];
+    let (code, said) = city.run(&another, &words);
+
+    assert_eq!(code, 2, "{said}");
+    assert!(said.contains("by the Mayor or a person alone"), "{said}");
+
+    let (code, said) = city.other(&["--given-up", "no"]);
+
+    assert_eq!(code, 0, "{said}");
+    assert!(!city.git(&other, &["branch", "--list", "s"]).is_empty());
+}
+
+#[test]
+fn a_clearing_that_withdrew_the_proposal_and_stopped_can_be_run_again() {
+    let city = City::new();
+    let folder = city.hand();
+    let head = city.git(&folder, &["rev-parse", "HEAD"]);
+    city.proposal(7, &head, "s");
+    let late = format!(
+        "git -C {} commit -q --allow-empty -m late",
+        folder.display()
+    );
+    city.put("on-close", &format!("rm \"$D/on-close\"; {late}"));
+    let (code, said) = city.other(&["--given-up", "no", "--proposal", "7"]);
+    assert_eq!(code, 1, "{said}");
+    assert!(!city.at("proposal-7.json").exists(), "{said}");
+
+    let (code, said) = city.run(&[], &["wm-1"]);
+
+    assert_eq!(code, 1, "{said}");
+    assert!(!folder.exists(), "{said}");
 }
 
 #[test]
@@ -352,10 +461,7 @@ fn a_given_up_word_names_who_gave_it_through_the_unit_and_covers_what_stood() {
     let folder = city.hand();
     let head = city.commit(&folder, "new", "x\n");
     city.git(&folder, &["push", "-q", "origin", "s"]);
-    city.put(
-        "proposal-7.json",
-        &json!({"status": "open", "head": head, "branch": "s"}).to_string(),
-    );
+    city.proposal(7, &head, "s");
 
     let said = city.own(&["--given-up", "not wanted", "--proposal", "7"]);
 
@@ -363,7 +469,7 @@ fn a_given_up_word_names_who_gave_it_through_the_unit_and_covers_what_stood() {
     assert!(!city.at("proposal-7.json").exists(), "{said}");
     let comment = city.comment("wm-1");
     assert!(
-        comment.contains(&format!("GivenUp) by {ALIAS}: not wanted")),
+        comment.contains(&format!("Cleared as given up by {ALIAS}: not wanted")),
         "{comment}"
     );
     let record = &city.found("beads", "wm-1")["metadata"]["weforge.clear"];
@@ -374,14 +480,10 @@ fn a_given_up_word_names_who_gave_it_through_the_unit_and_covers_what_stood() {
 fn a_resumed_given_up_word_leaves_a_proposal_that_has_moved_on() {
     let city = City::new();
     city.hand();
-    let proposal = |head: &str| {
-        let state = json!({"status": "open", "head": head, "branch": "s"});
-        city.put("proposal-7.json", &state.to_string());
-    };
-    proposal("1111");
+    city.proposal(7, "1111", "s");
     city.put("on-close", "rm \"$D/on-close\"; kill -9 $PPID");
     city.own(&["--given-up", "not wanted", "--proposal", "7"]);
-    proposal("2222");
+    city.proposal(7, "2222", "s");
 
     let (code, said) = city.run(&[], &["wm-1"]);
 
@@ -411,13 +513,24 @@ fn every_reason_against_is_named_and_nothing_changes() {
         &city.at("forge.git"),
         &["update-ref", "-d", "refs/heads/gone"],
     );
+    // A checkout set to fetch into its own branches keeps the one it has.
+    let spec = "+refs/heads/exp/*:refs/heads/exp/*";
+    city.git(&trial, &["config", "--add", "remote.origin.fetch", spec]);
+    city.git(&trial, &["branch", "exp/mine"]);
+    city.proposal(9, "1", "theirs");
     let before = city.read("state.json");
 
     // Two beads are held, so the piece is named; no session is.
-    let (code, said) = city.run(&[], &["wm-1", "--done", "x"]);
+    let (code, said) = city.run(&[], &["wm-1", "--done", "x", "--proposal", "9"]);
 
     assert_eq!(code, 2, "{said}");
+    assert!(
+        !city
+            .git(&trial, &["branch", "--list", "exp/mine"])
+            .is_empty()
+    );
     for reason in [
+        "proposal 9 is of branch theirs, which is not the piece's",
         "has a change no commit has",
         "the hand also holds wm-2",
         "session s2 works in",
@@ -431,6 +544,11 @@ fn every_reason_against_is_named_and_nothing_changes() {
     fs::rename(city.at("proc/77/cwd"), city.at("proc/77/fd/3")).unwrap();
     let (_, said) = city.run(&[], &["wm-1", "--done", "x"]);
     assert!(said.contains("process 77 works in"), "{said}");
+    fs::remove_dir_all(city.at("proc/77")).unwrap();
+    city.put("proc/78/cmdline", "less\0worktrees/weforge-method.s/file\0");
+    symlink(&city.rig, city.at("proc/78/cwd")).unwrap();
+    let (_, said) = city.run(&[], &["wm-1", "--done", "x"]);
+    assert!(said.contains("process 78 works in"), "{said}");
     assert!(folder.exists());
     city.edit(|state| state["sessions"][1]["closed"] = json!(false));
     assert_eq!(city.read("state.json"), before);
@@ -440,10 +558,7 @@ fn every_reason_against_is_named_and_nothing_changes() {
 fn a_new_hand_under_a_dead_ones_alias_is_left_alone() {
     let city = City::new();
     let folder = city.hand();
-    city.edit(|state| {
-        state["beads"][0]["status"] = json!("closed");
-        state["beads"][0]["closed_at"] = json!("2026-01-01T00:00:00Z");
-    });
+    city.closed("2026-01-01T00:00:00Z");
 
     let (code, said) = city.other(&[]);
 
@@ -455,17 +570,23 @@ fn a_new_hand_under_a_dead_ones_alias_is_left_alone() {
 #[test]
 fn a_change_of_the_tracked_settings_alone_is_logged_and_passed_over() {
     let city = City::new();
-    fs::create_dir(city.rig.join(".claude")).unwrap();
-    let head = city.commit(&city.rig, ".claude/settings.json", "{}\n");
-    city.land(&head);
-    let folder = city.hand();
-    fs::write(folder.join(".claude/settings.json"), "{\"hooks\":1}\n").unwrap();
+    let folder = city.hooked();
 
     let (code, said) = city.other(&["--done", "x"]);
 
     assert_eq!(code, 0, "{said}");
     assert!(said.contains("+{\"hooks\":1}"), "{said}");
     assert!(!folder.exists());
+
+    let city = City::new();
+    let folder = city.hooked();
+    let log = "city/.gc/runtime/packs/weforge-method/clear-wm-1.log";
+    fs::create_dir_all(city.at(log)).unwrap();
+
+    let (code, said) = city.other(&["--done", "x"]);
+
+    assert_eq!(code, 2, "{said}");
+    assert!(folder.exists());
 }
 
 #[test]
@@ -484,6 +605,9 @@ fn a_session_closed_by_another_is_still_waited_for_and_its_folder_kept() {
     assert!(folder.exists());
     assert!(said.contains("Gas City had not let go of it"), "{said}");
     assert!(said.contains("not reached") && city.branch("s").0, "{said}");
+    // A second run counts from the same time.
+    let record = city.found("beads", "wm-1")["metadata"]["weforge.clear"].to_string();
+    assert!(!record.contains("\\\"closed\\\":null"), "{record}");
 }
 
 #[test]
@@ -767,4 +891,25 @@ fn a_hand_under_its_features_slug_leaves_the_branch_and_the_scratch_for_the_next
     assert_eq!(city.branch("s"), (true, true), "{said}");
     assert!(city.at("scratch/s/notes").exists());
     assert_eq!(city.found("beads", "wm-1")["status"], "closed");
+}
+
+#[test]
+fn a_feature_finds_the_branch_a_hand_left_where_no_rig_is() {
+    let city = City::new();
+    city.git(&city.at("."), &["clone", "-q", "forge.git", "home"]);
+    let home = city.at("home");
+    city.git(&home, &["checkout", "-qb", "s"]);
+    city.commit(&home, "design", "x\n");
+    city.git(&home, &["checkout", "-q", "main"]);
+    let epic = json!({"issue_type": "epic", "labels": ["s"]});
+    city.add("beads", bead("wf-1", "", "open", "", epic));
+    let record = json!({"branches": [{"repo": home, "name": "s"}]}).to_string();
+    let phase = json!({"labels": ["s"], "metadata": {"weforge.clear": record}});
+    city.add("beads", bead("wm-1", "r", "closed", "", phase));
+
+    let (code, said) = city.run(&[], &["wf-1", "--done", "shipped"]);
+
+    assert_eq!(code, 1, "{said}");
+    assert!(said.contains("branch s of"), "{said}");
+    assert!(!city.git(&home, &["branch", "--list", "s"]).is_empty());
 }

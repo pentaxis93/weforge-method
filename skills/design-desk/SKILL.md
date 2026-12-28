@@ -314,8 +314,10 @@ taking each step only where it is not already done:
    `<final-sha>`.
 5. Note on `<bead>` that you have sent that mail, and mark the approval's mail
    read, where one woke you.
-6. Close `<bead>` with both commits in its reason. It is your last act: a close
-   can start you fresh, and whatever you still owed would then not be done.
+6. Clear your piece, `gc weforge-method clear <bead> --done "<final-sha>,
+   approved at <approved-sha>"`, which closes `<bead>` with those words. It is
+   your last act: it ends your session, and whatever you still owed would then
+   not be done.
 
 ## 10. The session record
 

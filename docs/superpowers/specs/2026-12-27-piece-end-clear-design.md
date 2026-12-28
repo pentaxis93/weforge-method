@@ -95,7 +95,9 @@ A hand may work under its feature's own slug, as a brainstorm's hand does. Its
 bead then carries that slug as a label, and an unlanded branch and the scratch
 belong to the feature. They stay for the next phase and do not keep the bead
 open. The record the command writes on the bead names the repository, so the
-feature's end finds the branch.
+feature's end finds the branch. Work that is set down keeps its unlanded
+branches in the same way: they are what the word asks, and are not counted as
+left.
 
 ## How a folder says whose it is
 

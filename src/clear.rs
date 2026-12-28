@@ -4,6 +4,7 @@
 //! The design is docs/superpowers/specs/2026-12-27-piece-end-clear-design.md.
 
 use std::cell::RefCell;
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
 use std::fs;
@@ -140,6 +141,8 @@ struct Run<'a> {
     log: PathBuf,
     /// Each repository's default branch and head, read fresh once.
     heads: RefCell<HashMap<PathBuf, (String, String)>>,
+    /// What stays on purpose, which is named and is not left over.
+    kept: RefCell<Vec<String>>,
 }
 
 fn clear(args: &Args, env: &Env) -> Result<Vec<String>, Stop> {
@@ -160,7 +163,9 @@ fn clear(args: &Args, env: &Env) -> Result<Vec<String>, Stop> {
     let mut left = run.carry_out(&piece, &found, &mut record);
     // Things are gone by now, so this is something left and no refusal.
     if let Err(error) = run.settle(&piece, &found, &record, &left) {
-        left.push(format!("the bead {}: {error}", piece.name));
+        let thing = format!("the bead {}: {error}", piece.name);
+        run.say(&format!("left: {thing}"));
+        left.push(thing);
     }
     Ok(left)
 }
@@ -199,6 +204,13 @@ impl Piece {
                 .bead
                 .as_ref()
                 .is_some_and(|bead| labels(bead).any(|label| label == self.slug))
+    }
+}
+
+fn record_of(bead: &Value) -> Option<Record> {
+    match &bead["metadata"][RECORD] {
+        Value::String(json) => serde_json::from_str(json).ok(),
+        json => serde_json::from_value(json.clone()).ok(),
     }
 }
 
@@ -246,6 +258,7 @@ impl<'a> Run<'a> {
             scratch,
             log: PathBuf::new(),
             heads: RefCell::default(),
+            kept: RefCell::default(),
         };
         let piece = args.piece.as_deref().or(run.caller()).unwrap_or("self");
         let log = format!("clear-{}.log", piece.replace('/', "-"));
@@ -274,14 +287,18 @@ impl<'a> Run<'a> {
 
     fn say(&self, line: &str) {
         say(line);
-        let _ = fs::create_dir_all(state::city_dir(&self.city));
-        if let Ok(mut log) = fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&self.log)
-        {
-            let _ = writeln!(log, "{line}");
-        }
+        let _ = self.log(line);
+    }
+
+    fn log(&self, line: &str) -> std::io::Result<()> {
+        fs::create_dir_all(state::city_dir(&self.city))?;
+        let mut log = fs::OpenOptions::new();
+        writeln!(log.create(true).append(true).open(&self.log)?, "{line}")
+    }
+
+    fn keep(&self, what: String) {
+        self.say(&format!("kept: {what}"));
+        self.kept.borrow_mut().push(what);
     }
 
     fn gc<'b>(&'b self, rig: Option<&'b str>) -> Gc<'b> {
@@ -349,12 +366,7 @@ impl<'a> Run<'a> {
             let bead = self.gc(store.0.as_deref()).show(&name)?;
             (store.0.clone(), Some(bead), None)
         };
-        let record = bead
-            .as_ref()
-            .and_then(|bead| match &bead["metadata"][RECORD] {
-                Value::String(json) => serde_json::from_str(json).ok(),
-                json => serde_json::from_value::<Record>(json.clone()).ok(),
-            });
+        let record = bead.as_ref().and_then(record_of);
         let held = bead.as_ref().and_then(|bead| text(bead, "assignee"));
         let held = held.filter(|held| held.contains(HAND_PREFIX));
         let recorded = record.as_ref().and_then(|record| record.alias.clone());
@@ -434,7 +446,8 @@ struct Branch {
 }
 
 /// What a clearing writes on its bead before it changes anything.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
 struct Record {
     word: Option<Word>,
     why: String,
@@ -448,6 +461,8 @@ struct Record {
     /// The commits a given-up word covers.
     given: Vec<String>,
     proposal: Option<String>,
+    /// Whether the proposal's withdrawal was begun.
+    withdrawn: bool,
 }
 
 impl Folder {
@@ -486,6 +501,8 @@ struct Found {
     early: Vec<String>,
     /// The repositories a feature's pieces were in.
     repos: Vec<PathBuf>,
+    /// The branches the clearings of a feature's pieces recorded.
+    recorded: Vec<Branch>,
 }
 
 /// The directory a repository's `.git` file or folder belongs to.
@@ -563,6 +580,11 @@ impl Run<'_> {
                             found.early.push(format!("{id} is not closed"));
                         }
                         owners.push(id.to_string());
+                        // A repository with no rig and no folder is named there alone.
+                        let record = record_of(&bead).into_iter();
+                        found
+                            .recorded
+                            .extend(record.flat_map(|record| record.branches));
                     }
                     let prefix = rig.as_ref().map(|rig| format!("{rig}/"));
                     let prefix = prefix.unwrap_or_default();
@@ -725,19 +747,23 @@ impl Run<'_> {
         proposal: Option<String>,
         found: &mut Found,
     ) -> Result<(), Stop> {
+        let record = piece.record.as_ref();
         let asked = self.args.proposal.clone().or(proposal);
-        let recorded = piece.record.as_ref().and_then(|r| r.proposal.clone());
-        if let Some(id) = asked.clone().or(recorded) {
+        if let Some(id) = asked.or_else(|| record.and_then(|r| r.proposal.clone())) {
             let mut folders = found.folders.iter();
-            let held = folders.find(|f| f.branch.as_deref() == Some(&piece.slug));
+            let own =
+                |f: &&Folder| piece.kind == Kind::Hand && f.branch.as_deref() == Some(&piece.slug);
+            let held = folders.find(own);
             let repo = held.map_or(&piece.repo, |folder| &folder.repo).clone();
             match forge(self.env, &repo, &["state", &id, "--fetch"]) {
                 Ok(state) => {
                     found.merge = merged::merged(&state);
                     found.proposal = Some((repo, id, state));
                 }
-                // One that only the record names may have been withdrawn.
-                Err(error) if asked.is_none() => self.say(&format!("proposal {id}: {error}")),
+                // The forge may no longer know one whose withdrawal was begun.
+                Err(error) if record.is_some_and(|r| r.withdrawn) => {
+                    self.say(&format!("proposal {id}: {error}"));
+                }
                 Err(error) => return Err(error),
             }
         }
@@ -745,9 +771,11 @@ impl Run<'_> {
         // piece's is wanted where the repository has it.
         let mut wanted: BTreeMap<(PathBuf, String), Option<String>> = BTreeMap::new();
         let mut want = |repo: &Path, name: &str, sure: bool| -> Result<(), Stop> {
-            let local = commit_at(self.env, repo, &format!("refs/heads/{name}"))?;
-            if sure || local.is_some() {
-                wanted.insert((repo.into(), name.into()), local);
+            if let Entry::Vacant(slot) = wanted.entry((repo.into(), name.into())) {
+                let local = commit_at(self.env, repo, &format!("refs/heads/{name}"))?;
+                if sure || local.is_some() {
+                    slot.insert(local);
+                }
             }
             Ok(())
         };
@@ -756,11 +784,13 @@ impl Run<'_> {
                 want(&folder.repo, branch, true)?;
             }
         }
-        if piece.kind != Kind::Build {
-            for repo in repos {
-                let here = found.folders.iter().any(|f| f.repo == *repo);
-                let own = piece.kind == Kind::Hand && *repo == piece.repo;
-                want(repo, &piece.slug, here || own || found.repos.contains(repo))?;
+        for repo in repos.iter().filter(|_| piece.kind != Kind::Build) {
+            let here = found.folders.iter().any(|f| f.repo == *repo);
+            let own = piece.kind == Kind::Hand && *repo == piece.repo;
+            let sure = here || own || found.repos.contains(repo);
+            // Where a hand had nothing, the slug may be another hand's.
+            if sure || piece.kind == Kind::Feature {
+                want(repo, &piece.slug, sure)?;
             }
         }
         if let Some((repo, _, state)) = &found.proposal
@@ -768,7 +798,8 @@ impl Run<'_> {
         {
             want(repo, branch, true)?;
         }
-        for branch in piece.record.iter().flat_map(|record| &record.branches) {
+        let earlier = record.into_iter().flat_map(|record| &record.branches);
+        for branch in earlier.chain(&found.recorded).filter(|b| b.repo.is_dir()) {
             want(&branch.repo, &branch.name, true)?;
         }
         let mut forges: HashMap<PathBuf, Vec<(String, String)>> = HashMap::new();
@@ -924,10 +955,9 @@ impl Run<'_> {
         {
             let diff = git(self.env, folder, &["diff", "HEAD", "--", SETTINGS], &[])?;
             let at = folder.display();
-            self.say(&format!(
-                "kept: the change of {SETTINGS} in {at}:\n{}",
-                diff.stdout
-            ));
+            let copy = format!("kept: the change of {SETTINGS} in {at}:\n{}", diff.stdout);
+            self.log(&copy).map_err(failed)?;
+            say(&copy);
             return Ok(None);
         }
         Ok(changes.first().map(|change| change.to_string()))
@@ -971,20 +1001,43 @@ impl Run<'_> {
             }
             let words = read("cmdline");
             let words = String::from_utf8_lossy(&words);
+            let cwd = fs::read_link(process.join("cwd")).unwrap_or_default();
             let mut uses: Vec<PathBuf> = words
                 .split('\0')
                 .flat_map(|word| [Some(word), word.split_once('=').map(|(_, value)| value)])
                 .flatten()
-                .map(PathBuf::from)
-                .filter(|path| path.is_absolute())
+                .map(|word| cwd.join(word))
                 .collect();
-            uses.extend(fs::read_link(process.join("cwd")));
+            uses.push(cwd);
             uses.extend(entries(&process.join("fd")).filter_map(|fd| fs::read_link(fd).ok()));
             if let Some(dir) = dirs.iter().find(|dir| inside(&uses, dir).is_some()) {
                 return Ok(Some(format!("process {pid} works in {}", dir.display())));
             }
         }
         Ok(None)
+    }
+
+    /// What the remotes of `dir` hold now, fetched without moving a ref of the
+    /// checkout, whatever they are set to fetch: what a remote had at the last
+    /// fetch is not what it has.
+    fn remote_heads(&self, dir: &Path, remotes: &str) -> Result<Vec<String>, Stop> {
+        let mut heads = Vec::new();
+        for remote in remotes.lines() {
+            let list = ["ls-remote", "--heads", "--tags", "--refs", remote];
+            let listed = git(self.env, dir, &list, &[])?.stdout;
+            let refs: Vec<(&str, &str)> =
+                listed.lines().filter_map(|l| l.split_once('\t')).collect();
+            if refs.is_empty() {
+                continue;
+            }
+            let fetch = "fetch --quiet --no-tags --no-prune --no-write-fetch-head --refmap=";
+            let mut fetch: Vec<&str> = fetch.split(' ').collect();
+            fetch.push(remote);
+            fetch.extend(refs.iter().map(|r| r.1));
+            git(self.env, dir, &fetch, &[])?;
+            heads.extend(refs.iter().map(|r| r.0.to_string()));
+        }
+        Ok(heads)
     }
 
     /// What a Git checkout under the scratch holds that only it has. One with
@@ -995,19 +1048,19 @@ impl Run<'_> {
         let mut unsaved = Vec::new();
         for dir in found {
             let read = |args: &[&str]| git(self.env, &dir, args, &[]).map(|out| out.stdout);
-            if read(&["remote"])?.is_empty() {
+            let remotes = read(&["remote"])?;
+            if remotes.is_empty() {
                 continue;
             }
-            // What a remote had at the last fetch is not what it has.
-            if read(&["fetch", "--quiet", "--all", "--prune"]).is_err() {
+            let Ok(heads) = self.remote_heads(&dir, &remotes) else {
                 unsaved.push(format!(
                     "{} has a remote that gives no answer",
                     dir.display()
                 ));
                 continue;
-            }
-            let only = "log --all --format=%H -1 --not --remotes";
-            let only: Vec<&str> = only.split(' ').collect();
+            };
+            let mut only = vec!["rev-list", "--max-count=1", "--all", "--not"];
+            only.extend(heads.iter().map(String::as_str));
             if !read(&["status", "--porcelain"])?.is_empty() {
                 unsaved.push(format!("{} has a change no commit has", dir.display()));
             } else if !read(&only)?.is_empty() {
@@ -1061,6 +1114,29 @@ impl Run<'_> {
                     folder.path.display()
                 ));
             }
+        }
+        let another = |who| who != "mayor" && Some(who) != piece.alias.as_deref();
+        if matches!(self.args.ending, Some((Word::GivenUp, _)))
+            && self.caller().is_some_and(another)
+        {
+            against.push("another's piece is given up by the Mayor or a person alone".into());
+        }
+        if let Some((_, id, state)) = &found.proposal
+            && let Some(branch) = text(state, "branch")
+            && branch != piece.slug
+            && !found
+                .folders
+                .iter()
+                .any(|f| f.branch.as_deref() == Some(branch))
+            && !piece
+                .record
+                .iter()
+                .flat_map(|r| &r.branches)
+                .any(|b| b.name == branch)
+        {
+            against.push(format!(
+                "proposal {id} is of branch {branch}, which is not the piece's"
+            ));
         }
         if record.word != Some(Word::GivenUp) && !found.tasks.is_empty() {
             against.push(format!("its tasks {} are open", found.tasks.join(", ")));
@@ -1124,16 +1200,9 @@ impl Run<'_> {
             .or(self.caller())
             .unwrap_or("a person");
         let mut record = earlier.unwrap_or_else(|| Record {
-            word: None,
-            why: String::new(),
             by: by.to_string(),
             alias: piece.alias.clone(),
-            session: None,
-            closed: None,
-            folders: Vec::new(),
-            branches: Vec::new(),
-            given: Vec::new(),
-            proposal: None,
+            ..Record::default()
         });
         record.folders = found.folders.clone();
         record.branches = found.branches.clone();
@@ -1252,7 +1321,12 @@ impl Run<'_> {
             return Ok(());
         };
         let now = self.now()?;
-        let closed = *record.closed.get_or_insert(now);
+        // Kept, so that a second run counts from the same time.
+        if record.closed.is_none() {
+            record.closed = Some(now);
+            self.write_again(piece, record)?;
+        }
+        let closed = record.closed.unwrap_or(now);
         if now.saturating_sub(closed) > WAIT {
             return Ok(());
         }
@@ -1264,7 +1338,7 @@ impl Run<'_> {
         self.say("waiting: for Gas City's passes to end");
         for _ in 0..WAIT / 60 {
             std::thread::sleep(Duration::from_secs(poll));
-            if !self.passed(record.closed.unwrap_or(closed))? {
+            if !self.passed(record.closed.unwrap_or(now))? {
                 continue;
             }
             let back = self.sessions()?;
@@ -1317,13 +1391,17 @@ impl Run<'_> {
             self.wait(piece, record)?;
             Ok(None)
         });
-        let record = &*record;
         if record.word == Some(Word::GivenUp)
             && let Some((repo, id, state)) = &found.proposal
             && state["status"] == "open"
         {
-            left.step(format!("proposal {id}"), || self.withdraw(record, repo, id));
+            left.step(format!("proposal {id}"), || {
+                record.withdrawn = true;
+                self.write_again(piece, record)?;
+                self.withdraw(record, repo, id)
+            });
         }
+        let record = &*record;
         for branch in &found.branches {
             let what = format!(
                 "the forge's branch {} of {}",
@@ -1343,7 +1421,12 @@ impl Run<'_> {
         for (repo, name, at) in &found.parked {
             left.step(format!("parked attempt {name}"), || {
                 if !self.gone(found, record, repo, at)? {
-                    return Ok(Some(format!("kept at {at}, which has not landed")));
+                    let why = format!("kept at {at}, which has not landed");
+                    if record.word == Some(Word::SetDown) {
+                        self.keep(format!("parked attempt {name}: {why}"));
+                        return Ok(None);
+                    }
+                    return Ok(Some(why));
                 }
                 git(self.env, repo, &["update-ref", "-d", name, at], &[])?;
                 self.say(&format!("removed: parked attempt {name} at {at}"));
@@ -1479,8 +1562,8 @@ impl Run<'_> {
                 continue;
             }
             let why = format!("kept at {at}, which has not landed");
-            if piece.feature_owned() {
-                self.say(&format!("kept: the feature's branch {}: {why}", b.name));
+            if piece.feature_owned() || record.word == Some(Word::SetDown) {
+                self.keep(format!("branch {}: {why}", b.name));
                 return Ok(None);
             }
             return Ok(Some(why));
@@ -1526,10 +1609,7 @@ impl Run<'_> {
         }));
         // Another's scratch, and a feature's, is kept and is not left over.
         if let Some(keeper) = keeper {
-            self.say(&format!(
-                "kept: scratch {}: {keeper} uses it",
-                dir.display()
-            ));
+            self.keep(format!("scratch {}: {keeper} uses it", dir.display()));
             return Ok(None);
         }
         let unsaved = || Ok::<_, Stop>(self.unsaved(dir)?.into_iter().next());
@@ -1558,21 +1638,28 @@ impl Run<'_> {
             return Ok(());
         }
         let rig = piece.rig.as_deref();
-        let mut comment = format!(
-            "Cleared as {:?} by {}: {}",
-            record.word, record.by, record.why
-        );
+        let word = match record.word {
+            Some(Word::Done) => " as done",
+            Some(Word::SetDown) => " as set down",
+            Some(Word::GivenUp) => " as given up",
+            None => "",
+        };
+        let mut comment = format!("Cleared{word} by {}: {}", record.by, record.why);
         for b in &record.branches {
             let at = b.local.as_ref().or(b.forge.as_ref());
             let at = at.map_or("?", String::as_str);
             let repo = b.repo.display();
             comment += &format!("\nbranch {} of {repo} stood at {at}", b.name);
         }
+        for kept in self.kept.borrow().iter() {
+            comment += &format!("\nkept: {kept}");
+        }
         for thing in left {
             comment += &format!("\nleft: {thing}");
         }
         self.bd(rig, &["comments", "add", &piece.name, &comment])?;
-        if piece.open_bead().is_none() {
+        // What is left has an open bead behind it, though it was closed.
+        if piece.open_bead().is_none() && left.is_empty() {
             return Ok(());
         }
         if left.is_empty() && record.word != Some(Word::SetDown) {

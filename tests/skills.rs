@@ -1174,7 +1174,8 @@ fn the_design_desk_closes_its_bead_as_its_last_act() {
     let steps: Vec<String> = steps.iter().map(|step| squashed(step)).collect();
     // A close can start the hand fresh, so whatever follows it may never run.
     let last = steps.last().unwrap();
-    assert!(last.starts_with("Close `<bead>`"), "last step: {last}");
+    let clear = "Clear your piece, `gc weforge-method clear <bead> --done";
+    assert!(last.starts_with(clear), "last step: {last}");
     for owed in [
         "remove its worktree under the scratch",
         "outcome mail to `mayor`",

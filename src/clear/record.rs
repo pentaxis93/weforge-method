@@ -156,7 +156,10 @@ impl Run<'_> {
             if let Some(merge) = &found.merge {
                 reason += &format!("\nMerged as {}", merge.commit);
             }
-            self.bd(rig, &["close", &piece.name, "--reason", &reason])?;
+            // The record's write gave the bead to the Mayor, and Beads closes a
+            // held one for its holder alone. One taken since stays taken.
+            let close = ["close", &piece.name, "--reason", &reason];
+            self.bd(rig, &[&close[..], &["--actor", "mayor"]].concat())?;
             self.say(&format!("closed: {}", piece.name));
         } else {
             let rest = [

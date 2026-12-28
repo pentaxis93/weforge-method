@@ -48,7 +48,10 @@ case "$1 $2" in
   elif [ -z "$all" ]; then q="$q | select(.status!=\"closed\")"; fi
   jq -c --arg rig "$rig" "[$q]" "$S";;
 "bd comments") id=$4; bead --arg c "$5" "$B.comments += [\$c]";;
-"bd close") id=$3; bead --arg r "$5" "$B |= (.status=\"closed\" | .reason=\$r)";;
+"bd close") id=$3
+  have=$(jq -r --arg id "$id" "$B.assignee" "$S")
+  case " $* " in *" --force "*|*" --actor $have "*) ;; *) [ -z "$have" ] || exit 1;; esac
+  bead --arg r "$5" "$B |= (.status=\"closed\" | .reason=\$r)";;
 "bd update")
   id=$3; shift 3
   have=$(jq -r --arg id "$id" "$B.assignee" "$S"); last=
@@ -338,8 +341,15 @@ fn a_hand_that_ends_itself_leaves_nothing_of_its_work() {
     );
     city.land(&head);
 
-    let said = city.own(&["--done", "it works"]);
+    let me = [("GC_ALIAS", ALIAS), ("GC_SESSION_ID", "s1")];
+    let (code, said) = city.run(&me, &["--done", "it works"]);
 
+    assert_eq!(code, 0, "{said}");
+    // The line the hand reads names the log the unit writes.
+    let log = "city/.gc/runtime/packs/weforge-method/clear-wm-1.log";
+    assert!(said.contains(&city.at(log).display().to_string()), "{said}");
+    assert!(city.read(log).contains("removed:"), "{said}");
+    let said = city.read("unit");
     assert!(!folder.exists(), "{said}");
     assert_eq!(city.branch("s"), (false, false), "{said}");
     assert!(!city.at("scratch/s").exists(), "{said}");
@@ -950,6 +960,21 @@ fn a_build_lands_through_its_delivery_and_names_what_did_not() {
     assert!(!city.branch("wm-6").0, "{said}");
     assert_eq!(city.git(&city.rig, &["rev-parse", kept]), parked);
     assert!(city.comment("wm-5").contains("parked attempt"), "{said}");
+}
+
+#[test]
+fn a_given_up_build_closes_the_task_a_worker_still_holds() {
+    let city = City::new();
+    build(&city, |city, task| city.commit(task, "one", "1\n"));
+    city.edit(|state| {
+        state["beads"][1]["status"] = json!("in_progress");
+        state["beads"][1]["assignee"] = json!("r/worker");
+    });
+
+    let (code, said) = city.run(&[], &["wm-5", "--given-up", "no"]);
+
+    assert_eq!(code, 0, "{said}");
+    assert_eq!(city.found("beads", "wm-6")["status"], "closed", "{said}");
 }
 
 #[test]

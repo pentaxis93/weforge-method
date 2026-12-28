@@ -116,7 +116,8 @@ impl Run<'_> {
         for id in found.tasks.iter().filter(|_| piece.kind == Kind::Build) {
             left.step(format!("task {id}"), || {
                 let reason = format!("Given up: {}", record.why);
-                self.bd(rig, &["close", id, "--reason", &reason])?;
+                // A worker may still be named on it; the word closes it.
+                self.bd(rig, &["close", id, "--reason", &reason, "--force"])?;
                 self.say(&format!("closed: task {id}"));
                 Ok(None)
             });

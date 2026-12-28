@@ -344,9 +344,13 @@ impl<'a> Run<'a> {
             kept: RefCell::default(),
         };
         let piece = args.piece.as_deref().or(run.caller()).unwrap_or("self");
-        let log = format!("clear-{}.log", piece.replace('/', "-"));
-        run.log = state::city_dir(&run.city).join(log);
+        run.log = run.log_of(piece);
         Ok(run)
+    }
+
+    fn log_of(&self, piece: &str) -> PathBuf {
+        let log = format!("clear-{}.log", piece.replace('/', "-"));
+        state::city_dir(&self.city).join(log)
     }
 
     fn caller(&self) -> Option<&'a str> {
@@ -557,9 +561,11 @@ impl Run<'_> {
             args.extend(argv!["--scratch", scratch]);
         }
         call(self.env, &self.city, "systemd-run", &args, &[])?;
+        // The unit is given the piece's name, and logs under it.
+        let log = self.log_of(name);
         self.say(&format!(
             "handed on: unit weforge-clear-{name}; log {}",
-            self.log.display()
+            log.display()
         ));
         Ok(())
     }

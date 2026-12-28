@@ -609,6 +609,14 @@ fn a_run_that_fails_at_the_signing_the_call_the_answer_or_the_write_leaves_the_s
     assert_eq!(output.status, 1, "{}", output.stderr);
     assert!(!m.token_file.exists());
     assert!(m.h.calls().is_empty());
+    // But never the key, where such a file takes it for the token.
+    let [token, key] = [&m.token_file, &m.key].map(|path| path.display().to_string());
+    let mistaken = text
+        .replace(&token, &key)
+        .replace("installation_id = 880001\n", "");
+    fs::write(&file, mistaken).unwrap();
+    assert_eq!(m.run().status, 1);
+    assert!(m.key.exists());
 }
 
 #[test]

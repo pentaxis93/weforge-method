@@ -79,10 +79,12 @@ impl Settings {
     }
 
     /// Where `file` says the sessions' token is, whether or not the rest of it
-    /// can be used.
+    /// can be used. Never where it says the key is, since what stands there is
+    /// taken away.
     pub fn token_file(file: &Path) -> Option<PathBuf> {
         let table: toml::Table = toml::from_str(&fs::read_to_string(file).ok()?).ok()?;
-        Some(table.get("token_file")?.as_str()?.into())
+        let path = table.get("token_file")?;
+        (table.get("key_path") != Some(path)).then_some(path.as_str()?.into())
     }
 
     /// The settings in `file`, which must be there.

@@ -6,6 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::fs::{self, File};
+use std::io::ErrorKind;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -13,7 +14,6 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 
 use crate::capacity::routes::atomic;
-use crate::harness;
 use crate::policy::fragment::DECLARED;
 use crate::policy::program::soft_reload;
 use crate::process::run_bounded;
@@ -51,11 +51,21 @@ pub fn path(city: &Path) -> PathBuf {
 
 /// Write the city's lines from its table and have Gas City take them in.
 pub fn refresh(city: &Path, env: &Env, options: &Options) -> Result<(), String> {
+    // Whole, since `gc` takes a bare name for the city registered under it.
+    let city = &fs::canonicalize(city)
+        .map_err(|error| format!("cannot find the city {}: {error}", city.display()))?;
     let file = path(city);
     let dir = file.parent().expect("the file is in a directory");
     let _lock = (!options.check).then(|| lock(dir)).transpose()?;
     let table = options.table.clone();
     let table = Table::read(&table.unwrap_or_else(|| city.join("models.toml")))?;
+    let included = |name: &toml::Value| name.as_str().is_some_and(|name| city.join(name) == file);
+    if !options.check && !include(&city_toml(city)?).iter().any(included) {
+        return Err(format!(
+            "city.toml does not include {}, so nothing is written",
+            file.display()
+        ));
+    }
 
     // The agents are asked for with the provider lines alone in force, so that
     // a city that a line now stops from loading can still be mended.
@@ -64,9 +74,10 @@ pub fn refresh(city: &Path, env: &Env, options: &Options) -> Result<(), String> 
 
     let mut choices = Vec::new();
     for agent in &bare.listed {
-        // The control dispatcher runs no model, and Gas City keeps it alive
-        // only while it names no provider.
-        if agent.name == "control-dispatcher" {
+        // An agent with its own command, as the control dispatcher has, starts
+        // no harness, and Gas City keeps that one alive only while it names
+        // no provider.
+        if bare.config.has_own_command(&agent.key()) {
             continue;
         }
         let own = bare.config.provider_of(&agent.provider);
@@ -237,7 +248,7 @@ impl Loaded {
         providers: impl Iterator<Item = &'a String>,
         written: &[(&Listed, Runs)],
     ) -> Result<Vec<String>, String> {
-        let resolved = self.config.resolved();
+        let resolved = self.config.agents(false);
         let line = |who: &str, written: &Runs, given: Option<&BTreeSet<Runs>>| {
             let as_written = given.is_some_and(|given| given.iter().eq([written]));
             let given = show(given);
@@ -250,7 +261,11 @@ impl Loaded {
             })
             .collect();
         for name in providers {
-            let given = BTreeSet::from([self.config.runs(name, None)]);
+            let own = self
+                .config
+                .spec(name)
+                .and_then(|spec| spec.option_defaults.as_ref());
+            let given = BTreeSet::from([self.config.runs(name, own)]);
             let who = format!("provider {name}");
             wrong.extend(line(&who, &table.start(name)?, Some(&given)));
         }
@@ -297,6 +312,15 @@ impl Listed {
 #[derive(Deserialize)]
 struct Shown {
     config: Config,
+    validation: Validation,
+}
+
+/// Gas City's own verdict, which it gives with status 0 either way.
+#[derive(Deserialize)]
+struct Validation {
+    ok: bool,
+    #[serde(default)]
+    errors: Vec<String>,
 }
 
 /// The part of `gc config show --json` that says what runs.
@@ -320,7 +344,20 @@ struct Configured {
     dir: Option<String>,
     name: String,
     provider: Option<String>,
+    start_command: Option<String>,
     option_defaults: Option<BTreeMap<String, String>>,
+}
+
+impl Configured {
+    fn key(&self) -> Key {
+        (self.dir.clone().unwrap_or_default(), self.name.clone())
+    }
+
+    fn has_own_command(&self) -> bool {
+        self.start_command
+            .as_ref()
+            .is_some_and(|command| !command.is_empty())
+    }
 }
 
 #[derive(Deserialize)]
@@ -353,22 +390,26 @@ impl Config {
         }
     }
 
-    /// What a session of `provider` runs on, with an agent's own option
-    /// defaults over the provider's.
-    fn runs(&self, provider: &str, own: Option<&BTreeMap<String, String>>) -> Runs {
-        let mut defaults = self.defaults(provider);
-        defaults.extend(own.cloned().unwrap_or_default());
-        let in_model =
-            harness::named(self.harness(provider)).is_some_and(|harness| harness.effort_in_model);
+    fn has_own_command(&self, key: &Key) -> bool {
+        self.agents
+            .iter()
+            .any(|agent| agent.key() == *key && agent.has_own_command())
+    }
+
+    /// `provider` with `options`.
+    fn runs(&self, provider: &str, options: Option<&BTreeMap<String, String>>) -> Runs {
+        let option = |key| options.and_then(|options| options.get(key).cloned());
         Runs {
             provider: provider.to_owned(),
             harness: self.harness(provider).to_owned(),
-            model: defaults.remove("model"),
-            effort: defaults.remove("effort").filter(|_| !in_model),
+            model: option("model"),
+            effort: option("effort"),
         }
     }
 
-    /// A provider's option defaults, its bases' first.
+    /// A provider's option defaults, its bases' first. This walk is for
+    /// `--against` alone and goes with it: a line writes what it gives onto the
+    /// agent, so the check after writing reads the agent.
     fn defaults(&self, provider: &str) -> BTreeMap<String, String> {
         let Some(spec) = self.spec(provider) else {
             return BTreeMap::new();
@@ -381,21 +422,22 @@ impl Config {
         defaults
     }
 
-    /// What Gas City runs each agent on.
-    fn resolved(&self) -> Agents {
+    /// What Gas City gives each agent to run on: what the agent bears, and with
+    /// `inherited`, over what its provider gives it.
+    fn agents(&self, inherited: bool) -> Agents {
         let mut agents = Agents::new();
         for agent in &self.agents {
-            let named = agent.provider.as_deref().unwrap_or_default();
-            // A dispatcher that names no provider starts no harness.
-            let provider = match agent.name.as_str() {
-                "control-dispatcher" => named,
-                _ => self.provider_of(named),
+            let provider = self.provider_of(agent.provider.as_deref().unwrap_or_default());
+            let runs = if agent.has_own_command() {
+                Runs::default()
+            } else if inherited {
+                let mut options = self.defaults(provider);
+                options.extend(agent.option_defaults.clone().unwrap_or_default());
+                self.runs(provider, Some(&options))
+            } else {
+                self.runs(provider, agent.option_defaults.as_ref())
             };
-            let dir = agent.dir.clone().unwrap_or_default();
-            agents
-                .entry((dir, agent.name.clone()))
-                .or_default()
-                .insert(self.runs(provider, agent.option_defaults.as_ref()));
+            agents.entry(agent.key()).or_default().insert(runs);
         }
         agents
     }
@@ -410,7 +452,7 @@ fn show(runs: Option<&BTreeSet<Runs>>) -> String {
 }
 
 fn print_differences(now: &Loaded, new: &Loaded) {
-    let (was, will) = (now.config.resolved(), new.config.resolved());
+    let (was, will) = (now.config.agents(true), new.config.agents(true));
     let agents: BTreeMap<&str, Key> = (now.listed.iter().chain(&new.listed))
         .map(|agent| (agent.qualified_name.as_str(), agent.key()))
         .collect();
@@ -431,16 +473,20 @@ fn print_differences(now: &Loaded, new: &Loaded) {
 fn load(city: &Path, env: &Env, lines: Option<&str>) -> Result<Loaded, String> {
     let shadow = Shadow::make(city, lines)?;
     let ask = |args: &[&str]| {
-        let mut full: Vec<OsString> = vec!["--city".into(), (&shadow.0).into()];
+        let mut full: Vec<OsString> = vec!["--city".into(), (&shadow.path).into()];
         full.extend(args.iter().map(OsString::from));
         let bound = Duration::from_secs(300);
         let env = copy_env(env);
-        run_bounded("gc".as_ref(), &full, &shadow.0, &env, &[], None, bound)
+        run_bounded("gc".as_ref(), &full, &shadow.path, &env, &[], None, bound)
             .map_err(|error| format!("gc {}: {error}", args.join(" ")))
     };
     let read = |error: serde_json::Error| format!("cannot read gc's answer: {error}");
     let shown: Shown =
         serde_json::from_str(&ask(&["config", "show", "--json"])?.stdout).map_err(read)?;
+    if !shown.validation.ok {
+        let errors = shown.validation.errors.join("\n");
+        return Err(format!("Gas City finds the city wrong:\n{errors}"));
+    }
     let listing: Listing =
         serde_json::from_str(&ask(&["agent", "list", "--json"])?.stdout).map_err(read)?;
     Ok(Loaded {
@@ -449,10 +495,28 @@ fn load(city: &Path, env: &Env, lines: Option<&str>) -> Result<Loaded, String> {
     })
 }
 
+fn city_toml(city: &Path) -> Result<toml::Table, String> {
+    let file = city.join("city.toml");
+    let failed = |error: String| format!("cannot read {}: {error}", file.display());
+    let text = fs::read_to_string(&file).map_err(|error| failed(error.to_string()))?;
+    text.parse()
+        .map_err(|error: toml::de::Error| failed(error.to_string()))
+}
+
+fn include(config: &toml::Table) -> Vec<toml::Value> {
+    let include = config.get("include").and_then(toml::Value::as_array);
+    include.cloned().unwrap_or_default()
+}
+
 /// A directory of links beside the city's, so that every name relative to the
-/// city or its parent reaches the same file, with a `city.toml` of its own. It
-/// has no `.gc`, where Gas City writes. Dropping it removes it.
-struct Shadow(PathBuf);
+/// city or its parent reaches the same file, with a `city.toml` of its own.
+/// Gas City writes under `.gc`, so it has its own, which links only the rigs'
+/// bindings. A city has one shadow, held by a lock on its directory: dropping
+/// it removes it, and what a killed run left the next one removes.
+struct Shadow {
+    path: PathBuf,
+    _held: File,
+}
 
 impl Shadow {
     fn make(city: &Path, lines: Option<&str>) -> Result<Self, String> {
@@ -464,19 +528,12 @@ impl Shadow {
             .ok_or_else(|| failed("it has no name".into()))?;
         let mut shadow = OsString::from(".");
         shadow.push(name);
-        shadow.push(format!(".models-{}", std::process::id()));
-        let shadow = city.with_file_name(shadow);
+        shadow.push(".models");
+        let path = city.with_file_name(shadow);
 
-        let text = fs::read_to_string(city.join("city.toml")).map_err(io)?;
-        let mut config: toml::Table = text
-            .parse()
-            .map_err(|error: toml::de::Error| failed(error.to_string()))?;
+        let mut config = city_toml(&city)?;
+        let mut include = include(&config);
         let candidate = "models-candidate.toml";
-        let mut include: Vec<toml::Value> = config
-            .get("include")
-            .and_then(toml::Value::as_array)
-            .cloned()
-            .unwrap_or_default();
         let in_force = |file: &toml::Value| {
             file.as_str()
                 .filter(|file| IN_FORCE.iter().any(|path| file.ends_with(path)))
@@ -495,17 +552,27 @@ impl Shadow {
         config.insert("include".into(), include.into());
         let config = toml::to_string(&config).map_err(|error| failed(error.to_string()))?;
 
-        fs::create_dir(&shadow).map_err(io)?;
-        let shadow = Self(shadow);
+        let held = File::open(&city).map_err(io)?;
+        held.lock().map_err(io)?;
+        match fs::remove_dir_all(&path) {
+            Err(error) if error.kind() != ErrorKind::NotFound => return Err(io(error)),
+            _ => {}
+        }
+        fs::create_dir(&path).map_err(io)?;
+        let shadow = Self { path, _held: held };
+        let at = |name: &str| shadow.path.join(name);
+        fs::create_dir(at(".gc")).map_err(io)?;
+        symlink(city.join(".gc/site.toml"), at(".gc/site.toml")).map_err(io)?;
         for entry in fs::read_dir(&city).map_err(io)? {
             let name = entry.map_err(io)?.file_name();
-            if name != "city.toml" && name != ".gc" {
-                symlink(city.join(&name), shadow.0.join(&name)).map_err(io)?;
+            // A name the shadow writes is never a link into the city.
+            if name != "city.toml" && name != ".gc" && name != candidate {
+                symlink(city.join(&name), shadow.path.join(&name)).map_err(io)?;
             }
         }
-        fs::write(shadow.0.join("city.toml"), config).map_err(io)?;
+        fs::write(at("city.toml"), config).map_err(io)?;
         if let Some(lines) = lines {
-            fs::write(shadow.0.join(candidate), lines).map_err(io)?;
+            fs::write(at(candidate), lines).map_err(io)?;
         }
         Ok(shadow)
     }
@@ -514,6 +581,6 @@ impl Shadow {
 impl Drop for Shadow {
     fn drop(&mut self) {
         // This removes a link and never what it reaches.
-        let _ = fs::remove_dir_all(&self.0);
+        let _ = fs::remove_dir_all(&self.path);
     }
 }

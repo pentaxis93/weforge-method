@@ -1,10 +1,11 @@
 //! The table of models and the lines written from it for Gas City. What Gas
 //! City says of the city comes from a stand-in `gc`.
 
-use std::collections::HashMap;
-use std::ffi::OsString;
+use std::collections::{BTreeMap, HashMap};
+use std::ffi::{OsStr, OsString};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use serde_json::{Value, json};
 use weforge_method::models::in_force::{self, Options};
@@ -68,6 +69,7 @@ fn a_table_that_breaks_a_rule_is_refused() {
             "tier = \"middleweight\"",
             "needs on",
         ),
+        ("\"sonnet\"", "\"\"", "an empty model"),
         ("[start]", "[starts]", "unknown field"),
     ] {
         let error = read(&TABLE.replacen(from, to, 1)).expect_err(why);
@@ -163,10 +165,12 @@ impl City {
 city=$2; shift 2
 case "$1 $2" in
 "config show")
-    if grep -qs 'patches.agent' "$city/models-candidate.toml"; then cat {at}/loaded.json
-    else cat {at}/bare.json; fi ;;
+    [ ! -e {at}/kill ] || kill -9 $PPID
+    cd "$city"
+    if grep -qs 'patches.agent' "$(sed -n 's/^include = \["\([^"]*\)".*/\1/p' city.toml)"
+    then cat {at}/loaded.json; else cat {at}/bare.json; fi ;;
 "agent list") cat {at}/listing.json ;;
-"reload --soft") echo >> {at}/reloads; [ ! -e {at}/no-reload ] ;;
+"reload --soft") echo "$city" >> {at}/reloads; [ ! -e {at}/no-reload ] ;;
 esac
 "#
             ),
@@ -189,10 +193,13 @@ esac
                     Value::Array(runs) if written => {
                         json!({"Dir": dir, "Name": name, "Provider": runs[0], "OptionDefaults": runs[1]})
                     }
+                    _ if *name == "control-dispatcher" => {
+                        json!({"Dir": dir, "Name": name, "StartCommand": "serve"})
+                    }
                     _ => json!({"Dir": dir, "Name": name, "Provider": provider}),
                 })
                 .collect();
-            json!({"config": {
+            json!({"validation": {"ok": true}, "config": {
                 "Agents": agents,
                 "Workspace": {"Provider": "codex"},
                 "Providers": {
@@ -217,6 +224,20 @@ esac
 
     fn refresh(&self, options: Options) -> Result<(), String> {
         in_force::refresh(&self.path(), &self.env, &options)
+    }
+
+    /// The directories beside the city, a shadow left there among them.
+    fn beside(&self) -> usize {
+        let entries = fs::read_dir(self.dir.path()).unwrap().flatten();
+        entries.filter(|entry| entry.path().is_dir()).count()
+    }
+
+    /// The program itself, told the city as `named`.
+    fn program(&self, named: impl AsRef<OsStr>) -> Command {
+        let mut program = Command::new(env!("CARGO_BIN_EXE_weforge-models"));
+        program.arg("--city").arg(named).arg("refresh");
+        program.env_clear().envs(&self.env);
+        program
     }
 
     fn file(&self) -> String {
@@ -299,6 +320,23 @@ fn a_refused_table_or_result_leaves_the_last_lines() {
     city.refresh(Options::default())
         .expect_err("the other publisher runs something else");
 
+    // An effort Gas City would pass beside a model that carries its own.
+    let mut effort = agents();
+    effort[2].4 = json!(["antigravity", {"model": "neon-high", "effort": "low"}]);
+    city.answers(&agents(), &effort);
+    city.refresh(Options::default())
+        .expect_err("the judge is given an effort");
+
+    city.answers(&agents(), &agents());
+    let loaded = city.dir.path().join("loaded.json");
+    let verdict = fs::read_to_string(&loaded).unwrap().replace(
+        r#""ok":true"#,
+        r#""ok":false,"errors":["flag needs prompt_flag"]"#,
+    );
+    fs::write(&loaded, verdict).unwrap();
+    let error = city.refresh(Options::default()).expect_err("not valid");
+    assert!(error.contains("flag needs prompt_flag"), "{error}");
+
     assert_eq!(city.file(), good);
     assert_eq!(city.reloads(), 1);
 }
@@ -315,14 +353,67 @@ fn a_reload_that_was_not_answered_is_asked_again() {
 }
 
 #[test]
+fn a_city_that_reads_another_file_is_not_written() {
+    let city = City::new();
+    let other = City::new();
+    let include = format!("include = [{:?}]\n", in_force::path(&other.path()));
+    fs::write(city.path().join("city.toml"), include).unwrap();
+    let before = city.file();
+    city.refresh(Options::default()).expect_err("not included");
+    assert_eq!(city.file(), before);
+}
+
+#[test]
+fn a_killed_run_leaves_nothing_that_stays_or_stops_the_next() {
+    let city = City::new();
+    let beside = city.beside();
+    fs::write(city.dir.path().join("kill"), "").unwrap();
+    let status = city.program(city.path()).status().unwrap();
+    assert_eq!(status.code(), None, "the run is killed");
+    assert!(city.beside() > beside, "and leaves its shadow");
+
+    fs::remove_file(city.dir.path().join("kill")).unwrap();
+    city.refresh(Options::default()).unwrap();
+    assert_eq!(city.beside(), beside);
+}
+
+#[test]
+fn a_city_named_by_a_bare_word_is_reloaded_as_itself() {
+    // `gc` takes a bare word for the city registered under it.
+    let city = City::new();
+    let status = city.program("city").current_dir(city.dir.path()).status();
+    assert!(status.unwrap().success());
+    let reloaded = fs::read_to_string(city.dir.path().join("reloads")).unwrap();
+    let whole = fs::canonicalize(city.path()).unwrap();
+    assert_eq!(reloaded, format!("{}\n", whole.display()));
+}
+
+/// Every file under `dir`, with what it holds.
+fn tree(dir: &Path) -> BTreeMap<PathBuf, String> {
+    let mut files = BTreeMap::new();
+    for entry in fs::read_dir(dir).unwrap().flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            files.extend(tree(&path));
+        } else {
+            files.insert(path.clone(), fs::read_to_string(&path).unwrap());
+        }
+    }
+    files
+}
+
+#[test]
 fn check_writes_nothing() {
     let city = City::new();
-    let before = city.file();
+    // A table kept under a name the shadow uses is read and left alone.
+    let proposed = city.path().join("models-candidate.toml");
+    fs::write(&proposed, TABLE).unwrap();
+    let before = tree(city.dir.path());
     city.refresh(Options {
         check: true,
+        table: Some(proposed),
         ..Options::default()
     })
     .unwrap();
-    assert_eq!(city.file(), before);
-    assert_eq!(city.reloads(), 0);
+    assert_eq!(tree(city.dir.path()), before);
 }

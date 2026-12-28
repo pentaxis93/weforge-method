@@ -24,7 +24,7 @@ pub enum Tier {
 
 /// The provider an agent runs on, the harness that provider rests on, and its
 /// model and effort. A model whose name carries its effort has none beside it.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Runs {
     pub provider: String,
     pub harness: String,
@@ -166,6 +166,11 @@ impl Table {
         for name in named {
             if harness::named(name).is_none() {
                 return Err(format!("{name} is no harness"));
+            }
+        }
+        for (harness, models) in &self.models {
+            if models.values().any(|model| model.trim().is_empty()) {
+                return Err(format!("[models.{harness}] gives an empty model"));
             }
         }
         for effort in self.start.effort.values().chain([&self.effort]) {

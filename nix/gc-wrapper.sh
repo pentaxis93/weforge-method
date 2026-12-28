@@ -10,21 +10,12 @@ export GC_DISABLE_USAGE_METRICS DO_NOT_TRACK DOLT_DISABLE_EVENT_FLUSH WEFORGE_PY
 PATH="${PATH:+$PATH:}@util_linux@/bin:@procps@/bin:@lsof@/bin"
 export PATH
 
-# Resolve aliases without requiring a new account's .gc directory to exist.
-if [ "${GC_HOME+x}" != x ] ||
-    [ "$("@realpath@" -m -- "$GC_HOME")" = "$("@realpath@" -m -- "$HOME/.gc")" ]; then
-    GC_SUPERVISOR_SYSTEMD_UNIT=weforge-factory.service
-    GC_SUPERVISOR_SYSTEMD_SCOPE=user
-    export GC_SUPERVISOR_SYSTEMD_UNIT GC_SUPERVISOR_SYSTEMD_SCOPE
-else
+# A city under another GC_HOME must not drive the account's supervisor unit,
+# which gc takes from its environment. Aliases resolve, and a new account's
+# .gc directory need not exist.
+if [ "${GC_HOME+x}" = x ] &&
+    [ "$("@realpath@" -m -- "$GC_HOME")" != "$("@realpath@" -m -- "$HOME/.gc")" ]; then
     unset GC_SUPERVISOR_SYSTEMD_UNIT GC_SUPERVISOR_SYSTEMD_SCOPE
 fi
 
-case "${1-}" in
-    version|--version)
-        shift
-        "@binary@" version "$@"
-        printf '%s\n' 'weforge-factory @version@ @revision@'
-        ;;
-    *) exec "@binary@" "$@" ;;
-esac
+exec "@binary@" "$@"

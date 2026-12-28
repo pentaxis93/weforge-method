@@ -143,9 +143,9 @@ all, and `gc` sets it for everything it starts. The `bd` and Dolt you run from
 your own shell are not covered: set `DO_NOT_TRACK=1` and
 `DOLT_DISABLE_EVENT_FLUSH=1` there if you want them quiet.
 
-Where `GC_HOME` is the account's own, that `gc` also hands the supervisor to the
-user unit `weforge-factory.service`, which the machine declares; this
-repository ships no unit.
+Where `GC_HOME` is another than the account's own, that `gc` drops
+`GC_SUPERVISOR_SYSTEMD_UNIT` and `GC_SUPERVISOR_SYSTEMD_SCOPE`, so that a
+second city never drives the account's supervisor unit.
 
 ## A person's own pack
 

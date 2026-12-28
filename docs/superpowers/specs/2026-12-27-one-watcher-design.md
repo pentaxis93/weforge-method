@@ -134,7 +134,7 @@ call to another program has its own limit within that.
 | A date came | A dated bead of any scope, or a proposal's lapse | beads |
 | An item's date came | To the liaison | the liaison's store |
 | The operator answered | A comment on a proposal, or its close, by neither the Mayor nor an order, under the same rules of author and time as the proposals' clock | beads |
-| A proposal passed | Its deadline went by in silence | beads |
+| A proposal passed | The proposals' clock has passed it and recorded so. A deadline that goes by while the clock may not pass it is no pass | beads |
 | A check is down | Any check but the alarm's own and the proposals'. To the liaison where the settings say the check guards something public | Healthchecks |
 | A disk fills | 70 percent, on each path the city's settings name; over when it is under 65 | the disk |
 | An order keeps failing | Three runs in a row that failed or declared a part or a skip, outside ten minutes after a controller start. A completion and the declaration beside it are one run, judged by the declaration | event log |
@@ -246,11 +246,11 @@ characters. Then it sends, with that ID in the subject, as in `watch 7k2m9qpx: 3
 things need you`. A counter would begin again when the state is lost, and a
 clock can be set back. Then it marks each as sent. If it dies before the first
 save, the next run reads the same events again. If it dies between a send and
-its mark, the next run looks in the log's `mail.sent` events for a letter to
-that reader with that ID before it sends. The log keeps those even when the
-reader has archived the letter, which is where `gc`'s own `--dedup` fails. If
-`gc` itself dies between writing the letter and writing the event, the letter
-comes twice. That is accepted.
+its mark, the next run looks in the log's `mail.sent` events since that first
+save for a letter to that reader with that ID before it sends. The log keeps
+those even when the reader has archived the letter, which is where `gc`'s own
+`--dedup` fails. If `gc` itself dies between writing the letter and writing the
+event, the letter comes twice. That is accepted.
 
 **Where the log has a gap**, the watcher asks the stores for what closed since
 the last event it read, and judges it by the same rules as an event: a root that
@@ -746,7 +746,7 @@ stands on the patch.
 | Finding | What changed |
 | --- | --- |
 | 1. A skipped or blind watcher can look healthy | The alarm reads the watcher's own record and no longer `order.completed`. The log showed the finding true. An empty list is believed at the second run |
-| 2. The alarm can restart a working Mayor and miss a stopped liaison | The harness's state replaces the terminal's picture. No restart in a turn, which a running command is part of; none for unread mail before a nudge has failed; none while someone types at the terminal; replies count as mail; the evidence is read again before a restart. The other of the two is told before the phone in every case |
+| 2. The alarm can restart a working Mayor and miss a stopped liaison | The harness's state replaces the terminal's picture. No restart in a turn, which a command the session waits for is part of; none for unread mail before a nudge has failed; none while someone types at the terminal; replies count as mail; the evidence is read again before a restart. The other of the two is told before the phone, unless it is stuck too or the mail fails |
 | 3. The notice record can send twice or lose | The order of writing, a random ID in the subject, looked up in the log; memory by kind in place of one hour; and the gap, read by the same rules |
 | 4. The proposals' clock omits inputs and leaves races | Closed proposals, today's rule of who answers, one lock for every sender, a fresh read before a send and a pass, and delivery with broken settings |
 | 5. No single owner at the swap | The table of owners, a pause that ends on proof, an outside check of the alarm's own, and what crosses each way |

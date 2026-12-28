@@ -8,12 +8,14 @@ use std::ffi::OsString;
 use std::fs::{self, File};
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
-use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+use crate::capacity::routes::atomic;
 use crate::harness;
+use crate::policy::fragment::DECLARED;
+use crate::policy::program::soft_reload;
 use crate::process::{CommandError, Output, run_bounded};
 use crate::scratch_city::{Env, copy_env};
 
@@ -21,8 +23,12 @@ use super::table::{Runs, Table};
 
 /// The first line of the file in force says which program wrote it.
 const HEADER: &str = "# weforge-models refresh writes this file; city.toml includes it.";
-/// The old program's first line, to be dropped with that program.
-const OLD_HEADER: &str = "# weforge-policy apply writes this file; city.toml includes it.";
+/// Where the city may include a file in force: this program's, and the old
+/// one's until that program goes.
+const IN_FORCE: [&str; 2] = [
+    ".gc/weforge-models/in-force.toml",
+    ".gc/weforge-capacity/routes.toml",
+];
 
 #[derive(Debug, Default, clap::Args)]
 pub struct Options {
@@ -32,14 +38,10 @@ pub struct Options {
     /// The table to read, in place of the city's `models.toml`.
     #[arg(long, value_name = "FILE")]
     pub table: Option<PathBuf>,
-    /// Print each agent whose provider, model or effort differs from what
+    /// Print each agent whose harness, model or effort differs from what
     /// this city runs now.
     #[arg(long, value_name = "CITY")]
     pub against: Option<PathBuf>,
-    /// Leave out every agent that this city, the one about to be moved to,
-    /// no longer has.
-    #[arg(long, value_name = "CITY")]
-    pub next: Option<PathBuf>,
 }
 
 /// The file in force of `city`. Gas City does not watch what lies under `.gc`.
@@ -58,21 +60,9 @@ pub fn refresh(city: &Path, env: &Env, options: &Options) -> Result<(), String> 
     // The agents are asked for with the provider lines alone in force, so that
     // a city that a line now stops from loading can still be mended.
     let providers = providers(&table)?;
-    let alone = render(&providers, Vec::new())?;
-    let mut bare = load(city, env, Some(&alone))?;
-    if let Some(next) = &options.next {
-        let next = load(next, env, Some(&alone))?;
-        let kept: BTreeSet<_> = next
-            .listed
-            .iter()
-            .map(|agent| &agent.qualified_name)
-            .collect();
-        bare.listed
-            .retain(|agent| kept.contains(&agent.qualified_name));
-    }
+    let bare = load(city, env, Some(&render(&providers, Vec::new())?))?;
 
     let mut choices = Vec::new();
-    let mut expected = Agents::new();
     for agent in &bare.listed {
         // The control dispatcher runs no model, and Gas City keeps it alive
         // only while it names no provider.
@@ -81,13 +71,11 @@ pub fn refresh(city: &Path, env: &Env, options: &Options) -> Result<(), String> 
         }
         let own = bare.config.provider_of(&agent.provider);
         let runs = table.agent(agent.role(), own, bare.config.harness(own))?;
-        expected.entry(agent.key()).or_default().push(runs.clone());
         choices.push((agent, runs));
     }
-    expected.values_mut().for_each(|runs| runs.sort());
     let text = render(&providers, patches(&choices))?;
     let loaded = load(city, env, Some(&text))?;
-    let wrong = loaded.wrong(&table, providers.keys(), &expected)?;
+    let wrong = loaded.wrong(&table, providers.keys(), &choices)?;
     if !wrong.is_empty() {
         return Err(format!(
             "Gas City does not run these as written, so the file stays as it was:\n{}",
@@ -109,15 +97,13 @@ pub fn refresh(city: &Path, env: &Env, options: &Options) -> Result<(), String> 
     if fs::read_to_string(&file).ok().as_deref() == Some(&text) {
         println!("unchanged: {}", file.display());
     } else {
-        let new = dir.join("in-force.toml.new");
         fs::write(&owed, "")
-            .and_then(|()| fs::write(&new, &text))
-            .and_then(|()| fs::rename(&new, &file))
-            .map_err(|error| format!("cannot write {}: {error}", file.display()))?;
+            .map_err(|error| format!("cannot write {}: {error}", owed.display()))?;
+        atomic(&file, text.as_bytes())?;
         println!("wrote: {}", file.display());
     }
     if owed.exists() {
-        reload(city, env).map_err(|error| {
+        soft_reload(city, &copy_env(env)).map_err(|error| {
             format!("Gas City answered no soft reload, and the next refresh asks again: {error}")
         })?;
         fs::remove_file(&owed)
@@ -182,7 +168,7 @@ impl From<&Runs> for Defaults {
 fn providers(table: &Table) -> Result<BTreeMap<String, Provider>, String> {
     table
         .harnesses()
-        .filter(|name| harness::named(name).is_some_and(|harness| harness.provider_section))
+        .filter(|name| DECLARED.contains(name))
         .map(|name| {
             let provider = Provider {
                 base: format!("builtin:{name}"),
@@ -249,45 +235,35 @@ impl Loaded {
         &self,
         table: &Table,
         providers: impl Iterator<Item = &'a String>,
-        agents: &Agents,
+        written: &[(&Listed, Runs)],
     ) -> Result<Vec<String>, String> {
         let resolved = self.config.resolved();
-        let line = |who: String, written: &[Runs], given: &[Runs]| {
-            (written != given).then(|| {
-                let (written, given) = (show(written), show(given));
-                format!("{who}: written {written}, Gas City gives it {given}")
-            })
+        let line = |who: &str, written: &Runs, given: Option<&BTreeSet<Runs>>| {
+            let as_written = given.is_some_and(|given| given.iter().eq([written]));
+            let given = show(given);
+            (!as_written).then(|| format!("{who}: written {written}, Gas City gives it {given}"))
         };
-        let mut wrong: Vec<String> = agents
+        let mut wrong: Vec<String> = written
             .iter()
-            .filter_map(|(key, runs)| {
-                let given = resolved.get(key).map_or(&[][..], Vec::as_slice);
-                line(self.names(key), runs, given)
+            .filter_map(|(agent, runs)| {
+                line(&agent.qualified_name, runs, resolved.get(&agent.key()))
             })
             .collect();
         for name in providers {
-            let written = [table.start(name)?];
-            let given = [self.config.runs(name, None)];
-            wrong.extend(line(format!("provider {name}"), &written, &given));
+            let given = BTreeSet::from([self.config.runs(name, None)]);
+            let who = format!("provider {name}");
+            wrong.extend(line(&who, &table.start(name)?, Some(&given)));
         }
         Ok(wrong)
     }
-
-    fn names(&self, key: &Key) -> String {
-        let names: Vec<&str> = self
-            .listed
-            .iter()
-            .filter(|agent| agent.key() == *key)
-            .map(|agent| agent.qualified_name.as_str())
-            .collect();
-        names.join(" and ")
-    }
 }
 
-/// An agent's rig and bare name, by which both of Gas City's answers know it.
-/// A bound agent and a bare one can share it.
+/// An agent's rig and bare name, all that `gc config show` says of who it is.
 type Key = (String, String);
-type Agents = BTreeMap<Key, Vec<Runs>>;
+/// What Gas City runs under each name: one, or more where a bound agent and a
+/// bare one share the name and differ. Every agent of the name is held to all
+/// of it, so that neither can pass for the other.
+type Agents = BTreeMap<Key, BTreeSet<Runs>>;
 
 #[derive(Deserialize)]
 struct Listing {
@@ -386,6 +362,7 @@ impl Config {
             harness::named(self.harness(provider)).is_some_and(|harness| harness.effort_in_model);
         Runs {
             provider: provider.to_owned(),
+            harness: self.harness(provider).to_owned(),
             model: defaults.remove("model"),
             effort: defaults.remove("effort").filter(|_| !in_model),
         }
@@ -418,50 +395,34 @@ impl Config {
             agents
                 .entry((dir, agent.name.clone()))
                 .or_default()
-                .push(self.runs(provider, agent.option_defaults.as_ref()));
+                .insert(self.runs(provider, agent.option_defaults.as_ref()));
         }
-        agents.values_mut().for_each(|runs| runs.sort());
         agents
     }
 }
 
-fn show(runs: &[Runs]) -> String {
-    let one = |runs: &Runs| {
-        if runs.provider.is_empty() {
-            return "no harness".to_owned();
-        }
-        let part = |part: &Option<String>| {
-            part.as_deref()
-                .map_or_else(String::new, |p| format!(" {p}"))
-        };
-        format!(
-            "{}{}{}",
-            runs.provider,
-            part(&runs.model),
-            part(&runs.effort)
-        )
+fn show(runs: Option<&BTreeSet<Runs>>) -> String {
+    let Some(runs) = runs else {
+        return "absent".to_owned();
     };
-    runs.iter().map(one).collect::<Vec<_>>().join(" and ")
+    let each: Vec<String> = runs.iter().map(Runs::to_string).collect();
+    each.join(" and ")
 }
 
 fn print_differences(now: &Loaded, new: &Loaded) {
     let (was, will) = (now.config.resolved(), new.config.resolved());
-    let keys: BTreeSet<&Key> = was.keys().chain(will.keys()).collect();
-    let count = |agents: &Agents, key: &Key| agents.get(key).map_or(1, Vec::len);
-    let (mut differ, mut all) = (0, 0);
-    for key in keys {
-        let side = |agents: &Agents| agents.get(key).map_or("absent".to_owned(), |r| show(r));
-        all += count(&will, key);
-        if was.get(key) != will.get(key) {
-            differ += count(&will, key);
-            let names = match new.names(key) {
-                names if names.is_empty() => now.names(key),
-                names => names,
-            };
-            println!("{names}: {} -> {}", side(&was), side(&will));
+    let agents: BTreeMap<&str, Key> = (now.listed.iter().chain(&new.listed))
+        .map(|agent| (agent.qualified_name.as_str(), agent.key()))
+        .collect();
+    let mut differ = 0;
+    for (name, key) in &agents {
+        let (was, will) = (was.get(key), will.get(key));
+        if was != will {
+            differ += 1;
+            println!("{name}: {} -> {}", show(was), show(will));
         }
     }
-    println!("{differ} of {all} agents differ");
+    println!("{differ} of {} agents differ", agents.len());
 }
 
 /// What Gas City says of `city`, or, given `lines`, of its shadow with them as
@@ -492,31 +453,6 @@ fn gc(city: &Path, env: &Env, args: &[&str], bound: Duration) -> Result<Output, 
     run_bounded("gc".as_ref(), &full, city, &copy_env(env), &[], None, bound)
 }
 
-/// `gc reload --soft`, which no session restarts for, asked again while another
-/// reload holds it back or it outlasts gc's own wait.
-fn reload(city: &Path, env: &Env) -> Result<(), CommandError> {
-    let deadline = Instant::now() + Duration::from_secs(600);
-    loop {
-        // gc's wait, and on top the time it gives the controller to take the
-        // request.
-        let args = ["reload", "--soft", "--timeout", "5m"];
-        let Err(error) = gc(city, env, &args, Duration::from_secs(450)) else {
-            return Ok(());
-        };
-        let busy = error
-            .output
-            .contains("another reload is already in progress")
-            || error
-                .output
-                .contains("Reload did not finish before timeout")
-            || (error.status == -1 && error.output.starts_with("timed out"));
-        if !busy || Instant::now() >= deadline {
-            return Err(error);
-        }
-        thread::sleep(Duration::from_secs(3));
-    }
-}
-
 /// A directory of links beside the city's, so that every name relative to the
 /// city or its parent reaches the same file, with a `city.toml` of its own
 /// whose file in force is the given lines. Dropping it removes it.
@@ -545,8 +481,14 @@ impl Shadow {
             .and_then(toml::Value::as_array)
             .cloned()
             .unwrap_or_default();
-        include.retain(|file| !file.as_str().is_some_and(|file| in_force(&city.join(file))));
-        include.push(lines_name.into());
+        let in_force = |file: &toml::Value| {
+            file.as_str()
+                .is_some_and(|file| IN_FORCE.iter().any(|path| file.ends_with(path)))
+        };
+        match include.iter_mut().find(|file| in_force(file)) {
+            Some(file) => *file = lines_name.into(),
+            None => include.push(lines_name.into()),
+        }
         config.insert("include".into(), include.into());
         let config = toml::to_string(&config).map_err(|error| failed(error.to_string()))?;
 
@@ -568,17 +510,5 @@ impl Drop for Shadow {
     fn drop(&mut self) {
         // This removes a link and never what it reaches.
         let _ = fs::remove_dir_all(&self.0);
-    }
-}
-
-/// Whether an included file is a file in force, of this program or the old one.
-fn in_force(file: &Path) -> bool {
-    match fs::read_to_string(file) {
-        Ok(text) => text
-            .lines()
-            .next()
-            .is_some_and(|first| first == HEADER || first == OLD_HEADER),
-        // Not yet written.
-        Err(_) => file.ends_with("weforge-models/in-force.toml"),
     }
 }

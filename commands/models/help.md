@@ -55,31 +55,22 @@ says; `2` invalid arguments or clock.
 ## The table and its lines
 
 ```sh
-gc weforge-method models refresh [--check] [--table <file>] [--against <city>] [--next <city>]
+gc weforge-method models refresh [--check] [--table <file>] [--against <city>]
 ```
 
-`models.toml` in the city says which model does which work: each harness's model
-at the tiers `lightweight`, `middleweight`, `heavyweight` and `premium`; what an
-agent that no kind lists starts on; and the kinds of work, each with its tier,
-the harness it runs `on`, its `roles` by their names without a rig, and `why`.
-
-`refresh` writes the lines Gas City starts sessions from into
+`models.toml` in the city says which model does which work, and why. `refresh`
+writes the lines Gas City starts sessions from into
 `.gc/weforge-models/in-force.toml`, which `city.toml` includes, and takes them
 into the open sessions with a soft reload, which restarts none. A reload that is
 not answered is asked again by the next refresh. A hand keeps its own provider,
 and the control dispatcher, which runs no model, gets no line.
 
-The file is left as it was where the table does not parse, names no harness,
-effort or model where one is needed, lists a role twice, gives a kind no reason,
-or has `implement` and `review` on one maker; and where Gas City, reading the
-lines in a shadow of the city, runs an agent or a provider on anything else than
-was written. Gas City takes any model's name, so a misspelled one is passed to
-the harness as it stands.
+A table or a result that is wrong is refused, saying why, and the file stays as
+it was. Gas City takes any model's name, so a misspelled one is passed to the
+harness as it stands.
 
 - `--check` does all of that and writes nothing.
 - `--table <file>` reads that table in place of the city's, as for a change to
   it before it merges.
-- `--against <city>` prints each agent whose provider, model or effort differs
+- `--against <city>` prints each agent whose harness, model or effort differs
   from what that city runs now.
-- `--next <city>` leaves out every agent that city no longer has, before the
-  pack moves to it, since a line for a missing agent stops a city from loading.

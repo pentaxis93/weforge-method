@@ -17,7 +17,6 @@ pub(super) const HARNESS: Harness = Harness {
     name: "antigravity",
     title: "Gemini",
     read,
-    provider_section: false,
     effort_in_model: true,
 };
 

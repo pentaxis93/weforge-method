@@ -20,9 +20,6 @@ pub struct Harness {
     pub name: &'static str,
     /// What the Mayor calls its account.
     pub title: &'static str,
-    /// Whether the city's lines declare its provider: not Antigravity's,
-    /// which the city's own file declares.
-    pub provider_section: bool,
     /// Whether a model's name carries its effort, so none is given beside it.
     pub effort_in_model: bool,
     /// Ask its account what is left, at the moment of the call.

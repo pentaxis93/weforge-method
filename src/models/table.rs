@@ -3,12 +3,14 @@
 //! is refused.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 use std::fs;
 use std::path::Path;
 
 use serde::Deserialize;
 
 use crate::harness;
+use crate::policy::EFFORTS;
 
 /// The tiers, lightest first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
@@ -20,15 +22,30 @@ pub enum Tier {
     Premium,
 }
 
-const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
-
-/// The provider, model and effort an agent runs on. A model whose name carries
-/// its effort has none beside it.
+/// The provider an agent runs on, the harness that provider rests on, and its
+/// model and effort. A model whose name carries its effort has none beside it.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Runs {
     pub provider: String,
+    pub harness: String,
     pub model: Option<String>,
     pub effort: Option<String>,
+}
+
+impl fmt::Display for Runs {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.provider.is_empty() {
+            return f.write_str("no harness");
+        }
+        f.write_str(&self.provider)?;
+        if self.harness != self.provider {
+            write!(f, " on {}", self.harness)?;
+        }
+        for part in [&self.model, &self.effort].into_iter().flatten() {
+            write!(f, " {part}")?;
+        }
+        Ok(())
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -129,6 +146,7 @@ impl Table {
         let in_model = harness::named(harness).is_some_and(|harness| harness.effort_in_model);
         Ok(Runs {
             provider: provider.to_owned(),
+            harness: harness.to_owned(),
             model: Some(model.clone()),
             effort: (!in_model).then(|| effort.to_owned()),
         })

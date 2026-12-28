@@ -85,8 +85,11 @@ type Agent = (
     Value,
 );
 
+fn claude(model: &str) -> Value {
+    json!(["claude", {"model": model, "effort": "high"}])
+}
+
 fn agents() -> Vec<Agent> {
-    let claude = |model: &str| json!(["claude", {"model": model, "effort": "high"}]);
     vec![
         (
             "r",
@@ -160,10 +163,9 @@ impl City {
 city=$2; shift 2
 case "$1 $2" in
 "config show")
-    cp "$city/city.toml" {at}/seen.toml
     if grep -qs 'patches.agent' "$city/models-candidate.toml"; then cat {at}/loaded.json
     else cat {at}/bare.json; fi ;;
-"agent list") cat "$city/listing.json" ;;
+"agent list") cat {at}/listing.json ;;
 "reload --soft") echo >> {at}/reloads; [ ! -e {at}/no-reload ] ;;
 esac
 "#
@@ -173,7 +175,6 @@ esac
     }
 
     /// What `gc` answers: the agents listed, and those the loaded lines give.
-    /// A city's listing is its own, which its shadow links.
     fn answers(&self, listed: &[Agent], loaded: &[Agent]) {
         let listing: Vec<Value> = listed
             .iter()
@@ -205,7 +206,7 @@ esac
         let write = |name: &str, value: Value| {
             fs::write(self.dir.path().join(name), value.to_string()).unwrap();
         };
-        write("city/listing.json", json!({"agents": listing}));
+        write("listing.json", json!({"agents": listing}));
         write("bare.json", shown(false));
         write("loaded.json", shown(true));
     }
@@ -266,26 +267,7 @@ fn the_lines_say_what_the_table_says_for_each_agent() {
             "* pack.hand hand opus high",
         ]
     );
-    // The shadow leaves out the file in force and takes the candidate.
-    let seen = fs::read_to_string(city.dir.path().join("seen.toml")).unwrap();
-    assert!(
-        seen.contains("include = [\"models-candidate.toml\"]"),
-        "{seen}"
-    );
     assert_eq!(city.reloads(), 1);
-    assert_eq!(
-        fs::read_dir(city.dir.path())
-            .unwrap()
-            .flatten()
-            .filter(|entry| {
-                entry
-                    .file_name()
-                    .to_string_lossy()
-                    .starts_with(".city.models-")
-            })
-            .count(),
-        0
-    );
 }
 
 #[test]
@@ -308,6 +290,15 @@ fn a_refused_table_or_result_leaves_the_last_lines() {
         "{error}"
     );
 
+    // Gas City's answer cannot tell two agents of one name apart, so each is
+    // held to all it gives under that name.
+    let mut twins = agents();
+    twins.push(("r", "publisher", "r/publisher", "codex", claude("opus")));
+    city.answers(&agents(), &twins);
+    fs::write(city.path().join("models.toml"), TABLE).unwrap();
+    city.refresh(Options::default())
+        .expect_err("the other publisher runs something else");
+
     assert_eq!(city.file(), good);
     assert_eq!(city.reloads(), 1);
 }
@@ -324,22 +315,6 @@ fn a_reload_that_was_not_answered_is_asked_again() {
 }
 
 #[test]
-fn a_role_the_next_pack_lacks_gets_no_line() {
-    let city = City::new();
-    // The next city lists the same agents less the publisher.
-    let mut kept = agents();
-    kept.retain(|agent| agent.1 != "publisher");
-    let next = City::new();
-    next.answers(&kept, &kept);
-    city.refresh(Options {
-        next: Some(next.path()),
-        ..Options::default()
-    })
-    .unwrap();
-    assert!(!city.file().contains("gc.publisher"), "{}", city.file());
-}
-
-#[test]
 fn check_writes_nothing() {
     let city = City::new();
     let before = city.file();
@@ -349,6 +324,5 @@ fn check_writes_nothing() {
     })
     .unwrap();
     assert_eq!(city.file(), before);
-    assert!(!city.path().join(".gc/weforge-models/lock").exists());
     assert_eq!(city.reloads(), 0);
 }

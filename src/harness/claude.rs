@@ -14,7 +14,6 @@ pub(super) const HARNESS: Harness = Harness {
     name: "claude",
     title: "Claude",
     read,
-    provider_section: true,
     effort_in_model: false,
 };
 

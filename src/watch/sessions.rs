@@ -300,10 +300,7 @@ pub(super) fn a_piece_lost_its_session(
         let stopped = kept.is_some_and(|state| session_phase(state) == Phase::Stopped);
         let gone = session.is_none_or(|session| session["closed"] != false)
             || kept != Some(Some("suspended")) && (dead || stopped);
-        // Gas City calls every session asleep when it cannot reach tmux, so a
-        // process that runs overrules its listing.
-        let asleep = matches!(kept, Some(Some("suspended" | "asleep")))
-            && !process.is_some_and(|process| process.alive);
+        let asleep = matches!(kept, Some(Some("suspended" | "asleep")));
         if !gone && !asleep {
             continue;
         }

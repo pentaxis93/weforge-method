@@ -10,8 +10,6 @@
 //!
 //! On a machine with a sender it asks two tokens: one that only reads, for
 //! the sessions, and then the one that writes, for the sender's account.
-//!
-//! The registration ends by minting in the same way.
 
 use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};

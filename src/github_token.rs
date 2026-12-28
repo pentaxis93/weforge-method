@@ -247,15 +247,12 @@ pub fn minter_home() -> Result<PathBuf, String> {
         .ok_or_else(|| "getpwuid(): the running account has no passwd entry".into())
 }
 
-/// The environment of the children of the minter and the registration: the
-/// GitHub adapter's, with no token, and `gh`'s directory under `home`.
-pub fn child_env(home: &Path) -> Result<HashMap<OsString, OsString>, String> {
+/// The environment of the minter's children: the GitHub adapter's allowlist,
+/// with no token and none of `gh`'s settings.
+fn child_env() -> Result<HashMap<OsString, OsString>, String> {
     let said = |error: forge::ForgeError| error.to_string();
     let env = forge::children_env(forge::passwd(), &[".local/bin"]).map_err(said)?;
-    let dir = github::config_dir(&home.display().to_string()).map_err(said)?;
-    let mut env = github::github_env(&env, "", &dir);
-    env.remove(&OsString::from("GH_TOKEN"));
-    Ok(env)
+    Ok(github::passed_env(&env))
 }
 
 /// An installation's token and when it ends.
@@ -339,37 +336,26 @@ pub fn mint_body(permissions: &[(&str, &str)]) -> String {
     json!({"permissions": permissions}).to_string()
 }
 
-/// The arguments of every `curl` the minter and the registration run: the
-/// whole request is on its standard input. `-q`, which `curl` heeds only when
-/// it is first, keeps any `.curlrc` of a `HOME` from adding to it, and so from
-/// tracing the JWT or the key, or sending them elsewhere.
+/// The arguments of the minter's `curl`: the whole request is on its standard
+/// input. `-q`, which `curl` heeds only when it is first, keeps any `.curlrc`
+/// of a `HOME` from adding to it, and so from tracing the JWT, or sending it
+/// elsewhere.
 pub const CURL_ARGS: [&str; 3] = ["-q", "--config", "-"];
 
-/// The request [`CURL_ARGS`] reads: a call of GitHub's REST API, with the
-/// App's JWT as its bearer where one is given. So neither a JWT nor a code in
-/// its URL is on a command line.
-pub fn curl_config(method: &str, path: &str, jwt: Option<&str>, body: Option<&str>) -> String {
+/// The request [`CURL_ARGS`] reads: a POST of JSON to GitHub's REST API, with
+/// the App's JWT as its bearer. So no JWT is on a command line.
+pub fn curl_config(path: &str, jwt: &str, body: &str) -> String {
     let quoted = |value: &str| value.replace('\\', "\\\\").replace('"', "\\\"");
-    let mut config = format!(
-        "url = \"https://api.github.com/{}\"\nrequest = \"{}\"\n\
-         header = \"Accept: application/vnd.github+json\"\n",
+    format!(
+        "url = \"https://api.github.com/{}\"\nrequest = \"POST\"\n\
+         header = \"Accept: application/vnd.github+json\"\n\
+         header = \"Authorization: Bearer {}\"\n\
+         header = \"Content-Type: application/json\"\ndata = \"{}\"\n\
+         silent\nshow-error\nmax-time = 60\nwrite-out = \"\\n%{{http_code}}\"\n",
         quoted(path),
-        quoted(method)
-    );
-    if let Some(jwt) = jwt {
-        config.push_str(&format!(
-            "header = \"Authorization: Bearer {}\"\n",
-            quoted(jwt)
-        ));
-    }
-    if let Some(body) = body {
-        config.push_str(&format!(
-            "header = \"Content-Type: application/json\"\ndata = \"{}\"\n",
-            quoted(body)
-        ));
-    }
-    config.push_str("silent\nshow-error\nmax-time = 60\nwrite-out = \"\\n%{http_code}\"\n");
-    config
+        quoted(jwt),
+        quoted(body)
+    )
 }
 
 /// GitHub's status and body, from what `curl` gave. A failure of `curl`'s own
@@ -380,10 +366,7 @@ pub fn curl_reply(output: &Output, secret: &str) -> Result<(u16, Value), String>
             .stderr
             .lines()
             .find(|line| !line.trim().is_empty())
-            .map(|line| match secret {
-                "" => line.to_string(),
-                secret => line.replace(secret, "<secret>"),
-            })
+            .map(|line| line.replace(secret, "<secret>"))
             .unwrap_or_else(|| format!("exit {}", output.status));
         return Err(format!("curl could not reach GitHub: {said}"));
     }
@@ -447,7 +430,7 @@ impl<'a> Asking<'a> {
     fn new(home: &'a Path, settings: &Settings) -> Result<Asking<'a>, String> {
         let own: HashMap<OsString, OsString> = std::env::vars_os().collect();
         let now = Utc::now(&own).map_err(|error| error.to_string())?;
-        let env = child_env(home)?;
+        let env = child_env()?;
         let jwt = jwt(&settings.client_id, &settings.key_path, now, &env)?;
         Ok(Asking {
             home,
@@ -460,10 +443,9 @@ impl<'a> Asking<'a> {
     /// A token of the installation with `permissions`, and GitHub's answer.
     fn ask(&self, permissions: &[(&str, &str)]) -> Result<(Token, Value), String> {
         let request = curl_config(
-            "POST",
             &format!("app/installations/{}/access_tokens", self.installation_id),
-            Some(&self.jwt),
-            Some(&mint_body(permissions)),
+            &self.jwt,
+            &mint_body(permissions),
         );
         let args = CURL_ARGS.map(OsString::from);
         let all: Vec<i32> = (1..=255).collect();
@@ -536,11 +518,10 @@ mod tests {
 
     #[test]
     fn a_curl_request_quotes_its_values() {
-        let config = curl_config("POST", "app", Some("a.jwt"), Some(r#"{"a": "\\"}"#));
+        let config = curl_config("app", "a.jwt", r#"{"a": "\\"}"#);
         assert!(config.contains("header = \"Authorization: Bearer a.jwt\"\n"));
         assert!(config.contains(r#"data = "{\"a\": \"\\\\\"}""#), "{config}");
         assert!(config.ends_with("write-out = \"\\n%{http_code}\"\n"));
-        assert!(!curl_config("GET", "app", None, None).contains("Authorization"));
     }
 
     #[test]

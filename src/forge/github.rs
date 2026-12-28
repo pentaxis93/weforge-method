@@ -499,6 +499,17 @@ pub(crate) fn read_token(file: &Path, now: Utc) -> Result<String> {
     Ok(token.to_string())
 }
 
+/// What of `env` a child of the adapter's is given.
+pub(crate) fn passed_env(env: &HashMap<OsString, OsString>) -> HashMap<OsString, OsString> {
+    env.iter()
+        .filter(|(name, _)| {
+            name.to_str()
+                .is_some_and(|name| PASSED.contains(&name) || name.starts_with("STUB_"))
+        })
+        .map(|(name, value)| (name.clone(), value.clone()))
+        .collect()
+}
+
 /// The environment of the adapter's children: what of `env`, the caller's with
 /// `HOME` and `PATH` restored, passes to them, and what they are always given.
 pub(crate) fn github_env(
@@ -506,14 +517,7 @@ pub(crate) fn github_env(
     token: &str,
     config_dir: &Path,
 ) -> HashMap<OsString, OsString> {
-    let mut given: HashMap<OsString, OsString> = env
-        .iter()
-        .filter(|(name, _)| {
-            name.to_str()
-                .is_some_and(|name| PASSED.contains(&name) || name.starts_with("STUB_"))
-        })
-        .map(|(name, value)| (name.clone(), value.clone()))
-        .collect();
+    let mut given = passed_env(env);
     for (name, value) in GIVEN {
         given.insert(name.into(), value.into());
     }

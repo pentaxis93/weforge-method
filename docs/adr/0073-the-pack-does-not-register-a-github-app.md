@@ -8,13 +8,10 @@ Proposed
 
 ## Context
 
-A factory that works on GitHub acts as a GitHub App of its owner's. The pack
-registered that App: a program took a manifest through a page on weforge.build,
-exchanged GitHub's code for the key, waited for the installation and wrote the
-settings, going on from wherever a run stopped. An App is registered once. The
-owner of this factory, whose App is registered, saw one lasting need, a new key
-where the old one is lost or the machine is set up again, and decided on
-2026-12-27 that the rest goes.
+The pack registered the GitHub App a factory acts as, with a program and a
+public page. An App is registered once. The owner of this factory, whose App is
+registered, saw one lasting need, a new key where the old one is lost or the
+machine is set up again, and decided on 2026-12-27 that the rest goes.
 
 A program of the pack for that step alone was rejected. Putting a file in one
 machine's place and running the minter is that machine's business, and a few

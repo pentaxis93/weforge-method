@@ -249,10 +249,9 @@ fn the_token_is_asked_for_with_the_app_s_permissions_and_no_more() {
     assert_eq!(
         calls[0]["stdin"],
         curl_config(
-            "POST",
             "app/installations/880001/access_tokens",
-            Some("<secret>"),
-            Some(&mint_body(&PERMISSIONS)),
+            "<secret>",
+            &mint_body(&PERMISSIONS),
         )
     );
     let request = calls[0]["stdin"].as_str().unwrap();
@@ -781,10 +780,9 @@ fn with_neither_file_nor_mark_one_token_is_minted_with_today_s_body() {
     assert_eq!(
         calls[0]["stdin"],
         curl_config(
-            "POST",
             "app/installations/880001/access_tokens",
-            Some("<secret>"),
-            Some(&mint_body(&PERMISSIONS)),
+            "<secret>",
+            &mint_body(&PERMISSIONS),
         )
     );
     assert_eq!(

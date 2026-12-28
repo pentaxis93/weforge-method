@@ -41,8 +41,8 @@ finds the same text. Four forms were weighed:
 - **A record in weforge-commons.** Commons records decisions that bind its
   members; the method is a practice the pack carries out, as its other
   skills are, and the decisions it rests on are recorded already.
-- **A copy kept by whatever builds the packet.** The packet builder's
-  approved design declined this: a second text would drift from the first.
+- **A copy kept with whatever cuts the packet.** A second text would drift
+  from the first.
 - **A skill of this pack.** The pack's skills are its practices, read at the
   moment someone acts on them, and the city gives every session the pack's
   skills.
@@ -67,13 +67,9 @@ configuration names the file and its packets carry it.
 
 ## Consequences
 
-- A packet builder that cuts design packets reads the method from this file
-  and records its commit; a spec's header carries the commit where the
-  carrier gives it.
+- A design's packet carries this file under its commit; a spec's header
+  carries the commit where the carrier gives it.
 - A lesson from a derivation run becomes a change to this skill, reviewed as
   any change is, and reaches every later run.
 - Specs derived by the method share one form, including the `Mid-session
   asks` list, which shows what a packet lacked.
-- The liaison's packets stop carrying their own rewrite of the method once a
-  packet builder carries this file, which this change leaves to that
-  builder.

@@ -95,7 +95,7 @@ The pack's programs are written in Rust, as weforge-commons' ADR 0014
 `weforge-close`, `weforge-channel`, `weforge-watchdog`, `weforge-wake`,
 `weforge-derive`, `weforge-evidence-check`, `weforge-capacity`, `weforge-pin`,
 `weforge-policy`, `weforge-launch`, `weforge-own-pack`, `weforge-wait`,
-`weforge-benchmark`, `weforge-packet`, `weforge-item`,
+`weforge-benchmark`, `weforge-item`,
 `weforge-settings`, `weforge-github-token`, `weforge-identity`,
 `weforge-github-register` and `weforge-github-send`, all
 built from the crate at the repository root. The flake's package
@@ -356,25 +356,11 @@ sends the line alone and records nothing. `weforge-channel serve` offers it to
 the liaison alone.
 
 A feature's brainstorm hand cuts the packet of a design that goes to a designer
-outside the host, and the liaison the packet a morning formulation starts
-from, with `weforge-packet`, run as `gc weforge-method packet`
-([ADR 0048](adr/0048-the-liaison-cuts-a-packet-by-a-program-and-one-confined-selector.md)).
-A design derived in the city has no packet, since its designer reads the
-repositories itself. The program's mechanics, which pin each repository's
-commit, inventory its tracked files, pair a rule with its enforcer, find the
-readers of a renamed name in the repositories the cut may read, carry the standing
-decisions whole with store IDs redacted, gate every file by default-deny, read
-each from the pinned commit, and write the packet, its manifest and a ledger
-line, run without a model. One
-read-only selector, on the model the city's `capacity.toml` gives the `research`
-kind and run in a staged workspace on a read-confined harness, does the judgment.
-A packet is held to the size its reader takes, and names what it leaves out
-([ADR 0063](adr/0063-a-packet-is-held-to-the-size-its-reader-takes-and-names-what-it-leaves-out.md)).
-A design's packet carries the derivation method as the program's build ships it.
-The skill `weforge-method.packet` says how a packet is cut and what is done when
-one left something out, and the [command's help](../commands/packet/help.md)
-holds the acts and exit codes. The city's `packets.toml` holds its repositories
-and their privacy.
+outside the host, and the liaison the packet a morning formulation starts from.
+Both cut it by hand, from the skill `weforge-method.packet`
+([ADR 0048](adr/0048-a-packet-is-cut-by-hand-from-one-short-text.md)). A design
+derived in the city has no packet, since its designer reads the repositories
+itself.
 
 The liaison keeps a notebook of its own: a git repository of markdown notes on
 the city's host, outside every checkout so that no patch can carry it. It may

@@ -86,8 +86,7 @@ review, triage, session record, and approval.
 
 1. Write the derivation brief, as part 1 of the derivation skill says, to a
    file under `<scratch>/<slug>/`.
-2. Cut the packet by `weforge-method.packet`, with a public `--dest` and never
-   `--allow-private`.
+2. Cut the packet by `weforge-method.packet`, as for a public destination.
 3. Send it to the operator's phone by the command `<city>/AGENTS.md` gives,
    and write the device's name into no bead, mail, commit, or file of a public
    repository.

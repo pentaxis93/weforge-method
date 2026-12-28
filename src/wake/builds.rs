@@ -12,7 +12,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::sweep::listing;
-use super::{MAYOR, Wake, digest, gc_line, load, save, text};
+use super::{MAYOR, Wake, gc_line, load, save, text};
+use crate::digest;
 use crate::process::{self, Ended};
 use crate::workflow::{self, StoreRead, rig_of};
 
@@ -331,7 +332,7 @@ impl Wake<'_> {
         let said = format!("A build {case} in {rig}.");
         let dedup = format!(
             "weforge.wake.closed.{}",
-            digest(&format!("{id}:{case}:{seq}"))
+            digest::short(format!("{id}:{case}:{seq}").as_bytes())
         );
         let mail = self.tell_of_build(&dedup, &subject, &said, store, slug.as_deref(), &label)?;
         if let Some(failure) = failure {

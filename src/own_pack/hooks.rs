@@ -4,7 +4,7 @@ use super::state::State;
 use crate::{
     capacity::pipeline::{Stores, change_epic_slug, labels, parent, text},
     clock::Utc,
-    packet::config::sha256_hex,
+    digest,
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -100,11 +100,6 @@ pub struct Facts<'a> {
     pub standing_id: Option<&'a str>,
     pub change: Option<&'a str>,
     pub through: &'a str,
-}
-
-/// The first twelve hex digits of the SHA-256 of changed fields or a pipeline.
-fn digest(value: &str) -> String {
-    sha256_hex(value.as_bytes())[..12].to_owned()
 }
 
 pub fn derive(facts: &Facts<'_>) -> Result<Vec<Hook>, String> {
@@ -204,7 +199,7 @@ pub fn derive(facts: &Facts<'_>) -> Result<Vec<Hook>, String> {
                 Hook::new(
                     slug,
                     "course-changed",
-                    &digest(&fields),
+                    &digest::short(fields.as_bytes()),
                     Some(required(epic, "updated_at")?),
                     "epic fields",
                 )?
@@ -239,7 +234,7 @@ pub fn derive(facts: &Facts<'_>) -> Result<Vec<Hook>, String> {
                     Hook::new(
                         slug,
                         "course-changed",
-                        &digest(&fields),
+                        &digest::short(fields.as_bytes()),
                         at,
                         "epic fields changed",
                     )?
@@ -361,7 +356,7 @@ pub fn derive(facts: &Facts<'_>) -> Result<Vec<Hook>, String> {
         hooks.push(Hook::new(
             "city",
             "position",
-            &digest(&serialized),
+            &digest::short(serialized.as_bytes()),
             Some(facts.through),
             &format!("pipeline: {moved} lines moved"),
         )?);

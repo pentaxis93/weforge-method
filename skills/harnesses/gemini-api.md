@@ -15,7 +15,7 @@ card as the Gemini API row.
 
 ## When to use it
 
-- A script's model call, such as a packet's selection pass.
+- A script's model call.
 - A review by a model of another family when `gc weforge-method policy room`
   finds no provider with room.
 

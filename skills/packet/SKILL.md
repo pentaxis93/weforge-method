@@ -5,79 +5,84 @@ description: Use when cutting a packet for a design or a formulation that goes t
 
 # Packets
 
-A packet is one plain-text file of the repositories' committed files, which a
-session outside the city's host reads as its eyes: that session cannot open
-the repositories. The program `gc weforge-method packet` cuts it outside your
-context, so that only a summary of about ten lines reaches you and your
-conversation stays on its work. `gc weforge-method packet --help` is the
-program's help; this skill says when and why to run it, not each flag.
+A packet is one plain-text file that a session outside the city's host reads in
+place of the repositories, which it cannot open. You cut it by hand. A session
+on the host reads the repositories itself and gets none.
 
-## Who cuts
+The liaison cuts the packets of the daily circle's formulations, and a
+feature's brainstorm hand those of feature designs
+(`weforge-method.design-desk`). Where your conversation is not for the files,
+as the liaison's is not, give the cut to a subagent with this skill.
 
-The liaison, or a feature's brainstorm hand. The brainstorm hand cuts the packets
-of feature designs, as `weforge-method.design-desk` says; the daily circle's
-formulations stay the liaison's. A feature design's packet goes to the Gemini
-app, so cut it to a public `--dest` and never with `--allow-private`. A design on
-the in-city route has no packet at all.
+## What the reader must have
 
-## When to cut
+The reader cannot respect what the packet leaves out. It needs:
 
-Cut a packet when a design or a formulation goes to a session outside the
-city's host. Never cut one for a hand on the city's host: it reads the
-repositories itself, and a packet would only be a staler copy.
+- the question, as a brief, and the operator's decisions on it, each with its
+  date and reason;
+- for a design, the file of `weforge-method.derivation`, whole, and the sources
+  its part 1 names;
+- for a formulation, what the craft's own reading list names, read where the
+  list lives;
+- the operator's standing decisions, every comment of the city's record and no
+  digest, since a later one adds to or withdraws an earlier one.
 
-## How to cut
+Give each file whole, from a commit and never from the working tree, under its
+repository, path, and commit:
 
-The packet carries what each repository has committed at its `HEAD`: commit what
-the session must see before you cut.
+```sh
+printf '\n=== %s:%s @ %s ===\n' "$name" "$path" "$commit"
+git -C "$repo" show "$commit:$path"
+```
 
-1. Write the question brief to a file, and any decisions of the operator that
-   are not yet on a bead to another file. Do not paste either into the
-   command or read the packet back into your conversation.
-2. Run `gc weforge-method packet build` with:
-   - `--question <file>` and `--decisions <file>` for the two files;
-   - `--kind`, one of `design-change`, `schema-and-rules`,
-     `rename-or-cutover` or `formulation`: the kind the question is. Choose it
-     by what the question changes, not by who asks;
-   - `--dest <repo>`, which is required: the repository where the output
-     lands;
-   - `--repo <name>` for each repository the question is about;
-   - for a rename, `--rename <old name>` for each name that changes and
-     `--symbol <name>` for each code symbol, so that the program finds the
-     readers of the old names.
-3. Read the summary and nothing else of the cut, and give the operator the
-   packet's path. Where the summary says the packet was held to its size, tell
-   the operator how much was left out; if the packet should carry more, narrow
-   the question or its repositories and cut again. Where the summary warns, pass
-   that on in your hand-off, because the session's review must cover what the
-   packet could not carry. The program searches only the repositories the cut may
-   read, so for a rename, have the review look in the others for readers of the
-   old names.
+The app takes about 200,000 tokens, roughly four bytes of English each. Where
+that is too little, put in first the rules, the code that enforces them, and
+what the question names, and list in the packet each file you left out.
 
-The destination alone decides whether private material may enter. A private
-destination admits `--allow-private <repo>` for a repository the city's
-configuration marks as reachable by the app, and then only that repository's
-allow-listed files. A public destination refuses `--allow-private`, and a
-destination the configuration does not classify counts as public. Naming a
-destination reads nothing of it. When a cut is refused (exit status `3`), the
-message names the rule: change the question's inputs, never the rule.
+## Before it leaves
+
+What is sent cannot be recalled. See for yourself that an outsider may read all
+of it, by *What may go where* in `weforge-method.derivation`: the files, your
+own words, and every list.
+
+- **A public destination** is one whose output lands in public text, as every
+  design's does. Take files only from repositories you have seen to be public
+  on their forge (`rad inspect <rid> --visibility`, `gh repo view <repo> --json
+  visibility`). A private repository is named nowhere: not in a list of files
+  or repositories, a note of what was left out, a pattern you searched, a
+  history, or a standing decision. Write `[private repository]` for the name,
+  and `[store-id]` for a store ID. Then search the whole packet for the name
+  and the directory name of every repository of the city's and the host's that
+  you have not seen to be public:
+
+  ```sh
+  grep -niwF -e <name> -e <name> <packet>
+  ```
+
+  Only a match in a public file's own text stays. Where readers of what the
+  design changes lie in what may not go, say only that they exist, and have the
+  review look there.
+- **A private destination** is a formulation that lands in a private
+  repository. Of that repository, give only what the craft's reading list names
+  and its circle may read: no other working's private notes, and none of the
+  repository's instructions or programs.
+- **Never, for any destination:** the operator's reference libraries, the
+  liaison's notebook or store, or a secret (`.env`, `.env.*`, `*.key`,
+  `*.pem`, `*_rsa`, `/run/secrets`, any token). A path that looks clear can
+  lead there by a committed link. List the commit's links and read where each
+  goes:
+
+  ```sh
+  git -C "$repo" ls-tree -r "$commit" | grep '^120000'
+  git -C "$repo" show "$commit:$link"
+  ```
+
+  Where one leads into a place never read, what it leads to stays out under
+  every path it has.
 
 ## After the review
 
-When the spec or the formulation comes back and its review against the live
-repositories is triaged, ask the operator, in one line, what the session asked
-for in the middle of its work. A formulation writes no spec, so the operator's
-line is the only record of its asks. For each thing the design or the review
-needed that the packet left out, file it with the Mayor, naming the packet, what
-was missing, and the review or the ask that showed it.
-
-## The formulation recipe
-
-This part is the liaison's. Before the program, you kept a recipe of your own for a morning formulation.
-It retires through your own comparison, because no other session reads your
-notebook. On the first formulation cut with `packet build`, compare the
-packet's manifest with what your recipe calls for. File each item the recipe
-included and the packet missed with the Mayor, describing the kind of file and
-never quoting your notebook. When one formulation runs through the program with
-no such miss, remove the recipe from your notebook as the notebook's skill says,
-and tell the operator in one line that it is retired.
+Where the design or its review shows that the packet left out something this
+skill did not lead you to, file it with the Mayor, naming what was missing. A
+formulation has no spec to show it, so ask the operator in one line what its
+session asked for.

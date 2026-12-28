@@ -20,9 +20,7 @@ installed build from `/run/current-system/sw/bin/weforge-forge --version`,
 Babbie's system profile, and never from a `PATH` that an order's override sets.
 The programs are the head's when nothing differs between the installed commit
 and the head under `src/`, `Cargo.toml`, `Cargo.lock`, `flake.nix`,
-`flake.lock`, `nix/`, `rust-toolchain.toml`, and the two skill files the packet
-program compiles in, `skills/derivation/SKILL.md` and
-`skills/packet/selection-rules.md`: the constant `PROGRAM_PATHS` in
+`flake.lock`, `nix/`, and `rust-toolchain.toml`: the constant `PROGRAM_PATHS` in
 `src/pin.rs`. A build that prints no commit differs.
 
 ## Procedure
@@ -343,7 +341,7 @@ The programs are `weforge-forge`, `weforge-bridge`, `weforge-merged-check`,
 `weforge-channel`, `weforge-watchdog`, `weforge-wake`, `weforge-derive`,
 `weforge-evidence-check`, `weforge-capacity`, `weforge-pin`,
 `weforge-policy`, `weforge-launch`, `weforge-own-pack`, `weforge-wait`,
-`weforge-benchmark`, `weforge-packet`, `weforge-item`,
+`weforge-benchmark`, `weforge-item`,
 `weforge-settings`, `weforge-github-token`, `weforge-identity`,
 `weforge-github-register` and `weforge-github-send`, built from this
 repository's flake package `weforge-method`. The pack's orders, commands and
@@ -662,7 +660,7 @@ the order in which the Mayor posts them.
 
 In a login shell of the account, confirm that the programs are installed:
 
-    command -v weforge-forge weforge-bridge weforge-merged-check weforge-hand weforge-stop weforge-close weforge-channel weforge-watchdog weforge-wake weforge-derive weforge-evidence-check weforge-capacity weforge-policy weforge-launch weforge-own-pack weforge-wait weforge-benchmark weforge-packet weforge-item weforge-settings weforge-github-token weforge-identity weforge-github-register weforge-github-send
+    command -v weforge-forge weforge-bridge weforge-merged-check weforge-hand weforge-stop weforge-close weforge-channel weforge-watchdog weforge-wake weforge-derive weforge-evidence-check weforge-capacity weforge-policy weforge-launch weforge-own-pack weforge-wait weforge-benchmark weforge-item weforge-settings weforge-github-token weforge-identity weforge-github-register weforge-github-send
 
 Every name prints a path. `gc supervisor status` answers. `gc doctor --check
 weforge-method:left-behind` is a check of the city's state: an error while `gc
@@ -676,11 +674,6 @@ exposes the command as well as the factory providing its program.
 Run `gc weforge-method capacity --help` from the city: it must print the
 [capacity command's help](../commands/capacity/help.md), exposing the card
 through the installed pack.
-
-Run `gc weforge-method packet --help` from the city: it must print the
-[packet command's help](../commands/packet/help.md), and `weforge-packet
---version` must print the merged commit like the other programs. This checks
-that the installed build answers and that the pack exposes the command.
 
 Check the city's orders with `gc --city <city> order list`: `wake-closed`,
 `wake-sweep`, `wake-doctor` and `capacity-meter` must each appear once. The

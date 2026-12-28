@@ -65,8 +65,6 @@ const ALLOWED: &[(&[Kind], &str, &str)] = &[
     (PROVIDER, "agents/hand-codex/agent.toml", ""),
     (PROVIDER, "factory/manifest.toml", "Claude Code's"),
     (PROVIDER, "factory/manifest.toml", "Codex's own"),
-    // The selector runs on the one harness whose read confinement is verified.
-    (PROVIDER, "src/packet/selector.rs", ""),
     // A harness's own setting.
     (
         PROVIDER,
@@ -111,8 +109,8 @@ const ALLOWED: &[(&[Kind], &str, &str)] = &[
         "methodologies/superpowers/assets/workflows/superpowers-task-review/",
         "session",
     ),
-    // The scanner that keeps a secret's path out of a packet names it.
-    (&[Kind::Path], "src/packet/privacy.rs", "/run/secrets"),
+    // What keeps a secret out of a packet names where secrets are.
+    (&[Kind::Path], "skills/packet/SKILL.md", "/run/secrets"),
     // The provenance record of the pack's skills.
     (
         &[

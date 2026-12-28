@@ -32,7 +32,6 @@ pub use prompt::{Prompt, run as run_prompt};
 use crate::ORDER_MAIL_SENDER;
 use crate::capacity::pipeline::Stores;
 use crate::clock::Utc;
-use crate::packet::config::sha256_hex;
 use crate::process;
 use crate::standing;
 use crate::state;
@@ -173,11 +172,6 @@ fn city_of(city: Option<PathBuf>, env: &Env) -> Result<PathBuf, Fault> {
         .ok_or_else(|| Fault::Refused("set GC_CITY or pass --city".into()))?;
     // The same path is passed to gc after changing into the city directory.
     Ok(std::path::absolute(city).map_err(|error| format!("cannot resolve city path: {error}"))?)
-}
-
-/// The short digest of `identity` that a mail's key ends in.
-fn digest(identity: &str) -> String {
-    sha256_hex(identity.as_bytes())[..12].to_owned()
 }
 
 /// The state kept at `path`, empty where none can be read.

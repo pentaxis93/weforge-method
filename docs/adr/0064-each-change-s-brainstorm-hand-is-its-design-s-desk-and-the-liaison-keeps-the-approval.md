@@ -6,11 +6,6 @@ Date: 2026-12-23
 
 Proposed
 
-Amends
-[ADR 0048](0048-the-liaison-cuts-a-packet-by-a-program-and-one-confined-selector.md):
-the change's brainstorm hand, and no longer the liaison, cuts a change design's
-packet.
-
 ## Context
 
 The liaison serves one item at a time so that its conversation stays clear for

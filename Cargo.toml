@@ -76,6 +76,14 @@ name = "weforge-wake"
 path = "src/bin/wake.rs"
 
 [[bin]]
+name = "weforge-wheel-entry"
+path = "src/bin/wheel_entry.rs"
+
+[[bin]]
+name = "weforge-prompt"
+path = "src/bin/prompt.rs"
+
+[[bin]]
 name = "weforge-derive"
 path = "src/bin/derive.rs"
 

@@ -9,10 +9,10 @@ use std::time::Duration;
 
 use serde_json::Value;
 
-use super::ledger::{Ledger, Notice, Says, post};
 use super::{MAYOR, Wake, builds, load, save, text};
 use crate::capacity::{models, table};
 use crate::clock::Utc;
+use crate::ledger::{Ledger, Notice, Says, post};
 use crate::state;
 use crate::workspace::{self, Fill};
 
@@ -95,7 +95,7 @@ impl Wake<'_> {
         if notices.is_empty() && faults.is_empty() {
             println!("quiet: the doctor's checks pass");
         }
-        ledger.take("doctor", now, notices, |_| true);
+        ledger.take("doctor", "wake", now, notices, |_| true);
         if let Err(reason) = post(self, &mut ledger, path) {
             faults.push(reason);
         }

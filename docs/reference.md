@@ -93,9 +93,10 @@ The pack's programs are written in Rust, as weforge-commons' ADR 0014
 `rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`) decides: `weforge-forge`, `weforge-bridge`,
 `weforge-merged-check`, `weforge-hand`, `weforge-stop`,
 `weforge-close`, `weforge-channel`, `weforge-watchdog`, `weforge-wake`,
-`weforge-watch`, `weforge-derive`, `weforge-evidence-check`, `weforge-capacity`,
-`weforge-models`, `weforge-pin`, `weforge-policy`, `weforge-launch`,
-`weforge-own-pack`, `weforge-wait`, `weforge-benchmark`, `weforge-item`,
+`weforge-wheel-entry`, `weforge-prompt`, `weforge-watch`, `weforge-derive`,
+`weforge-evidence-check`, `weforge-capacity`, `weforge-models`, `weforge-pin`,
+`weforge-policy`, `weforge-launch`, `weforge-own-pack`, `weforge-wait`,
+`weforge-benchmark`, `weforge-item`,
 `weforge-settings`, `weforge-github-token`, `weforge-identity`,
 `weforge-github-send` and `weforge-alarm`, all
 built from the crate at the repository root. The flake's package
@@ -506,8 +507,19 @@ it reads the Claude and Codex model lists against the table, and a city with no
 and named again every six hours while it holds, so a newer release is named
 until the table takes it. A table or list that cannot be read keeps what was
 told of it. A session that dies is restarted by the controller, and no order
-listens for a crash. `gc weforge-method prompt list` and `prompt answer` read and
-answer a waiting prompt; no program answers one.
+listens for a crash. `gc weforge-method prompt list` and `prompt answer`
+(`weforge-prompt`, [help](../commands/prompt/help.md)) read and answer a waiting
+prompt; no program answers one.
+
+The order `wheel-entry`, every 15 minutes, is to take the Wheel's entry hands
+from the sweep at the change-over to the watcher. Until
+`WEFORGE_WHEEL_ENTRY_LIVE = "true"` stands in its env it is silent: it reads the
+record and the sealing inbox, says that it looked, and starts no hand and
+mails nobody, so that the sweep alone acts. Live, it does what the sweep does of
+the Wheel, keeps what it told in `wheel-entry.json`, and at its first live run
+takes up what the sweep had told. Under either, a working whose record cannot be
+read is told to the Mayor and holds no other working back: the order's run then
+fails, and the sweep's reports its Wheel case skipped.
 
 The watcher, `weforge-watch`, is to take the place of the four programs that
 watch the city today ([the

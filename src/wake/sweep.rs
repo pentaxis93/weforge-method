@@ -1,6 +1,6 @@
 //! The sweep: one pass over sessions and work every five minutes. Each case
 //! judges the same reads and says what holds; one letter to each reader then
-//! carries what is new ([`super::ledger`]).
+//! carries what is new ([`crate::ledger`]).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::ffi::OsStr;
@@ -11,24 +11,26 @@ use std::time::Instant;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::ledger::{Kept, Ledger, Notice, Says, post};
 use super::turns::Turns;
 use super::{
-    Beads, Env, LIAISON, MAIL_BOUND, MAYOR, Wake, assigned_to, last_active, load, lost, prompt,
-    save, standing_name, text, turns, wheel,
+    Beads, Env, LIAISON, MAIL_BOUND, MAYOR, Wake, assigned_to, last_active, load, lost, save, text,
+    turns,
 };
 use crate::capacity::{burn, readings, table};
 use crate::channel::carrier;
 use crate::charge::{Phase, Recorded, hand_session, is_hand_alias, recorded, session_phase};
 use crate::clock::Utc;
 use crate::close::HAND_PREFIX;
+use crate::ledger::{Kept, Ledger, Notice, Says, post};
 use crate::outcome::{self, Outcome};
 use crate::policy;
+use crate::prompt;
 use crate::standing;
 use crate::supervisor_api::Api;
 use crate::wait;
 use crate::watch::sessions::{Stuck, closed_since, stuck};
 use crate::watch::work::Park;
+use crate::wheel_entry;
 use crate::work::pipeline::labels;
 use crate::work::queue::{self, Rows};
 use crate::workflow::{self, bd, rig_of};
@@ -59,7 +61,7 @@ const CASES: [(&str, Case); 13] = [
     ("dated", dated),
     ("item", items),
     ("check", checks),
-    ("wheel", wheel::sweep),
+    ("wheel", wheel),
     ("credit", credit),
     ("freed", freed),
     ("lost", lost_work),
@@ -236,7 +238,7 @@ impl Wake<'_> {
         let notices = std::mem::take(&mut out.notices);
         state
             .ledger
-            .take("sweep", reads.now, notices, |case| !skip(case));
+            .take("sweep", "wake", reads.now, notices, |case| !skip(case));
         let posted = post(self, &mut state, path);
         if posted.is_ok() && !CORE.iter().any(|core| skip(core)) {
             state.last_complete = Some(reads.now.to_string());
@@ -306,14 +308,11 @@ pub(super) fn quiet_limit(
 fn prompts(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<(), String> {
     let (rigs, sessions, beads) = (reads.rigs()?, reads.sessions()?, &reads.beads()?.all);
     let api = Api::for_city(wake.city, wake.env).map_err(|error| error.to_string())?;
-    let waiting = prompt::pending(&api, wake)?;
-    for wait in &waiting {
-        let (Some(id), Some(request)) = (text(wait, "session_id"), text(wait, "request_id")) else {
-            continue;
-        };
+    let prompt::Pending { waits, whole } = prompt::pending(&api, wake)?;
+    for wait in &waits {
         let Some(session) = sessions
             .iter()
-            .find(|row| row["closed"] == false && text(row, "id") == Some(id))
+            .find(|row| row["closed"] == false && text(row, "id") == Some(&wait.session))
         else {
             continue;
         };
@@ -322,7 +321,7 @@ fn prompts(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<()
         };
         let kind = prompt::kind_of(wake, session, sessions, beads, rigs, &mut out.state.charges)?;
         out.tell_to(
-            format!("prompt:{alias}:{request}"),
+            format!("prompt:{alias}:{}", wait.request),
             Says {
                 to: kind.owner().into(),
                 subject: format!("wake: a prompt waits in {alias}"),
@@ -331,14 +330,23 @@ fn prompts(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<()
             },
         );
     }
-    out.waiting = Some(
-        waiting
-            .iter()
-            .filter_map(|wait| text(wait, "session_id"))
-            .map(str::to_owned)
-            .collect(),
-    );
+    // A list the supervisor could not fill does not say who waits on none.
+    if !whole {
+        return Err("the supervisor could not ask every session for a prompt".into());
+    }
+    out.waiting = Some(waits.into_iter().map(|wait| wait.session).collect());
     Ok(())
+}
+
+/// Each Wheel entry that is due ([`wheel_entry`]), which the sweep starts while
+/// it owns them.
+fn wheel(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<(), String> {
+    let sessions = || reads.sessions().map(<[Value]>::to_vec);
+    let start = wheel_entry::Start {
+        live: true,
+        sessions: &sessions,
+    };
+    wheel_entry::look(wake, &start, &mut out.notices)
 }
 
 /// Each session that does not come back: in quarantine, held for a rate limit,
@@ -690,7 +698,7 @@ fn work(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<(), S
             .and_then(|at| Utc::parse(at).ok())
             .is_some_and(|at| at > reads.now);
         if leased
-            || session.is_some_and(|session| standing_name(session).is_some() || runs(session))
+            || session.is_some_and(|session| standing::name_of(session).is_some() || runs(session))
         {
             continue;
         }

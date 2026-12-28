@@ -1,7 +1,7 @@
 # Read and answer a session's prompt
 
 Show the sessions that wait on a prompt, and answer one. Gas City has no
-command that does either, and the sweep's mail says only that a prompt waits in
+command that does either, and a mail about a prompt says only that one waits in
 a session, so that no pane's text or command is mailed. This is where the owner
 of the prompt reads it and decides.
 
@@ -23,7 +23,7 @@ options: <the menu the prompt offers>
 <the last 40 lines of the session's pane>
 ```
 
-- `<kind>` is what the sweep tells the prompt by: `mayor`, `liaison`,
+- `<kind>` is what the prompt is told by: `mayor`, `liaison`,
   `hand-alone` and `hand-with-person` (a hand by its charge's record),
   `hand-uncharged` (a hand with no bead, or whose record cannot be read),
   `pool-worker`, and `unknown` for a session the session list does not hold
@@ -45,6 +45,8 @@ options: <the menu the prompt offers>
   `options` and `pane`; `options` and `pane` are `null` where they could not be
   read.
 - With nothing waiting it says so, and `--json` prints `[]`.
+- Where the supervisor could not ask every session, it prints what it has and
+  fails with status 1, and does not say that nothing waits.
 
 ## answer
 
@@ -71,5 +73,5 @@ it takes no lock, keeps no state and mails no one.
 
 ## Exit status
 
-`0` done; `1` a read or the post failed, or the answer was refused; `2` invalid
-arguments.
+`0` done; `1` a read or the post failed, the list is not whole, or the answer
+was refused; `2` invalid arguments.

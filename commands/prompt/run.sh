@@ -1,2 +1,2 @@
 #!/bin/sh
-exec weforge-wake prompt "$@"
+exec weforge-prompt "$@"

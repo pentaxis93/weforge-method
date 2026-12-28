@@ -1470,7 +1470,7 @@ fn an_owed_turn_is_nudged_once_and_the_mayor_reset_once_at_fifteen_minutes() {
 
 #[test]
 fn the_mayor_is_not_reset_while_attached_or_at_a_prompt_or_the_prompts_unread() {
-    for held in ["attached", "prompt", "unread"] {
+    for held in ["attached", "prompt", "unread", "partial"] {
         let mut city = City::new();
         owed(&mut city, "mayor");
         owed_run(&mut city);
@@ -1480,6 +1480,10 @@ fn the_mayor_is_not_reset_while_attached_or_at_a_prompt_or_the_prompts_unread() 
                 .t
                 .supervisor
                 .pending("city", &[("s-mayor", "req-1")], PROMPT_MARKER),
+            "partial" => city
+                .t
+                .supervisor
+                .pending_body("city", r#"{"items":[],"partial":true}"#),
             _ => city
                 .t
                 .supervisor

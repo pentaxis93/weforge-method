@@ -8,6 +8,7 @@
 //! imports the pack by path, it is `GC_PACK_STATE_DIR` itself.
 
 use std::fs::{self, File, OpenOptions};
+use std::io::ErrorKind;
 use std::os::fd::AsRawFd;
 use std::path::{Path, PathBuf};
 use std::thread;
@@ -79,6 +80,17 @@ pub(crate) fn load<S: DeserializeOwned + Default>(path: &Path) -> S {
         .ok()
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
         .unwrap_or_default()
+}
+
+/// What was kept at `path`: a new state where none was, or where what is there
+/// is in no form this version reads, so that what stands is told once more. A
+/// file that cannot be read is no such thing, and is left alone.
+pub(crate) fn kept<S: DeserializeOwned + Default>(path: &Path) -> Result<S, String> {
+    match fs::read(path) {
+        Ok(bytes) => Ok(serde_json::from_slice(&bytes).unwrap_or_default()),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(S::default()),
+        Err(error) => Err(format!("{}: {error}", path.display())),
+    }
 }
 
 /// Atomically replace the file at `path`, under the caller's lock.

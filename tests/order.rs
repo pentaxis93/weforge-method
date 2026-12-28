@@ -244,6 +244,20 @@ fn the_sweep_order_runs_on_a_five_minute_cooldown() {
 }
 
 #[test]
+fn the_wheel_entry_order_runs_every_fifteen_minutes() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("orders/wheel-entry.toml");
+    let text = fs::read_to_string(path).expect("wheel-entry order is missing");
+    let data: Table = text.parse().unwrap();
+    let order = data["order"].as_table().unwrap();
+    assert_eq!(order["scope"].as_str(), Some("city"));
+    assert_eq!(order["no_work_gate"].as_bool(), Some(true));
+    assert_eq!(order["trigger"].as_str(), Some("cooldown"));
+    assert_eq!(order["interval"].as_str(), Some("15m"));
+    assert_eq!(order["timeout"].as_str(), Some("4m"));
+    assert_eq!(order["exec"].as_str(), Some("weforge-wheel-entry"));
+}
+
+#[test]
 fn the_doctor_order_runs_the_wake_every_thirty_minutes() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("orders/wake-doctor.toml");
     let text = fs::read_to_string(path).expect("doctor wake order is missing");

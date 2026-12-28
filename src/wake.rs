@@ -6,7 +6,7 @@
 //! builds that ended ([`builds`]) and the doctor's checks ([`doctor`]).
 
 use std::collections::HashMap;
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsString;
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -15,23 +15,18 @@ use serde_json::Value;
 
 mod builds;
 mod doctor;
-mod ledger;
 mod lost;
-mod prompt;
 mod sweep;
 mod turns;
-mod wheel;
 
 pub use lost::run as run_lost;
 pub(crate) use lost::{age_words, letters, mailboxes};
-pub(crate) use prompt::{Kind, kind_of, pending_whole};
-pub use prompt::{Prompt, run as run_prompt};
 
-use crate::ORDER_MAIL_SENDER;
 pub(crate) use crate::city::City as Wake;
-use crate::city::{Beads, CALL_BOUND, gc_line, text};
+use crate::city::{self, Beads, CALL_BOUND, gc_line, text};
 use crate::clock::Utc;
-use crate::standing;
+use crate::ledger::{MAIL_BOUND, mail_nudge};
+use crate::standing::{LIAISON, MAYOR};
 use crate::state::{self, load, lock, save};
 use crate::supervisor_api::{Readiness, city_ready, skip_for_start};
 
@@ -42,13 +37,7 @@ type Env = HashMap<OsString, OsString>;
 const BUDGET: Duration = Duration::from_secs(210);
 /// A read of a standing session's inbox, the watchdog's bound for the same read.
 const INBOX_BOUND: Duration = Duration::from_secs(45);
-/// A send and its nudge took 27.8 s on Babbie's store on 2026-11-12.
-const MAIL_BOUND: Duration = Duration::from_secs(60);
 const LOCK_WAIT: Duration = Duration::from_secs(30);
-/// The names of the sessions the wake mails.
-pub(crate) const MAYOR: &str = "mayor";
-const LIAISON: &str = "liaison";
-
 /// Which order is running.
 pub enum Command {
     Closed,
@@ -158,16 +147,7 @@ fn take(city: &Path, file: &str, wait: Duration) -> Result<Option<(PathBuf, File
 }
 
 fn city_of(city: Option<PathBuf>, env: &Env) -> Result<PathBuf, Fault> {
-    let city = city
-        .filter(|path| !path.as_os_str().is_empty())
-        .or_else(|| {
-            env.get(OsStr::new("GC_CITY"))
-                .filter(|city| !city.is_empty())
-                .map(PathBuf::from)
-        })
-        .ok_or_else(|| Fault::Refused("set GC_CITY or pass --city".into()))?;
-    // The same path is passed to gc after changing into the city directory.
-    Ok(std::path::absolute(city).map_err(|error| format!("cannot resolve city path: {error}"))?)
+    city::named(city, env).ok_or_else(|| Fault::Refused("set GC_CITY or pass --city".into()))
 }
 
 impl Wake<'_> {
@@ -180,37 +160,6 @@ impl Wake<'_> {
         body: &str,
     ) -> Result<Value, String> {
         self.post(to, dedup, subject, body, true)
-    }
-
-    /// Mail `to` once under `dedup`, with gc's nudge where `notify`.
-    fn post(
-        &self,
-        to: &str,
-        dedup: &str,
-        subject: &str,
-        body: &str,
-        notify: bool,
-    ) -> Result<Value, String> {
-        let mut args = vec!["mail", "send", to];
-        if notify {
-            args.push("--notify");
-        }
-        args.extend([
-            "--from",
-            ORDER_MAIL_SENDER,
-            "--dedup",
-            dedup,
-            "-s",
-            subject,
-            "-m",
-            body,
-            "--json",
-        ]);
-        let sent = self.mail_gc(&args)?;
-        let sent: Value =
-            serde_json::from_str(&sent).map_err(|_| "gc mail send did not return JSON")?;
-        text(&sent, "id").ok_or("gc mail send returned no message ID")?;
-        Ok(sent)
     }
 
     /// Nudge the Mayor for a sent mail that gc did not nudge for, unless the
@@ -246,16 +195,6 @@ impl Wake<'_> {
             .flatten()
             .any(|message| text(message, "id") == Some(id)))
     }
-
-    /// A gc call that sends mail or a nudge, under its own longer bound.
-    fn mail_gc(&self, args: &[&str]) -> Result<String, String> {
-        self.gc_within(args, MAIL_BOUND)
-    }
-}
-
-/// The words of a nudge that follows a mail of the pack's.
-fn mail_nudge() -> String {
-    format!("You have mail from {ORDER_MAIL_SENDER}")
 }
 
 /// The seconds from the time at `name` to `now`, none where it is no time.
@@ -279,16 +218,6 @@ fn is_unread(row: &Value) -> bool {
     !row["labels"]
         .as_array()
         .is_some_and(|labels| labels.iter().any(|label| label == "read"))
-}
-
-/// The standing session a row is, by its alias or its template's last
-/// dot-separated element, whatever its state.
-pub(crate) fn standing_name(session: &Value) -> Option<&'static str> {
-    let text = |field: &str| session.get(field).and_then(Value::as_str);
-    standing::NAMES.into_iter().find(|name| {
-        text("alias") == Some(name)
-            || text("template").and_then(|template| template.rsplit('.').next()) == Some(name)
-    })
 }
 
 /// Whether `bead` is assigned to `session`, by the session's ID, its session

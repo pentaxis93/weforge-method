@@ -541,7 +541,7 @@ impl Run<'_> {
                 owners.extend(piece.alias.clone());
                 names.push(worktrees.join(format!("{HAND_PREFIX}{slug}")));
             }
-            Kind::Build => self.find_build(piece, &mut found, &mut names)?,
+            Kind::Build => self.find_build(piece, &mut found, &mut owners, &mut names)?,
             Kind::Feature => {
                 for child in self.list(None, &["--parent", &piece.name, "--status", UNCLOSED])? {
                     let id = text(&child, "id").unwrap_or_default();
@@ -628,6 +628,7 @@ impl Run<'_> {
         &self,
         piece: &Piece,
         found: &mut Found,
+        owners: &mut Vec<String>,
         names: &mut Vec<PathBuf>,
     ) -> Result<(), Stop> {
         let rig = piece.rig.as_deref();
@@ -661,6 +662,7 @@ impl Run<'_> {
             if meta(&task, "weforge.worktree.stacked_on").is_none() {
                 base = base.or_else(|| meta(&task, "weforge.worktree.base").map(String::from));
             }
+            owners.push(id.to_string());
             names.push(worktrees.join(id));
             let prefix = format!("refs/weforge/parked/{id}/");
             let refs = git(

@@ -15,6 +15,8 @@ pub(super) const HARNESS: Harness = Harness {
     title: "Claude",
     command: "claude",
     read,
+    provider_section: true,
+    effort_in_model: false,
 };
 
 const USAGE: &str = "https://api.anthropic.com/api/oauth/usage";

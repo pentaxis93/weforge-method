@@ -22,11 +22,20 @@ pub struct Harness {
     pub title: &'static str,
     /// Its own program.
     pub command: &'static str,
+    /// Whether the city's lines declare its provider: not Antigravity's,
+    /// which the city's own file declares.
+    pub provider_section: bool,
+    /// Whether a model's name carries its effort, so none is given beside it.
+    pub effort_in_model: bool,
     /// Ask its account what is left, at the moment of the call.
     pub read: fn(&Env) -> Result<Account, Failure>,
 }
 
 pub const ALL: [Harness; 3] = [claude::HARNESS, codex::HARNESS, antigravity::HARNESS];
+
+pub fn named(name: &str) -> Option<&'static Harness> {
+    ALL.iter().find(|harness| harness.name == name)
+}
 
 /// What an account says of itself.
 pub struct Account {

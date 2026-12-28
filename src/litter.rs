@@ -16,37 +16,36 @@ pub const LITTER: [&str; 5] = [".gc", ".claude", ".agents", ".codex", ".gemini"]
 /// The line that heads the names in a repository's ignore file.
 const MARKER: &str = "# weforge-close: a session's files";
 
-/// Name the litter in `repo`'s own ignore file, adding the marker and any name
-/// that is missing; the file, where it was written.
+/// Name the litter in `repo`'s own ignore file, under the marker; the file,
+/// where a name was missing.
 pub fn exclude(env: &Env, repo: &Path) -> Result<Option<PathBuf>, Stop> {
     let common = git(env, repo, &["rev-parse", "--git-common-dir"], &[])?;
     // Git answers relative to the repository; an absolute path stands.
     let file = repo.join(common.stdout.trim()).join("info/exclude");
     let current = fs::read_to_string(&file).unwrap_or_default();
     let has = |wanted: &str| current.lines().any(|line| line == wanted);
-    let missing: Vec<String> = LITTER
+    let missing: String = LITTER
         .iter()
         .map(|name| format!("/{name}/"))
         .filter(|entry| !has(entry))
+        .map(|entry| entry + "\n")
         .collect();
-    if has(MARKER) && missing.is_empty() {
+    if missing.is_empty() {
         return Ok(None);
     }
-    let mut block = String::new();
-    if !current.is_empty() && !current.ends_with('\n') {
-        block.push('\n');
-    }
-    for line in [MARKER]
-        .into_iter()
-        .filter(|marker| !has(marker))
-        .chain(missing.iter().map(String::as_str))
-    {
-        block.push_str(line);
-        block.push('\n');
-    }
+    let end = if current.is_empty() || current.ends_with('\n') {
+        ""
+    } else {
+        "\n"
+    };
+    let head = if has(MARKER) {
+        String::new()
+    } else {
+        format!("{MARKER}\n")
+    };
     let failed = |error: std::io::Error| Stop::Failed(format!("{}: {error}", file.display()));
     fs::create_dir_all(file.parent().unwrap_or(repo)).map_err(failed)?;
-    fs::write(&file, format!("{current}{block}")).map_err(failed)?;
+    fs::write(&file, format!("{current}{end}{head}{missing}")).map_err(failed)?;
     Ok(Some(file))
 }
 

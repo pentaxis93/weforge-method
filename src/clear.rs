@@ -1,19 +1,10 @@
-//! `weforge-clear`: a piece of work is cleared away as it ends.
-//!
-//! A piece is a hand's, a build or a feature. Whoever ends it says how it
-//! ended. The program finds the piece's session, folders and branches, refuses
-//! with every reason where clearing would lose work or stop someone, writes on
-//! the bead what it will do, and does it. Work leaves a branch only where it is
-//! seen to have landed or was given up in writing; what is left is named; the
-//! bead closes only when nothing is left.
+//! `weforge-clear`: whoever finishes a piece of work, a hand's, a build or a
+//! feature, clears it away, and no work is lost in doing so.
 //!
 //! The design is docs/superpowers/specs/2026-12-27-piece-end-clear-design.md.
-//!
-//! Exit 0 all clear, or handed on by a hand that ends itself; 1 something is
-//! left; 2 refused, with nothing changed.
 
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io::Write;
@@ -54,8 +45,6 @@ const WAIT: u64 = 1200;
 const POLL: &str = "WEFORGE_CLEAR_POLL";
 /// The process table, `/proc` unless a test names another.
 const PROC: &str = "WEFORGE_CLOSE_PROC";
-
-// The command and its words.
 
 /// How the piece ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -168,11 +157,13 @@ fn clear(args: &Args, env: &Env) -> Result<Vec<String>, Stop> {
     let piece = run.piece()?;
     let (found, mut record) = run.prepare(&piece)?;
     run.write(&piece, &record, found.merge.as_ref())?;
-    let left = run.carry_out(&piece, &found, &mut record);
-    run.settle(&piece, &found, &record, left)
+    let mut left = run.carry_out(&piece, &found, &mut record);
+    // Things are gone by now, so this is something left and no refusal.
+    if let Err(error) = run.settle(&piece, &found, &record, &left) {
+        left.push(format!("the bead {}: {error}", piece.name));
+    }
+    Ok(left)
 }
-
-// Finding the piece: the one place where the three kinds differ.
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Kind {
@@ -196,7 +187,6 @@ struct Piece {
 }
 
 impl Piece {
-    /// The bead, unless it is closed.
     fn open_bead(&self) -> Option<&Value> {
         self.bead.as_ref().filter(|bead| bead["status"] != "closed")
     }
@@ -263,7 +253,6 @@ impl<'a> Run<'a> {
         Ok(run)
     }
 
-    /// The caller's alias, where a session calls.
     fn caller(&self) -> Option<&'a str> {
         self.env.get(OsStr::new("GC_ALIAS"))?.to_str()
     }
@@ -303,7 +292,6 @@ impl<'a> Run<'a> {
         }
     }
 
-    /// A write to the store of `rig`.
     fn bd(&self, rig: Option<&str>, rest: &[&str]) -> Result<(), Stop> {
         let mut args = vec!["bd"];
         args.extend(rig.iter().flat_map(|rig| ["--rig", rig]));
@@ -321,7 +309,6 @@ impl<'a> Run<'a> {
         }
     }
 
-    /// The open sessions.
     fn sessions(&self) -> Result<Vec<Value>, Stop> {
         let listing = self
             .gc(None)
@@ -391,7 +378,9 @@ impl<'a> Run<'a> {
                 .map(String::from),
             _ => None,
         };
-        let Some(slug) = slug.filter(|slug| !slug.is_empty() && !slug.contains('/')) else {
+        let plain =
+            |slug: &String| !slug.is_empty() && !slug.starts_with('.') && !slug.contains('/');
+        let Some(slug) = slug.filter(plain) else {
             return refuse(format!("{name} names no hand and no slug"));
         };
         // The repository of the hand's rig, which may not be the bead's store.
@@ -427,8 +416,6 @@ impl<'a> Run<'a> {
     }
 }
 
-// Finding its folders and branches: by name, by git's lock, and inside them.
-
 #[derive(Clone, Serialize, Deserialize)]
 struct Folder {
     repo: PathBuf,
@@ -460,6 +447,19 @@ struct Record {
     branches: Vec<Branch>,
     /// The commits a given-up word covers.
     given: Vec<String>,
+    proposal: Option<String>,
+}
+
+impl Folder {
+    /// A build's files, which are no worktree.
+    fn files(repo: &Path, path: PathBuf) -> Folder {
+        Folder {
+            repo: real(repo),
+            path,
+            head: None,
+            branch: None,
+        }
+    }
 }
 
 /// A build's delivery: its tasks land through it.
@@ -535,13 +535,16 @@ impl Run<'_> {
         // have by name.
         let mut owners = vec![piece.name.clone()];
         let mut names: Vec<PathBuf> = Vec::new();
+        let mut proposal = None;
         let worktrees = self.worktrees(&piece.repo);
         match piece.kind {
             Kind::Hand => {
                 owners.extend(piece.alias.clone());
                 names.push(worktrees.join(format!("{HAND_PREFIX}{slug}")));
             }
-            Kind::Build => self.find_build(piece, &mut found, &mut owners, &mut names)?,
+            Kind::Build => {
+                proposal = self.find_build(piece, &mut found, &mut owners, &mut names)?;
+            }
             Kind::Feature => {
                 for child in self.list(None, &["--parent", &piece.name, "--status", UNCLOSED])? {
                     let id = text(&child, "id").unwrap_or_default();
@@ -567,17 +570,23 @@ impl Run<'_> {
                     let worktrees = self.worktrees(path);
                     names.push(worktrees.join(format!("{HAND_PREFIX}{slug}")));
                     let build = format!("weforge-build.{slug}.");
-                    names.extend(entries(&worktrees).filter(|dir| {
+                    let part = |dir: &PathBuf| {
                         let name = dir.file_name().and_then(|name| name.to_str());
-                        name.is_some_and(|name| name.starts_with(&build))
-                    }));
+                        let part = name.and_then(|name| name.strip_prefix(&build));
+                        part.is_some_and(|part| part.parse::<u32>().is_ok())
+                    };
+                    let files = entries(&worktrees).filter(part);
+                    found
+                        .folders
+                        .extend(files.map(|dir| Folder::files(path, dir)));
                 }
             }
         }
 
+        let repos = self.repositories();
         let mut listed: Vec<(PathBuf, ListedWorktree)> = Vec::new();
-        for repo in self.repositories() {
-            let worktrees = list_worktrees(self.env, &repo)?;
+        for repo in &repos {
+            let worktrees = list_worktrees(self.env, repo)?;
             listed.extend(worktrees.into_iter().skip(1).map(|w| (repo.clone(), w)));
         }
         let mine = |worktree: &ListedWorktree| match &worktree.locked {
@@ -602,35 +611,23 @@ impl Run<'_> {
                 });
             }
         }
-        // A build's files are no worktree.
-        for path in &names {
-            let file = path.file_name().and_then(|name| name.to_str());
-            let build = file.is_some_and(|name| name.starts_with("weforge-build."));
-            if build && path.is_dir() && !found.folders.iter().any(|f| f.path == *path) {
-                found.folders.push(Folder {
-                    repo: piece.repo.clone(),
-                    path: path.clone(),
-                    head: None,
-                    branch: None,
-                });
-            }
-        }
         // An inner folder goes before the one around it.
         found
             .folders
             .sort_by_key(|folder| std::cmp::Reverse(folder.path.components().count()));
-        self.find_branches(piece, &mut found)?;
+        self.find_branches(piece, &repos, proposal, &mut found)?;
         Ok(found)
     }
 
-    /// A build's tasks, convoys, deliveries and open steps.
+    /// A build's tasks, files, convoys, deliveries and open steps; the answer
+    /// is the proposal its publish recorded.
     fn find_build(
         &self,
         piece: &Piece,
         found: &mut Found,
         owners: &mut Vec<String>,
         names: &mut Vec<PathBuf>,
-    ) -> Result<(), Stop> {
+    ) -> Result<Option<String>, Stop> {
         let rig = piece.rig.as_deref();
         let worktrees = self.worktrees(&piece.repo);
         let part = format!("weforge.publish.part={}", piece.name);
@@ -648,7 +645,6 @@ impl Run<'_> {
         found.convoys.sort();
         found.convoys.dedup();
 
-        let mut base = None;
         for task in self.list(rig, &["--all", "--parent", &piece.name])? {
             let Some(id) = text(&task, "id") else {
                 continue;
@@ -658,9 +654,6 @@ impl Run<'_> {
             }
             if task["status"] != "closed" {
                 found.tasks.push(id.to_string());
-            }
-            if meta(&task, "weforge.worktree.stacked_on").is_none() {
-                base = base.or_else(|| meta(&task, "weforge.worktree.base").map(String::from));
             }
             owners.push(id.to_string());
             names.push(worktrees.join(id));
@@ -683,23 +676,14 @@ impl Run<'_> {
             let input = format!("gc.input_convoy_id={convoy}");
             roots.extend(self.list(rig, &["--all", "--metadata-field", &input])?);
         }
-        if let (Some(n), slug) = (
-            piece
-                .bead
-                .as_ref()
-                .and_then(|bead| text_or_number(&bead["metadata"]["weforge.plan.part"])),
-            &piece.slug,
-        ) {
-            names.push(worktrees.join(format!("weforge-build.{slug}.{n}")));
+        let part = piece.bead.as_ref();
+        if let Some(n) = part.and_then(|b| text_or_number(&b["metadata"]["weforge.plan.part"])) {
+            let files = worktrees.join(format!("weforge-build.{}.{n}", piece.slug));
+            if files.is_dir() {
+                found.folders.push(Folder::files(&piece.repo, files));
+            }
         }
         for root in roots.iter().chain(&helpers) {
-            let artifacts = meta(root, "gc.var.artifact_root")
-                .or_else(|| meta(root, "weforge.publish.artifact_root"));
-            names.extend(
-                artifacts
-                    .map(|dir| real(Path::new(dir)))
-                    .filter(|dir| dir.parent() == Some(&worktrees)),
-            );
             if meta(root, "gc.kind") != Some("workflow") {
                 continue;
             }
@@ -719,71 +703,82 @@ impl Run<'_> {
             if let (Some(source), Some(tested), Some(base)) = (
                 meta(helper, "weforge.publish.source_head"),
                 meta(helper, "weforge.publish.tested_commit"),
-                &base,
+                meta(helper, "weforge.publish.base"),
             ) {
                 found.deliveries.push(Delivery {
                     source: source.into(),
                     tested: tested.into(),
-                    base: base.clone(),
+                    base: base.into(),
                 });
             }
         }
-        let proposal = self.args.proposal.clone().or_else(|| {
-            helpers
-                .iter()
-                .find_map(|h| text_or_number(&h["metadata"]["weforge.forge.propose.id"]))
-        });
-        found.proposal = proposal.map(|id| (piece.repo.clone(), id, Value::Null));
-        Ok(())
+        let mut proposals = helpers.iter();
+        Ok(proposals.find_map(|h| text_or_number(&h["metadata"]["weforge.forge.propose.id"])))
     }
 
-    /// The branches the folders are on, the slug's, the proposal's and the
-    /// record's, each as it stands here and on its forge.
-    fn find_branches(&self, piece: &Piece, found: &mut Found) -> Result<(), Stop> {
-        if found.proposal.is_none() {
-            let held = found
-                .folders
-                .iter()
-                .find(|f| f.branch.as_deref() == Some(&piece.slug));
+    /// The proposal, and the branches the folders are on, the slug's, the
+    /// proposal's and the record's, each as it stands here and on its forge.
+    fn find_branches(
+        &self,
+        piece: &Piece,
+        repos: &[PathBuf],
+        proposal: Option<String>,
+        found: &mut Found,
+    ) -> Result<(), Stop> {
+        let asked = self.args.proposal.clone().or(proposal);
+        let recorded = piece.record.as_ref().and_then(|r| r.proposal.clone());
+        if let Some(id) = asked.clone().or(recorded) {
+            let mut folders = found.folders.iter();
+            let held = folders.find(|f| f.branch.as_deref() == Some(&piece.slug));
             let repo = held.map_or(&piece.repo, |folder| &folder.repo).clone();
-            found.proposal = self.args.proposal.clone().map(|id| (repo, id, Value::Null));
+            match forge(self.env, &repo, &["state", &id, "--fetch"]) {
+                Ok(state) => {
+                    found.merge = merged::merged(&state);
+                    found.proposal = Some((repo, id, state));
+                }
+                // One that only the record names may have been withdrawn.
+                Err(error) if asked.is_none() => self.say(&format!("proposal {id}: {error}")),
+                Err(error) => return Err(error),
+            }
         }
-        if let Some((repo, id, state)) = &mut found.proposal {
-            *state = forge(self.env, repo, &["state", id, "--fetch"])?;
-            found.merge = merged::merged(state);
-        }
-        let mut wanted: Vec<(PathBuf, String)> = Vec::new();
+        // Each branch with its commit here; one that is only perhaps the
+        // piece's is wanted where the repository has it.
+        let mut wanted: BTreeMap<(PathBuf, String), Option<String>> = BTreeMap::new();
+        let mut want = |repo: &Path, name: &str, sure: bool| -> Result<(), Stop> {
+            let local = commit_at(self.env, repo, &format!("refs/heads/{name}"))?;
+            if sure || local.is_some() {
+                wanted.insert((repo.into(), name.into()), local);
+            }
+            Ok(())
+        };
         for folder in &found.folders {
             if let Some(branch) = &folder.branch {
-                wanted.push((folder.repo.clone(), branch.clone()));
+                want(&folder.repo, branch, true)?;
             }
         }
         if piece.kind != Kind::Build {
-            for repo in self.repositories() {
-                let here = found.folders.iter().any(|f| f.repo == repo);
-                let own = piece.kind == Kind::Hand && repo == piece.repo;
-                let local = commit_at(self.env, &repo, &format!("refs/heads/{}", piece.slug))?;
-                if here || own || local.is_some() || found.repos.contains(&repo) {
-                    wanted.push((repo, piece.slug.clone()));
-                }
+            for repo in repos {
+                let here = found.folders.iter().any(|f| f.repo == *repo);
+                let own = piece.kind == Kind::Hand && *repo == piece.repo;
+                want(repo, &piece.slug, here || own || found.repos.contains(repo))?;
             }
         }
-        if let Some((repo, _, state)) = &found.proposal {
-            wanted.extend(text(state, "branch").map(|b| (repo.clone(), b.into())));
+        if let Some((repo, _, state)) = &found.proposal
+            && let Some(branch) = text(state, "branch")
+        {
+            want(repo, branch, true)?;
         }
-        let recorded = piece.record.iter().flat_map(|record| &record.branches);
-        wanted.extend(recorded.map(|b| (b.repo.clone(), b.name.clone())));
-        wanted.sort();
-        wanted.dedup();
+        for branch in piece.record.iter().flat_map(|record| &record.branches) {
+            want(&branch.repo, &branch.name, true)?;
+        }
         let mut forges: HashMap<PathBuf, Vec<(String, String)>> = HashMap::new();
-        for (repo, name) in wanted {
+        for ((repo, name), local) in wanted {
             if self.head(&repo)?.0 == name {
                 continue;
             }
             if !forges.contains_key(&repo) {
                 forges.insert(repo.clone(), forge_branches(self.env, &repo)?);
             }
-            let local = commit_at(self.env, &repo, &format!("refs/heads/{name}"))?;
             let held = forges[&repo].iter().find(|(held, _)| *held == name);
             let forge = held.map(|(_, head)| head.clone());
             if local.is_some() || forge.is_some() {
@@ -798,9 +793,6 @@ impl Run<'_> {
         Ok(())
     }
 }
-
-// Landed: the default branch holds it, the proposal merged with it, or its
-// commits are there under other numbers.
 
 impl Run<'_> {
     fn head(&self, repo: &Path) -> Result<(String, String), Stop> {
@@ -856,10 +848,13 @@ impl Run<'_> {
         };
         let count = read(&["rev-list", "--count", &mine])?;
         let own = changes(&mine)?;
-        let there: HashSet<String> = changes(&format!("{commit}..{main}"))?.into_iter().collect();
-        Ok(!own.is_empty()
-            && count.trim() == own.len().to_string()
-            && own.iter().all(|change| there.contains(change)))
+        let mut there = changes(&format!("{commit}..{main}"))?;
+        // Each change there answers for one commit.
+        let mut taken = |change| {
+            let at = there.iter().position(|other| other == change);
+            at.map(|at| there.swap_remove(at)).is_some()
+        };
+        Ok(!own.is_empty() && count.trim() == own.len().to_string() && own.iter().all(&mut taken))
     }
 
     /// Landed by itself, or through a delivery that landed: its source holds
@@ -882,8 +877,6 @@ impl Run<'_> {
         Ok(false)
     }
 }
-
-// The looks: every reason that would lose work or stop someone.
 
 /// The first path of `paths` that is `dir` or lies below it.
 fn inside<'p>(paths: &'p [PathBuf], dir: &Path) -> Option<&'p PathBuf> {
@@ -986,6 +979,7 @@ impl Run<'_> {
                 .filter(|path| path.is_absolute())
                 .collect();
             uses.extend(fs::read_link(process.join("cwd")));
+            uses.extend(entries(&process.join("fd")).filter_map(|fd| fs::read_link(fd).ok()));
             if let Some(dir) = dirs.iter().find(|dir| inside(&uses, dir).is_some()) {
                 return Ok(Some(format!("process {pid} works in {}", dir.display())));
             }
@@ -1004,6 +998,14 @@ impl Run<'_> {
             if read(&["remote"])?.is_empty() {
                 continue;
             }
+            // What a remote had at the last fetch is not what it has.
+            if read(&["fetch", "--quiet", "--all", "--prune"]).is_err() {
+                unsaved.push(format!(
+                    "{} has a remote that gives no answer",
+                    dir.display()
+                ));
+                continue;
+            }
             let only = "log --all --format=%H -1 --not --remotes";
             let only: Vec<&str> = only.split(' ').collect();
             if !read(&["status", "--porcelain"])?.is_empty() {
@@ -1019,8 +1021,10 @@ impl Run<'_> {
     }
 
     fn scratch_of(&self, piece: &Piece) -> Option<PathBuf> {
-        let dir = self.scratch.as_ref()?.join(&piece.slug);
-        (piece.kind != Kind::Build && dir.is_dir()).then(|| real(&dir))
+        let dir = real(self.scratch.as_ref()?).join(&piece.slug);
+        // A link there would name what is not the piece's.
+        let folder = fs::symlink_metadata(&dir).is_ok_and(|meta| meta.is_dir());
+        (piece.kind != Kind::Build && folder).then_some(dir)
     }
 
     /// Find the piece's things, settle what the record will say, and refuse
@@ -1102,8 +1106,6 @@ impl Run<'_> {
         }
     }
 
-    // The record, so that a clearing that was cut off can be finished.
-
     fn record(&self, piece: &Piece, found: &Found) -> Result<Record, Stop> {
         let earlier = piece.record.clone();
         let said = self.args.ending.clone();
@@ -1131,9 +1133,13 @@ impl Run<'_> {
             folders: Vec::new(),
             branches: Vec::new(),
             given: Vec::new(),
+            proposal: None,
         });
         record.folders = found.folders.clone();
         record.branches = found.branches.clone();
+        if let Some((_, id, _)) = &found.proposal {
+            record.proposal = Some(id.clone());
+        }
         // A word said now covers what stands now; an earlier one only what it
         // covered then.
         if let Some((word, why)) = said {
@@ -1145,7 +1151,12 @@ impl Run<'_> {
                 let branches = found.branches.iter();
                 let branches = branches.flat_map(|b| [b.local.clone(), b.forge.clone()]);
                 let parked = found.parked.iter().map(|parked| parked.2.clone());
-                record.given = folders.chain(branches.flatten()).chain(parked).collect();
+                let proposed = found.proposal.iter().filter_map(|p| text(&p.2, "head"));
+                record.given = folders
+                    .chain(branches.flatten())
+                    .chain(parked)
+                    .chain(proposed.map(String::from))
+                    .collect();
             }
         }
         Ok(record)
@@ -1173,8 +1184,6 @@ impl Run<'_> {
         self.bd(piece.rig.as_deref(), &rest)
     }
 }
-
-// The session, and the wait for what Gas City does after it closes.
 
 impl Run<'_> {
     fn close_session(&self, piece: &Piece, record: &mut Record, id: &str) -> Result<(), Stop> {
@@ -1237,15 +1246,15 @@ impl Run<'_> {
     }
 
     /// Wait until Gas City has let go of the closed session, closing one that
-    /// came back; false where it has not within the time.
-    fn wait(&self, piece: &Piece, record: &mut Record) -> Result<bool, Stop> {
+    /// came back.
+    fn wait(&self, piece: &Piece, record: &mut Record) -> Result<(), Stop> {
         let Some(alias) = &piece.alias else {
-            return Ok(true);
+            return Ok(());
         };
         let now = self.now()?;
         let closed = *record.closed.get_or_insert(now);
         if now.saturating_sub(closed) > WAIT {
-            return Ok(true);
+            return Ok(());
         }
         let poll = self
             .env
@@ -1262,14 +1271,12 @@ impl Run<'_> {
             let back = back.iter().find(|s| text(s, "alias") == Some(alias));
             match back.and_then(|session| text(session, "id")) {
                 Some(id) => self.close_session(piece, record, id)?,
-                None => return Ok(true),
+                None => return Ok(()),
             }
         }
-        Ok(false)
+        Err(Stop::Failed("Gas City had not let go of it".into()))
     }
 }
-
-// The forge, the folders, the branches, the scratch and the convoy.
 
 /// What is left, and whether a step has failed, which stops the rest.
 #[derive(Default)]
@@ -1279,7 +1286,6 @@ struct Left {
 }
 
 impl Left {
-    /// One step: it does its work or says why the thing stays.
     fn step(&mut self, what: String, act: impl FnOnce() -> Result<Option<String>, Stop>) {
         let why = match act {
             _ if self.stopped => "not reached".into(),
@@ -1304,13 +1310,11 @@ impl Run<'_> {
     /// Do each step in order; what is left, with why.
     fn carry_out(&self, piece: &Piece, found: &Found, record: &mut Record) -> Vec<String> {
         let mut left = Left::default();
-        // Folders stay where Gas City may still write into them.
-        let mut settled = true;
         left.step("the session".into(), || {
             if let Some(id) = piece.session.as_ref().and_then(|s| text(s, "id")) {
                 self.close_session(piece, record, id)?;
             }
-            settled = self.wait(piece, record)?;
+            self.wait(piece, record)?;
             Ok(None)
         });
         let record = &*record;
@@ -1318,9 +1322,7 @@ impl Run<'_> {
             && let Some((repo, id, state)) = &found.proposal
             && state["status"] == "open"
         {
-            left.step(format!("proposal {id}"), || {
-                self.withdraw(repo, id, &state["head"])
-            });
+            left.step(format!("proposal {id}"), || self.withdraw(record, repo, id));
         }
         for branch in &found.branches {
             let what = format!(
@@ -1332,10 +1334,7 @@ impl Run<'_> {
         }
         for folder in &found.folders {
             let what = format!("folder {}", folder.path.display());
-            left.step(what, || match settled {
-                true => self.remove_folder(folder),
-                false => Ok(Some("Gas City had not let go of it".into())),
-            });
+            left.step(what, || self.remove_folder(folder));
         }
         for branch in &found.branches {
             let what = format!("branch {} of {}", branch.name, branch.repo.display());
@@ -1359,6 +1358,9 @@ impl Run<'_> {
             left.step("the publish evidence".into(), || {
                 let dir = state::evidence_root(&self.city).join(&piece.slug);
                 if dir.exists() {
+                    if let Some(who) = self.in_use(&[&dir], None)? {
+                        return Err(Stop::Failed(who));
+                    }
                     fs::remove_dir_all(&dir).map_err(failed)?;
                     self.say(&format!("removed: {}", dir.display()));
                 }
@@ -1400,8 +1402,9 @@ impl Run<'_> {
         Ok(record.given.iter().any(|given| given == commit) || self.landed(found, repo, commit)?)
     }
 
-    fn withdraw(&self, repo: &Path, id: &str, head: &Value) -> Result<Option<String>, Stop> {
-        if forge(self.env, repo, &["state", id])?["head"] != *head {
+    fn withdraw(&self, record: &Record, repo: &Path, id: &str) -> Result<Option<String>, Stop> {
+        let state = forge(self.env, repo, &["state", id])?;
+        if !text(&state, "head").is_some_and(|head| record.given.iter().any(|g| g == head)) {
             return Ok(Some("its head has moved".into()));
         }
         forge(self.env, repo, &["delete", id])?;
@@ -1456,8 +1459,7 @@ impl Run<'_> {
             }
             let remove = argv!["worktree", "remove", "--force", "--force", path];
             git(self.env, &folder.repo, &remove, &[])?;
-        }
-        if path.exists() {
+        } else if path.exists() {
             fs::remove_dir_all(path).map_err(failed)?;
         }
         self.say(&format!("removed: folder {}", path.display()));
@@ -1492,11 +1494,6 @@ impl Run<'_> {
         }
         let name = format!("refs/heads/{}", b.name);
         git(self.env, &b.repo, &["update-ref", "-d", &name, at], &[])?;
-        let tracking = format!("refs/remotes/*/{}", b.name);
-        let refs = ["for-each-ref", "--format=%(refname)", &tracking];
-        for tracked in git(self.env, &b.repo, &refs, &[])?.stdout.lines() {
-            git(self.env, &b.repo, &["update-ref", "-d", tracked], &[])?;
-        }
         self.say(&format!("removed: branch {} at {at}", b.name));
         Ok(None)
     }
@@ -1547,20 +1544,18 @@ impl Run<'_> {
         Ok(None)
     }
 
-    // The bead: closed, or the Mayor's with what is left named on it.
-
     fn settle(
         &self,
         piece: &Piece,
         found: &Found,
         record: &Record,
-        left: Vec<String>,
-    ) -> Result<Vec<String>, Stop> {
-        for thing in &left {
+        left: &[String],
+    ) -> Result<(), Stop> {
+        for thing in left {
             self.say(&format!("left: {thing}"));
         }
         if piece.bead.is_none() {
-            return Ok(left);
+            return Ok(());
         }
         let rig = piece.rig.as_deref();
         let mut comment = format!(
@@ -1573,15 +1568,12 @@ impl Run<'_> {
             let repo = b.repo.display();
             comment += &format!("\nbranch {} of {repo} stood at {at}", b.name);
         }
-        for given in &record.given {
-            comment += &format!("\ngiven up: {given}");
-        }
-        for thing in &left {
+        for thing in left {
             comment += &format!("\nleft: {thing}");
         }
         self.bd(rig, &["comments", "add", &piece.name, &comment])?;
         if piece.open_bead().is_none() {
-            return Ok(left);
+            return Ok(());
         }
         if left.is_empty() && record.word != Some(Word::SetDown) {
             let mut reason = record.why.clone();
@@ -1602,10 +1594,10 @@ impl Run<'_> {
             self.bd(rig, &rest)?;
             self.say(&format!("handed to the Mayor: {}", piece.name));
         }
-        Ok(left)
+        Ok(())
     }
 
-    // The unit: the program outlives the session it closes.
+    // The unit outlives the session the program closes.
 
     fn detach(&self, piece: &Piece) -> Result<(), Stop> {
         let program = std::env::current_exe().map_err(|e| Stop::Failed(e.to_string()))?;

@@ -137,16 +137,17 @@ its commit in the same item.
 A part's merge is what allows its successor to proceed. Publish closes a merged
 part's convoy and the part. A part with a task still open is left open: whoever
 merged it records the merge on the part as `weforge.close.merged_commit`, as a
-build's close does, which meets what waits for that merge. Whoever closes the
+build's clear does, which meets what waits for that merge. Whoever closes the
 last task of a part left open, its merge recorded on it as
-`weforge.close.merged_commit`, closes the part with `Merged as <commit>`. A
+`weforge.close.merged_commit`, clears the part with
+`gc weforge-method clear <part> --done "Merged as <commit>"`. A
 part a hand worked is closed with that same reason once its branch merges,
 since that is how a later part's wait for its merge is met. A delivery's part
 names what it delivers in its order. When every part listed in the feature's
 brief is closed, check its completion condition against the recorded merges. If
 that evidence satisfies it, close the epic in the city's scope with that
 evidence in its reason, have a session delete the feature's spec and plan as the
-loop's skill says, run the sweep below again once that has merged, and recommend
+loop's skill says, and recommend
 the next feature in the briefing. Otherwise keep it open and brief what remains.
 
 At an epic's close, close each issue its beads carry as an external reference,
@@ -569,8 +570,9 @@ gives it one. If the hand is lost, close or return the batch's bead.
   yours: the briefing names the feature, the part and the proposal that wait, and
   when the operator has merged the tested head, resume `open-pr` in place; after
   a rebase or a squash, stop the build with `gc weforge-method stop <build
-  root>` and close the part by hand with `Merged as <commit> (by the operator)`,
-  a form that meets a later part's wait for its merge.
+  root>`, record the commit on the part as `weforge.close.merged_commit`, which
+  meets a later part's wait, and clear it with `gc weforge-method clear <part>
+  --done "Merged as <commit> (by the operator)" --proposal <id>`.
   A park whose reason is `elegance-gate` is explained in a comment on its step.
   Work sent back to its design stops the build. A disputed cut you decide in a
   comment there, and then resume the step in place.

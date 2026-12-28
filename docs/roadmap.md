@@ -18,8 +18,8 @@ merge and delivery.
   programs' contracts and skills' names.
 - **The workspace configuration:** deciding whether the pack should use the
   `worktrees` setting in `~/.config/weforge/workspace.toml`. The pack accepts
-  that setting but leaves it unused. The close's sweep and the wake's doctor
-  run both read `scratch` when the file supplies it
+  that setting but leaves it unused. The hand command, `weforge-clear` and the
+  wake's doctor run read `scratch` when the file supplies it
   ([ADR 0039](adr/0039-a-closed-change-s-scratch-is-removed-and-a-filling-share-is-told.md)).
 - **The remote work app:** the operator's phone and watch app, through which they
   see the city's state at a glance and act. It replaces the channel's carrier,

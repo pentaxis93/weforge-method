@@ -17,11 +17,12 @@ gc weforge-method clear [<bead or alias>] --given-up "<why>"
   where it holds none.
 - `--done`, the work is finished. `--set-down`, it stops here unfinished, and
   the bead stays open. `--given-up`, it will never land: the written decision,
-  which covers each commit the piece's folders, branches and parked attempts
-  stand at as it is given. A bead that is closed, or carries the record of an
+  which covers each commit the piece's folders, branches, parked attempts and
+  open proposal stand at as it is given. A bead that is closed, or carries the record of an
   earlier clear, needs none of the three.
 - `--proposal <id>` names the proposal the work went through, where the merge
-  changed the commits so far that nothing else proves them.
+  changed the commits so far that nothing else proves them. A clear that is run
+  again remembers it.
 - `--session <id>` names the session that is to end, where the caller is not it.
 - `--city <path>` names the city when `GC_CITY` does not.
 
@@ -54,42 +55,32 @@ change of a tracked `.claude/settings.json` alone, which is where Gas City
 writes its hooks, is logged and passed over. Files the repository's own rules
 ignore, and a session's own directories, go with their folder.
 
-## What it does, in order
+## What it does
 
 A hand that ends its own session is carried on by a systemd user unit,
 `weforge-clear-<bead or alias>`, and the command returns when that has started.
-The unit mails the Mayor where something is left, where a step failed and where
-it was cut off.
+The unit mails the Mayor where something is left, a step failed or it was cut
+off.
 
 The command holds the lock that also guards a hand's start. It writes
 `weforge.clear` on the bead and, where the work merged,
-`weforge.close.merged_commit`; in the same write it hands the bead to the Mayor,
-still in progress, without its routes (`gc.routed_to`, `gc.run_target`) and the
-claim's work metadata (`gc.work_branch`, `gc.work_dir`, `gc.session_id`,
-`gc.session_name`, `gc.claimed_at`, `gc.continuation_group`,
-`gc.session_affinity`). Then:
-
-1. closes the session and waits until Gas City has let go of it, at most twenty
-   minutes;
-2. on the forge, withdraws a given-up piece's open proposal, deletes a branch
-   that landed or was given up, and pushes any other;
-3. removes the folders, looking at each once more;
-4. removes the local branches and a build's parked attempts that landed or were
-   given up;
-5. removes the scratch, unless another alias or an unclosed bead carries the
-   slug;
-6. closes a build's tasks, where given up, and its convoy;
-7. removes the record of the hand's kind, comments on the bead what was done,
-   and closes the bead where nothing is left.
+`weforge.close.merged_commit`, and in the same write hands the bead to the
+Mayor, still in progress, without its routes (`gc.routed_to`, `gc.run_target`)
+and the claim's work metadata (`gc.work_branch`, `gc.work_dir`,
+`gc.session_id`, `gc.session_name`, `gc.claimed_at`, `gc.continuation_group`,
+`gc.session_affinity`). Then it closes the session and waits for Gas City to let
+go of it, at most twenty minutes; settles the forge; removes the folders, the
+branches and the scratch; and closes the bead where nothing is left.
 
 It stops at the first thing that fails and names what it did not reach. Running
 it again with the bead goes on from there.
 
-A commit has landed when the default branch holds it, when the named proposal
-merged with a head that holds it, or when each of its commits is on the default
-branch under another number: the same change to the byte, by the same author at
-the same second, with no merge among them. A build's tasks land through its
-delivery.
+## Landed
+
+The default branch holds the commit, or the named proposal merged with a head
+that holds it, or each of its commits is on the default branch under another
+number: the same change to the byte, by the same author at the same second, with
+no merge among them. A build's tasks land through its delivery.
 
 ## Exit status
 

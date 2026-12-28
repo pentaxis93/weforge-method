@@ -106,7 +106,9 @@ current file.
    The old worktree is never renamed or kept, since the items' worktrees hold
    the work and stay the source a rebuild starts from. Record the last item's HEAD as
    `weforge.publish.source_head` and the first item's base as
-   `weforge.publish.base`.
+   `weforge.publish.base`, and in the same write unset
+   `weforge.publish.tested_commit`, which belonged to the delivery this one
+   replaces.
    Only when the forge's default branch is no longer the first item's base,
    rebase inside the delivery worktree onto the returned `head`:
    `git rebase --onto <new head> <first base>`, and record the new head as

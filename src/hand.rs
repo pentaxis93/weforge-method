@@ -692,25 +692,15 @@ pub fn ensure_worktree(
     env: &Env,
 ) -> Result<(bool, bool), Stop> {
     let repo = &target.repo;
-    let listing = call(
-        env,
-        repo,
-        "git",
-        &argv!["-C", repo, "worktree", "list", "--porcelain"],
-        &[],
-    )?;
+    let worktrees = list_worktrees(env, repo)?;
     let present = fs::symlink_metadata(worktree).is_ok();
-    let listed = listing
-        .stdout
-        .lines()
-        .filter_map(|line| line.strip_prefix("worktree "))
-        .any(|path| same_path(Path::new(path), worktree));
+    let listed = worktrees
+        .iter()
+        .find(|held| same_path(&held.path, worktree));
     // Git's lock says whose a folder is, so that a clear finds it.
     let owner = format!("piece {}", target.alias);
-    if present && listed {
-        let held = list_worktrees(env, repo)?;
-        let held = held.iter().find(|held| same_path(&held.path, worktree));
-        if held.is_some_and(|held| held.locked.is_none()) {
+    if present && let Some(held) = listed {
+        if held.locked.is_none() {
             git(
                 env,
                 repo,

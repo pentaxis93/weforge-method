@@ -727,7 +727,8 @@ Programs that need the city's rigs read them from `city.toml`,
 `.beads/metadata.json` ([`rigs`](../src/rigs.rs)) and ask `gc rig list --json`
 only for a city whose files do not give them all, such as one with a `[storage]`
 binding or a rig whose store prefix the files give two ways.
-The capacity card, the wake sweep and the close programs read a store with `bd`
+The capacity card, the wake sweep and the close and clear programs read a store
+with `bd`
 itself, run in the store's directory, where the files name it; `gc bd` checks
 every cached pack checkout with git before it runs `bd`, which costs seconds a
 call on a loaded machine.

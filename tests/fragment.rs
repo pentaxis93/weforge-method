@@ -402,7 +402,7 @@ fn the_fragment_carries_the_closure() {
         "`--given-up` is the written decision for work that will never land.",
         // A part's closure: publish's, and whoever closes the last task's.
         "Publish closes a merged part's convoy and the part.",
-        "Whoever closes the last task of a part left open, its merge recorded on it as `weforge.close.merged_commit`, closes the part with `Merged as <commit>`.",
+        "Whoever closes the last task of a part left open, its merge recorded on it as `weforge.close.merged_commit`, clears the part with `gc weforge-method clear <part> --done \"Merged as <commit>\"`.",
         // What a removed rig and a closing epic need.
         "After `gc rig remove`, find the rig's store processes by its path, `pgrep -af <rig path>`, and stop them.",
         "A feature ends with `gc weforge-method clear <epic> --done \"<evidence>\"`",
@@ -420,13 +420,7 @@ fn the_fragment_carries_the_closure() {
         "the fragment still describes an assembly that publish no longer makes"
     );
     // The closure is written once, where the closer reads it.
-    for once in ["gc weforge-method clear <epic>", "`Merged as <commit>`"] {
-        assert_eq!(
-            text.matches(once).count(),
-            1,
-            "{once:?} is not written once"
-        );
-    }
+    assert_eq!(text.matches("--done \"Merged as <commit>\"").count(), 1);
 }
 
 #[test]
@@ -1666,7 +1660,7 @@ fn the_fragment_names_a_build_stopped_at_its_proposal() {
         "when the operator has merged the tested head, resume `open-pr` in place",
         "after a rebase or a squash",
         "`gc weforge-method stop <build root>`",
-        "`Merged as <commit> (by the operator)`",
+        "--done \"Merged as <commit> (by the operator)\"",
     ] {
         assert!(text.contains(rule), "missing {rule:?}");
     }

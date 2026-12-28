@@ -366,7 +366,28 @@ fn a_given_up_word_names_who_gave_it_through_the_unit_and_covers_what_stood() {
         comment.contains(&format!("GivenUp) by {ALIAS}: not wanted")),
         "{comment}"
     );
-    assert!(comment.contains(&format!("given up: {head}")), "{comment}");
+    let record = &city.found("beads", "wm-1")["metadata"]["weforge.clear"];
+    assert!(record.as_str().unwrap().contains(&head), "{record}");
+}
+
+#[test]
+fn a_resumed_given_up_word_leaves_a_proposal_that_has_moved_on() {
+    let city = City::new();
+    city.hand();
+    let proposal = |head: &str| {
+        let state = json!({"status": "open", "head": head, "branch": "s"});
+        city.put("proposal-7.json", &state.to_string());
+    };
+    proposal("1111");
+    city.put("on-close", "rm \"$D/on-close\"; kill -9 $PPID");
+    city.own(&["--given-up", "not wanted", "--proposal", "7"]);
+    proposal("2222");
+
+    let (code, said) = city.run(&[], &["wm-1"]);
+
+    assert_eq!(code, 1, "{said}");
+    assert!(said.contains("its head has moved"), "{said}");
+    assert!(city.at("proposal-7.json").exists());
 }
 
 #[test]
@@ -384,6 +405,12 @@ fn every_reason_against_is_named_and_nothing_changes() {
         &["clone", "-q", "forge.git", "scratch/s/clone"],
     );
     city.commit(&trial, "only-here", "x\n");
+    // The remote had it at the last push and has it no longer.
+    city.git(&trial, &["push", "-q", "origin", "HEAD:gone"]);
+    city.git(
+        &city.at("forge.git"),
+        &["update-ref", "-d", "refs/heads/gone"],
+    );
     let before = city.read("state.json");
 
     // Two beads are held, so the piece is named; no session is.
@@ -400,6 +427,8 @@ fn every_reason_against_is_named_and_nothing_changes() {
         assert!(said.contains(reason), "{reason}: {said}");
     }
     city.edit(|state| state["sessions"][1]["closed"] = json!(true));
+    fs::create_dir(city.at("proc/77/fd")).unwrap();
+    fs::rename(city.at("proc/77/cwd"), city.at("proc/77/fd/3")).unwrap();
     let (_, said) = city.run(&[], &["wm-1", "--done", "x"]);
     assert!(said.contains("process 77 works in"), "{said}");
     assert!(folder.exists());
@@ -454,6 +483,7 @@ fn a_session_closed_by_another_is_still_waited_for_and_its_folder_kept() {
     assert_eq!(code, 1, "{said}");
     assert!(folder.exists());
     assert!(said.contains("Gas City had not let go of it"), "{said}");
+    assert!(said.contains("not reached") && city.branch("s").0, "{said}");
 }
 
 #[test]
@@ -553,6 +583,21 @@ fn scratch_that_another_alias_uses_stays() {
 }
 
 #[test]
+fn only_the_pieces_own_directory_is_its_scratch() {
+    let city = City::new();
+    city.hand();
+    city.put("elsewhere/kept", "x");
+    symlink(city.at("elsewhere"), city.at("scratch/s")).unwrap();
+
+    let (code, said) = city.other(&["--done", "x"]);
+
+    assert_eq!(code, 0, "{said}");
+    assert!(city.at("elsewhere/kept").exists(), "{said}");
+    let (code, said) = city.run(&[], &["r/weforge-method..", "--done", "x"]);
+    assert_eq!(code, 2, "{said}");
+}
+
+#[test]
 fn only_the_same_change_by_the_same_author_at_the_same_second_has_landed() {
     const AT: &str = "2026-03-01T00:00:00Z";
     let lines = |d: &str| format!("a\nb\nc\n{d}\ne\nf\ng\n");
@@ -577,6 +622,23 @@ fn only_the_same_change_by_the_same_author_at_the_same_second_has_landed() {
         assert_eq!(code, i32::from(!landed), "{there} {at}: {said}");
         assert_eq!(city.branch("s").0, !landed, "{there} {at}: {said}");
     }
+
+    // Made, undone and made again, with main holding the first two.
+    let mut city = City::new();
+    let folder = city.hand();
+    city.env.insert("GIT_AUTHOR_DATE".into(), AT.into());
+    for d in ["x", "d", "x"] {
+        city.commit(&folder, "file", &lines(d));
+    }
+    city.commit(&city.rig, "other", "x\n");
+    city.commit(&city.rig, "file", &lines("x"));
+    let main = city.commit(&city.rig, "file", &lines("d"));
+    city.land(&main);
+
+    let (code, said) = city.other(&["--done", "x"]);
+
+    assert_eq!(code, 1, "{said}");
+    assert!(city.branch("s").0, "{said}");
 }
 
 /// A build of rig `r`: part `wm-5`, its closed task `wm-6` with a folder and
@@ -592,10 +654,13 @@ fn build(city: &City, shape: impl FnOnce(&City, &Path) -> String) -> PathBuf {
     let tested = city.git(&city.rig, &["rev-parse", "main"]);
     let part = json!({"issue_type": "epic", "labels": ["s", "member:r"]});
     city.add("beads", bead("wm-5", "r", "open", "", part));
-    let of_task = json!({"parent": "wm-5", "metadata": {"weforge.worktree.base": base}});
-    city.add("beads", bead("wm-6", "r", "closed", "", of_task));
+    city.add(
+        "beads",
+        bead("wm-6", "r", "closed", "", json!({"parent": "wm-5"})),
+    );
     let helper = json!({"metadata": {"weforge.publish.part": "wm-5",
-        "weforge.publish.source_head": source, "weforge.publish.tested_commit": tested}});
+        "weforge.publish.source_head": source, "weforge.publish.tested_commit": tested,
+        "weforge.publish.base": base}});
     city.add("beads", bead("wm-8", "r", "closed", "", helper));
     task
 }
@@ -670,8 +735,16 @@ fn a_feature_is_cleared_once_every_piece_is_closed_and_not_before() {
     assert_eq!(code, 2, "{said}");
     assert!(said.contains("wm-1 is not closed"), "{said}");
     city.edit(|state| state["beads"][1]["status"] = json!("closed"));
+    fs::create_dir_all(city.at("proc/9")).unwrap();
+    symlink(city.at(evidence), city.at("proc/9/cwd")).unwrap();
 
     let (code, said) = city.run(&[], &["wf-1", "--done", "shipped"]);
+
+    assert_eq!(code, 1, "{said}");
+    assert!(city.at(evidence).exists(), "{said}");
+    fs::remove_dir_all(city.at("proc/9")).unwrap();
+
+    let (code, said) = city.run(&[], &["wf-1"]);
 
     assert_eq!(code, 0, "{said}");
     assert_eq!(city.branch("s"), (false, false), "{said}");

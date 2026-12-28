@@ -81,8 +81,8 @@ where `<part>` is the helper root's `weforge.publish.part` and `<id>` its
 what it left, and the clear never changes this step's passing close. Where it
 refuses, with exit status 2, it has changed nothing: record
 `weforge.close.merged_commit=<merged commit>` on the part, which a later part
-may be waiting for. Run it once: a part that is closed or carries
-`weforge.clear` has been cleared.
+may be waiting for. A closed part has been cleared; on an open one that
+carries `weforge.clear`, running it again goes on from that record.
 
 On helper failure, its root closed any other way, copy its
 refusal or error and use the handler below, which

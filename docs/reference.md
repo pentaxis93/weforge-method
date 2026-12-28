@@ -248,23 +248,12 @@ inside your own tmux: it starts the session without `TMUX`, so tmux does not
 refuse the nested client. The [command's help](../commands/hand/help.md) holds the
 details and exit codes.
 
-A piece of work is cleared away as it ends ([ADR
-0073](adr/0073-whoever-finishes-a-piece-clears-it-on-their-word-and-nothing-guesses-what-is-finished.md)).
-`weforge-clear`, run as `gc weforge-method clear`, clears one piece: a hand's, a
-build or a feature. Publish runs it for a part it built, a hand for its own
-piece as its last act, and the Mayor for the rest.
-
-    gc weforge-method clear [<bead or alias>] --done "<what was done>"
-    gc weforge-method clear [<bead or alias>] --set-down "<why>"
-    gc weforge-method clear [<bead or alias>] --given-up "<why>"
-
-Work leaves a branch only where it is seen to have landed or was given up in
-writing, what a living session or process uses stays, what is left is named with
-its reason on the bead, and no timer, name or age decides that work is finished.
-A folder says whose it is by its name or by Git's lock, `git worktree list -v`,
-and `gc bd show` says whether that piece is open. A piece's scratch is
-`<scratch>/<slug>/`. The [command's help](../commands/clear/help.md) holds the
-details and its exit codes.
+A piece of work, a hand's, a build or a feature, is cleared away as it ends, by
+`weforge-clear`, run as `gc weforge-method clear` ([ADR
+0073](adr/0073-whoever-finishes-a-piece-clears-it-on-their-word-and-nothing-guesses-what-is-finished.md),
+[help](../commands/clear/help.md)). A folder says whose it is by its name or by
+Git's lock, `git worktree list -v`, and `gc bd show` says whether that piece is
+open. A piece's scratch is `<scratch>/<slug>/`.
 
 `weforge-close`, the program this replaces, stays installed as the way back
 until the builds started before the change have ended, after `git worktree

@@ -190,7 +190,8 @@ the feature.
 A part with a task still open at its merge stays open, and `bd` refuses to
 close it. Whoever merged it records the commit on the part as
 `weforge.close.merged_commit`, which is what a later part's wait reads, and
-whoever closes the last task closes the part with `Merged as <commit>`.
+whoever closes the last task clears the part with
+`gc weforge-method clear <part> --done "Merged as <commit>"`.
 
 The Mayor checks the epic's completion condition against the build's final
 report, which publish commits under the slug. Once the epic is closed, the

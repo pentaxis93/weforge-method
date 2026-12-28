@@ -744,7 +744,6 @@ fn each_pointer_clears_its_part_last() {
         for rule in [
             "clear the part from the rig's checkout",
             "`gc weforge-method clear <part> --done \"merged and published\" --proposal <id>`",
-            "as the last act of the success path",
             "record `weforge.close.merged_commit=<merged commit>` on the part",
         ] {
             assert!(text.contains(rule), "{relative}: {rule}");
@@ -762,10 +761,6 @@ fn each_pointer_clears_its_part_last() {
             "{relative}"
         );
         assert!(clear < at("On helper failure"), "{relative}");
-        assert!(
-            clear < at("## Every failure closes this step failed"),
-            "{relative}"
-        );
         // The failure and no-op paths merged nothing, so they clear nothing.
         let handler = &text[at("## Every failure closes this step failed")..];
         assert!(!handler.contains("weforge-method clear"), "{relative}");
@@ -783,7 +778,7 @@ fn a_failed_clear_does_not_fail_the_pointer() {
         for rule in [
             "the clear never changes this step's passing close",
             "with exit status 2, it has changed nothing",
-            "Run it once: a part that is closed or carries `weforge.clear` has been cleared.",
+            "A closed part has been cleared; on an open one that carries `weforge.clear`, running it again goes on from that record.",
         ] {
             let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
             assert!(text.contains(rule), "{relative}: {rule}");

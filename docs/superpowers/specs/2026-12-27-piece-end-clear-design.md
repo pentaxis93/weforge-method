@@ -279,14 +279,15 @@ same 43 are still proved. A merge commit is not accepted, because what was
 settled in it could be lost.
 
 A build's tasks are proved through the delivery. Publish records the commit it
-took as the source and the tested commit it made from it. Once that tested
-commit has itself landed, by the rules above, a task's commit has landed when
-the source contains it and no commit between the first task's base and the
-source is a merge, since publish's rebase drops what was settled in one. A
-commit added later has not. If the proposal was rewritten after publish made it,
-the tested commit has not landed, and the tasks stay and are named. An attempt
-that a retry replaced is asked the same question as any other work. If it did
-not land, its ref stays and is named, and the Mayor looks.
+took as the source, the base it stood on and the tested commit it made from it,
+all of one delivery. Once that tested commit has itself landed, by the rules
+above, a task's commit has landed when the source contains it and no commit
+between that base and the source is a merge, since publish's rebase drops what
+was settled in one. A commit added later has not. If the proposal was
+rewritten after publish made it, the tested commit has not landed, and the tasks
+stay and are named. An attempt that a retry replaced is asked the same question
+as any other work. If it did not land, its ref stays and is named, and the Mayor
+looks.
 
 **Where nothing proves it, the branch stays.** It is pushed, named on the bead
 and told to the Mayor. Someone looks. If the work did land in another shape,

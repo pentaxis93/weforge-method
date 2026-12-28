@@ -152,24 +152,12 @@ fn status(run: Result<(), Stop>) -> i32 {
     }
 }
 
-/// The bead as `gc bd show` gives it; one the store does not hold is refused.
-fn shown_bead(env: &Env, here: &Path, city: Option<&Path>, id: &str) -> Result<Value, Stop> {
-    let shown = gc(env, here, city, &argv!["bd", "show", id, "--json"])?;
-    match serde_json::from_str::<Value>(&shown) {
-        Ok(Value::Array(mut beads)) if !beads.is_empty() => Ok(beads.remove(0)),
-        Ok(bead @ Value::Object(_)) => Ok(bead),
-        Ok(_) => Err(Stop::Refused(format!("no bead {id}"))),
-        Err(error) => Err(Stop::Failed(format!("gc bd show {id}: {error}"))),
-    }
-}
-
 fn mark(args: &OnArgs, env: &Env) -> Result<(), Stop> {
-    if args.bead.trim().is_empty() {
-        return Err(Stop::Refused("the bead is blank".into()));
-    }
     let here = std::env::current_dir()
         .map_err(|error| Stop::Failed(format!("the working directory: {error}")))?;
-    let bead = shown_bead(env, &here, args.city.as_deref(), &args.bead)?;
+    let city = here.join(find_city(args.city.clone(), env)?);
+    let mut scopes = Scopes::open(env, &here, city)?;
+    let bead = scopes.show(&args.bead)?;
     let held = waits_on(&bead);
     let key = bead["metadata"].get(ON);
     if key.is_some() && held.is_none() {
@@ -178,24 +166,16 @@ fn mark(args: &OnArgs, env: &Env) -> Result<(), Stop> {
     let update = match args.on {
         Some(on) => (held != Some(on)).then(|| {
             let set = format!("{ON}={}", on.word());
-            (
-                argv!["bd", "update", &args.bead, "--set-metadata", set],
-                "recorded",
-            )
+            (["--set-metadata".into(), set], "recorded")
         }),
         // A value that reads as absent is still a key to remove.
-        None => key.map(|_| {
-            (
-                argv!["bd", "update", &args.bead, "--unset-metadata", ON],
-                "removed",
-            )
-        }),
+        None => key.map(|_| (["--unset-metadata".into(), ON.to_string()], "removed")),
     };
-    let Some((update, done)) = update else {
+    let Some(([flag, value], done)) = update else {
         say(&format!("level: {}", args.bead));
         return Ok(());
     };
-    gc(env, &here, args.city.as_deref(), &update)?;
+    scopes.bd(&args.bead, &["update", &args.bead, &flag, &value])?;
     say(&format!("{done}: {ON}"));
     Ok(())
 }
@@ -281,7 +261,6 @@ impl<'a> Scopes<'a> {
 
     /// A bead the caller names: one the store does not return is refused.
     fn named(&mut self, id: &str) -> Result<Value, Stop> {
-        self.scope(id)?;
         self.show(id)
             .map_err(|error| Stop::Refused(format!("the store does not return {id}: {error}")))
     }

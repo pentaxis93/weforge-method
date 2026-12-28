@@ -3,6 +3,8 @@
 One run takes one form: `--for` or `--for-none`, for
 [other beads](#what-a-bead-waits-for); or `--on` or `--off`, for
 [a hand's wait](#a-hands-wait).
+In each form `--city` defaults to `GC_CITY`, and each bead's scope is read from
+its ID's prefix.
 
 ## What a bead waits for
 
@@ -14,8 +16,7 @@ gc weforge-method wait <bead> --for-none [--city <path>]
 The order between beads that no one store can hold: between a plan's parts in
 different scopes, and a wait that ends at a merge while its bead stays open.
 The run states the whole order, so a wrong entry is mended by saying the order
-again. `--city` defaults to `GC_CITY`, and each bead's scope is read from its
-ID's prefix.
+again.
 
 `--for-none` records that the bead waits for no other. That is not the same as
 a bead with no record, whose order is unknown.

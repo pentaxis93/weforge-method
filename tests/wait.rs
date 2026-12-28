@@ -14,8 +14,6 @@ use std::process::{Command, Output};
 use serde_json::{Map, Value, json};
 use support::Harness;
 
-const BEAD: &str = "part-1";
-
 struct Fixture {
     h: Harness,
     answers: Map<String, Value>,
@@ -44,12 +42,6 @@ impl Fixture {
     fn gc(&mut self, args: &[&str], stdout: &str, code: i64) {
         let args: Vec<String> = args.iter().map(|arg| arg.to_string()).collect();
         self.expect("gc", &args, stdout, code);
-    }
-
-    /// `gc bd show <bead> --json` answers `metadata` as bd prints it.
-    fn show(&mut self, metadata: Value) {
-        let shown = json!([{"id": BEAD, "metadata": metadata}]).to_string();
-        self.gc(&["bd", "show", BEAD, "--json"], &shown, 0);
     }
 
     fn run(&self, args: &[&str]) -> Output {
@@ -104,13 +96,6 @@ fn stderr(output: &Output) -> String {
     String::from_utf8_lossy(&output.stderr).into_owned()
 }
 
-fn call(tool: &str, args: &[&str]) -> (String, Vec<String>) {
-    (
-        tool.to_string(),
-        args.iter().map(|arg| arg.to_string()).collect(),
-    )
-}
-
 // What a bead waits for: `--for` and `--for-none`. The city is one town with two
 // rigs, and each bead is answered as `bd show --json` prints it.
 
@@ -140,8 +125,8 @@ impl Fixture {
         self.store(id, &["show", id, "--json"], &shown.to_string());
     }
 
-    /// Run `wait al-1 <rest...>` and give its status with the writes it made.
-    fn order(&mut self, rest: &[&str]) -> (Option<i32>, Vec<String>) {
+    /// Answer the city's rig list, and give `--city` and its path.
+    fn town(&mut self) -> [String; 2] {
         let city = self.h.root.path().join("city").display().to_string();
         let rigs = json!({"rigs": [
             {"name": "town", "prefix": "ct", "hq": true},
@@ -150,17 +135,39 @@ impl Fixture {
         ]});
         let list = ["--city", &city, "rig", "list", "--json"];
         self.gc(&list, &rigs.to_string(), 0);
+        ["--city".to_string(), city]
+    }
+
+    /// Run `wait <args...>` for the town.
+    fn run_in_town(&mut self, args: &[&str]) -> Output {
+        let [flag, city] = self.town();
+        self.run(&[args, &[&flag, &city]].concat())
+    }
+
+    /// The writes a run made, each from its `bd` subcommand on.
+    fn writes(&self) -> Vec<String> {
+        let calls = self.calls().into_iter().filter_map(|(_, argv)| {
+            let write = |arg: &String| arg == "update" || arg == "dep";
+            Some(argv[argv.iter().position(write)?..].join(" "))
+        });
+        calls.collect()
+    }
+
+    /// Run `wait al-1 <rest...>` and give its status with the writes it made.
+    fn order(&mut self, rest: &[&str]) -> (Option<i32>, Vec<String>) {
         self.store("al-1", &["dep", "add", "al-1", "al-2"], "");
         for value in ["none", "be-1:closed al-2:merged"] {
             let set = format!("{FOR}={value}");
             self.store("al-1", &["update", "al-1", "--set-metadata", &set], "");
         }
-        let output = self.run(&[&["al-1"], rest, &["--city", &city]].concat());
-        let calls = self.calls().into_iter().filter_map(|(_, argv)| {
-            let write = |arg: &String| arg == "update" || arg == "dep";
-            Some(argv[argv.iter().position(write)?..].join(" "))
-        });
-        (output.status.code(), calls.collect())
+        let output = self.run_in_town(&[&["al-1"], rest].concat());
+        (output.status.code(), self.writes())
+    }
+
+    /// `bd show <id>` in its scope answers `metadata` as bd prints it.
+    fn show(&mut self, id: &str, metadata: Value) {
+        let shown = json!([{"id": id, "metadata": metadata}]).to_string();
+        self.store(id, &["show", id, "--json"], &shown);
     }
 }
 
@@ -229,71 +236,60 @@ fn a_wait_that_names_no_other_bead_is_refused_before_any_write() {
 const ON: &str = "weforge.wait.on";
 
 #[test]
-fn a_hand_s_wait_writes_only_its_key() {
-    for on in ["owner", "liaison"] {
+fn a_hand_s_wait_writes_only_its_key_in_the_bead_s_own_scope() {
+    // A rig's bead is in its rig's store, and the city's in the city's.
+    for (bead, on) in [("al-1", "owner"), ("ct-1", "liaison")] {
         let mut f = Fixture::new();
-        f.show(json!({"weforge.park.count": "1"}));
+        f.show(bead, json!({"weforge.park.count": "1"}));
         let set = format!("{ON}={on}");
-        f.gc(&["bd", "update", BEAD, "--set-metadata", &set], "", 0);
+        f.store(bead, &["update", bead, "--set-metadata", &set], "");
 
-        let output = f.run(&[BEAD, "--on", on]);
+        let output = f.run_in_town(&[bead, "--on", on]);
 
         assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
         assert_eq!(stdout(&output), [format!("recorded: {ON}")]);
-        assert_eq!(
-            f.calls(),
-            [
-                call("gc", &["bd", "show", BEAD, "--json"]),
-                call("gc", &["bd", "update", BEAD, "--set-metadata", &set]),
-            ]
-        );
+        assert_eq!(f.writes(), [format!("update {bead} --set-metadata {set}")]);
     }
 }
 
 #[test]
 fn a_hand_s_wait_ends_by_removing_only_its_key() {
     let mut f = Fixture::new();
-    f.show(json!({ON: "owner", "weforge.park.count": "1"}));
-    f.gc(&["bd", "update", BEAD, "--unset-metadata", ON], "", 0);
+    f.show("al-1", json!({ON: "owner", "weforge.park.count": "1"}));
+    f.store("al-1", &["update", "al-1", "--unset-metadata", ON], "");
 
-    let output = f.run(&[BEAD, "--off"]);
+    let output = f.run_in_town(&["al-1", "--off"]);
 
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     assert_eq!(stdout(&output), [format!("removed: {ON}")]);
-    assert_eq!(
-        f.calls(),
-        [
-            call("gc", &["bd", "show", BEAD, "--json"]),
-            call("gc", &["bd", "update", BEAD, "--unset-metadata", ON]),
-        ]
-    );
+    assert_eq!(f.writes(), [format!("update al-1 --unset-metadata {ON}")]);
 }
 
 #[test]
 fn a_hand_s_wait_said_again_writes_nothing() {
     for (metadata, args) in [
-        (json!({ON: "owner"}), vec![BEAD, "--on", "owner"]),
-        (json!({}), vec![BEAD, "--off"]),
+        (json!({ON: "owner"}), vec!["al-1", "--on", "owner"]),
+        (json!({}), vec!["al-1", "--off"]),
     ] {
         let mut f = Fixture::new();
-        f.show(metadata);
+        f.show("al-1", metadata);
 
-        let output = f.run(&args);
+        let output = f.run_in_town(&args);
 
         assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-        assert_eq!(stdout(&output), [format!("level: {BEAD}")]);
-        assert_eq!(f.calls(), [call("gc", &["bd", "show", BEAD, "--json"])]);
+        assert_eq!(stdout(&output), ["level: al-1"]);
+        assert!(f.writes().is_empty(), "{:?}", f.writes());
     }
 }
 
 #[test]
 fn an_ill_formed_wait_reads_as_absent_and_is_reported_once() {
     let mut f = Fixture::new();
-    f.show(json!({ON: "somebody"}));
+    f.show("al-1", json!({ON: "somebody"}));
     let set = format!("{ON}=owner");
-    f.gc(&["bd", "update", BEAD, "--set-metadata", &set], "", 0);
+    f.store("al-1", &["update", "al-1", "--set-metadata", &set], "");
 
-    let output = f.run(&[BEAD, "--on", "owner"]);
+    let output = f.run_in_town(&["al-1", "--on", "owner"]);
 
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     assert_eq!(stdout(&output), [format!("recorded: {ON}")]);
@@ -305,9 +301,9 @@ fn an_ill_formed_wait_reads_as_absent_and_is_reported_once() {
 #[test]
 fn a_hand_s_wait_refuses_every_other_form_before_any_call() {
     for args in [
-        vec![BEAD, "--on", "owner", "--off"],
-        vec![BEAD, "--on", "owner", "--for-none"],
-        vec![BEAD, "--on", "mayor"],
+        vec!["al-1", "--on", "owner", "--off"],
+        vec!["al-1", "--on", "owner", "--for-none"],
+        vec!["al-1", "--on", "mayor"],
     ] {
         let f = Fixture::new();
 

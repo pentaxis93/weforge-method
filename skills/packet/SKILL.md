@@ -32,9 +32,11 @@ repository, path, and commit:
 git -C "$repo" show "$commit:$path"
 ```
 
-The app takes about 200,000 tokens, roughly four bytes of English each. Where
-that is too little, put in first the rules, the code that enforces them, and
-what the question names, and list in the packet each file you left out.
+The app takes about 200,000 tokens, roughly four bytes of English each. All of
+the above but the sources always goes in, and of a design's sources the rules,
+the code that enforces them, and what the question names. Where the rest does
+not fit, list in the packet each file you left out; where even these do not,
+narrow the question or have the design derived in the city.
 
 ## Before it leaves
 
@@ -55,26 +57,27 @@ own words, and every list.
   grep -niF -e <name> -e <name> <packet>
   ```
 
-  Only a match in a public file's own text stays. Where readers of what the
-  design changes lie in what may not go, say only that they exist, and have the
-  review look there.
+  Only a match in a public file's own text stays. Of what may not go, readers
+  of a name the design changes among it, say only that it exists and what it
+  bears on, and have the review look there.
 - **A private destination** is a formulation that lands in a private
-  repository. Of that repository, give only what the craft's reading list names
-  and its circle may read: no other working's private notes, and none of the
+  repository. Give of a private repository only where the operator has put it
+  within the app's reach, and then only what the craft's reading list names and
+  its circle may read: no other working's private notes, and none of the
   repository's instructions or programs.
 - **Never, for any destination:** the operator's reference libraries, the
   liaison's notebook or store, or a secret (`.env`, `.env.*`, `*.key`,
-  `*.pem`, `*_rsa`, `/run/secrets`, any token). A path that looks clear can
-  lead there by a committed link. List the commit's links and read where each
-  goes:
+  `*.pem`, `*_rsa`, `/run/secrets`, any token). Such a place is one in every
+  checkout of its repository. A path that looks clear can lead there by a
+  committed link, so list the commit's links and follow each to its end:
 
   ```sh
   git -C "$repo" ls-tree -r "$commit" | grep '^120000'
   git -C "$repo" show "$commit:$link"
   ```
 
-  Where one leads into a place never read, what it leads to stays out under
-  every path it has.
+  Where one ends in a place never read, or you cannot tell where it ends,
+  neither the link nor what it leads to goes in, under any path.
 
 ## After the review
 

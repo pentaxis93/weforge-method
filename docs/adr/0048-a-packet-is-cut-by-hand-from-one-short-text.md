@@ -30,9 +30,9 @@ it is cut from. It says what the reader must have in front of it, and has
 whoever cuts the packet see for themselves, before it leaves, that an outsider
 may read all of it. It names no repository.
 
-A packet names what it leaves out, both where the reader's size does not take a
-file and where a file may not go, so that the designer does not take the packet
-for the whole.
+A packet says what it leaves out, so that the designer does not take it for the
+whole: each file the reader's size did not take, and of what may not go only
+that it exists and what it bears on.
 
 ## Consequences
 

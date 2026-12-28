@@ -1,5 +1,22 @@
 Review the Superpowers task for code quality.
 
+What an earlier step wrote is on that step's own bead, never on your claimed
+one. This round's bead of a step is the one whose `gc.step_id` ends in
+`.<step>` among those this lists, `<root>` and `<scope>` being your claimed
+bead's `gc.root_bead_id` and `gc.scope_ref`:
+
+```bash
+gc bd list --all -n 0 --metadata-field gc.root_bead_id=<root> \
+  --metadata-field gc.scope_ref=<scope> --metadata-field gc.scope_role=member --json
+```
+
+The task artifact directory is the one holding the file that
+`gc.superpowers.task_review_context_path` names on the workflow root, the bead
+`<root>`. The task's worktree is `work_dir` on the source anchor, which the
+root names as `gc.source_anchor_id`. Where an earlier step's bead, or a report
+it names, is not there, do not close your step: park it as this prompt's end
+says, with `missing-input` in place of its six classes.
+
 Use the `code-quality-reviewer-prompt.md` guidance of the pack's
 `superpowers.subagent-driven-development` skill as source material, but execute
 it as this Gas City fanout lane. Read it at
@@ -14,11 +31,13 @@ plainer one, and make the least form a required finding. Then review
 maintainability, test quality, integration risk, and whether the
 task result is clean enough to move to the next implementation bead.
 
-If the spec compliance report still requires changes, do not perform a full
+If the spec compliance report, at `code_review.spec_report_path` on this round's
+`spec-compliance-review` bead, still requires changes, do not perform a full
 quality review. Write a deferred quality report that points to the unresolved
 spec findings and close with `code_review.quality_verdict=iterate`. Otherwise,
-read `gc.superpowers.task_review_context_path` from workflow root metadata and the spec-fix summary, then
-write a code quality report under the task artifact directory.
+read `gc.superpowers.task_review_context_path` from workflow root metadata and the spec-fix summary, at
+`code_review.spec_apply_path` on this round's `apply-spec-compliance-findings`
+bead, then write a code quality report under the task artifact directory.
 
 Close with `gc.outcome=pass`,
 `code_review.quality_verdict=approve|iterate`,

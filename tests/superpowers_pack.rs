@@ -452,6 +452,32 @@ fn the_task_reviews_lanes_read_the_context_path_from_the_workflow_root() {
 }
 
 #[test]
+fn the_task_reviews_steps_say_which_bead_holds_what_an_earlier_step_wrote() {
+    let recorded = recorded_paths();
+    let path = |step: &str| format!("assets/workflows/superpowers-task-review/{{target}}{step}.md");
+    for step in [
+        ".apply-spec-compliance-findings",
+        ".code-quality-review",
+        ".apply-code-quality-findings",
+        "",
+    ] {
+        let path = path(step);
+        assert!(recorded.contains(&path), "{path} is not recorded");
+        let text = squashed(&path);
+        assert!(
+            text.contains("--metadata-field gc.root_bead_id=<root>"),
+            "{path} does not say how to find the bead"
+        );
+        // Only the loop's lanes park: the final step has no round to hold.
+        assert_eq!(
+            text.contains("with `missing-input` in place of its six classes"),
+            !step.is_empty(),
+            "{path}: a lane parks on a missing input"
+        );
+    }
+}
+
+#[test]
 fn the_steps_that_must_write_the_workflow_root_say_so() {
     let recorded = recorded_paths();
     for (path, words) in [

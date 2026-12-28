@@ -122,6 +122,7 @@ fn agents() -> Vec<Agent> {
             "hand",
             json!(["hand", {"model": "opus", "effort": "high"}]),
         ),
+        ("r", "script", "r/script", "", Value::Null),
         (
             "r",
             "control-dispatcher",
@@ -193,7 +194,8 @@ esac
                     Value::Array(runs) if written => {
                         json!({"Dir": dir, "Name": name, "Provider": runs[0], "OptionDefaults": runs[1]})
                     }
-                    _ if *name == "control-dispatcher" => {
+                    // An agent with its own command keeps it under any line.
+                    _ if runs.is_null() || *name == "script" => {
                         json!({"Dir": dir, "Name": name, "StartCommand": "serve"})
                     }
                     _ => json!({"Dir": dir, "Name": name, "Provider": provider}),
@@ -290,6 +292,7 @@ fn the_lines_say_what_the_table_says_for_each_agent() {
         lines(&city.file()),
         [
             "* codex codex sol medium",
+            "* script claude opus high",
             "* gc.judge antigravity neon-high -",
             "* gc.planner claude opus high",
             "* gc.publisher claude sonnet high",

@@ -35,7 +35,7 @@ pub struct Runs {
 impl fmt::Display for Runs {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.provider)?;
-        if self.harness != self.provider {
+        if !self.harness.is_empty() && self.harness != self.provider {
             write!(f, " on {}", self.harness)?;
         }
         for part in [&self.model, &self.effort].into_iter().flatten() {

@@ -250,7 +250,13 @@ impl Loaded {
     ) -> Result<Vec<String>, String> {
         let resolved = self.config.resolved();
         let line = |who: &str, written: &Runs, given: Option<&BTreeSet<Runs>>| {
-            let as_written = given.is_some_and(|given| given.iter().eq([written]));
+            // An agent's own command, which names no harness, runs whatever a
+            // line says.
+            let as_written = given.is_some_and(|given| {
+                given
+                    .iter()
+                    .all(|runs| runs == written || runs.harness.is_empty())
+            });
             let given = show(given);
             (!as_written).then(|| format!("{who}: written {written}, Gas City gives it {given}"))
         };
@@ -418,7 +424,7 @@ impl Config {
                 // Gas City runs an agent's own command and reads no provider.
                 Some(command) if !command.is_empty() => Runs {
                     provider: command.to_owned(),
-                    harness: command.to_owned(),
+                    harness: String::new(),
                     model: None,
                     effort: None,
                 },
@@ -439,19 +445,26 @@ fn show(runs: Option<&BTreeSet<Runs>>) -> String {
 }
 
 fn print_differences(now: &Loaded, new: &Loaded) {
-    let (was, will) = (now.config.resolved(), new.config.resolved());
-    let agents: BTreeMap<&str, Key> = (now.listed.iter().chain(&new.listed))
-        .map(|agent| (agent.qualified_name.as_str(), agent.key()))
-        .collect();
+    // By each agent's own name, so that one that is gone shows.
+    let by_name = |loaded: &Loaded| -> BTreeMap<String, BTreeSet<Runs>> {
+        let runs = loaded.config.resolved();
+        let agents = loaded.listed.iter().filter_map(|agent| {
+            let runs = runs.get(&agent.key())?;
+            Some((agent.qualified_name.clone(), runs.clone()))
+        });
+        agents.collect()
+    };
+    let (was, will) = (by_name(now), by_name(new));
+    let names: BTreeSet<&String> = was.keys().chain(will.keys()).collect();
     let mut differ = 0;
-    for (name, key) in &agents {
-        let (was, will) = (was.get(key), will.get(key));
+    for name in &names {
+        let (was, will) = (was.get(*name), will.get(*name));
         if was != will {
             differ += 1;
             println!("{name}: {} -> {}", show(was), show(will));
         }
     }
-    println!("{differ} of {} agents differ", agents.len());
+    println!("{differ} of {} agents differ", names.len());
 }
 
 /// What Gas City says of `city`, with `lines`, where given, as its file in

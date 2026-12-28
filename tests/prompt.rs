@@ -1,5 +1,5 @@
 //! `gc weforge-method prompt` lists the sessions that wait on a prompt and
-//! answers one. Each scenario runs the program, `weforge-wake prompt`, with
+//! answers one. Each scenario runs the program, `weforge-prompt`, with
 //! the test double linked as `gc`, the supervisor's stand-in for the city's
 //! API, and a temporary city, so that nothing reaches the city of the machine
 //! the tests run on.
@@ -67,7 +67,7 @@ impl PromptTest {
         self.answer(&["session", "peek", alias, "--lines", "40"], text);
     }
 
-    /// Run `weforge-wake prompt <args>` in the city.
+    /// Run `weforge-prompt <args>` in the city.
     fn run(&self, args: &[&str]) -> Output {
         let fixture = self.h.root.path().join("answers.json");
         fs::write(&fixture, Value::Object(self.answers.clone()).to_string()).unwrap();
@@ -81,16 +81,13 @@ impl PromptTest {
             "STUB_CURL_LOOPBACK".into(),
             self.supervisor.endpoint.port.to_string(),
         );
-        Command::new(
-            Path::new(env!("CARGO_BIN_EXE_weforge-test-double")).with_file_name("weforge-wake"),
-        )
-        .arg("prompt")
-        .args(args)
-        .current_dir(&self.city)
-        .env_clear()
-        .envs(env)
-        .output()
-        .unwrap()
+        Command::new(env!("CARGO_BIN_EXE_weforge-prompt"))
+            .args(args)
+            .current_dir(&self.city)
+            .env_clear()
+            .envs(env)
+            .output()
+            .unwrap()
     }
 }
 
@@ -168,6 +165,12 @@ fn the_list_shows_each_waiting_session_s_pane() {
     };
     between(pool, mayor, "pane-of-the-pool-worker");
     between(mayor, lines.len(), "pane-of-the-mayor");
+
+    // The sessions are read from the city's own store, whose rows say which are
+    // closed.
+    let calls = t.h.calls();
+    let listed = calls.iter().find(|call| call["argv"][2] == "session");
+    assert_eq!(listed.unwrap()["gc_env"]["GC_NO_API"], "1");
 
     // Listing reads and changes nothing: it asks the API by GET alone and
     // mails no one.
@@ -273,6 +276,36 @@ fn a_hand_is_shown_by_its_charge_s_record() {
     assert!(header.contains("hand-with-person"), "{header:?}");
 }
 
+#[test]
+fn a_list_that_is_not_whole_is_shown_and_fails() {
+    for (items, shown) in [
+        (json!([]), ""),
+        (
+            json!([{"session_id": "s-mayor", "request_id": "req-2"}]),
+            "req-2",
+        ),
+    ] {
+        let mut t = two_waiting();
+        t.supervisor.pending_body(
+            "city",
+            &json!({"items": items, "partial": true}).to_string(),
+        );
+        t.pane("mayor", "pane-of-the-mayor");
+
+        let output = t.run(&["list"]);
+
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        let out = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            out.contains(shown) && !out.contains("no session waits"),
+            "{out}"
+        );
+        assert_eq!(out.is_empty(), shown.is_empty(), "{out}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("could not ask every session"), "{stderr}");
+    }
+}
+
 /// The path the API answers a session's prompt at.
 const RESPOND: &str = "/v0/city/city/session/s-pool/respond";
 
@@ -343,7 +376,7 @@ fn a_help_file_exists_for_each_form() {
     let help = fs::read_to_string(command.join("help.md")).expect("commands/prompt/help.md");
     assert!(!help.trim().is_empty());
     let launcher = fs::read_to_string(command.join("run.sh")).expect("commands/prompt/run.sh");
-    assert!(launcher.contains("weforge-wake prompt"), "{launcher}");
+    assert!(launcher.contains("weforge-prompt"), "{launcher}");
     let t = PromptTest::new();
     for form in ["list", "answer"] {
         let output = t.run(&[form, "--help"]);

@@ -762,3 +762,33 @@ fn a_published_face_with_a_diacritic_starts_no_hand() {
     assert!(city.hands().is_empty());
     assert!(told[0].2.contains("already has an entry"), "{told:?}");
 }
+
+#[test]
+fn a_record_that_cannot_be_read_is_told_and_holds_no_other_back() {
+    let mut city = City::new();
+    city.working(
+        "5-broken",
+        "answers = \"Trial\"\nheld back by these words\n",
+    );
+    city.working("5-numbered", "answers = 5\n");
+    city.working("5-trial-2", ANSWER);
+    city.close_notes("5-trial-2");
+    city.push();
+
+    let (result, told) = city.run();
+
+    let reason = result.unwrap_err();
+    assert!(
+        reason.starts_with("cannot read workings/5-broken/working.toml: TOML parse error"),
+        "{reason}"
+    );
+    assert!(!reason.contains("held back"), "{reason}");
+    assert_eq!(city.hands(), ["wheel-entry-trial-2"]);
+    for (casting, (key, to, line)) in ["broken", "numbered"].into_iter().zip(&told) {
+        assert_eq!(key, &format!("wheel:record:{casting}"));
+        assert_eq!(to, MAYOR);
+        assert!(line.contains(&format!("workings/5-{casting}/working.toml")));
+        assert!(!line.contains("held back"), "{line}");
+    }
+    assert_eq!(told.len(), 2, "{told:?}");
+}

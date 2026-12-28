@@ -1,6 +1,5 @@
 //! The city's capacity table and readings.
 
-use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
@@ -10,17 +9,14 @@ pub mod assign;
 pub mod burn;
 pub mod card;
 pub mod harness;
-pub mod machine;
 pub mod meter;
 pub mod models;
-pub mod pipeline;
-pub mod queue;
 pub mod readers;
 pub mod readings;
 pub mod routes;
 pub mod table;
 
-pub type Env = HashMap<OsString, OsString>;
+pub use crate::process::Env;
 
 #[derive(Debug, clap::Subcommand)]
 pub enum Command {

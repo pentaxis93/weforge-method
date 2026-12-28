@@ -140,6 +140,12 @@ impl Utc {
         )
     }
 
+    /// The weekday and the time of day, `Tue 19:50Z`.
+    pub fn weekday_time(self) -> String {
+        let brief = self.brief();
+        format!("{} {}", &brief[..3], &brief[brief.len() - 6..])
+    }
+
     /// This instant `secs` seconds later.
     pub fn plus(self, secs: u64) -> Utc {
         Utc(self.0.saturating_add(secs))

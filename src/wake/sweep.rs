@@ -17,8 +17,6 @@ use super::{
     Beads, Env, LIAISON, MAIL_BOUND, MAYOR, Wake, assigned_to, last_active, load, lost, prompt,
     save, standing_name, text, turns, wheel,
 };
-use crate::capacity::pipeline::labels;
-use crate::capacity::queue::{self, Rows};
 use crate::capacity::{burn, readings, table};
 use crate::channel::carrier;
 use crate::charge::{self, Phase, Works, hand_session, is_hand_alias, session_phase};
@@ -29,6 +27,8 @@ use crate::policy;
 use crate::standing;
 use crate::supervisor_api::Api;
 use crate::wait;
+use crate::work::pipeline::labels;
+use crate::work::queue::{self, Rows};
 use crate::workflow::{self, StoreRead, bd, rig_of};
 
 pub(super) const FILE: &str = "wake-sweep.json";

@@ -335,7 +335,7 @@ fn owed(ctx: &Context<'_>, change: Option<&str>, json: bool) -> Result<(), Error
 
 /// One planning snapshot supplies both the hooks and the pipeline being recorded.
 struct Snapshot {
-    stores: capacity::pipeline::Stores,
+    stores: crate::work::pipeline::Stores,
     mail: Vec<serde_json::Value>,
     comments: std::collections::BTreeMap<String, Vec<serde_json::Value>>,
     pipeline: std::collections::BTreeMap<String, String>,
@@ -348,7 +348,7 @@ impl Snapshot {
         change: Option<&str>,
         named_changes: &[&str],
     ) -> Result<Self, Error> {
-        let (stores, unreadable) = capacity::pipeline::read(ctx.city, ctx.env);
+        let (stores, unreadable) = crate::work::pipeline::read(ctx.city, ctx.env);
         if let Some(scope) = unreadable
             .iter()
             .find(|scope| matches!(scope.as_str(), "the city" | "rigs"))
@@ -368,7 +368,7 @@ impl Snapshot {
         ])?;
         let mut comments = std::collections::BTreeMap::new();
         for epic in &stores.city {
-            let Some(slug) = capacity::pipeline::change_epic_slug(epic, &stores.city) else {
+            let Some(slug) = crate::work::pipeline::change_epic_slug(epic, &stores.city) else {
                 continue;
             };
             if change.is_some_and(|wanted| wanted != slug)
@@ -380,14 +380,14 @@ impl Snapshot {
                 || epic["status"] != "closed"
                 || change.is_some()
                 || record.is_some_and(|record| {
-                    capacity::pipeline::text(epic, "closed_at")
+                    crate::work::pipeline::text(epic, "closed_at")
                         .and_then(|at| Utc::parse(at).ok())
                         .is_some_and(|at| {
                             Utc::parse(&record.state.before).is_ok_and(|before| at >= before)
                         })
                 });
             if current {
-                let id = capacity::pipeline::text(epic, "id")
+                let id = crate::work::pipeline::text(epic, "id")
                     .ok_or_else(|| Error::read("could not read the city's scope: feature id"))?;
                 comments.insert(id.to_owned(), ctx.list(&["bd", "comments", id, "--json"])?);
             }
@@ -396,7 +396,7 @@ impl Snapshot {
         // that served the tool, which outlive the charge's metadata.
         if let Some(record) = record {
             let commented = stores.city.iter().any(|row| {
-                capacity::pipeline::text(row, "id") == Some(record.id.as_str())
+                crate::work::pipeline::text(row, "id") == Some(record.id.as_str())
                     && row["comment_count"].as_u64().unwrap_or(0) > 0
             });
             if commented {
@@ -406,7 +406,7 @@ impl Snapshot {
                 );
             }
         }
-        let pipeline = capacity::pipeline::pipeline(&stores, &|_| Ok(None));
+        let pipeline = crate::work::pipeline::pipeline(&stores, &|_| Ok(None));
         if !pipeline.unreadable.is_empty() {
             return Err(Error::read("could not read the city's pipeline"));
         }
@@ -483,7 +483,7 @@ fn served(
     // Whole-change keys can name records before the cursor, including epic fields.
     for target in targets {
         if !snapshot.stores.city.iter().any(|row| {
-            capacity::pipeline::change_epic_slug(row, &snapshot.stores.city) == Some(target)
+            crate::work::pipeline::change_epic_slug(row, &snapshot.stores.city) == Some(target)
         }) {
             continue;
         }

@@ -19,6 +19,7 @@ pub mod identity;
 pub mod item;
 pub mod launch;
 pub mod litter;
+pub mod machine;
 pub mod merged;
 pub mod outcome;
 pub mod own_pack;
@@ -39,6 +40,7 @@ pub mod version;
 pub mod wait;
 pub mod wake;
 pub mod watchdog;
+pub mod work;
 pub mod workflow;
 pub mod workspace;
 

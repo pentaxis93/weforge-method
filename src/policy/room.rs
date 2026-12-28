@@ -8,7 +8,6 @@ use std::path::Path;
 
 use crate::capacity::Env;
 use crate::capacity::burn::{self, Room, account};
-use crate::capacity::card::time;
 use crate::capacity::readers;
 use crate::capacity::readings;
 use crate::capacity::table::Table;
@@ -22,7 +21,9 @@ pub fn codex_allows(env: &Env) -> Result<(), String> {
     let Some(used_up) = readers::codex_used_up(env) else {
         return Ok(());
     };
-    let until = used_up.until.map_or("its reset".to_owned(), time);
+    let until = used_up
+        .until
+        .map_or("its reset".to_owned(), Utc::weekday_time);
     Err(format!(
         "codex is used up until {until}, and a run would be paid from credits; \
          gc weforge-method policy room <kind> --author <family> names who has room"
@@ -86,13 +87,13 @@ pub fn room(
             resets.extend(used_up.until.or(until));
             continue;
         }
-        let until = until.map_or(String::new(), |at| format!(" until {}", time(at)));
+        let until = until.map_or(String::new(), |at| format!(" until {}", at.weekday_time()));
         return Ok(format!("{provider} {}: {points}% left{until}", model.id));
     }
     Err(match resets.into_iter().min() {
         Some(reset) => format!(
             "no provider has room for {kind}; the next reset is {}",
-            time(reset)
+            reset.weekday_time()
         ),
         None => format!("no provider is known to have room for {kind}"),
     })

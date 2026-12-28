@@ -7,9 +7,9 @@ use std::time::Duration;
 
 use serde_json::Value;
 
-use super::Env;
 use crate::charge::is_hand_alias;
 use crate::process;
+use crate::process::Env;
 
 /// Read each planning scope once, retaining the scopes that answered.
 ///

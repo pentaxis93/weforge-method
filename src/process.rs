@@ -13,6 +13,9 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+/// The environment a program runs with: these variables and no others.
+pub type Env = HashMap<OsString, OsString>;
+
 /// What a finished program wrote and how it exited.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Output {

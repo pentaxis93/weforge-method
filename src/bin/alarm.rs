@@ -37,16 +37,11 @@ struct Args {
     /// The file that holds the outside check's ping URL.
     #[arg(long)]
     ping: PathBuf,
-    /// The harness's state files.
-    #[arg(long)]
-    sessions: PathBuf,
     #[arg(long)]
     live: bool,
 }
 
-/// What is kept from one run to the next.
 #[derive(Default, Serialize, Deserialize)]
-#[serde(default)]
 struct Memory {
     sessions: BTreeMap<String, Session>,
     /// The last event read: a letter is taken in once, when it is sent.
@@ -56,7 +51,6 @@ struct Memory {
 }
 
 #[derive(Default, Serialize, Deserialize)]
-#[serde(default)]
 struct Session {
     /// Its unread mail from others, by ID.
     letters: BTreeMap<String, Letter>,
@@ -67,11 +61,10 @@ struct Session {
 }
 
 #[derive(Default, Serialize, Deserialize)]
-#[serde(default)]
 struct Letter {
     at: u64,
-    /// The nudge for it: when, to which process, and whether that process then
-    /// had a command in the background.
+    /// The nudge for it: when, to the process that started when, and whether
+    /// that process then had a command in the background.
     nudge: Option<(u64, u64, bool)>,
     /// When the case was told for which it cost a restart: one costs no more.
     restarted: Option<u64>,
@@ -81,8 +74,8 @@ impl Letter {
     /// When it was nudged, if that still counts. A new process has had no
     /// nudge; and the end of a background command turns `shell` into `idle`,
     /// which is no turn.
-    fn nudged(&self, pid: u64, shell: bool) -> Option<u64> {
-        let counts = |&(_, to, was): &(u64, u64, bool)| to == pid && (shell || !was);
+    fn nudged(&self, process: u64, shell: bool) -> Option<u64> {
+        let counts = |&(_, to, was): &(u64, u64, bool)| to == process && (shell || !was);
         self.nudge.filter(counts).map(|(at, ..)| at)
     }
 }
@@ -97,16 +90,18 @@ struct Case {
     failed: bool,
 }
 
-/// What one look finds of a session.
 #[derive(Clone, Copy)]
 enum Look {
     Gone,
     Unknown,
-    /// In a turn, since then.
-    Busy(u64),
+    /// In a turn since then.
+    Busy {
+        process: u64,
+        since: u64,
+    },
     /// In no turn since then, with a command in the background when `shell`.
     Resting {
-        pid: u64,
+        process: u64,
         since: u64,
         shell: bool,
     },
@@ -132,13 +127,23 @@ fn judge(session: &mut Session, look: Look, now: u64) -> (bool, Due) {
             let why = "its state cannot be read and its mail lies unread";
             (quiet, stuck.then_some((why, None)))
         }
-        Look::Busy(since) => {
+        Look::Busy { process, since } => {
+            // A turn begun since a letter's nudge: it has had what it waits for.
+            let waits = |l: &Letter| {
+                l.nudge
+                    .is_none_or(|(at, to, _)| to != process || since <= at)
+            };
+            session.letters.retain(|_, letter| waits(letter));
             let hung = old(session.act.max(since), 45);
             let why = "it has done nothing for 45 minutes in one turn";
             (hung, hung.then_some((why, None)))
         }
-        Look::Resting { pid, since, shell } => {
-            let waits = |l: &Letter| l.nudged(pid, shell).is_none_or(|at| since <= at);
+        Look::Resting {
+            process,
+            since,
+            shell,
+        } => {
+            let waits = |l: &Letter| l.nudged(process, shell).is_none_or(|at| since <= at);
             session.letters.retain(|_, letter| waits(letter));
             let mut untaken = session
                 .letters
@@ -146,7 +151,8 @@ fn judge(session: &mut Session, look: Look, now: u64) -> (bool, Due) {
                 .filter(|(_, l)| old(l.at, 15))
                 .peekable();
             let stands = untaken.peek().is_some();
-            let due = untaken.find(|(_, l)| l.nudged(pid, shell).is_some_and(|at| old(at, 13)));
+            let nudged = |l: &Letter| l.nudged(process, shell).is_some_and(|at| old(at, 13));
+            let due = untaken.find(|(_, l)| nudged(l));
             (stands, due.map(|(id, _)| (UNTAKEN, Some(id.clone()))))
         }
     }
@@ -185,7 +191,7 @@ impl Run {
         let next = self.file("alarm.json.new");
         let text = serde_json::to_vec(memory).expect("memory is plain data");
         fs::write(&next, text)
-            .and_then(|()| fs::rename(&next, self.file("alarm.json")))
+            .and_then(|()| fs::rename(&next, self.file(self.state())))
             .map_err(|_| "it cannot save its state")
     }
 
@@ -201,13 +207,15 @@ impl Run {
         let mut bytes = Vec::new();
         file.read_to_end(&mut bytes).map_err(unread)?;
         let (mut last, mut seq) = (0, 0);
-        // A read from the middle begins within a line, and the last line may
-        // still be written.
-        for line in bytes.split(|b| *b == b'\n').skip(usize::from(start > 0)) {
+        // A read from the middle begins within a line, and a last line with no
+        // end is still being written.
+        let lines = bytes.split_inclusive(|b| *b == b'\n');
+        let whole = lines.skip(usize::from(start > 0));
+        for line in whole.take_while(|line| line.ends_with(b"\n")) {
             let event: Value = serde_json::from_slice(line).unwrap_or_default();
             let text = |key: &str| event[key].as_str().unwrap_or("");
             let Some((at, number)) = epoch(text("ts")).zip(event["seq"].as_u64()) else {
-                continue;
+                return Err("it cannot read a line of the event log");
             };
             (last, seq) = (at, number);
             if let Some(session) = memory.sessions.get_mut(text("actor")) {
@@ -249,7 +257,8 @@ impl Run {
     /// The harness's word on the session `name`, from the youngest living
     /// process in its terminal; with none, what tmux shows of the terminal.
     fn look(&self, name: &str) -> Result<Look, &'static str> {
-        let files = fs::read_dir(&self.args.sessions)
+        let home = std::env::home_dir().ok_or("it cannot find its home directory")?;
+        let files = fs::read_dir(home.join(".claude/sessions"))
             .map_err(|_| "it cannot read the harness's state files")?;
         let terminal = format!("{name}:");
         let state = files
@@ -260,14 +269,15 @@ impl Run {
             .filter(alive)
             .max_by_key(|s| s["startedAt"].as_u64());
         if let Some(state) = state {
-            let pid = state["pid"].as_u64().unwrap_or_default();
+            let started = state["startedAt"].as_u64();
             let since = state["statusUpdatedAt"].as_u64().map(|at| at / 1000);
-            return Ok(match (state["status"].as_str(), since) {
-                (Some("busy"), Some(since)) => Look::Busy(since),
-                (Some(status @ ("idle" | "shell")), Some(since)) => Look::Resting {
-                    pid,
+            let status = state["status"].as_str();
+            return Ok(match (status, started.zip(since)) {
+                (Some("busy"), Some((process, since))) => Look::Busy { process, since },
+                (Some("idle" | "shell"), Some((process, since))) => Look::Resting {
+                    process,
                     since,
-                    shell: status == "shell",
+                    shell: status == Some("shell"),
                 },
                 _ => Look::Unknown,
             });
@@ -316,44 +326,43 @@ impl Run {
         answer["supported"] != true || !answer["pending"].is_null()
     }
 
+    /// Whether the run has `seconds` left for an act: the last 15 of its 100 are
+    /// for the state and the ping.
+    fn room(&self, seconds: u64) -> bool {
+        self.start.elapsed().as_secs() + seconds <= 85
+    }
+
     /// One act on the city, made when live and written down when silent. It is
-    /// given `seconds`, and left undone when the run has not that long left:
-    /// the last 15 of its 100 are for the state and the ping.
+    /// given `seconds`, and left undone when the run has not that long left.
     fn act(&mut self, seconds: u64, words: &str, gc: &[&str]) -> bool {
         if !self.args.live {
             return self.note(words);
         }
         let city = self.args.city.to_string_lossy().into_owned();
-        let done = self.start.elapsed().as_secs() + seconds <= 85
+        let done = self.room(seconds)
             && call("gc", seconds, &[&["--city", &city], gc].concat()).0 == Some(0);
         self.done &= done;
         done
     }
 
-    /// Nudge for the letters no nudge covers. Each act is saved before it is
-    /// made, so that a run cut short repeats none.
+    /// Nudge for the letters no nudge covers. A state that cannot be saved
+    /// stops the run before it acts.
     fn nudge(&mut self, name: &str, look: Look, memory: &mut Memory) -> Result<(), &'static str> {
-        let Look::Resting { pid, shell, .. } = look else {
+        let Look::Resting { process, shell, .. } = look else {
             return Ok(());
         };
         let now = self.now;
-        let mut fresh = Vec::new();
-        for (id, letter) in &mut session(memory, name).letters {
-            if now >= letter.at + 2 * 60 && letter.nudged(pid, shell).is_none() {
-                letter.nudge = Some((now, pid, shell));
-                fresh.push(id.clone());
-            }
-        }
-        if fresh.is_empty() {
+        let due = |l: &Letter| now >= l.at + 2 * 60 && l.nudged(process, shell).is_none();
+        if !session(memory, name).letters.values().any(due) {
             return Ok(());
         }
         self.save(memory)?;
         let words = "You have unread mail. Read it with gc mail inbox.";
         let gc = ["session", "nudge", name, words];
-        if !self.act(20, &format!("nudge the {name}"), &gc) {
-            let letters = &mut session(memory, name).letters;
-            for id in fresh {
-                letters.get_mut(&id).expect("just nudged for").nudge = None;
+        if self.act(20, &format!("nudge the {name}"), &gc) {
+            let letters = session(memory, name).letters.values_mut();
+            for letter in letters.filter(|l| due(l)) {
+                letter.nudge = Some((now, process, shell));
             }
         }
         Ok(())
@@ -398,6 +407,7 @@ impl Run {
                 }
             }
         }
+        case(memory, name).why = why.into();
         if name != NAMES[0] || ![UNTAKEN, GONE].contains(&why) || case(memory, name).restarted {
             return Ok(());
         }
@@ -406,6 +416,12 @@ impl Run {
         let look = self.look(name)?;
         let again = judge(session(memory, name), look, now).1;
         if again != Some((why, letter.clone())) || self.held(name, look) {
+            return Ok(());
+        }
+        if !self.room(60) {
+            // Left for the next run, and the phone does not wait for it.
+            case(memory, name).failed = true;
+            self.done = false;
             return Ok(());
         }
         let open = case(memory, name);
@@ -423,7 +439,6 @@ impl Run {
         Ok(())
     }
 
-    /// Why the watcher counts as stopped, by its record.
     fn watcher(&self, last: u64) -> Vec<String> {
         let record = match self.kept::<Value>("watch-record.json") {
             Ok(record) => record.unwrap_or_default(),
@@ -439,16 +454,19 @@ impl Run {
                 "The watcher has had no useful run for 20 minutes. {why}"
             ));
         }
-        if time("event_at").is_some_and(|at| last >= at + 20 * 60) {
-            reasons.push("The watcher is 20 minutes behind the event log.".into());
+        match record.get("event_at").map(|_| time("event_at")) {
+            Some(None) => reasons.push("The watcher's record cannot be read.".into()),
+            Some(Some(at)) if last >= at + 20 * 60 => {
+                reasons.push("The watcher is 20 minutes behind the event log.".into());
+            }
+            _ => {}
         }
         reasons
     }
 
-    /// One run; gives what to ring for.
     fn run(&mut self) -> Result<Vec<String>, &'static str> {
         fs::create_dir_all(self.file("")).map_err(|_| "it cannot make its directory")?;
-        let memory = self.kept("alarm.json");
+        let memory = self.kept(self.state());
         let memory: Option<Memory> = memory.map_err(|()| "it cannot read its state")?;
         let mut memory = memory.unwrap_or_default();
         for name in NAMES {
@@ -468,15 +486,26 @@ impl Run {
             }
         }
         reasons.extend(self.watcher(last));
-        let reasons = self.hush(reasons, &mut memory);
+        let mut reasons = self.hush(reasons, &mut memory);
+        if !self.done {
+            reasons.push("The alarm could not do one of its acts.".into());
+        }
         self.save(&memory)?;
         Ok(reasons)
     }
 }
 
 /// Silent mode, for the days before the change-over, and gone with them: these
-/// two, `--live`, `Memory::rung` and the two calls.
+/// three, `--live`, `Memory::rung` and their calls.
 impl Run {
+    fn state(&self) -> &'static str {
+        if self.args.live {
+            "alarm.json"
+        } else {
+            "alarm-silent.json"
+        }
+    }
+
     /// Write what would ring, once for each change, and ring nothing.
     fn hush(&mut self, reasons: Vec<String>, memory: &mut Memory) -> Vec<String> {
         if self.args.live {
@@ -490,12 +519,11 @@ impl Run {
     }
 
     fn note(&mut self, words: &str) -> bool {
-        let (_, stamp) = call("date", 5, &["-u", "+%FT%TZ"]);
         let log = fs::OpenOptions::new()
             .create(true)
             .append(true)
             .open(self.file("alarm-silent.log"));
-        let noted = log.and_then(|mut log| writeln!(log, "{} would {words}", stamp.trim()));
+        let noted = log.and_then(|mut log| writeln!(log, "{} would {words}", self.now));
         self.done &= noted.is_ok();
         noted.is_ok()
     }
@@ -583,8 +611,7 @@ fn main() -> ExitCode {
     let reasons = run
         .run()
         .unwrap_or_else(|why| vec![format!("The alarm could not do its run: {why}.")]);
-    // A run that could not act pings no success; what it rings for, it rings.
-    if (reasons.is_empty() && !run.done) || !ping(&run.args.ping, &reasons) {
+    if !ping(&run.args.ping, &reasons) {
         return ExitCode::FAILURE;
     }
     ExitCode::SUCCESS

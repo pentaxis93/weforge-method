@@ -26,7 +26,7 @@ const STANDINS: [(&str, &str); 4] = [
         r#"name=$(echo "$*" | sed -n 's/.*-t =\([a-z]*\).*/\1/p')
 case $3 in
 list-panes) cat "$S/panes-$name" 2>/dev/null || exit 1 ;;
-list-clients) [ -e "$S/panes-$name" ] || [ -e "$S/sessions/$name.json" ] || exit 1; cat "$S/clients-$name" 2>/dev/null; true ;;
+list-clients) [ -e "$S/panes-$name" ] || [ -e "$S/.claude/sessions/$name.json" ] || exit 1; cat "$S/clients-$name" 2>/dev/null; true ;;
 esac"#,
     ),
     ("pgrep", r#"[ -e "$S/harness" ]"#),
@@ -81,7 +81,7 @@ impl City {
         let dir = tempfile::tempdir().unwrap();
         for path in [
             "bin",
-            "sessions",
+            ".claude/sessions",
             "weforge/.gc/runtime/packs/weforge-method",
         ] {
             fs::create_dir_all(dir.path().join(path)).unwrap();
@@ -131,7 +131,7 @@ impl City {
         let state = json!({"pid": pid, "procStart": start, "status": status,
             "startedAt": millis(started), "statusUpdatedAt": millis(since),
             "tmux": format!("{name}:@1.%1")});
-        self.set(&format!("sessions/{name}.json"), &state.to_string());
+        self.set(&format!(".claude/sessions/{name}.json"), &state.to_string());
     }
 
     fn session(&self, name: &str, status: &str, since: i64) {
@@ -174,13 +174,12 @@ impl City {
         command
             .env("PATH", path)
             .env("S", self.dir.path())
+            .env("HOME", self.dir.path())
             .env("WEFORGE_NOW", at(minute))
             .arg("--city")
             .arg(self.path("weforge"))
             .arg("--ping")
-            .arg(self.path("ping"))
-            .arg("--sessions")
-            .arg(self.path("sessions"));
+            .arg(self.path("ping"));
         if self.live {
             command.arg("--live");
         }
@@ -289,19 +288,11 @@ fn a_letter_taken_ends_the_wait() {
 }
 
 #[test]
-fn a_turn_between_two_looks_is_seen() {
-    let city = untaken();
-    city.run(2);
-    city.session("mayor", "idle", 3);
-    assert!(city.run(30).quiet());
-}
-
-#[test]
 fn a_letter_whose_reading_the_log_never_shows_ends_with_its_turn() {
     let city = untaken();
     city.run(2);
     city.session("mayor", "idle", 3);
-    city.run(4);
+    assert!(city.run(4).quiet());
     city.harness("mayor", "idle", 9, 9, true);
     assert!(city.run(30).quiet(), "no nudge for the next process");
     city.session("mayor", "waiting", 31);
@@ -309,6 +300,16 @@ fn a_letter_whose_reading_the_log_never_shows_ends_with_its_turn() {
         city.run(90).quiet(),
         "nor is it unread where the state is unknown"
     );
+}
+
+#[test]
+fn a_turn_seen_only_while_it_runs_ends_the_wait_too() {
+    let city = untaken();
+    city.run(2);
+    city.session("mayor", "busy", 3);
+    city.run(4);
+    city.harness("mayor", "idle", 9, 9, true);
+    assert!(city.run(30).quiet());
 }
 
 #[test]
@@ -325,8 +326,24 @@ fn what_cannot_be_read_is_not_read_as_empty() {
         assert!(run.has(words) && run.rang(), "{file}: {}", run.calls);
     }
     let city = City::new();
-    city.set("weforge/.gc/events.jsonl", "not an event\n");
+    city.set("weforge/.gc/events.jsonl", "");
     assert!(city.run(0).has("it finds no event in the event log"));
+    city.set("weforge/.gc/events.jsonl", "not an event\n");
+    assert!(city.run(1).has("it cannot read a line of the event log"));
+    // A line still being written waits for its end.
+    let city = City::new();
+    city.session("mayor", "idle", -5);
+    city.session("liaison", "idle", -5);
+    let log = fs::read_to_string(city.path("weforge/.gc/events.jsonl")).unwrap();
+    city.set("weforge/.gc/events.jsonl", &format!("{log}{{\"seq\""));
+    assert!(city.run(0).quiet());
+    let garbled = json!({"useful_at": at(1), "event_at": "then"}).to_string();
+    let run = city.run_over(1, "watch-record.json", &garbled);
+    assert!(
+        run.has("The watcher's record cannot be read."),
+        "{}",
+        run.calls
+    );
 }
 
 #[test]
@@ -451,11 +468,15 @@ fn both_stuck_rings_at_once() {
 }
 
 #[test]
-fn a_nudge_that_fails_pings_no_success_and_is_made_again() {
+fn a_nudge_that_fails_rings_and_is_made_again() {
     let city = untaken();
     city.set("fail-nudge", "");
     let failed = city.run(2);
-    assert!(!failed.success && !failed.has("ping "), "{}", failed.calls);
+    assert!(
+        failed.has("could not do one of its acts") && failed.rang(),
+        "{}",
+        failed.calls
+    );
     fs::remove_file(city.path("fail-nudge")).unwrap();
     assert!(city.run(4).has("nudge mayor"));
 }
@@ -505,6 +526,27 @@ fn a_silent_run_writes_what_it_would_do_and_does_none_of_it() {
     ] {
         assert_eq!(noted.matches(words).count(), 1, "{words} in {noted}");
     }
+    city.live = true;
+    assert!(
+        city.run(46).has("gc session nudge mayor"),
+        "the live alarm starts with no mark of the silent one"
+    );
+}
+
+#[test]
+fn a_case_gives_the_reason_that_holds_now() {
+    let city = untaken();
+    city.session("mayor", "busy", -1);
+    city.run(45);
+    fs::remove_file(city.path(".claude/sessions/mayor.json")).unwrap();
+    city.run(46);
+    city.run(61);
+    let rung = city.run(75);
+    assert!(
+        rung.has("The mayor is stuck: it is gone."),
+        "{}",
+        rung.calls
+    );
 }
 
 #[test]

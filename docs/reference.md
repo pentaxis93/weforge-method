@@ -545,7 +545,8 @@ the city's `weforge.toml` it is silent: it writes its letters to
 other programs go on watching. Each run that judges leaves `watch-record.json`
 there, with when the last useful run ended (`useful_at`), the time of the last
 event read (`event_at`), either left out until it is known, and each case that
-could not be judged (`unjudged`: `case`, `since` and `why`). `gc weforge-method watch` shows what stands
+could not be judged, or the sending of letters that failed (`unjudged`: `case`,
+`since` and `why`). `gc weforge-method watch` shows what stands
 ([help](../commands/watch/help.md)), and a live watcher's start hook prints it
 to the Mayor or the liaison at a start and after a compaction. The proposals'
 clock is not the watcher's yet.

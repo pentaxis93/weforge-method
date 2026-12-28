@@ -202,7 +202,6 @@ fn names(session: &Value) -> impl Iterator<Item = String> {
         .filter_map(|field| text(session, field).map(str::to_owned))
 }
 
-/// Each session that does not come back by itself.
 pub(super) fn a_session_cannot_start(
     city: &City<'_>,
     reads: &Reads,
@@ -496,7 +495,6 @@ pub(super) fn a_session_stopped(
     Ok(())
 }
 
-/// Each hand with no charge's record.
 pub(super) fn a_hand_cannot_be_read(
     city: &City<'_>,
     reads: &Reads,
@@ -568,7 +566,6 @@ pub(super) fn a_hand_waits_on_the_liaison(
     Ok(())
 }
 
-/// Each bead a hand holds, with the hand's alias.
 fn hands_work(beads: &Beads) -> impl Iterator<Item = (&str, &Value)> {
     beads.rows().filter_map(|(_, bead)| {
         let alias = text(bead, "assignee").filter(|alias| is_hand_alias(alias))?;

@@ -34,7 +34,8 @@ pub(crate) mod work;
 type Env = HashMap<OsString, OsString>;
 
 const STATE: &str = "watch.json";
-/// The record the alarm reads.
+/// What stands as unjudged while a letter cannot be sent.
+const LETTERS: &str = "letters";
 const RECORD: &str = "watch-record.json";
 /// A run has 150 seconds, of which the last 40 are kept for the letters and the
 /// record.
@@ -44,7 +45,6 @@ const JUDGING: Duration = Duration::from_secs(110);
 /// other projects' messages, which come and go, to the liaison after an hour.
 const UNJUDGED: u64 = 15 * 60;
 const UNHEARD: u64 = 60 * 60;
-/// The kinds of event a run takes from the log.
 const EVENTS: [&str; 6] = [
     "bead.closed",
     "order.completed",
@@ -54,7 +54,6 @@ const EVENTS: [&str; 6] = [
     "session.woke",
 ];
 
-/// What the watcher is asked.
 pub enum Command {
     Run,
     List {
@@ -88,7 +87,6 @@ pub fn run(command: Command, city: Option<PathBuf>, env: &Env) -> i32 {
     }
 }
 
-/// What the watcher keeps from one run to the next.
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 struct State {
@@ -109,9 +107,7 @@ struct State {
     since: BTreeMap<String, u64>,
     /// The lists that held something when last read.
     held: BTreeSet<String>,
-    /// The cases that could not be judged.
     unjudged: BTreeMap<String, Blind>,
-    /// The letters still to send, by their reader.
     pending: letters::Lines,
     /// The closes read from the log that are still to be judged.
     closed: Vec<work::Closed>,
@@ -280,7 +276,6 @@ const CASES: [(&str, Case); 20] = [
     ("mail", guards::mail_no_session_will_take),
 ];
 
-/// The order's whole run: read, judge, tell and keep.
 fn order(city: &Path, env: &Env) -> Result<(), String> {
     if city_ready(city, env) == Readiness::NotYet {
         return match skip_for_start("watch", env) {
@@ -319,6 +314,13 @@ fn order(city: &Path, env: &Env) -> Result<(), String> {
     // Saved before anything is sent: a run that stops here sends at the next.
     save(&path, &state)?;
     let sent = letters::deliver(&send, &mut state, &path);
+    // No letter can say that none goes out: the record does, for the alarm.
+    blind(
+        &mut state,
+        now.0,
+        LETTERS,
+        sent.as_ref().err().map(String::as_str),
+    );
     if read_all && state.gap.is_none() && sent.is_ok() {
         state.useful_at = Some(send.now()?.to_string());
     }
@@ -333,27 +335,13 @@ fn judge_all(city: &City<'_>, reads: &Reads, state: &mut State) -> (letters::Lin
     let now = reads.now.0;
     let mut out = Out::new(std::mem::take(&mut state.since), reads.now);
     let mut judged = BTreeSet::from(["unjudged"]);
-    let blind = |state: &mut State, name: &str, why: Option<&str>| match why {
-        Some(why) => {
-            // A reason is one line: gc's own may run on.
-            let why = why.lines().next().unwrap_or_default().to_owned();
-            println!("unjudged: {name}: {why}");
-            let entry = state.unjudged.entry(name.to_owned());
-            entry
-                .or_insert(Blind {
-                    since: now,
-                    why: String::new(),
-                })
-                .why = why;
-        }
-        None => _ = state.unjudged.remove(name),
-    };
     let faults = reads.faults();
     for (name, fault) in &faults {
-        blind(state, name, fault.as_deref());
+        blind(state, now, name, fault.as_deref());
     }
     blind(
         state,
+        now,
         "settings",
         reads.settings.as_ref().err().map(String::as_str),
     );
@@ -361,13 +349,17 @@ fn judge_all(city: &City<'_>, reads: &Reads, state: &mut State) -> (letters::Lin
         match case(city, reads, state, &mut out) {
             Ok(()) => {
                 judged.insert(name);
-                blind(state, name, None);
+                blind(state, now, name, None);
             }
             Err(Miss::Read) => {}
-            Err(Miss::Why(why)) => blind(state, name, Some(&why)),
+            Err(Miss::Why(why)) => blind(state, now, name, Some(&why)),
         }
     }
     for (name, Blind { since, .. }) in &state.unjudged {
+        // A letter saying that none goes out could only arrive once one does.
+        if name == LETTERS {
+            continue;
+        }
         let (to, after) = match name.as_str() {
             "other" => (LIAISON, UNHEARD),
             _ => (MAYOR, UNJUDGED),
@@ -382,6 +374,25 @@ fn judge_all(city: &City<'_>, reads: &Reads, state: &mut State) -> (letters::Lin
     }
     let new = settle(state, out, &judged);
     (new, faults.iter().all(|(_, fault)| fault.is_none()))
+}
+
+/// Note why the case `name` could not be judged or carried out, or that it
+/// could.
+fn blind(state: &mut State, now: u64, name: &str, why: Option<&str>) {
+    let Some(why) = why else {
+        state.unjudged.remove(name);
+        return;
+    };
+    // A reason is one line: gc's own may run on.
+    let why = why.lines().next().unwrap_or_default().to_owned();
+    println!("unjudged: {name}: {why}");
+    let entry = state.unjudged.entry(name.to_owned());
+    entry
+        .or_insert(Blind {
+            since: now,
+            why: String::new(),
+        })
+        .why = why;
 }
 
 /// Remember what was found, forget what is over, and give each reader's new
@@ -531,7 +542,10 @@ fn record(path: &Path, state: &State) -> Result<(), String> {
         .unjudged
         .iter()
         .map(|(case, blind)| {
-            let why = format!("the case {case:?} cannot be judged");
+            let why = match case.as_str() {
+                LETTERS => "the watcher's letters cannot be sent".to_owned(),
+                _ => format!("the case {case:?} cannot be judged"),
+            };
             json!({"case": case, "since": Utc(blind.since).to_string(), "why": why})
         })
         .collect();

@@ -82,7 +82,6 @@ pub(crate) fn closed_of(payload: &Value) -> Option<(&Value, End)> {
     Some((bead, End::Closed))
 }
 
-/// Whether `bead`'s metadata records a merged commit.
 fn has_merged_commit(bead: &Value) -> bool {
     let metadata = &bead["metadata"];
     [

@@ -59,15 +59,11 @@ pack ships.
   `superpowers-task-review/{target}.spec-compliance-review.md` and
   `{target}.code-quality-review.md` under `assets/workflows/`, each with those
   words added after the key. Both also append the parking paragraph below.
-- **The earlier-step shadow.** A step of the task review reads what an earlier
-  one recorded, and upstream names the key without the bead that holds it: a
-  worker that reads its own bead finds no key, and the role has it close as
-  failed, which starts another round on the same commit. The pack's copies of
-  `{target}.apply-spec-compliance-findings.md`, `{target}.code-quality-review.md`
-  and `{target}.apply-code-quality-findings.md` say how to find this round's
-  bead of a step, the task artifact directory and the worktree, and park a
-  missing input as `missing-input` instead. `{target}.md`, the review's final
-  step, is copied to name the bead it reads.
+- **The earlier-step shadow.** Upstream's task review names what an earlier step
+  recorded and not the bead that holds it. The pack's copies of the two apply
+  prompts, the code-quality review and the final step `{target}.md` say which
+  bead, and the three lanes park a missing input rather than fail the round,
+  which would run again on the same commit.
 - **The reviewer-prompt shadow.** The same two lanes tell the reviewer to use
   "the installed" `subagent-driven-development/spec-reviewer-prompt.md` and
   `code-quality-reviewer-prompt.md`, with no path, and Claude workers searched
@@ -224,8 +220,7 @@ of two prompts and their reviewer prompts' path, the root-record wording of
 three more, the convoy review's artifact root, the validator of the convoy
 review and of `implement`, and the worker role's exception and park are
 upstream's to have as well; by the operator's decision they are not yet
-staged, so `docs/upstream/` holds no document for them; nor does it for the
-earlier-step shadow, which is upstream's to have too. Two more pieces are
+staged, so `docs/upstream/` holds no document for them. Two more pieces are
 upstream's to have: the parking paragraph and the convoy review's hold on a
 failed drain, supplied by the WeForge pack's `prepare-review`. By the operator's
 decision this change prepares no contribution for either. Each retires at the pin

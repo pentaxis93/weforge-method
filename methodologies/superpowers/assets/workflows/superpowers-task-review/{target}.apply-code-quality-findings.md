@@ -1,21 +1,13 @@
 Apply Superpowers code-quality findings.
 
-What an earlier step wrote is on that step's own bead, never on your claimed
-one. This round's bead of a step is the one whose `gc.step_id` ends in
-`.<step>` among those this lists, `<root>` and `<scope>` being your claimed
-bead's `gc.root_bead_id` and `gc.scope_ref`:
-
-```bash
-gc bd list --all -n 0 --metadata-field gc.root_bead_id=<root> \
-  --metadata-field gc.scope_ref=<scope> --metadata-field gc.scope_role=member --json
-```
-
-The task artifact directory is the one holding the file that
-`gc.superpowers.task_review_context_path` names on the workflow root, the bead
-`<root>`. The task's worktree is `work_dir` on the source anchor, which the
-root names as `gc.source_anchor_id`. Where an earlier step's bead, or a report
-it names, is not there, do not close your step: park it as this prompt's end
-says, with `missing-input` in place of its six classes.
+The bead of a step named here is the one that
+`gc bd dep tree "$CLAIMED_BEAD_ID" --json` lists whose `gc.step_id` ends in
+`.<step>` and whose `gc.kind` is not `scope-check`. The task artifact directory
+is the one holding the file that `gc.superpowers.task_review_context_path` names
+on the workflow root, your claim's `root_bead_id`. The task's worktree is
+`work_dir` on the source anchor, which the root names as `gc.source_anchor_id`.
+Where a step's bead, or a report it names, is not there, park as this prompt's
+end says, with `missing-input` in place of its six classes.
 
 Use implementation target {{implementation_target}} for any code changes. Read
 the spec compliance report at `code_review.spec_report_path` on this round's

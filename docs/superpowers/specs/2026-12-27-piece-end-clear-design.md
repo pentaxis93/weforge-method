@@ -411,27 +411,26 @@ word afterwards.
 
 ## Size
 
-Lines with comments, without tests. These are limits and not forecasts.
+Lines with comments, without tests, as built. The limit set here before was 710.
+It did not hold because a hand, a build and a feature each own their things
+differently, and the need is real; the Mayor set no number in its place, and the
+program grows from here only to mend a fault.
 
-| Part of `src/clear.rs` | Lines | Why it is there |
+| File | Lines | What it holds |
 | --- | --- | --- |
-| Command and words | 65 | |
-| Finding the piece | 100 | The one place where the three kinds differ |
-| Finding its folders and branches | 50 | Name, lock, inner worktrees |
-| The looks | 100 | Every reason that would lose work or stop someone |
-| Landed | 65 | The three proofs. The first two exist in `src/merged.rs` |
-| The record | 30 | A clearing that was cut off can be finished |
-| The unit and the lock | 40 | The program outlives its session |
-| Session and wait | 60 | |
-| Forge, folders, branches | 75 | |
-| Scratch and convoy | 45 | |
-| The bead and the letter | 80 | Close it, or name what is left |
-| **Together** | **710** | |
+| `src/clear.rs` | 559 | The command and its words, finding the piece, the order of a clear, the unit |
+| `src/clear/find.rs` | 319 | Its folders and branches: name, lock, inner worktrees |
+| `src/clear/looks.rs` | 285 | Every reason that would lose work or stop someone |
+| `src/clear/remove.rs` | 278 | The forge, folders, branches, scratch and convoy |
+| `src/clear/record.rs` | 168 | A clearing that was cut off can be finished; the bead and what is left |
+| `src/clear/session.rs` | 98 | The session's end and the wait |
+| `src/clear/landed.rs` | 88 | The three proofs. The first two exist in `src/merged.rs` |
+| **Together** | **1,795** | |
 
 What goes: 5,069 lines of the close, of which about 200 are the shared helpers
 that move, 8,073 lines of its tests, and the `left-behind` check with its own.
-The hand command grows by about 40 lines. Tests of the new program are held to
-900 lines.
+The hand command grows by about 40 lines. Tests of the new program come to 915
+lines, past the 900 first set, since each fault the reviews found has one.
 
 The tests run on real Git repositories in a temporary directory, with a false
 `gc`, `weforge-forge` and `systemd-run`. Each sentence of the charge's list has

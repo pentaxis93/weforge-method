@@ -2802,6 +2802,12 @@ fn the_route_programs_listed_are_those_the_steps_and_gates_run() {
         .flat_map(|module| module_files(root, &module))
         .collect();
     expected.extend(used);
+    // `weforge-clear` is its module and the files that divide it, whose
+    // names are no more followed than the module's own.
+    for entry in fs::read_dir(root.join("src/clear")).unwrap() {
+        let file = entry.unwrap().file_name();
+        expected.insert(format!("src/clear/{}", file.to_str().unwrap()));
+    }
 
     let listed: BTreeSet<String> = ROUTE_PROGRAM_PATHS.map(String::from).into();
     assert_eq!(listed, expected);

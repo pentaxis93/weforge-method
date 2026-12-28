@@ -7,6 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
 use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -18,7 +19,8 @@ use crate::city::{Beads, City};
 use crate::clock::Utc;
 use crate::events::{self, Cursor};
 use crate::outcome::{self, Outcome};
-use crate::state::{self, load, lock, save};
+use crate::settings::Settings;
+use crate::state::{self, lock, save};
 use crate::supervisor_api::{Readiness, city_ready, skip_for_start};
 
 pub(crate) mod builds;
@@ -45,22 +47,21 @@ const JUDGING: Duration = Duration::from_secs(110);
 const UNJUDGED: u64 = 15 * 60;
 const UNHEARD: u64 = 60 * 60;
 /// The kinds of event a run takes from the log.
-const EVENTS: [&str; 7] = [
+const EVENTS: [&str; 6] = [
     "bead.closed",
     "order.completed",
     "order.failed",
     "order.skipped",
-    "order.partial",
     "controller.started",
     "session.woke",
 ];
 
 /// What the watcher is asked.
 pub enum Command {
-    /// The order's run.
     Run,
-    /// The standing list.
-    List { json: bool },
+    List {
+        json: bool,
+    },
     /// The start hook: what is remembered for the session that starts.
     Session,
 }
@@ -132,7 +133,6 @@ struct State {
     lost: Value,
 }
 
-/// One thing told.
 #[derive(Serialize, Deserialize)]
 struct Told {
     to: String,
@@ -140,6 +140,7 @@ struct Told {
     /// The beads it concerns, which the standing list gives and no letter does.
     #[serde(default)]
     ids: Vec<String>,
+    /// When it was told; of a build's end, when it ended.
     at: u64,
     /// Remembered until its case no longer keeps it, and not until two runs
     /// have missed it.
@@ -149,6 +150,17 @@ struct Told {
     /// The piece a build that ended concerns: its change's slug.
     #[serde(default)]
     piece: Option<String>,
+}
+
+/// What was kept at `path`: a new state where none was, or where what is there
+/// is in no form this version reads, so that what stands is told once more. A
+/// file that cannot be read is no such thing, and is left alone.
+fn kept(path: &Path) -> Result<State, String> {
+    match fs::read(path) {
+        Ok(bytes) => Ok(serde_json::from_slice(&bytes).unwrap_or_default()),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(State::default()),
+        Err(error) => Err(format!("{}: {error}", path.display())),
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -167,6 +179,7 @@ struct Reads {
     beads: Result<Beads, String>,
     mail: Result<Vec<Value>, String>,
     harness: Result<harness::Harness, String>,
+    settings: Result<Settings, String>,
 }
 
 /// Why a case was not judged.
@@ -182,12 +195,10 @@ impl From<String> for Miss {
     }
 }
 
-/// A shared read a case needs.
 fn need<T>(read: &Result<T, String>) -> Result<&T, Miss> {
     read.as_ref().map_err(|_| Miss::Read)
 }
 
-/// What a run has found so far.
 struct Out {
     now: u64,
     /// Each thing found, by its key, in the order found.
@@ -199,8 +210,8 @@ struct Out {
     /// The sessions, their names and their beads already told of as stopped,
     /// so that one stop is one notice.
     stopped: HashSet<String>,
-    /// The IDs of the sessions that wait on a prompt.
-    waiting: HashSet<String>,
+    /// The IDs of the sessions that wait on a prompt, once they are read.
+    waiting: Option<HashSet<String>>,
 }
 
 impl Out {
@@ -212,7 +223,7 @@ impl Out {
             before,
             since: BTreeMap::new(),
             stopped: HashSet::new(),
-            waiting: HashSet::new(),
+            waiting: None,
         }
     }
 
@@ -288,7 +299,6 @@ const CASES: [(&str, Case); 20] = [
     ("mail", guards::mail),
 ];
 
-/// One run of the order.
 fn order(city: &Path, env: &Env) -> Result<(), String> {
     if city_ready(city, env) == Readiness::NotYet {
         return match skip_for_start("watch", env) {
@@ -311,19 +321,24 @@ fn order(city: &Path, env: &Env) -> Result<(), String> {
     };
     let now = judge.now()?;
     let path = dir.join(STATE);
-    let mut state: State = load(&path);
+    let mut state = kept(&path)?;
     let reads = Reads::take(&judge, now, &mut state);
     let (new, read_all) = judge_all(&judge, &reads, &mut state);
     let send = City {
         deadline: start + RUN,
         ..judge
     };
-    letters::post(&send, &mut state, new);
+    let live = reads
+        .settings
+        .as_ref()
+        .ok()
+        .map(|settings| settings.watch.live);
+    letters::post(live, &mut state, new);
     // Saved before anything is sent: a run that stops here sends at the next.
     save(&path, &state)?;
     let sent = letters::deliver(&send, &mut state, &path);
-    if read_all && sent.is_ok() {
-        state.useful_at = Some(now.to_string());
+    if read_all && state.gap.is_none() && sent.is_ok() {
+        state.useful_at = Some(send.now()?.to_string());
     }
     save(&path, &state)?;
     record(&dir.join(RECORD), &state)?;
@@ -355,6 +370,11 @@ fn judge_all(city: &City<'_>, reads: &Reads, state: &mut State) -> (letters::Lin
     for (name, fault) in &faults {
         blind(state, name, fault.as_deref());
     }
+    blind(
+        state,
+        "settings",
+        reads.settings.as_ref().err().map(String::as_str),
+    );
     for (name, case) in CASES {
         match case(city, reads, state, &mut out) {
             Ok(()) => {
@@ -462,6 +482,7 @@ impl Reads {
             beads,
             mail,
             harness: harness::read(city.env),
+            settings: crate::settings::load(city.city).map_err(|error| error.to_string()),
         }
     }
 

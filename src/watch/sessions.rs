@@ -194,7 +194,6 @@ fn holder(
     Ok(format!("The pool worker on work{of} in {}", place(*rig)))
 }
 
-/// The names a session goes by.
 fn names(session: &Value) -> impl Iterator<Item = String> {
     ["id", "alias", "session_name"]
         .into_iter()
@@ -294,12 +293,11 @@ pub(super) fn lost_piece(
         let dead = session
             .and_then(|session| harness?.get(text(session, "session_name")?))
             .is_some_and(|process| !process.alive);
-        // A suspended session is set down on purpose, and is not gone.
-        let gone = dead
-            || session.is_none_or(|session| session["closed"] != false)
-            || kept.is_some_and(|state| {
-                state != Some("suspended") && session_phase(state) == Phase::Stopped
-            });
+        // A suspended session is set down on purpose: it is not gone, though its
+        // process be.
+        let stopped = kept.is_some_and(|state| session_phase(state) == Phase::Stopped);
+        let gone = session.is_none_or(|session| session["closed"] != false)
+            || kept != Some(Some("suspended")) && (dead || stopped);
         let asleep = matches!(kept, Some(Some("suspended" | "asleep")));
         if !gone && !asleep {
             continue;
@@ -352,12 +350,13 @@ pub(super) fn prompts(
         need(&reads.rigs)?,
     );
     let api = Api::for_city(city.city, city.env).map_err(|error| error.to_string())?;
-    for wait in pending(&api, city)? {
-        let (Some(id), Some(request)) = (text(&wait, "session_id"), text(&wait, "request_id"))
-        else {
+    let waits = pending(&api, city)?;
+    let ids = waits.iter().filter_map(|wait| text(wait, "session_id"));
+    out.waiting = Some(ids.map(str::to_owned).collect());
+    for wait in &waits {
+        let (Some(id), Some(request)) = (text(wait, "session_id"), text(wait, "request_id")) else {
             continue;
         };
-        out.waiting.insert(id.to_owned());
         let listed = sessions
             .iter()
             .find(|row| row["closed"] == false && text(row, "id") == Some(id));
@@ -433,7 +432,14 @@ pub(super) fn stopped(
         let (key, words) = match status {
             Status::Idle => {
                 let id = text(session, "id").unwrap_or_default();
-                if age < IDLE || !free || out.waiting.contains(id) {
+                if age < IDLE || !free {
+                    continue;
+                }
+                let Some(waiting) = &out.waiting else {
+                    out.keep(&idle);
+                    continue;
+                };
+                if waiting.contains(id) {
                     continue;
                 }
                 // A hand a person works in rests while the person does.

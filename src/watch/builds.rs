@@ -1,11 +1,12 @@
 //! What ends a build, as the event log and the stores show it.
 
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::workflow::{self, StoreRead};
 
 /// How a closed bead may end a build.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum End {
     Closed,
     Failed,

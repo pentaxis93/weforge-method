@@ -451,6 +451,12 @@ impl Supervisor {
         }
     }
 
+    /// The city's pending list is answered with what cannot be read.
+    pub fn pending_unreadable(&self, city: &str) {
+        self.endpoint
+            .serve_body(&format!("/v0/city/{city}/pending"), "not JSON");
+    }
+
     /// `(method, path)` of each request the supervisor received.
     pub fn asked(&self) -> Vec<(String, String)> {
         self.endpoint

@@ -11,11 +11,11 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use super::{Env, LIAISON, MAYOR, STATE, State};
+use super::{Env, LIAISON, MAYOR, STATE, State, kept};
 use crate::ORDER_MAIL_SENDER;
 use crate::city::City;
 use crate::clock::Utc;
-use crate::state::{self, load, save};
+use crate::state::{self, save};
 use crate::wake::age_words;
 
 /// A send and its nudge took 27.8 s on Babbie's store on 2026-11-12.
@@ -23,7 +23,6 @@ const SEND_BOUND: Duration = Duration::from_secs(60);
 /// Where a silent watcher writes its letters.
 const SILENT: &str = "watch-letters.txt";
 
-/// Lines to send, by their reader.
 pub(super) type Lines = BTreeMap<String, Vec<String>>;
 
 fn subject(lines: &[String]) -> String {
@@ -35,9 +34,10 @@ fn subject(lines: &[String]) -> String {
 
 /// Put `new` into each reader's letter, one for each. The first run that sends
 /// puts all that stands into them, for what a silent run told was seen by no
-/// one it was meant for.
-pub(super) fn post(city: &City<'_>, state: &mut State, mut new: Lines) {
-    let live = crate::settings::load_or_report(city.city).watch.live;
+/// one it was meant for. Where the settings cannot be read, `live` is unknown
+/// and the watcher stays as it was.
+pub(super) fn post(live: Option<bool>, state: &mut State, mut new: Lines) {
+    let live = live.unwrap_or(state.live);
     if live && !state.live {
         state.pending.clear();
         new.clear();
@@ -120,7 +120,7 @@ fn write(city: &City<'_>, reader: &str, subject: &str, body: &str) -> Result<(),
 
 /// What stands, as the last run left it.
 pub(super) fn list(city: &Path, env: &Env, as_json: bool) -> Result<(), String> {
-    let state: State = load(&state::city_dir(city).join(STATE));
+    let state = kept(&state::city_dir(city).join(STATE))?;
     let now = Utc::now(env).map_err(|_| "cannot read the current UTC time")?;
     let list = |key: &str| state.lost[key].as_array().cloned().unwrap_or_default();
     if as_json {
@@ -206,7 +206,7 @@ pub(super) fn session(city: &Path, env: &Env) -> Result<(), String> {
     else {
         return Ok(());
     };
-    let state: State = load(&state::city_dir(city).join(STATE));
+    let state = kept(&state::city_dir(city).join(STATE))?;
     let lines: Vec<&str> = state
         .told
         .values()

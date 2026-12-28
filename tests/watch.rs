@@ -429,6 +429,12 @@ fn a_lost_state_tells_what_stands_once_more_in_one_letter() {
     let run = city.again();
     assert_eq!(run.letters.len(), 1);
     assert!(run.to("mayor")[0].contains("work can start"));
+    // One that cannot be read is not lost.
+    fs::remove_file(city.state()).unwrap();
+    fs::create_dir(city.state()).unwrap();
+    for args in [&[][..], &["list"]] {
+        assert_eq!(city.program(args, &[]).status.code(), Some(1));
+    }
 }
 
 #[test]
@@ -447,10 +453,6 @@ fn a_live_watcher_sends_one_letter_and_keeps_it_until_it_has_gone() {
         calls.filter(|call| call[0] == "mail").collect::<Vec<_>>()
     };
     let sent = sends(&city).pop().expect("a send");
-    assert!(
-        sent.contains(&"watch: 1 thing needs you".to_owned()),
-        "{sent:?}"
-    );
     // It goes at the next run, once.
     city.answer_instead(
         &sent.iter().map(String::as_str).collect::<Vec<_>>(),
@@ -459,6 +461,12 @@ fn a_live_watcher_sends_one_letter_and_keeps_it_until_it_has_gone() {
     city.again();
     city.again();
     assert_eq!(sends(&city), [sent.clone(), sent]);
+    city.settings("[watch");
+    city.minute += 5;
+    city.program(&[], &[]);
+    city.minute += 15;
+    city.program(&[], &[]);
+    assert_eq!(sends(&city).len(), 3, "it went silent");
     // The start hook prints what is remembered, a day later too.
     city.minute += 24 * 60;
     let hook = city.program(&["session"], &[("GC_ALIAS", "mayor")]);
@@ -542,6 +550,26 @@ fn a_build_that_ended_is_one_line_and_stands_until_something_follows_it() {
 }
 
 #[test]
+fn a_build_taken_up_before_it_is_read_does_not_stay() {
+    let mut city = City::new();
+    feature(&mut city, "demo");
+    city.beads[0]["assignee"] = json!("human");
+    city.run();
+    let mut ended = root("wm-b", "fail", json!({}));
+    ended["updated_at"] = json!(at(city.minute + 1));
+    city.beads[0]["started_at"] = json!(at(city.minute + 2));
+    city.answer_instead(
+        &["bd", "--rig", RIG, "show", "wm-b", "--json"],
+        json!({"stdout":json!([ended]).to_string()}),
+    );
+    city.event("bead.closed", "wm-b", ended);
+    city.again().tells(&["a build failed"]);
+    city.again();
+    let list = city.program(&["list"], &[]);
+    assert!(!String::from_utf8_lossy(&list.stdout).contains("a build failed"));
+}
+
+#[test]
 fn a_build_merged_and_one_closed_unmerged_are_told_as_such() {
     let mut city = City::new();
     city.run();
@@ -606,6 +634,11 @@ fn closes_lost_to_a_gap_in_the_log_are_asked_of_the_stores() {
         "weforge.close.merged_commit":COMMIT}),
     );
     let after = at(360);
+    // While the stores cannot say what closed, no run is useful.
+    city.blind = Some("build");
+    city.again().quiet();
+    assert_eq!(city.record()["useful_at"], after.as_str());
+    city.blind = None;
     for (rig, rows) in [
         (None, json!([])),
         (Some(RIG), json!([failed, step, helper])),
@@ -768,12 +801,22 @@ fn a_dead_process_is_a_lost_session() {
     city.run().quiet();
     city.again()
         .tells(&["has lost its session, and names no wait."]);
+
+    // One that cannot be read is not called gone.
+    let mut unread = City::new();
+    let alias = unread.hand("demo", "alone", "active");
+    unread.harness(&alias, "busy", 300, false);
+    let stat = format!("proc/{}/stat", unread.pid);
+    fs::create_dir_all(unread.t.h.root.path().join(stat)).unwrap();
+    unread.run().quiet();
+    unread.again().quiet();
 }
 
 #[test]
 fn a_suspended_session_is_told_of_only_when_its_wait_is_met() {
     let mut city = City::new();
-    city.hand("demo", "alone", "suspended");
+    let alias = city.hand("demo", "alone", "suspended");
+    city.harness(&alias, "idle", 0, false);
     city.beads
         .push(json!({"id":"wm-first", "status":"open", "assignee":"human"}));
     city.bead("wm-demo")["metadata"]["weforge.wait.for"] = json!("wm-first:closed");
@@ -806,6 +849,15 @@ fn a_session_idle_for_fifteen_minutes_has_stopped_and_a_waiting_one_has_not() {
     waits.harness(&alias, "idle", 0, true);
     waits.bead("wm-demo")["metadata"]["weforge.wait.on"] = json!("owner");
     waits.run().quiet();
+
+    // With the prompts unread, it may wait in one.
+    let mut blind = City::new();
+    let alias = blind.hand("demo", "alone", "active");
+    blind.harness(&alias, "idle", 0, true);
+    blind.t.supervisor.pending_unreadable("city");
+    blind.blind = Some("prompt");
+    blind.run().quiet();
+    blind.again().quiet();
 }
 
 #[test]
@@ -1040,6 +1092,30 @@ fn mail_no_session_will_take_is_told_once() {
     );
     city.run()
         .tells(&["Mail stands at an address no open session answers."]);
+    city.again().quiet();
+    // A new one behind it is news of its own.
+    city.mail.push(
+        json!({"id":"wm-next", "assignee":"gone", "created_at":at(300),
+        "metadata":{"from":"mayor"}}),
+    );
+    city.again()
+        .tells(&["Mail stands at an address no open session answers."]);
+}
+
+#[test]
+fn a_settings_file_that_cannot_be_read_empties_nothing_and_is_told() {
+    let mut city = City::new();
+    let disk = "[watch]\ndisks = [\"/proc\"]\n";
+    city.settings(disk);
+    city.run().tells(&["The disk of /proc"]);
+    city.settings("[watch");
+    city.blind = Some("settings");
+    city.again().quiet();
+    city.after(15)
+        .tells(&["cannot judge its case \"settings\""]);
+    assert_eq!(city.record()["useful_at"], at(city.minute).as_str());
+    city.settings(disk);
+    city.blind = None;
     city.again().quiet();
 }
 

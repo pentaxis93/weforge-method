@@ -36,9 +36,14 @@ const SYSTEMD_BOUND: Duration = Duration::from_secs(10);
 
 /// Each check that is down but the alarm's own and the proposals', to the
 /// liaison where the settings say it guards something public.
-pub(super) fn checks(city: &City<'_>, _: &Reads, _: &mut State, out: &mut Out) -> Result<(), Miss> {
-    let settings = crate::settings::load_or_report(city.city);
-    let from_file = settings.wake.checks_key;
+pub(super) fn checks(
+    city: &City<'_>,
+    reads: &Reads,
+    _: &mut State,
+    out: &mut Out,
+) -> Result<(), Miss> {
+    let settings = need(&reads.settings)?;
+    let from_file = &settings.wake.checks_key;
     let Some(key) =
         crate::settings::integration(city.env, "WEFORGE_WAKE_CHECKS_KEY", from_file.as_ref())
     else {
@@ -58,10 +63,10 @@ pub(super) fn checks(city: &City<'_>, _: &Reads, _: &mut State, out: &mut Out) -
     Ok(())
 }
 
-pub(super) fn disks(city: &City<'_>, _: &Reads, _: &mut State, out: &mut Out) -> Result<(), Miss> {
+pub(super) fn disks(_: &City<'_>, reads: &Reads, _: &mut State, out: &mut Out) -> Result<(), Miss> {
     let mut fault = None;
-    for disk in crate::settings::load_or_report(city.city).watch.disks {
-        match workspace::fill(&disk) {
+    for disk in &need(&reads.settings)?.watch.disks {
+        match workspace::fill(disk) {
             Ok(fill) => {
                 let (disk, percent) = (disk.display(), fill.percent());
                 let key = format!("disk:{disk}");
@@ -92,7 +97,7 @@ pub(super) struct Streak {
 pub(super) fn order_ran(state: &mut State, event: &Event) {
     let settling = Utc::parse(&event.ts)
         .is_ok_and(|at| state.started > 0 && at.0.saturating_sub(state.started) < SETTLING);
-    if settling || event.subject == "watch" || !event.kind.starts_with("order.") {
+    if settling || event.subject == "watch" {
         return;
     }
     let streak = state.orders.entry(event.subject.clone()).or_default();
@@ -125,13 +130,13 @@ pub(super) fn orders(
 /// Each public output whose mark is older than the settings allow, or was never
 /// made in that time since the setting was first read.
 pub(super) fn outputs(
-    city: &City<'_>,
+    _: &City<'_>,
     reads: &Reads,
     _: &mut State,
     out: &mut Out,
 ) -> Result<(), Miss> {
     let now = reads.now.0;
-    for (order, public) in crate::settings::load_or_report(city.city).watch.published {
+    for (order, public) in &need(&reads.settings)?.watch.published {
         let made = match fs::metadata(&public.mark).and_then(|mark| mark.modified()) {
             Ok(at) => at
                 .duration_since(UNIX_EPOCH)
@@ -190,7 +195,7 @@ pub(super) fn controller(
     Ok(())
 }
 
-/// Mail at an address no open session answers, told once while any stands. The
+/// Mail at an address no open session answers, each letter told once. The
 /// standing list gets it here, with the waits that name nothing.
 pub(super) fn mail(
     city: &City<'_>,
@@ -205,12 +210,10 @@ pub(super) fn mail(
     let waiting = waits(beads, reads.now, LOST, &rows);
     let successors = successors(city, &found.items, records, rigs);
     state.lost = as_listed(&found.items, &successors, &waiting.items);
-    if !found.items.is_empty() {
+    for letter in &found.items {
         let line = "Mail stands at an address no open session answers.";
-        let told = out.tell("mail:stands".into(), MAYOR, line.into());
-        for letter in &found.items {
-            told.bead(letter.id);
-        }
+        out.tell(format!("mail:{}", letter.id), MAYOR, line.into())
+            .bead(letter.id);
     }
     found.whole().and(waiting.whole())?;
     Ok(())

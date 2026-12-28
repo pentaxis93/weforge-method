@@ -31,7 +31,6 @@ impl Status {
     }
 }
 
-/// One session's process.
 #[derive(Debug)]
 pub(super) struct Process {
     /// Its state and since when, in seconds; none where the file gives it in a
@@ -87,7 +86,12 @@ pub(super) fn read(env: &Env) -> Result<Harness, String> {
         known += usize::from(status.is_some());
         // The process is the one the file was written by only where it began
         // when the file says.
-        let stat = fs::read_to_string(proc.join(format!("{pid}/stat"))).unwrap_or_default();
+        let stat = match fs::read_to_string(proc.join(format!("{pid}/stat"))) {
+            Ok(stat) => stat,
+            Err(error) if error.kind() == ErrorKind::NotFound => String::new(),
+            // One that cannot be read is not called gone.
+            Err(_) => continue,
+        };
         let began = stat
             .rsplit_once(')')
             .and_then(|(_, fields)| fields.split_whitespace().nth(19));

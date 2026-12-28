@@ -9,7 +9,7 @@ use super::builds::{End, build_of, closed_of};
 use super::{MAYOR, Miss, Out, Reads, State, Told, need};
 use crate::capacity::pipeline::{change_slug, parent};
 use crate::capacity::queue::{Rows, is_part};
-use crate::city::{Beads, City, text};
+use crate::city::{Beads, City, scopes, text};
 use crate::clock::Utc;
 use crate::close::text_or_number;
 use crate::workflow::{self, StoreRead, bd, rig_of};
@@ -21,7 +21,7 @@ const NOTHING_STARTS: u64 = 3 * 60 * 60;
 #[derive(Serialize, Deserialize)]
 pub(super) struct Closed {
     bead: Value,
-    failed: bool,
+    end: End,
 }
 
 impl Closed {
@@ -30,16 +30,12 @@ impl Closed {
     pub(super) fn of(payload: &Value) -> Option<Closed> {
         closed_of(payload).map(|(bead, end)| Closed {
             bead: bead.clone(),
-            failed: end == End::Failed,
+            end,
         })
     }
 
     fn tell(&self, city: &City<'_>, rigs: &Value, out: &mut Out) -> Result<(), String> {
-        let end = match self.failed {
-            true => End::Failed,
-            false => End::Closed,
-        };
-        let Some((root, merged)) = build_of(city, &self.bead, end, rigs)? else {
+        let Some((root, merged)) = build_of(city, &self.bead, self.end, rigs)? else {
             return Ok(());
         };
         let id = text(&root, "id").ok_or("a build's root has no ID")?;
@@ -50,14 +46,14 @@ impl Closed {
         let key = match merged {
             true => format!("build:{id}:merged"),
             false
-                if !self.failed
+                if self.end != End::Failed
                     && !self.bead["metadata"]["weforge.publish.caller_root"].is_null() =>
             {
                 format!("build:{id}:published")
             }
             false => format!("build:{id}"),
         };
-        let how = match (merged, end) {
+        let how = match (merged, self.end) {
             (true, _) => "merged",
             (false, End::Closed) => "closed unmerged",
             (false, End::Failed) => "failed",
@@ -68,6 +64,12 @@ impl Closed {
         };
         let found = out.tell(key, MAYOR, line).held().bead(id);
         found.piece = slug;
+        // What follows a build is judged from when it ended, which an event's
+        // payload gives as its last update.
+        let ended = text(&self.bead, "closed_at").or_else(|| text(&self.bead, "updated_at"));
+        if let Some(Ok(at)) = ended.map(Utc::parse) {
+            found.at = at.0;
+        }
         Ok(())
     }
 }
@@ -82,8 +84,7 @@ pub(super) fn ended(
 ) -> Result<(), Miss> {
     let rigs = need(&reads.rigs)?;
     if let Some(after) = state.gap.clone() {
-        for rig in rigs["rigs"].as_array().into_iter().flatten() {
-            let name = text(rig, "name").filter(|_| rig["hq"] != true);
+        for name in scopes(rigs)? {
             let mut args = bd(name);
             args.extend(["list", "--json", "-n", "0", "--include-ephemeral"]);
             args.extend(["--status", "closed", "--closed-after", &after]);
@@ -225,7 +226,6 @@ pub(super) fn blocked(
     Ok(())
 }
 
-/// The rig of a row, as a line names it.
 pub(super) fn place(rig: Option<&str>) -> &str {
     rig.unwrap_or("the city")
 }

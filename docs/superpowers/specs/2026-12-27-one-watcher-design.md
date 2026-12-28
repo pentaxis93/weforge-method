@@ -740,11 +740,11 @@ stands on the patch.
 | --- | --- |
 | 1. A skipped or blind watcher can look healthy | The alarm reads the watcher's own record and no longer `order.completed`. The log showed the finding true. An empty list is believed at the second run |
 | 2. The alarm can restart a working Mayor and miss a stopped liaison | The harness's state replaces the terminal's picture. No restart in a turn, which a command the session waits for is part of; none for unread mail before a nudge has failed; none while someone types at the terminal; replies count as mail; the evidence is read again before a restart. The other of the two is told before the phone, unless it is stuck too or the mail fails |
-| 3. The notice record can send twice or lose | The order of writing, a random ID in the subject, looked up in the log; memory by kind in place of one hour; and the gap, read by the same rules |
+| 3. The notice record can send twice or lose | The order of writing; memory by kind in place of one hour; and the gap, read by the same rules |
 | 4. The proposals' clock omits inputs and leaves races | Closed proposals, today's rule of who answers, one lock for every sender, a fresh read before a send and a pass, and delivery with broken settings |
 | 5. No single owner at the swap | The table of owners, a pause that ends on proof, an outside check of the alarm's own, and what crosses each way |
 | 6. The quiet hand comes back | An unknown state is never called stopped, and a long turn or command only after 12 hours, as the Mayor chose. A piece whose session is gone is told whatever it waits for. One stop, one notice |
-| 7. Readiness can miss its own incident | Every part the queue does not tie to a feature is told. A piece filed startable is told. Room counts only where the work may run |
+| 7. Readiness can miss its own incident | Every part the queue does not tie to a feature is told. A piece filed startable is told |
 | 8. A public output can fail silently | Three routes to the liaison, and a success mark for what an order publishes |
 | 9. The liaison's arrivals | An identity for each message, and times by the clock |
 | 10. Live interfaces and measurable guards | `--json` stays, the restart procedure changes first, the guard of 90 seconds stays as it is, and the alarm has one limit with the ping last |

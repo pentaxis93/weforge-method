@@ -524,25 +524,19 @@ listens for a crash. `gc weforge-method prompt list` and `prompt answer` read an
 answer a waiting prompt; no program answers one.
 
 The watcher, `weforge-watch`, is to take the place of the four programs that
-watch the city today
-([the design](superpowers/specs/2026-12-27-one-watcher-design.md)). Its order
-`watch` runs every five minutes. It reads the event log, the session list and
-records, the open beads of every scope, the open mail and the state files
-Claude Code writes for each of its processes, and wakes the Mayor or the
-liaison with one letter each for what is new. Each thing is told once. A case
-it cannot judge keeps what it told and is told itself after 15 minutes. Until
-`[watch] live = true` stands in the city's `weforge.toml` it is silent: it
-writes its letters to `watch-letters.txt` in the pack's directory for the city
-and sends none, so the other programs go on watching. Each run that judges
-leaves `watch-record.json` there, with when the last useful run ended, the time
-of the last event read and each case that could not be judged. `gc
-weforge-method watch` shows what stands
+watch the city today ([the
+design](superpowers/specs/2026-12-27-one-watcher-design.md)). Its order `watch`
+runs every five minutes and wakes the Mayor or the liaison with one letter each
+for what is new. Each thing is told once. A case it cannot judge keeps what it
+told and is told itself after 15 minutes. Until `[watch] live = true` stands in
+the city's `weforge.toml` it is silent: it writes its letters to
+`watch-letters.txt` in the pack's directory for the city and sends none, so the
+other programs go on watching. Each run that judges leaves `watch-record.json`
+there, with when the last useful run ended, the time of the last event read and
+each case that could not be judged. `gc weforge-method watch` shows what stands
 ([help](../commands/watch/help.md)), and a live watcher's start hook prints it
-to the Mayor or the liaison at a start and after a compaction. `[watch]` also
-names the disks to watch, the health checks that guard something public, the
-file each order touches when its output has gone out, and the liaison's program
-that gives the messages of the operator's other projects. The proposals' clock
-is not the watcher's yet.
+to the Mayor or the liaison at a start and after a compaction. The proposals'
+clock is not the watcher's yet.
 
 The queue of work is what can start, in order, and what every other open feature
 that nobody works on waits for. The capacity card opens with it, and the sweep

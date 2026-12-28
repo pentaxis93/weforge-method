@@ -99,8 +99,7 @@ pub(super) fn messages(
     _: &mut State,
     out: &mut Out,
 ) -> Result<(), Miss> {
-    let settings = crate::settings::load_or_report(city.city).watch;
-    let Some(program) = settings.messages else {
+    let Some(program) = &need(&reads.settings)?.watch.messages else {
         return Ok(());
     };
     let unread = "the other projects' messages could not be read".to_owned();

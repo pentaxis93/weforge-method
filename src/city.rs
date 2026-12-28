@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use serde_json::Value;
 
 use crate::capacity::pipeline::Stores;
+pub(crate) use crate::capacity::pipeline::text;
 use crate::clock::Utc;
 use crate::process;
 use crate::workflow::{StoreRead, bd, rig_of};
@@ -119,9 +120,6 @@ impl City<'_> {
     }
 
     pub(crate) fn open_beads(&self, rigs: &Value) -> Result<Beads, String> {
-        let listing = rigs["rigs"]
-            .as_array()
-            .ok_or("gc rig list did not return rigs")?;
         let mut beads = Beads {
             all: Vec::new(),
             stores: Stores {
@@ -131,14 +129,7 @@ impl City<'_> {
             deferred: Vec::new(),
             wisps: Vec::new(),
         };
-        // The city's store is scanned once. The hq row in rig list names that
-        // same store; each other rig is selected explicitly.
-        for scope in
-            std::iter::once(None).chain(listing.iter().filter(|r| r["hq"] != true).map(Some))
-        {
-            let name = scope
-                .map(|rig| text(rig, "name").ok_or("rig has no name"))
-                .transpose()?;
+        for name in scopes(rigs)? {
             let mut args = bd(name);
             args.extend([
                 "list",
@@ -256,16 +247,20 @@ impl StoreRead for City<'_> {
     }
 }
 
+/// Each store's rig, none for the city's: the city's is read once, for the hq
+/// row of the rig list names that same store.
+pub(crate) fn scopes(rigs: &Value) -> Result<Vec<Option<&str>>, String> {
+    let listing = rigs["rigs"]
+        .as_array()
+        .ok_or("gc rig list did not return rigs")?;
+    let named = listing.iter().filter(|rig| rig["hq"] != true);
+    let named = named.map(|rig| text(rig, "name").map(Some).ok_or("rig has no name".into()));
+    std::iter::once(Ok(None)).chain(named).collect()
+}
+
 /// gc's own last line in `text`: gc writes its warnings before its error.
 pub(crate) fn gc_line(text: &str) -> Option<&str> {
     text.lines()
         .map(str::trim)
         .rfind(|line| line.starts_with("gc ") || line.starts_with("gc:"))
-}
-
-pub(crate) fn text<'a>(value: &'a Value, name: &str) -> Option<&'a str> {
-    value
-        .get(name)
-        .and_then(Value::as_str)
-        .filter(|value| !value.is_empty())
 }

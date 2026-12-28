@@ -336,12 +336,19 @@ exact archive and casting, and its city hand. After a repeat sweep the same
 bead and hand hold the work. Live verification and notice remain the entry
 hand's steps.
 
+The order `wheel-entry` takes these hands over at the change-over to the watcher
+([design](superpowers/specs/2026-12-27-one-watcher-design.md#changing-over)).
+Its env then holds the lines above, moved from `wake-sweep`'s, and its run says
+that it looked through the record. `WEFORGE_WHEEL_ENTRY_LIVE = "true"` beside
+them lets it act. Set that only once the sweep no longer holds the checkouts,
+since two owners would start two hands on one entry.
+
 ## Programs
 
 The programs are `weforge-forge`, `weforge-bridge`, `weforge-merged-check`,
 `weforge-hand`, `weforge-stop`, `weforge-close`,
-`weforge-channel`, `weforge-watchdog`, `weforge-wake`, `weforge-watch`,
-`weforge-derive`,
+`weforge-channel`, `weforge-watchdog`, `weforge-wake`, `weforge-wheel-entry`,
+`weforge-prompt`, `weforge-watch`, `weforge-derive`,
 `weforge-evidence-check`, `weforge-capacity`, `weforge-pin`,
 `weforge-policy`, `weforge-launch`, `weforge-own-pack`, `weforge-wait`,
 `weforge-benchmark`, `weforge-packet`, `weforge-item`,
@@ -663,7 +670,7 @@ the order in which the Mayor posts them.
 
 In a login shell of the account, confirm that the programs are installed:
 
-    command -v weforge-forge weforge-bridge weforge-merged-check weforge-hand weforge-stop weforge-close weforge-channel weforge-watchdog weforge-wake weforge-watch weforge-derive weforge-evidence-check weforge-capacity weforge-policy weforge-launch weforge-own-pack weforge-wait weforge-benchmark weforge-packet weforge-item weforge-settings weforge-github-token weforge-identity weforge-github-register weforge-github-send
+    command -v weforge-forge weforge-bridge weforge-merged-check weforge-hand weforge-stop weforge-close weforge-channel weforge-watchdog weforge-wake weforge-wheel-entry weforge-prompt weforge-watch weforge-derive weforge-evidence-check weforge-capacity weforge-policy weforge-launch weforge-own-pack weforge-wait weforge-benchmark weforge-packet weforge-item weforge-settings weforge-github-token weforge-identity weforge-github-register weforge-github-send
 
 Every name prints a path. `gc supervisor status` answers. `gc doctor --check
 weforge-method:left-behind` is a check of the city's state: an error while `gc

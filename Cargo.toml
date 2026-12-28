@@ -104,6 +104,10 @@ name = "weforge-github-register"
 path = "src/bin/github_register.rs"
 
 [[bin]]
+name = "weforge-alarm"
+path = "src/bin/alarm.rs"
+
+[[bin]]
 name = "weforge-test-double"
 path = "src/bin/test_double.rs"
 

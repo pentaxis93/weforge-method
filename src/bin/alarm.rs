@@ -1,0 +1,539 @@
+//! The alarm: what acts when the Mayor, the liaison or the watcher has stopped.
+//! It stands apart, one file that imports nothing from the crate and asks no
+//! store, so that one fault cannot blind it and the watcher together. Without
+//! `--live` it writes what it would do to `alarm-silent.log` and does none of
+//! it: its outside check then hears only of its own health.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::io::{Read, Seek, SeekFrom, Write};
+use std::path::PathBuf;
+use std::process::{Command, ExitCode, Stdio};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
+
+use clap::Parser;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+const NAMES: [&str; 2] = ["mayor", "liaison"];
+const UNTAKEN: &str = "it does not take its mail";
+const GONE: &str = "it is gone";
+
+#[derive(Parser)]
+struct Args {
+    /// The city, whose directory's name is also its tmux socket and its name
+    /// in the supervisor's API.
+    #[arg(long)]
+    city: PathBuf,
+    /// The file that holds the outside check's ping URL.
+    #[arg(long)]
+    ping: PathBuf,
+    /// The harness's state files.
+    #[arg(long)]
+    sessions: PathBuf,
+    #[arg(long)]
+    live: bool,
+}
+
+/// What is kept from one run to the next.
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Memory {
+    sessions: BTreeMap<String, Session>,
+    /// What the last run rang for, so that a silent one writes it once.
+    rung: Vec<String>,
+}
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Session {
+    /// Its unread mail from others, by ID.
+    letters: BTreeMap<String, Letter>,
+    /// When it last acted: the time of the log's last event by it.
+    act: u64,
+    gone_since: Option<u64>,
+    case: Option<Case>,
+}
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Letter {
+    at: u64,
+    /// The nudge for it: when, to which process, and whether that process then
+    /// had a command in the background.
+    nudge: Option<(u64, u64, bool)>,
+    /// When the case was told for which it cost a restart: one costs no more.
+    restarted: Option<u64>,
+}
+
+impl Letter {
+    /// When it was nudged, if that still counts. A new process has had no
+    /// nudge; and the end of a background command turns `shell` into `idle`,
+    /// which is no turn.
+    fn nudged(&self, pid: u64, shell: bool) -> Option<u64> {
+        let counts = |&(_, to, was): &(u64, u64, bool)| to == pid && (shell || !was);
+        self.nudge.filter(counts).map(|(at, ..)| at)
+    }
+}
+
+/// A session found stuck, until it is found well.
+#[derive(Serialize, Deserialize)]
+struct Case {
+    told: u64,
+    why: String,
+    restarted: bool,
+    /// A mail or a restart failed, so the phone does not wait.
+    failed: bool,
+}
+
+/// What one look finds of a session.
+#[derive(Clone, Copy)]
+enum Look {
+    Gone,
+    Unknown,
+    /// In a turn, since then.
+    Busy(u64),
+    /// In no turn since then, with a command in the background when `shell`.
+    Resting { pid: u64, since: u64, shell: bool },
+}
+
+/// Why a session is stuck now, with the letter it leaves untaken.
+type Due = Option<(&'static str, Option<String>)>;
+
+/// Whether a case that stands goes on standing, and why one is due.
+fn judge(session: &Session, look: Look, now: u64) -> (bool, Due) {
+    let old = |at: u64, minutes: u64| now.saturating_sub(at) >= minutes * 60;
+    match look {
+        Look::Gone => {
+            let long = session.gone_since.is_some_and(|at| old(at, 15));
+            (true, long.then_some((GONE, None)))
+        }
+        Look::Unknown => {
+            let unread = session.letters.values().any(|letter| old(letter.at, 45));
+            let stuck = unread && old(session.act, 45);
+            let quiet = session.case.as_ref().is_some_and(|c| session.act <= c.told);
+            let why = "its state cannot be read and its mail lies unread";
+            (quiet, stuck.then_some((why, None)))
+        }
+        Look::Busy(since) => {
+            let hung = old(session.act.max(since), 45);
+            let why = "it has done nothing for 45 minutes in one turn";
+            (hung, hung.then_some((why, None)))
+        }
+        Look::Resting { pid, since, shell } => {
+            // A turn begun after its nudge takes a letter off this list.
+            let mut untaken = session
+                .letters
+                .iter()
+                .filter(|(_, l)| old(l.at, 15))
+                .filter(|(_, l)| l.nudged(pid, shell).is_none_or(|at| since <= at))
+                .peekable();
+            let stands = untaken.peek().is_some();
+            let due = untaken.find(|(_, l)| l.nudged(pid, shell).is_some_and(|at| old(at, 13)));
+            (stands, due.map(|(id, _)| (UNTAKEN, Some(id.clone()))))
+        }
+    }
+}
+
+struct Run {
+    args: Args,
+    start: Instant,
+    now: u64,
+    /// False once something could not be done.
+    done: bool,
+}
+
+impl Run {
+    fn file(&self, name: &str) -> PathBuf {
+        let state = self.args.city.join(".gc/runtime/packs/weforge-method");
+        state.join(name)
+    }
+
+    fn city_name(&self) -> String {
+        let name = self.args.city.file_name().unwrap_or_default();
+        name.to_string_lossy().into_owned()
+    }
+
+    fn save(&self, memory: &Memory) -> Result<(), &'static str> {
+        let next = self.file("alarm.json.new");
+        let text = serde_json::to_vec(memory).expect("memory is plain data");
+        fs::write(&next, text)
+            .and_then(|()| fs::rename(&next, self.file("alarm.json")))
+            .map_err(|_| "it cannot save its state")
+    }
+
+    /// Take in the end of the event log: the letters sent to the two and taken
+    /// by them, and when each last acted. Gives the time of its last event.
+    fn read_log(&self, memory: &mut Memory) -> Result<u64, &'static str> {
+        // Hours of a city's events, many times what passes between two runs.
+        const TAIL: u64 = 8 << 20;
+        let unread = |_| "it cannot read the event log";
+        let mut file = fs::File::open(self.args.city.join(".gc/events.jsonl")).map_err(unread)?;
+        let start = file.metadata().map_err(unread)?.len().saturating_sub(TAIL);
+        file.seek(SeekFrom::Start(start)).map_err(unread)?;
+        let mut bytes = Vec::new();
+        file.read_to_end(&mut bytes).map_err(unread)?;
+        let mut last = 0;
+        // A read from the middle begins within a line.
+        for line in bytes.split(|b| *b == b'\n').skip(usize::from(start > 0)) {
+            let event: Value = serde_json::from_slice(line).unwrap_or_default();
+            let text = |key: &str| event[key].as_str().unwrap_or("");
+            let Some(at) = epoch(text("ts")) else {
+                continue;
+            };
+            last = last.max(at);
+            if let Some(session) = memory.sessions.get_mut(text("actor")) {
+                session.act = session.act.max(at);
+            }
+            // A mail event's subject is the letter and its message the reader.
+            let (id, to) = (text("subject"), text("message"));
+            match text("type") {
+                "mail.sent" | "mail.replied" => {
+                    let from = event["payload"]["message"]["from"].as_str();
+                    let from = from.unwrap_or(text("actor"));
+                    // A note to oneself and the alarm's own letter wait for no
+                    // turn.
+                    if from != to && from != "alarm" {
+                        if let Some(session) = memory.sessions.get_mut(to) {
+                            let letter = Letter {
+                                at,
+                                ..Letter::default()
+                            };
+                            session.letters.entry(id.into()).or_insert(letter);
+                        }
+                    }
+                }
+                "mail.read" | "mail.marked_read" | "mail.archived" | "mail.deleted" => {
+                    for session in memory.sessions.values_mut() {
+                        session.letters.remove(id);
+                    }
+                }
+                _ => {}
+            }
+        }
+        Ok(last)
+    }
+
+    /// The harness's word on the session `name`, from the youngest living
+    /// process in its terminal; with none, what tmux shows of the terminal.
+    fn look(&self, name: &str) -> Result<Look, &'static str> {
+        let files = fs::read_dir(&self.args.sessions)
+            .map_err(|_| "it cannot read the harness's state files")?;
+        let terminal = format!("{name}:");
+        let state = files
+            .flatten()
+            .filter(|file| file.path().extension().is_some_and(|e| e == "json"))
+            .filter_map(|file| serde_json::from_slice::<Value>(&fs::read(file.path()).ok()?).ok())
+            .filter(|s| s["tmux"].as_str().is_some_and(|t| t.starts_with(&terminal)))
+            .filter(alive)
+            .max_by_key(|s| s["startedAt"].as_u64());
+        if let Some(state) = state {
+            let pid = state["pid"].as_u64().unwrap_or_default();
+            let since = state["statusUpdatedAt"].as_u64().map(|at| at / 1000);
+            return Ok(match (state["status"].as_str(), since) {
+                (Some("busy"), Some(since)) => Look::Busy(since),
+                (Some(status @ ("idle" | "shell")), Some(since)) => Look::Resting {
+                    pid,
+                    since,
+                    shell: status == "shell",
+                },
+                _ => Look::Unknown,
+            });
+        }
+        let target = format!("={name}");
+        Ok(
+            match self.tmux(&["list-panes", "-s", "-t", &target, "-F", "#{pane_pid}"]) {
+                (Some(0), panes) => {
+                    let panes = panes.split_whitespace().collect::<Vec<_>>().join(",");
+                    match call("pgrep", 5, &["-s", &panes, "claude"]).0 {
+                        Some(1) => Look::Gone,
+                        _ => Look::Unknown,
+                    }
+                }
+                (Some(1), _) => Look::Gone,
+                _ => Look::Unknown,
+            },
+        )
+    }
+
+    fn tmux(&self, args: &[&str]) -> (Option<i32>, String) {
+        call("tmux", 5, &[&["-L", &self.city_name()], args].concat())
+    }
+
+    /// Whether a restart would end what a person or a prompt holds open: a key
+    /// pressed at the terminal in the last 15 minutes, or in a living session a
+    /// prompt that waits or cannot be asked about.
+    fn held(&self, name: &str, look: Look) -> bool {
+        let recent = |input: &str| input.parse().map_or(true, |at| self.now < at + 15 * 60);
+        let target = format!("={name}");
+        let typing = match self.tmux(&["list-clients", "-t", &target, "-F", "#{client_activity}"]) {
+            (Some(0), inputs) => inputs.lines().any(recent),
+            (code, _) => code != Some(1),
+        };
+        if typing || matches!(look, Look::Gone) {
+            return typing;
+        }
+        let city = self.city_name();
+        let url = format!("http://127.0.0.1:8372/v0/city/{city}/session/{name}/pending");
+        let (_, body) = call("curl", 5, &["--silent", "--fail", &url]);
+        let answer: Value = serde_json::from_str(&body).unwrap_or_default();
+        answer["supported"] != true || !answer["pending"].is_null()
+    }
+
+    fn note(&mut self, words: &str) -> bool {
+        let (_, stamp) = call("date", 5, &["-u", "+%FT%TZ"]);
+        let log = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(self.file("alarm-silent.log"));
+        let noted = log.and_then(|mut log| writeln!(log, "{} would {words}", stamp.trim()));
+        self.done &= noted.is_ok();
+        noted.is_ok()
+    }
+
+    /// One act on the city, made when live and written down when silent. It is
+    /// given `seconds`, and left undone when the run has not that long left:
+    /// the last 15 of its 100 are for the state and the ping.
+    fn act(&mut self, seconds: u64, words: &str, gc: &[&str]) -> bool {
+        if !self.args.live {
+            return self.note(words);
+        }
+        let city = self.args.city.to_string_lossy().into_owned();
+        let done = self.start.elapsed().as_secs() + seconds <= 85
+            && call("gc", seconds, &[&["--city", &city], gc].concat()).0 == Some(0);
+        self.done &= done;
+        done
+    }
+
+    /// Nudge for the letters no nudge covers. Each act is saved before it is
+    /// made, so that a run cut short repeats none.
+    fn nudge(&mut self, name: &str, look: Look, memory: &mut Memory) -> Result<(), &'static str> {
+        let Look::Resting { pid, shell, .. } = look else {
+            return Ok(());
+        };
+        let now = self.now;
+        let mut fresh = Vec::new();
+        for (id, letter) in &mut session(memory, name).letters {
+            if now >= letter.at + 2 * 60 && letter.nudged(pid, shell).is_none() {
+                letter.nudge = Some((now, pid, shell));
+                fresh.push(id.clone());
+            }
+        }
+        if fresh.is_empty() {
+            return Ok(());
+        }
+        self.save(memory)?;
+        let words = "You have unread mail. Read it with gc mail inbox.";
+        let gc = ["session", "nudge", name, words];
+        if !self.act(20, &format!("nudge the {name}"), &gc) {
+            for id in fresh {
+                session(memory, name).letters.entry(id).or_default().nudge = None;
+            }
+        }
+        Ok(())
+    }
+
+    /// Open or close the session's case, and act on it: mail the other of the
+    /// two, and restart a Mayor that takes no mail or is gone.
+    fn judge(&mut self, name: &str, memory: &mut Memory) -> Result<(), &'static str> {
+        let look = self.look(name)?;
+        let now = self.now;
+        let seen = session(memory, name);
+        seen.gone_since = matches!(look, Look::Gone).then(|| seen.gone_since.unwrap_or(now));
+        self.nudge(name, look, memory)?;
+        let seen = session(memory, name);
+        let (stands, due) = judge(seen, look, now);
+        if !stands && due.is_none() {
+            seen.case = None;
+        }
+        let Some((why, letter)) = due else {
+            return Ok(());
+        };
+        if seen.case.is_none() {
+            // A letter that has cost a restart takes up the case it cost it in.
+            let cost = letter.as_ref().and_then(|id| seen.letters[id].restarted);
+            seen.case = Some(Case {
+                told: cost.unwrap_or(now),
+                why: why.into(),
+                restarted: cost.is_some(),
+                failed: false,
+            });
+            if cost.is_none() {
+                self.save(memory)?;
+                let other = NAMES[usize::from(name == NAMES[0])];
+                let subject = format!("alarm: the {name} is stuck");
+                let body = format!("The {name} is stuck: {why}. Look at its pane.");
+                let gc = [
+                    "mail", "send", other, "--from", "alarm", "--notify", "-s", &subject, "-m",
+                    &body,
+                ];
+                if !self.act(20, &format!("mail the {other}: {body}"), &gc) {
+                    case(memory, name).failed = true;
+                }
+            }
+        }
+        if name != NAMES[0] || ![UNTAKEN, GONE].contains(&why) || case(memory, name).restarted {
+            return Ok(());
+        }
+        // Looked at again, straight before the restart.
+        self.read_log(memory)?;
+        let look = self.look(name)?;
+        let again = judge(session(memory, name), look, now).1;
+        if again != Some((why, letter.clone())) || self.held(name, look) {
+            return Ok(());
+        }
+        let case = case(memory, name);
+        case.restarted = true;
+        let told = case.told;
+        if let Some(id) = letter {
+            session(memory, name).letters.entry(id).or_default().restarted = Some(told);
+        }
+        self.save(memory)?;
+        let words = format!("restart the {name}: {why}");
+        if !self.act(60, &words, &["session", "reset", name]) {
+            self::case(memory, name).failed = true;
+        }
+        Ok(())
+    }
+
+    /// Why the watcher counts as stopped, by its record.
+    fn watcher(&self, last: u64) -> Vec<String> {
+        let record = fs::read(self.file("watch-record.json")).unwrap_or_default();
+        let record: Value = serde_json::from_slice(&record).unwrap_or_default();
+        let time = |key: &str| record[key].as_str().and_then(epoch);
+        let mut reasons = Vec::new();
+        if time("useful_at").is_none_or(|at| self.now >= at + 20 * 60) {
+            let cases = record["unjudged"].as_array().into_iter().flatten();
+            let why: Vec<&str> = cases.filter_map(|case| case["why"].as_str()).collect();
+            let why = why.join("; ");
+            reasons.push(format!(
+                "The watcher has had no useful run for 20 minutes. {why}"
+            ));
+        }
+        if time("event_at").is_some_and(|at| last >= at + 20 * 60) {
+            reasons.push("The watcher is 20 minutes behind the event log.".into());
+        }
+        reasons
+    }
+
+    /// One run; gives what to ring for.
+    fn run(&mut self) -> Result<Vec<String>, &'static str> {
+        fs::create_dir_all(self.file("")).map_err(|_| "it cannot make its directory")?;
+        let memory = fs::read(self.file("alarm.json")).unwrap_or_default();
+        let mut memory: Memory = serde_json::from_slice(&memory).unwrap_or_default();
+        for name in NAMES {
+            memory.sessions.entry(name.into()).or_default();
+        }
+        let last = self.read_log(&mut memory)?;
+        for name in NAMES {
+            self.judge(name, &mut memory)?;
+        }
+        let both = memory.sessions.values().all(|s| s.case.is_some());
+        let mut reasons = Vec::new();
+        for name in NAMES {
+            if let Some(case) = &session(&mut memory, name).case
+                && (case.failed || both || self.now >= case.told + 30 * 60)
+            {
+                reasons.push(format!("The {name} is stuck: {}.", case.why));
+            }
+        }
+        reasons.extend(self.watcher(last));
+        if !self.args.live && !reasons.is_empty() && reasons != memory.rung {
+            self.note(&format!("ring: {}", reasons.join(" ")));
+        }
+        memory.rung = reasons;
+        self.save(&memory)?;
+        Ok(if self.args.live {
+            memory.rung
+        } else {
+            Vec::new()
+        })
+    }
+}
+
+fn session<'a>(memory: &'a mut Memory, name: &str) -> &'a mut Session {
+    memory.sessions.get_mut(name).expect("the two are there")
+}
+
+fn case<'a>(memory: &'a mut Memory, name: &str) -> &'a mut Case {
+    let case = &mut session(memory, name).case;
+    case.as_mut().expect("the case is open")
+}
+
+/// Whether the process that wrote a state file still runs: its ID and its
+/// start time, since an ID is used again.
+fn alive(state: &Value) -> bool {
+    let stat = fs::read_to_string(format!("/proc/{}/stat", state["pid"]));
+    stat.is_ok_and(|stat| {
+        let after = stat.rsplit(')').next().unwrap_or_default();
+        after.split_whitespace().nth(19) == state["procStart"].as_str()
+    })
+}
+
+/// Run `program` for at most `seconds`: its exit status and what it printed.
+fn call(program: &str, seconds: u64, args: &[&str]) -> (Option<i32>, String) {
+    let output = Command::new("timeout")
+        .args(["--kill-after=2", &seconds.to_string(), program])
+        .args(args)
+        .output();
+    output.map_or((None, String::new()), |output| {
+        let printed = String::from_utf8_lossy(&output.stdout).into_owned();
+        (output.status.code(), printed)
+    })
+}
+
+/// The seconds since 1970 of a `YYYY-MM-DDTHH:MM:SS[.f]Z` time.
+fn epoch(time: &str) -> Option<u64> {
+    let time = time.strip_suffix('Z')?;
+    let part = |from, to| time.get(from..to)?.parse::<u64>().ok();
+    let (year, month, day) = (part(0, 4)?, part(5, 7)?, part(8, 10)?);
+    // Days from the civil date, with the year counted from March.
+    let year = year - u64::from(month < 3);
+    let days = 365 * year + year / 4 - year / 100 + year / 400;
+    let days = days + (153 * ((month + 9) % 12) + 2) / 5 + day - 719_469;
+    Some(days * 86_400 + part(11, 13)? * 3600 + part(14, 16)? * 60 + part(17, 19)?)
+}
+
+/// Ping the outside check: its success, or its failure with the reasons. The
+/// URL is a secret, and goes to `curl` on standard input.
+fn ping(file: &PathBuf, reasons: &[String]) -> bool {
+    let Ok(url) = fs::read_to_string(file) else {
+        return false;
+    };
+    let fail = if reasons.is_empty() { "" } else { "/fail" };
+    let child = Command::new("curl")
+        .args(["--silent", "--fail", "--max-time", "12", "--config", "-"])
+        .args(["--data-raw", &reasons.join("\n")])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .spawn();
+    child.is_ok_and(|mut child| {
+        let config = format!("url = \"{}{fail}\"\n", url.trim());
+        let stdin = child.stdin.take();
+        let sent = stdin.is_some_and(|mut stdin| stdin.write_all(config.as_bytes()).is_ok());
+        child.wait().is_ok_and(|status| status.success()) && sent
+    })
+}
+
+fn main() -> ExitCode {
+    // `WEFORGE_NOW` fixes the time for tests.
+    let since = SystemTime::now().duration_since(UNIX_EPOCH);
+    let now = std::env::var("WEFORGE_NOW")
+        .ok()
+        .and_then(|t| epoch(&t))
+        .unwrap_or_else(|| since.unwrap_or_default().as_secs());
+    let mut run = Run {
+        args: Args::parse(),
+        start: Instant::now(),
+        now,
+        done: true,
+    };
+    let reasons = run
+        .run()
+        .unwrap_or_else(|why| vec![format!("The alarm could not do its run: {why}.")]);
+    // A run that could not act pings no success; what it rings for, it rings.
+    if (reasons.is_empty() && !run.done) || !ping(&run.args.ping, &reasons) {
+        return ExitCode::FAILURE;
+    }
+    ExitCode::SUCCESS
+}

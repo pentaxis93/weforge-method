@@ -116,9 +116,8 @@ agent = [
    session, and asks again until one is answered or its time is out. The next
    refresh then asks once more. No session restarts because the table changed.
 
-An agent with its own start command, as the control dispatcher has, runs no
-model and gets no line. A role that the table names and no pack has is printed
-by the look.
+The control dispatcher runs no model and gets no line. A role that the table
+names and no pack has is printed by the look.
 
 Two small gaps stay open. Where someone edits a watched file of the city in the
 seconds between the rename and the answer, Gas City reloads by itself, and an
@@ -382,7 +381,7 @@ order keeps failing, as for any order.
 | --- | --- | --- |
 | `harness/` claude, codex, antigravity | 270 | Three accounts answer in three ways |
 | `table.rs` | 210 | Read, refuse, resolve a kind, one tier up or down |
-| `in_force.rs` | 590 | The lines, the shadow, the comparison, the soft reload |
+| `in_force.rs` | 575 | The lines, the shadow, the comparison, the soft reload |
 | `for_now.rs` | 75 | A kind for some days, one build, two makers |
 | `hold.rs` | 45 | Who is held, the floor, the end |
 | `readings.rs` | 70 | What is left, how old, the last three hours, room |

@@ -218,6 +218,14 @@ esac
         write("loaded.json", shown(true));
     }
 
+    /// Change what `gc` answers once the lines are loaded.
+    fn loaded(&self, from: &str, to: &str) {
+        let file = self.dir.path().join("loaded.json");
+        let answer = fs::read_to_string(&file).unwrap();
+        assert!(answer.contains(from), "{answer}");
+        fs::write(file, answer.replace(from, to)).unwrap();
+    }
+
     fn path(&self) -> PathBuf {
         self.dir.path().join("city")
     }
@@ -320,20 +328,21 @@ fn a_refused_table_or_result_leaves_the_last_lines() {
     city.refresh(Options::default())
         .expect_err("the other publisher runs something else");
 
-    // An effort Gas City would pass beside a model that carries its own.
-    let mut effort = agents();
-    effort[2].4 = json!(["antigravity", {"model": "neon-high", "effort": "low"}]);
-    city.answers(&agents(), &effort);
+    // An effort Gas City would pass beside a model that carries its own, here
+    // the provider's, which the judge's line leaves standing.
+    city.answers(&agents(), &agents());
+    city.loaded(
+        r#""builtin:antigravity""#,
+        r#""builtin:antigravity","OptionDefaults":{"effort":"low"}"#,
+    );
     city.refresh(Options::default())
         .expect_err("the judge is given an effort");
 
     city.answers(&agents(), &agents());
-    let loaded = city.dir.path().join("loaded.json");
-    let verdict = fs::read_to_string(&loaded).unwrap().replace(
+    city.loaded(
         r#""ok":true"#,
         r#""ok":false,"errors":["flag needs prompt_flag"]"#,
     );
-    fs::write(&loaded, verdict).unwrap();
     let error = city.refresh(Options::default()).expect_err("not valid");
     assert!(error.contains("flag needs prompt_flag"), "{error}");
 
@@ -355,12 +364,15 @@ fn a_reload_that_was_not_answered_is_asked_again() {
 #[test]
 fn a_city_that_reads_another_file_is_not_written() {
     let city = City::new();
-    let other = City::new();
-    let include = format!("include = [{:?}]\n", in_force::path(&other.path()));
-    fs::write(city.path().join("city.toml"), include).unwrap();
+    let theirs = in_force::path(&City::new().path());
+    let old = city.path().join(".gc/weforge-capacity/routes.toml");
     let before = city.file();
-    city.refresh(Options::default()).expect_err("not included");
-    assert_eq!(city.file(), before);
+    for include in [vec![theirs], vec![old, in_force::path(&city.path())]] {
+        let include = format!("include = {include:?}\n");
+        fs::write(city.path().join("city.toml"), include).unwrap();
+        city.refresh(Options::default()).expect_err("another file");
+        assert_eq!(city.file(), before);
+    }
 }
 
 #[test]

@@ -24,7 +24,7 @@ pub enum Tier {
 
 /// The provider an agent runs on, the harness that provider rests on, and its
 /// model and effort. A model whose name carries its effort has none beside it.
-#[derive(Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Runs {
     pub provider: String,
     pub harness: String,
@@ -34,9 +34,6 @@ pub struct Runs {
 
 impl fmt::Display for Runs {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if self.provider.is_empty() {
-            return f.write_str("no harness");
-        }
         f.write_str(&self.provider)?;
         if self.harness != self.provider {
             write!(f, " on {}", self.harness)?;

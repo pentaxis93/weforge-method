@@ -63,8 +63,8 @@ writes the lines Gas City starts sessions from into
 `.gc/weforge-models/in-force.toml`, which `city.toml` includes, and has Gas City
 accept them with a soft reload, which restarts no session: a running one keeps
 its model until it next starts. A reload that is not answered is asked again by
-the next refresh. A hand keeps its own provider, and an agent with its own start
-command, as the control dispatcher has, gets no line.
+the next refresh. A hand keeps its own provider, and the control dispatcher,
+which runs no model, gets no line.
 
 A table or a result that is wrong is refused, saying why, and the file stays as
 it was. Gas City takes any model's name, so a misspelled one is passed to the

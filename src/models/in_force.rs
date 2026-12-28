@@ -59,10 +59,11 @@ pub fn refresh(city: &Path, env: &Env, options: &Options) -> Result<(), String> 
     let _lock = (!options.check).then(|| lock(dir)).transpose()?;
     let table = options.table.clone();
     let table = Table::read(&table.unwrap_or_else(|| city.join("models.toml")))?;
-    let included = |name: &toml::Value| name.as_str().is_some_and(|name| city.join(name) == file);
-    if !options.check && !include(&city_toml(city)?).iter().any(included) {
+    let included = include(&city_toml(city)?);
+    let in_force_now = included.iter().filter_map(|name| in_force(city, name));
+    if !options.check && !in_force_now.eq([file.clone()]) {
         return Err(format!(
-            "city.toml does not include {}, so nothing is written",
+            "city.toml does not include {} as its one file in force, so nothing is written",
             file.display()
         ));
     }
@@ -74,10 +75,9 @@ pub fn refresh(city: &Path, env: &Env, options: &Options) -> Result<(), String> 
 
     let mut choices = Vec::new();
     for agent in &bare.listed {
-        // An agent with its own command, as the control dispatcher has, starts
-        // no harness, and Gas City keeps that one alive only while it names
-        // no provider.
-        if bare.config.has_own_command(&agent.key()) {
+        // The control dispatcher runs no model, and Gas City keeps it alive
+        // only while it names no provider.
+        if agent.name == "control-dispatcher" {
             continue;
         }
         let own = bare.config.provider_of(&agent.provider);
@@ -248,7 +248,7 @@ impl Loaded {
         providers: impl Iterator<Item = &'a String>,
         written: &[(&Listed, Runs)],
     ) -> Result<Vec<String>, String> {
-        let resolved = self.config.agents(false);
+        let resolved = self.config.resolved();
         let line = |who: &str, written: &Runs, given: Option<&BTreeSet<Runs>>| {
             let as_written = given.is_some_and(|given| given.iter().eq([written]));
             let given = show(given);
@@ -261,11 +261,8 @@ impl Loaded {
             })
             .collect();
         for name in providers {
-            let own = self
-                .config
-                .spec(name)
-                .and_then(|spec| spec.option_defaults.as_ref());
-            let given = BTreeSet::from([self.config.runs(name, own)]);
+            let own = self.config.defaults(name);
+            let given = BTreeSet::from([self.config.runs(name, Some(&own))]);
             let who = format!("provider {name}");
             wrong.extend(line(&who, &table.start(name)?, Some(&given)));
         }
@@ -352,12 +349,6 @@ impl Configured {
     fn key(&self) -> Key {
         (self.dir.clone().unwrap_or_default(), self.name.clone())
     }
-
-    fn has_own_command(&self) -> bool {
-        self.start_command
-            .as_ref()
-            .is_some_and(|command| !command.is_empty())
-    }
 }
 
 #[derive(Deserialize)]
@@ -390,12 +381,6 @@ impl Config {
         }
     }
 
-    fn has_own_command(&self, key: &Key) -> bool {
-        self.agents
-            .iter()
-            .any(|agent| agent.key() == *key && agent.has_own_command())
-    }
-
     /// `provider` with `options`.
     fn runs(&self, provider: &str, options: Option<&BTreeMap<String, String>>) -> Runs {
         let option = |key| options.and_then(|options| options.get(key).cloned());
@@ -407,9 +392,9 @@ impl Config {
         }
     }
 
-    /// A provider's option defaults, its bases' first. This walk is for
-    /// `--against` alone and goes with it: a line writes what it gives onto the
-    /// agent, so the check after writing reads the agent.
+    /// A provider's option defaults, its bases' first. The check after writing
+    /// needs them too: an effort a provider gives still reaches an agent whose
+    /// line gives none, as beside a model that carries its own.
     fn defaults(&self, provider: &str) -> BTreeMap<String, String> {
         let Some(spec) = self.spec(provider) else {
             return BTreeMap::new();
@@ -422,20 +407,22 @@ impl Config {
         defaults
     }
 
-    /// What Gas City gives each agent to run on: what the agent bears, and with
-    /// `inherited`, over what its provider gives it.
-    fn agents(&self, inherited: bool) -> Agents {
+    /// What Gas City runs each agent on.
+    fn resolved(&self) -> Agents {
         let mut agents = Agents::new();
         for agent in &self.agents {
             let provider = self.provider_of(agent.provider.as_deref().unwrap_or_default());
-            let runs = if agent.has_own_command() {
-                Runs::default()
-            } else if inherited {
-                let mut options = self.defaults(provider);
-                options.extend(agent.option_defaults.clone().unwrap_or_default());
-                self.runs(provider, Some(&options))
-            } else {
-                self.runs(provider, agent.option_defaults.as_ref())
+            let mut options = self.defaults(provider);
+            options.extend(agent.option_defaults.clone().unwrap_or_default());
+            let runs = match agent.start_command.as_deref() {
+                // Gas City runs an agent's own command and reads no provider.
+                Some(command) if !command.is_empty() => Runs {
+                    provider: command.to_owned(),
+                    harness: command.to_owned(),
+                    model: None,
+                    effort: None,
+                },
+                _ => self.runs(provider, Some(&options)),
             };
             agents.entry(agent.key()).or_default().insert(runs);
         }
@@ -452,7 +439,7 @@ fn show(runs: Option<&BTreeSet<Runs>>) -> String {
 }
 
 fn print_differences(now: &Loaded, new: &Loaded) {
-    let (was, will) = (now.config.agents(true), new.config.agents(true));
+    let (was, will) = (now.config.resolved(), new.config.resolved());
     let agents: BTreeMap<&str, Key> = (now.listed.iter().chain(&new.listed))
         .map(|agent| (agent.qualified_name.as_str(), agent.key()))
         .collect();
@@ -508,6 +495,13 @@ fn include(config: &toml::Table) -> Vec<toml::Value> {
     include.cloned().unwrap_or_default()
 }
 
+/// The file in force an include names, this program's or the old one's.
+fn in_force(city: &Path, include: &toml::Value) -> Option<PathBuf> {
+    let name = include.as_str()?;
+    let known = IN_FORCE.iter().any(|path| name.ends_with(path));
+    known.then(|| city.join(name))
+}
+
 /// A directory of links beside the city's, so that every name relative to the
 /// city or its parent reaches the same file, with a `city.toml` of its own.
 /// Gas City writes under `.gc`, so it has its own, which links only the rigs'
@@ -534,18 +528,13 @@ impl Shadow {
         let mut config = city_toml(&city)?;
         let mut include = include(&config);
         let candidate = "models-candidate.toml";
-        let in_force = |file: &toml::Value| {
-            file.as_str()
-                .filter(|file| IN_FORCE.iter().any(|path| file.ends_with(path)))
-                .map(|file| city.join(file).display().to_string())
-        };
         let at = include
             .iter()
             .enumerate()
-            .find_map(|(at, file)| Some((at, in_force(file)?)));
+            .find_map(|(at, file)| Some((at, in_force(&city, file)?)));
         match (at, lines) {
             (Some((at, _)), Some(_)) => include[at] = candidate.into(),
-            (Some((at, present)), None) => include[at] = present.into(),
+            (Some((at, present)), None) => include[at] = present.display().to_string().into(),
             (None, Some(_)) => include.push(candidate.into()),
             (None, None) => {}
         }

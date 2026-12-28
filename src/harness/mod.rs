@@ -20,11 +20,17 @@ pub struct Harness {
     pub name: &'static str,
     /// What the Mayor calls its account.
     pub title: &'static str,
+    /// Whether a model's name carries its effort, so none is given beside it.
+    pub effort_in_model: bool,
     /// Ask its account what is left, at the moment of the call.
     pub read: fn(&Env) -> Result<Account, Failure>,
 }
 
 pub const ALL: [Harness; 3] = [claude::HARNESS, codex::HARNESS, antigravity::HARNESS];
+
+pub fn named(name: &str) -> Option<&'static Harness> {
+    ALL.iter().find(|harness| harness.name == name)
+}
 
 /// What an account says of itself.
 pub struct Account {

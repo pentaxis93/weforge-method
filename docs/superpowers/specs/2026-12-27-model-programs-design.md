@@ -36,7 +36,7 @@ does, sessions go on starting from the last good lines.
 | Part | Lines, about |
 | --- | --- |
 | The table, in the city | 75 of TOML |
-| The program | 960 of Rust |
+| The program | 1,500 of Rust |
 | Its tests | 480 |
 | Hand templates, the order and one settings file, in the pack | 50 |
 
@@ -102,7 +102,9 @@ agent = [
    rule below, is refused, and the file stays as it was.
 2. It asks Gas City for the agents, in a shadow of the city: a temporary
    directory of links beside the city's, whose `city.toml` includes the provider
-   lines alone. So a city that does not load can still be mended.
+   lines alone. So a city that does not load can still be mended. It has a `.gc`
+   of its own, for what Gas City writes, and the next run removes what a killed
+   one left.
 3. It works out each agent's model and whether it is held, and writes one line
    for a role that is alike in every rig, or a line for each rig where they
    differ. An agent that no kind lists, and each harness's own agent, gets a line
@@ -378,15 +380,19 @@ order keeps failing, as for any order.
 | Part | Lines | Why |
 | --- | --- | --- |
 | `harness/` claude, codex, antigravity | 270 | Three accounts answer in three ways |
-| `table.rs` | 95 | Read, refuse, resolve a kind, one tier up or down |
-| `in_force.rs` | 150 | The lines, the shadow, the comparison, the soft reload |
+| `table.rs` | 220 | Read, refuse, resolve a kind, one tier up or down |
+| `in_force.rs` | 590 | The lines, the shadow, the comparison, the soft reload |
 | `for_now.rs` | 75 | A kind for some days, one build, two makers |
 | `hold.rs` | 45 | Who is held, the floor, the end |
 | `readings.rs` | 70 | What is left, how old, the last three hours, room |
 | `look.rs` | 115 | What the Mayor reads 25 times a day, the machine among it |
 | `run.rs` | 70 | A run from a shell on the right model, proved |
 | `main.rs` | 70 | Arguments and the three mails |
-| **Program** | **960** | |
+| **Program** | **1,500** | |
+
+`table.rs` and `in_force.rs` are as built, the other rows estimates still: no
+draft had tried these two, and refusing a wrong result takes a shadow of the
+city, Gas City's verdict and a check of every agent.
 
 The rule for ready work, the reading of the stores that the wake and other
 programs share, and the page below `Next` are about 1,000 lines that stay and are

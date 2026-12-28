@@ -13,6 +13,7 @@ pub(super) const HARNESS: Harness = Harness {
     name: "codex",
     title: "Codex",
     read,
+    effort_in_model: false,
 };
 
 fn read(env: &Env) -> Result<Account, Failure> {

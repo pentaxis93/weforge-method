@@ -17,6 +17,7 @@ pub(super) const HARNESS: Harness = Harness {
     name: "antigravity",
     title: "Gemini",
     read,
+    effort_in_model: true,
 };
 
 fn read(env: &Env) -> Result<Account, Failure> {

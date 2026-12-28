@@ -1,4 +1,4 @@
-# See what each account has left, and the city's work
+# See what each account has left, and say which model does which work
 
 ```sh
 gc weforge-method models [--json] [--city <path>]
@@ -51,3 +51,27 @@ the `at` and `accounts` that `--json` gives, and keeps eight weeks of them.
 `0` the page printed, with any account that could not be read saying so; `1` a
 store could not be read or the reading could not be recorded, which the output
 says; `2` invalid arguments or clock.
+
+## The table and its lines
+
+```sh
+gc weforge-method models refresh [--check] [--table <file>] [--against <city>]
+```
+
+`models.toml` in the city says which model does which work, and why. `refresh`
+writes the lines Gas City starts sessions from into
+`.gc/weforge-models/in-force.toml`, which `city.toml` includes, and has Gas City
+accept them with a soft reload, which restarts no session: a running one keeps
+its model until it next starts. A reload that is not answered is asked again by
+the next refresh. A hand keeps its own provider, and the control dispatcher,
+which runs no model, gets no line.
+
+A table or a result that is wrong is refused, saying why, and the file stays as
+it was. Gas City takes any model's name, so a misspelled one is passed to the
+harness as it stands.
+
+- `--check` does all of that and writes nothing into the city.
+- `--table <file>` reads that table in place of the city's, as for a change to
+  it before it merges.
+- `--against <city>` prints each agent whose harness, model or effort differs
+  from what that city runs now.

@@ -74,12 +74,15 @@ Only after helper success and a passing merge check, copy
 `gc.build.publish_artifact_path=<publish result artifact path>` in both places.
 
 Then, as the last act of the success path, after those records are copied and
-before this step closes, run `gc weforge-method close build <build root>` and
-record its standard output on the build root as `weforge.close.output` and its
-exit status as `weforge.close.status`. A close that fails or exits nonzero is
-recorded the same way and never changes this step's passing close. Run the close once: a
-recorded `weforge.close.status` means it ran, and this step never runs the close
-again.
+before this step closes, clear the part from the rig's checkout:
+`gc weforge-method clear <part> --done "merged and published" --proposal <id>`,
+where `<part>` is the helper root's `weforge.publish.part` and `<id>` its
+`weforge.forge.propose.id`. The part's bead holds what the clear removed and
+what it left, and the clear never changes this step's passing close. Where it
+refuses, with exit status 2, it has changed nothing: record
+`weforge.close.merged_commit=<merged commit>` on the part, which a later part
+may be waiting for. Run it once: a part that is closed or carries
+`weforge.clear` has been cleared.
 
 On helper failure, its root closed any other way, copy its
 refusal or error and use the handler below, which

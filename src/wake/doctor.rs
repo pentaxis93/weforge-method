@@ -235,7 +235,7 @@ fn scratch_words(dir: &Path, fill: Fill) -> Option<String> {
     }
     let gib = |bytes: u64| bytes as f64 / f64::from(1u32 << 30);
     Some(format!(
-        "The scratch share at {dir} is {percent} percent full: {used:.1} GiB in use, {free:.1} GiB free. Writes there fail when it is full.\nFind its largest holders with du -sh {dir}/*, ask the owner of each live one to trim it, and run gc weforge-method close sweep, which removes what a closed feature keeps there.",
+        "The scratch share at {dir} is {percent} percent full: {used:.1} GiB in use, {free:.1} GiB free. Writes there fail when it is full.\nFind its largest holders with du -sh {dir}/*, and ask the owner of each to trim it or, where the piece is finished, to clear it with gc weforge-method clear.",
         dir = dir.display(),
         used = gib(fill.used),
         free = gib(fill.available),
@@ -259,6 +259,6 @@ mod tests {
             "The scratch share at /scratch is 72 percent full: 18.0 GiB in use, 7.0 GiB free.";
         assert!(words.starts_with(start), "{words}");
         assert!(words.contains("du -sh /scratch/*"), "{words}");
-        assert!(words.contains("gc weforge-method close sweep"), "{words}");
+        assert!(words.contains("gc weforge-method clear"), "{words}");
     }
 }

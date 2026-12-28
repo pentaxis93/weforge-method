@@ -339,7 +339,7 @@ hand's steps.
 ## Programs
 
 The programs are `weforge-forge`, `weforge-bridge`, `weforge-merged-check`,
-`weforge-hand`, `weforge-stop`, `weforge-close`,
+`weforge-hand`, `weforge-stop`, `weforge-clear`, `weforge-close`,
 `weforge-channel`, `weforge-watchdog`, `weforge-wake`, `weforge-derive`,
 `weforge-evidence-check`, `weforge-capacity`, `weforge-pin`,
 `weforge-policy`, `weforge-launch`, `weforge-own-pack`, `weforge-wait`,
@@ -355,7 +355,7 @@ lists what that places outside the Nix store.
 An account's `~/.config/weforge/workspace.toml` ([ADR
 0012](adr/0012-an-environment-configures-where-scratch-and-worktrees-go.md))
 belongs to its owner or its machine, and delivery does not place it. Its
-`scratch` is read by the close's sweep and the wake's doctor run
+`scratch` is read by the hand command, the clear and the wake's doctor run
 ([ADR 0039](adr/0039-a-closed-change-s-scratch-is-removed-and-a-filling-share-is-told.md)).
 
 An owner's [own pack](../README.md#a-persons-own-pack), imported by a path, needs
@@ -662,12 +662,9 @@ the order in which the Mayor posts them.
 
 In a login shell of the account, confirm that the programs are installed:
 
-    command -v weforge-forge weforge-bridge weforge-merged-check weforge-hand weforge-stop weforge-close weforge-channel weforge-watchdog weforge-wake weforge-derive weforge-evidence-check weforge-capacity weforge-policy weforge-launch weforge-own-pack weforge-wait weforge-benchmark weforge-packet weforge-item weforge-settings weforge-github-token weforge-identity weforge-github-register weforge-github-send
+    command -v weforge-forge weforge-bridge weforge-merged-check weforge-hand weforge-stop weforge-clear weforge-close weforge-channel weforge-watchdog weforge-wake weforge-derive weforge-evidence-check weforge-capacity weforge-policy weforge-launch weforge-own-pack weforge-wait weforge-benchmark weforge-packet weforge-item weforge-settings weforge-github-token weforge-identity weforge-github-register weforge-github-send
 
-Every name prints a path. `gc supervisor status` answers. `gc doctor --check
-weforge-method:left-behind` is a check of the city's state: an error while `gc
-weforge-method close sweep` would remove something merged work left, and a
-warning for what the sweep only lists.
+Every name prints a path. `gc supervisor status` answers.
 
 Run `gc weforge-method derive --help` from the city: it must print the
 [derive command's help](../commands/derive/help.md). This checks that the pack

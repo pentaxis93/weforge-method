@@ -11,7 +11,7 @@ without it.
 Use the `weforge-forge` command for every forge operation and set
 `--repo` to the rig's repository, `weforge.publish.repository`, which the
 exec check reads too. The delivery worktree shares that repository's objects and
-remotes, and the build pointer's `close build` removes it after this step, so
+remotes, and the build pointer's clear removes it after this step, so
 a recovered session must still read the forge's state from the rig's
 repository. A missing `weforge.publish.repository` is missing evidence: use the park
 handler without a forge operation. Run the project's checks in the
@@ -145,9 +145,15 @@ the write. When
 found during recovery, the merge still stands: record that the forge may not
 yet carry it for the briefing, and treat it as no failure.
 
-This step confirms and records the merge and does nothing more with it: the
-build pointer's `close build` closes the build. Do not close the feature epic or
-input convoy here.
+Then bring the main checkout, the first entry of `git worktree list` in
+`weforge.publish.repository`, up to the merged commit, which `weforge-forge
+default-branch` brings into the repository: with the default branch checked out
+there, run `git merge --ff-only <merged_commit>` in it. Where Git refuses, or
+the checkout is on another branch or a detached HEAD, leave it as it is and
+record in the publish result what blocked it.
+
+This step does nothing more with the merge: the build pointer's clear closes the
+build. Do not close the feature epic or input convoy here.
 
 Close this iteration with success only after recording the evidence. The exec
 check `assets/scripts/checks/merged.sh` independently reads the helper root and

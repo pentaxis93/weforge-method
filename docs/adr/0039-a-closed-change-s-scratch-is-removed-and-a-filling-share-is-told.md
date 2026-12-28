@@ -9,6 +9,8 @@ Proposed
 Amends ADR [12](0012-an-environment-configures-where-scratch-and-worktrees-go.md)
 and ADR [30](0030-what-merged-work-leaves-is-removed-by-the-step-that-confirms-the-merge.md).
 
+Amended 2026-12-28 by [ADR 0073](0073-whoever-finishes-a-piece-clears-it-on-their-word-and-nothing-guesses-what-is-finished.md): a piece's scratch is `<slug>/` alone, and its clear removes it.
+
 ## Context
 
 [ADR 0012](0012-an-environment-configures-where-scratch-and-worktrees-go.md)

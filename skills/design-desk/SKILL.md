@@ -22,7 +22,7 @@ In what follows `<bead>` is the feature's `phase:brainstorm` bead in the city's
 scope, `<city>` the city's root, `<home>` the feature's home repository, and
 `<scratch>` the directory that the `scratch` key of your environment's
 workspace file names. Your scratch files go under `<scratch>/<slug>/`, as
-`gc weforge-method close --help` describes.
+`gc weforge-method clear --help` describes.
 
 ## 1. The hand and its charge
 

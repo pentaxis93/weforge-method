@@ -227,7 +227,11 @@ impl City {
     fn found(&self, list: &str, id: &str) -> Value {
         let state: Value = serde_json::from_str(&self.read("state.json")).unwrap();
         let items = state[list].as_array().unwrap().iter();
-        items.cloned().find(|item| item["id"] == id).unwrap()
+        items
+            .into_iter()
+            .find(|item| item["id"] == id)
+            .unwrap()
+            .clone()
     }
 
     fn session(&self, id: &str, alias: &str, dir: &Path) {
@@ -493,7 +497,7 @@ fn a_branch_that_moves_as_the_session_closes_stops_the_clearing_which_says_so() 
         said.contains("scratch") && said.contains("not reached"),
         "{said}"
     );
-    assert_eq!(city.branch("s").0, true);
+    assert!(city.branch("s").0);
 }
 
 #[test]
@@ -531,7 +535,7 @@ fn a_branch_another_folder_stands_on_stays() {
 
     assert_eq!(code, 1, "{said}");
     assert!(said.contains("another folder stands on it"), "{said}");
-    assert_eq!(city.branch("s").0, true);
+    assert!(city.branch("s").0);
 }
 
 #[test]
@@ -612,7 +616,7 @@ fn a_build_lands_through_its_delivery_and_names_what_did_not() {
 
     assert_eq!(code, 1, "{said}");
     assert!(!task.exists(), "{said}");
-    assert_eq!(city.branch("wm-6").0, false, "{said}");
+    assert!(!city.branch("wm-6").0, "{said}");
     assert_eq!(city.git(&city.rig, &["rev-parse", kept]), parked);
     assert!(city.comment("wm-5").contains("parked attempt"), "{said}");
 }
@@ -645,7 +649,7 @@ fn a_merge_among_a_builds_tasks_is_not_proved_by_the_delivery() {
 
     assert_eq!(code, 1, "{said}");
     assert!(!city.rig.join("worktrees/side").exists(), "{said}");
-    assert_eq!(city.branch("wm-6").0, true, "{said}");
+    assert!(city.branch("wm-6").0, "{said}");
 }
 
 #[test]

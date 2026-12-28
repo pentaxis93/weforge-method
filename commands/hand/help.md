@@ -3,7 +3,7 @@
 Make a feature's worktree and start the hand, the pack's session for a person,
 in it. This is what an operator does by hand today: make the worktree, start
 the session in it with the feature's slug as its alias, and attach. Its inverse
-is `gc weforge-method close hand`.
+is `gc weforge-method clear`.
 
 ```sh
 gc weforge-method hand <rig> <slug> [--no-attach] [--kind <kind>] [--move <up|down> --reason <text>]
@@ -38,6 +38,12 @@ nothing but a session's files, which are `.gc`, `.claude`, `.agents`,
 removes the directory and makes the worktree. Otherwise it makes the
 worktree on the branch `<slug>`: the existing branch if the repository has one,
 else a new one from the head `weforge-forge default-branch` reports.
+
+The worktree is locked with the reason `piece <alias>`, in the act that makes
+it, and one that is reused unlocked is locked, so that `clear` finds it and Git
+neither prunes it nor removes it at a single `--force`. The command names a
+session's files in the repository's `info/exclude`, and, where the environment
+configures a scratch directory, makes `<scratch>/<slug>/`, the piece's scratch.
 
 The session is named by its alias, `<rig>/weforge-method.<slug>` or
 `weforge-method.<slug>`. The command chooses the Claude or Codex template in
@@ -81,8 +87,8 @@ work would be paid from credits, and says until when.
 
 The command writes the move's reason and `weforge.policy.moved` mark on the
 bead in its own store. It records the kind, provider, charge's working
-arrangement and move in `hands.json` before it creates the session. `close
-hand` removes the record. A city with no `capacity.toml` starts its default
+arrangement and move in `hands.json` before it creates the session. `clear`
+removes the record. A city with no `capacity.toml` starts its default
 hand and refuses `--kind` and `--move`.
 
 ## What the launcher does
@@ -108,6 +114,7 @@ On standard output, one line each:
 ```text
 worktree: <path> made|reused
 branch: <slug> made|existing
+scratch: <path>
 kind: <kind> <tier> <model>@<effort> [moved up|down]
 session: <alias> started|attached|existing [<id>]
 mail: <alias>

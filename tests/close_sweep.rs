@@ -818,7 +818,6 @@ fn a_merged_build_s_leavings_are_removed() {
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     let lines = stdout(&output);
     let build = f.build();
-    let parked = format!("refs/weforge/parked/{}/stash", MEMBERS[0]);
     let order = [
         format!(
             "moved: {} {}..{}",
@@ -828,7 +827,6 @@ fn a_merged_build_s_leavings_are_removed() {
         ),
         format!("removed: worktree {}", build.delivery.display()),
         format!("removed: worktree {}", build.items[0].display()),
-        format!("removed: parked-ref {parked}"),
         format!("removed: worktree {}", build.items[1].display()),
         format!(
             "removed: working-directory {}",
@@ -853,12 +851,12 @@ fn a_merged_build_s_leavings_are_removed() {
     ] {
         assert!(!path.exists(), "{} remains", path.display());
     }
-    // Git lists the checkout alone; the parked ref is deleted, and the checkout
+    // Git lists the checkout alone; a build's parked ref stays, and the checkout
     // is level with the merged commit.
     let listed = git(&f.repo, &["worktree", "list", "--porcelain"]);
     assert_eq!(listed.matches("worktree ").count(), 1, "{listed}");
     assert_eq!(f.branches(), ["main"]);
-    assert_eq!(git(&f.repo, &["for-each-ref", "refs/weforge/parked"]), "");
+    assert_ne!(git(&f.repo, &["for-each-ref", "refs/weforge/parked"]), "");
     assert_eq!(git(&f.repo, &["rev-parse", "HEAD"]), build.merged);
 }
 
@@ -1389,18 +1387,11 @@ fn a_confirmed_build_s_worktrees_under_an_open_session_or_task_are_left() {
     for kept in [&delivery, &kept_item, &artifact_root] {
         assert!(kept.exists(), "{} was removed", kept.display());
     }
-    // The rest of the build is still closed: the other item worktree and the
-    // parked ref, the convoy and the part.
+    // The rest of the build is still closed: the other item worktree, the
+    // convoy and the part.
     line_at(
         &lines,
         &format!("removed: worktree {}", removed_item.display()),
-    );
-    line_at(
-        &lines,
-        &format!(
-            "removed: parked-ref refs/weforge/parked/{}/stash",
-            MEMBERS[0]
-        ),
     );
     line_at(&lines, &format!("closed: convoy {CONVOY}"));
     line_at(&lines, &format!("closed: part {PART}"));
@@ -1687,10 +1678,6 @@ fn the_dry_run_changes_nothing() {
         ),
         format!("would-remove: worktree {}", build.delivery.display()),
         format!("would-remove: worktree {}", build.items[0].display()),
-        format!(
-            "would-remove: parked-ref refs/weforge/parked/{}/stash",
-            MEMBERS[0]
-        ),
         format!("would-remove: worktree {}", build.items[1].display()),
         format!(
             "would-remove: working-directory {}",
@@ -3628,10 +3615,8 @@ fn a_single_build_s_parked_ref_or_bad_commit_does_not_open_other_clean_builds() 
     let output = f.run(&["sweep", "--dry-run"]);
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     let lines = stdout(&output);
-    line_at(
-        &lines,
-        "would-remove: parked-ref refs/weforge/parked/item-2/stash",
-    );
+    // A build's parked ref is not the close's to remove.
+    assert!(!lines.iter().any(|line| line.contains("parked-ref")));
     assert!(
         !lines.iter().any(|line| line.contains("active-task")),
         "{lines:#?}"

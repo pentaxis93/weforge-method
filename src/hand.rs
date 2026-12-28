@@ -13,11 +13,12 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
+use crate::calls::{git, list_worktrees};
 use crate::capacity::table::{self, Table};
 use crate::charge::{self, Works};
 use crate::policy::resolve::{self, Move, Resolved};
 use crate::policy::{CODEX_HAND, HAND, KINDS, hands, room, tier_name};
-use crate::{identity, litter, process, state};
+use crate::{identity, litter, process, state, workspace};
 
 type Env = HashMap<OsString, OsString>;
 
@@ -134,6 +135,14 @@ fn start(args: &Args, env: &Env) -> Result<(), Stop> {
         args.slug,
         if branch { "made" } else { "existing" }
     ));
+    // A session's files are no work, and the piece's scratch is here.
+    litter::exclude(env, &target.repo)?;
+    if let Some(dir) = workspace::scratch(env).map_err(Stop::Failed)? {
+        let dir = dir.join(&args.slug);
+        fs::create_dir_all(&dir)
+            .map_err(|error| Stop::Failed(format!("{}: {error}", dir.display())))?;
+        say(&format!("scratch: {}", dir.display()));
+    }
     let existing = match &started {
         Some(started) => started.existing.clone(),
         None => find_session(&city, &target.alias, &here, env)?,
@@ -696,7 +705,19 @@ pub fn ensure_worktree(
         .lines()
         .filter_map(|line| line.strip_prefix("worktree "))
         .any(|path| same_path(Path::new(path), worktree));
+    // Git's lock says whose a folder is, so that a clear finds it.
+    let owner = format!("piece {}", target.alias);
     if present && listed {
+        let held = list_worktrees(env, repo)?;
+        let held = held.iter().find(|held| same_path(&held.path, worktree));
+        if held.is_some_and(|held| held.locked.is_none()) {
+            git(
+                env,
+                repo,
+                &argv!["worktree", "lock", "--reason", &owner, worktree],
+                &[],
+            )?;
+        }
         return Ok((false, false));
     }
     if present && !is_litter_directory(worktree) {
@@ -727,7 +748,9 @@ pub fn ensure_worktree(
             env,
             repo,
             "git",
-            &argv!["-C", repo, "worktree", "add", worktree, slug],
+            &argv![
+                "-C", repo, "worktree", "add", "--lock", "--reason", &owner, worktree, slug
+            ],
             &[],
         )?;
         return Ok((true, false));
@@ -737,7 +760,9 @@ pub fn ensure_worktree(
         env,
         repo,
         "git",
-        &argv!["-C", repo, "worktree", "add", "-b", slug, worktree, head],
+        &argv![
+            "-C", repo, "worktree", "add", "--lock", "--reason", &owner, "-b", slug, worktree, head
+        ],
         &[],
     )?;
     Ok((true, true))

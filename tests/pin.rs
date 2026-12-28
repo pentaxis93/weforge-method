@@ -161,6 +161,8 @@ impl Fixture {
         fixture.installed_build(&fixture.commits[installed].clone());
         let head = fixture.head.clone();
         fixture.forge_head(&head);
+        // What a finished move asks of the pack cache.
+        fixture.gc(&["import", "prune", "--apply"], "", 0);
         fixture
     }
 
@@ -1049,6 +1051,7 @@ fn a_pin_behind_with_level_programs_moves_through_the_copy() {
             "forge copy unread",
             "forge copy merge",
             "gc city import install",
+            "gc city import prune",
         ]
     );
     // The checkout moved to the head; the copy is gone.
@@ -1249,7 +1252,7 @@ fn the_route_is_a_formula_a_prompt_a_check_or_the_worker_role() {
         "formulas/publish.toml",
         "assets/workflows/publish/propose.md",
         "assets/scripts/checks/evidence.sh",
-        "doctor/left-behind/run.sh",
+        "doctor/strays/run.sh",
         "agents/liaison/agent.toml",
         "methodologies/superpowers/formulas/superpowers-build-from-convoy.formula.toml",
         "methodologies/superpowers/assets/workflows/superpowers-development/implement.md",
@@ -1530,6 +1533,7 @@ fn an_unfinished_move_is_resumed_and_never_proposed_twice() {
             "forge city merge",
             "forge city default-branch",
             "gc city import install",
+            "gc city import prune",
             "forge checkout default-branch",
             "gc city bd list",
         ]
@@ -1609,6 +1613,7 @@ fn an_unfinished_install_keeps_the_pin_from_reading_level() {
         f.names(),
         [
             "gc city import install",
+            "gc city import prune",
             "forge checkout default-branch",
             "gc city bd list",
         ]
@@ -2247,13 +2252,14 @@ fn a_proposal_merged_by_the_operator_is_finished() {
     // The operator's commit may be on the forge alone: the read fetches it
     // before the checkout is brought to it.
     assert_eq!(
-        f.names()[..5],
+        f.names()[..6],
         [
             "forge city state",
             "forge city merge",
             "forge city state",
             "forge city default-branch",
             "gc city import install",
+            "gc city import prune",
         ]
     );
 }
@@ -2506,6 +2512,7 @@ fn a_pending_check_is_waited_for_and_then_resumed() {
             "forge city merge",
             "forge city default-branch",
             "gc city import install",
+            "gc city import prune",
             "forge checkout default-branch",
             "gc city bd list",
         ]

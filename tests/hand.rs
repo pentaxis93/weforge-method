@@ -246,8 +246,8 @@ fn the_hand_s_prompt_says_how_a_hand_ends_and_to_work_from_pwd_p() {
     let text = squash(&read("agents/hand/prompt.template.md"));
     for required in [
         "Send the outcome mail to the Mayor once, before closing the last bead",
-        "A hand that ships its own work ends with `gc weforge-method close hand` after its mail",
-        "any other hand is closed by whoever merges its work",
+        "A hand's last act, after its mail, is to clear its piece: `gc weforge-method clear --done",
+        "A hand whose work another is to merge is cleared by the Mayor when it has landed",
         "a hand removes nothing else of itself",
         "The session works from `pwd -P`, since the path Gas City starts it in may pass through a link",
     ] {
@@ -257,7 +257,7 @@ fn the_hand_s_prompt_says_how_a_hand_ends_and_to_work_from_pwd_p() {
     let not_do = text.find("## What you do not do").unwrap();
     let store = text.find("## The store").unwrap();
     let pwd = text.find("`pwd -P`").unwrap();
-    let ends = text.find("`gc weforge-method close hand`").unwrap();
+    let ends = text.find("`gc weforge-method clear --done").unwrap();
     assert!(
         charge < pwd && pwd < not_do,
         "pwd -P belongs under the charge"

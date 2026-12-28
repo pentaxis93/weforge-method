@@ -700,9 +700,9 @@ fn delivery_worktree_uses_the_canonical_head_and_is_cleaned_after_merge() {
     ] {
         assert!(propose.contains(rule), "{rule}");
     }
-    // The step that confirms the merge removes nothing: the pointer's close
+    // The step that confirms the merge removes nothing: the pointer's clear
     // removes the delivery worktree, and no delivery branch exists.
-    assert!(merge.contains("the build pointer's `close build` removes it"));
+    assert!(merge.contains("the build pointer's clear removes it"));
     assert!(!merge.contains("git worktree remove"));
     assert!(!merge.contains("git branch -D"));
 }
@@ -738,14 +738,14 @@ fn open_pr_closes_no_part_and_removes_no_worktree() {
 }
 
 #[test]
-fn each_pointer_closes_its_build_last_and_records_the_output() {
+fn each_pointer_clears_its_part_last() {
     for relative in ["build-base/publish.md", "build-from-review-base/publish.md"] {
         let text = prompt(relative);
         for rule in [
-            "run `gc weforge-method close build <build root>`",
+            "clear the part from the rig's checkout",
+            "`gc weforge-method clear <part> --done \"merged and published\" --proposal <id>`",
             "as the last act of the success path",
-            "record its standard output on the build root as `weforge.close.output`",
-            "its exit status as `weforge.close.status`",
+            "record `weforge.close.merged_commit=<merged commit>` on the part",
         ] {
             assert!(text.contains(rule), "{relative}: {rule}");
         }
@@ -753,39 +753,39 @@ fn each_pointer_closes_its_build_last_and_records_the_output() {
             text.find(needle)
                 .unwrap_or_else(|| panic!("{relative}: {needle}"))
         };
-        let close = at("run `gc weforge-method close build <build root>`");
+        let clear = at("`gc weforge-method clear <part>");
         // After the helper's records are copied and before the step closes.
-        assert!(at("copy `weforge.forge.propose.id`") < close, "{relative}");
+        assert!(at("copy `weforge.forge.propose.id`") < clear, "{relative}");
         assert!(
             at("`gc.build.publish_artifact_path=<publish result artifact path>` in both places")
-                < close,
+                < clear,
             "{relative}"
         );
-        assert!(close < at("On helper failure"), "{relative}");
+        assert!(clear < at("On helper failure"), "{relative}");
         assert!(
-            close < at("## Every failure closes this step failed"),
+            clear < at("## Every failure closes this step failed"),
             "{relative}"
         );
-        // The failure and no-op paths merged nothing, so they close nothing.
+        // The failure and no-op paths merged nothing, so they clear nothing.
         let handler = &text[at("## Every failure closes this step failed")..];
-        assert!(!handler.contains("close build"), "{relative}");
+        assert!(!handler.contains("weforge-method clear"), "{relative}");
         let noop = &text[..at("For enabled publication")];
-        assert!(!noop.contains("close build"), "{relative}");
+        assert!(!noop.contains("weforge-method clear"), "{relative}");
         // The wait on the helper stays.
         assert!(text.contains("Keep this step open"), "{relative}");
     }
 }
 
 #[test]
-fn a_failed_close_does_not_fail_the_pointer() {
+fn a_failed_clear_does_not_fail_the_pointer() {
     for relative in ["build-base/publish.md", "build-from-review-base/publish.md"] {
         let text = prompt(relative);
         for rule in [
-            "A close that fails or exits nonzero is recorded the same way",
-            "never changes this step's passing close",
-            "Run the close once: a recorded `weforge.close.status` means it ran",
-            "never runs the close again",
+            "the clear never changes this step's passing close",
+            "with exit status 2, it has changed nothing",
+            "Run it once: a part that is closed or carries `weforge.clear` has been cleared.",
         ] {
+            let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
             assert!(text.contains(rule), "{relative}: {rule}");
         }
     }

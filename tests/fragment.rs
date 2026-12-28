@@ -395,16 +395,17 @@ fn the_fragment_renders_the_charge_record_from_its_one_source_and_no_metadata() 
 fn the_fragment_carries_the_closure() {
     let text = squash(&read_fragment());
     for phrase in [
-        // A hand's merge ends with the close, and work that will never merge
-        // is discarded on a recorded decision.
-        "The form for merging a hand's branch ends with `gc weforge-method close hand`.",
-        "Work that will never merge is discarded on your decision, recorded on the bead in your words, and then with `--discard`.",
+        // A hand's merge ends with its clear, and work that will never merge
+        // is given up in writing.
+        "The form for merging a hand's branch, on either forge,",
+        "`gc weforge-method clear <bead or alias> --done \"<what>\" --proposal <id>`",
+        "`--given-up` is the written decision for work that will never land.",
         // A part's closure: publish's, and whoever closes the last task's.
         "Publish closes a merged part's convoy and the part.",
         "Whoever closes the last task of a part left open, its merge recorded on it as `weforge.close.merged_commit`, closes the part with `Merged as <commit>`.",
         // What a removed rig and a closing epic need.
-        "After `gc rig remove`, run `gc weforge-method close sweep`.",
-        "Before a feature's epic closes, `gc doctor --check weforge-method:left-behind` reports nothing of the feature",
+        "After `gc rig remove`, find the rig's store processes by its path, `pgrep -af <rig path>`, and stop them.",
+        "A feature ends with `gc weforge-method clear <epic> --done \"<evidence>\"`",
     ] {
         assert!(text.contains(phrase), "missing {phrase:?}");
     }
@@ -419,11 +420,7 @@ fn the_fragment_carries_the_closure() {
         "the fragment still describes an assembly that publish no longer makes"
     );
     // The closure is written once, where the closer reads it.
-    for once in [
-        "gc weforge-method close sweep",
-        "weforge-method:left-behind",
-        "`Merged as <commit>`",
-    ] {
+    for once in ["gc weforge-method clear <epic>", "`Merged as <commit>`"] {
         assert_eq!(
             text.matches(once).count(),
             1,
@@ -713,8 +710,8 @@ fn a_hand_s_serving_is_recorded_and_the_hand_closed() {
         assert!(text.contains(rule), "missing {rule:?}");
     }
     assert!(
-        text.contains("`gc weforge-method close hand`"),
-        "the section must name the command that closes a hand"
+        text.contains("`gc weforge-method clear <standing bead> --set-down"),
+        "the section must name the command that clears a hand"
     );
     assert!(
         !text.contains("the charge's keys"),

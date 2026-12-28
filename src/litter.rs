@@ -2,12 +2,53 @@
 //! session's directory.
 //!
 //! A directory holding nothing else is no change's work, so `hand` takes it as
-//! absent.
+//! absent, and a repository is told to ignore them.
 
-use std::path::Path;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use crate::calls::{Env, git};
+use crate::hand::Stop;
 
 /// The names at a worktree's top level that a session leaves behind.
 pub const LITTER: [&str; 5] = [".gc", ".claude", ".agents", ".codex", ".gemini"];
+
+/// The line that heads the names in a repository's ignore file.
+const MARKER: &str = "# weforge-close: a session's files";
+
+/// Name the litter in `repo`'s own ignore file, adding the marker and any name
+/// that is missing; the file, where it was written.
+pub fn exclude(env: &Env, repo: &Path) -> Result<Option<PathBuf>, Stop> {
+    let common = git(env, repo, &["rev-parse", "--git-common-dir"], &[])?;
+    // Git answers relative to the repository; an absolute path stands.
+    let file = repo.join(common.stdout.trim()).join("info/exclude");
+    let current = fs::read_to_string(&file).unwrap_or_default();
+    let has = |wanted: &str| current.lines().any(|line| line == wanted);
+    let missing: Vec<String> = LITTER
+        .iter()
+        .map(|name| format!("/{name}/"))
+        .filter(|entry| !has(entry))
+        .collect();
+    if has(MARKER) && missing.is_empty() {
+        return Ok(None);
+    }
+    let mut block = String::new();
+    if !current.is_empty() && !current.ends_with('\n') {
+        block.push('\n');
+    }
+    for line in [MARKER]
+        .into_iter()
+        .filter(|marker| !has(marker))
+        .chain(missing.iter().map(String::as_str))
+    {
+        block.push_str(line);
+        block.push('\n');
+    }
+    let failed = |error: std::io::Error| Stop::Failed(format!("{}: {error}", file.display()));
+    fs::create_dir_all(file.parent().unwrap_or(repo)).map_err(failed)?;
+    fs::write(&file, format!("{current}{block}")).map_err(failed)?;
+    Ok(Some(file))
+}
 
 /// Whether every entry at the top of `dir` is a name in `LITTER`; an empty
 /// directory is.

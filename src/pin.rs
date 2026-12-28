@@ -87,18 +87,20 @@ const SUPERPOWERS_ROUTE_DIRS: [&str; 1] = ["template-fragments/"];
 /// The sources of the programs the route's steps and gates run, which the route
 /// audit reads as it does a changed check: `weforge-forge`,
 /// `weforge-evidence-check`, `weforge-merged-check`, `weforge-stop` and
-/// `weforge-close`, the two commands' launchers, and the modules their code
+/// `weforge-clear`, the two commands' launchers, and the modules their code
 /// names. A module named only further down is left out: following every name
 /// reaches most of the crate. `tests/pin.rs` derives this list from the route's
 /// files and the sources, and fails when they part.
-pub const ROUTE_PROGRAM_PATHS: [&str; 30] = [
-    "commands/close/run.sh",
+pub const ROUTE_PROGRAM_PATHS: [&str; 32] = [
+    "commands/clear/run.sh",
     "commands/stop/run.sh",
-    "src/bin/close.rs",
+    "src/bin/clear.rs",
     "src/bin/evidence_check.rs",
     "src/bin/forge.rs",
     "src/bin/merged_check.rs",
     "src/bin/stop.rs",
+    "src/calls.rs",
+    "src/clear.rs",
     "src/clock.rs",
     "src/close.rs",
     "src/close/build.rs",
@@ -994,13 +996,21 @@ fn install_in_city(ctx: &Ctx) -> Result<(), Stop> {
 /// in a city of the policy's shape the apply.
 fn finish_in_city(ctx: &Ctx) -> Result<(), Stop> {
     let installed = install_in_city(ctx);
-    if !lead::has_policy(&ctx.city) {
-        return installed;
+    if lead::has_policy(&ctx.city) {
+        apply_policy(ctx)?;
+        // An install fails where the city does not load, as on a fragment that
+        // names an agent the city has since lost, which the apply mends.
+        installed.or_else(|_| install_in_city(ctx))?;
+    } else {
+        installed?;
     }
-    apply_policy(ctx)?;
-    // An install fails where the city does not load, as on a fragment that
-    // names an agent the city has since lost, which the apply mends.
-    installed.or_else(|_| install_in_city(ctx))
+    // A move leaves the old pack's clone in the cache, which is no failure.
+    if let Err(Stop::Failed(error) | Stop::Refused(error)) =
+        ctx.gc().call(&["import", "prune", "--apply"])
+    {
+        say(&error);
+    }
+    Ok(())
 }
 
 /// Bring the running checkout to the merged commit with the new pack's routes

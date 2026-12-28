@@ -82,6 +82,11 @@ impl Harness {
             "WEFORGE_GITHUB_SEND".into(),
             self.root.path().join("no-sender").display().to_string(),
         );
+        // Likewise no test makes a directory in the account's scratch.
+        env.insert(
+            "WEFORGE_WORKSPACE_SETTINGS".into(),
+            self.root.path().join("no-workspace").display().to_string(),
+        );
         env
     }
 }

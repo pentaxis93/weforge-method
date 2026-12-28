@@ -343,40 +343,33 @@ git() {{ echo "git $*"; }}
 }
 
 #[test]
-fn ship_ends_with_close_hand_after_the_mail() {
+fn ship_ends_with_the_clear_after_the_mail() {
     let text = squashed(&skill("ship"));
     for required in [
-        "`gc weforge-method close hand <rig|city> <slug> [--repo <path>] --proposal <id>` \
-         removes the hand's session, worktree, local branch and forge branch",
-        "`city` takes `--repo <path>`",
-        "A hand that ships its own work mails its outcome first, since the command ends \
-         the session it runs in",
+        "`gc weforge-method clear --done \"<what landed and was delivered>\" --proposal <id>`",
+        "A hand mails its outcome first, since the command ends the session it runs in",
         "the mail is its report",
-        "close-hand-<slug>.log",
+        "clear-<bead or alias>.log",
     ] {
         assert!(text.contains(required), "ship must say: {required}");
     }
     for removed in ["git branch -D", "git worktree remove"] {
         assert!(
             !text.contains(removed),
-            "ship must leave the removal to close hand: {removed}"
+            "ship must leave the removal to the clear: {removed}"
         );
     }
 }
 
 #[test]
-fn the_forge_skill_names_close_hand_discard() {
+fn the_forge_skill_gives_a_hand_s_work_up_by_its_clear() {
     let text = squashed(&skill("forge"));
-    for required in [
-        "`gc weforge-method close hand <rig|city> <slug> [--repo <path>] --proposal <id> --discard`",
-        "`city` takes `--repo <path>`",
-    ] {
-        assert!(text.contains(required), "forge must say: {required}");
-    }
+    let required = "`gc weforge-method clear <bead or alias> --given-up \"<why>\" --proposal <id>`";
+    assert!(text.contains(required), "forge must say: {required}");
     for removed in ["git branch -D", "git worktree remove"] {
         assert!(
             !text.contains(removed),
-            "forge must leave the removal to close hand: {removed}"
+            "forge must leave the removal to the clear: {removed}"
         );
     }
 }

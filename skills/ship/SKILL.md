@@ -125,7 +125,7 @@ Give the wait a time limit of at least 360 seconds. `merge` refuses
 (`target-moved`), rebase onto it, propose the revision and apply step 2 again to
 what changed. A refusal `operator-merge` ends the run at the proposal: report it
 as waiting for the operator's merge, and leave the main checkout, delivery and
-the hand's close undone. `blocked` means the repository's rules withhold the
+the hand's clearing undone. `blocked` means the repository's rules withhold the
 merge: stop and report its message. Any other refusal or an error is a blocker:
 read `state`, report it and stop before delivery.
 
@@ -163,16 +163,17 @@ delivery's tag is made from the merged commit and published with `push-ref`:
 weforge-forge --repo <worktree> push-ref refs/tags/<tag>
 ```
 
-Once delivery is verified, or the run has ended at the merge,
-`gc weforge-method close hand <rig|city> <slug> [--repo <path>] --proposal <id>`
-removes the hand's session, worktree, local branch and forge branch; its
-arguments are the ones the hand was started with, and `city` takes
-`--repo <path>`. The proposal is what proves the work landed, since a merge may
-write new commits. A hand that ships its own work mails its outcome first, since
-the command ends the session it runs in; the mail is its report, and the close's
-own output goes to
-`<city>/.gc/runtime/packs/weforge-method/close-hand-<slug>.log`. Run it without
-asking; what it leaves it lists with the reason.
+Once delivery is verified, or the run has ended at the merge, a hand that
+shipped its own work clears its piece: `gc weforge-method clear --done "<what
+landed and was delivered>" --proposal <id>`. The proposal is what proves the
+work landed where the merge wrote new commits. A hand mails its outcome first,
+since the command ends the session it runs in; the mail is its report, and the
+clear goes on in a unit whose log is
+`<city>/.gc/runtime/packs/weforge-method/clear-<bead or alias>.log`. Run it
+without asking; what it leaves it names on the bead, with the reason, and hands
+to the Mayor. The Mayor clears a hand that another's merge finished, with
+`gc weforge-method clear <bead or alias> --done "<what>" --proposal <id>`, and
+`--session <id>` where its session still runs.
 
 ## Report
 

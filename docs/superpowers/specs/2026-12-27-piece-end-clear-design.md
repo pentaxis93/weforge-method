@@ -106,8 +106,8 @@ Nobody guesses from what a folder looks like. It says so in one of two ways:
    which the part's bead records too.
 2. **Git's own lock**, for every other worktree:
    `git worktree add --lock --reason "piece <bead or alias>"`.
-   The hand command does this for the hand's
-   folder, and locks one that it finds and reuses. Publish does it for the
+   The hand command does this for the hand's folder, and locks one that it finds
+   and reuses. Publish does it for the
    delivery folder, whose name is that of a helper which is later deleted. The
    hand's instructions give the same line for a second folder, in another
    repository for example. Of today's 256 folders 52 are such second folders
@@ -262,13 +262,13 @@ fresh each time:
    change by `git patch-id --verbatim`, the same author, and the same author's
    date, which a rebase keeps. None of them is a merge.
 
-The third is new. Of 87 local branches that the first does not prove, it proves 43.
-The change alone would not do. `git cherry` leaves out white space and takes
-    `one two` for `onetwo`, and every form of it leaves out where in the file
-    the change stands. With the author and the second at which it was written,
-    two different pieces of work do not pass for one another, and the same 43
-    are still proved. A merge commit is not accepted, because what was settled
-    in it could be lost.
+The third is new. Of 87 local branches that the first does not prove, it proves
+43. The change alone would not do. `git cherry` leaves out white space and
+takes `one two` for `onetwo`, and every form of it leaves out where in the file
+the change stands. With the author and the second at which it was written, two
+different pieces of work do not pass for one another, and the same 43 are still
+proved. A merge commit is not accepted, because what was settled in it could be
+lost.
 
 A build's tasks are proved through the delivery. Publish records the commit it
 took as the source and the tested commit it made from it. Once that tested

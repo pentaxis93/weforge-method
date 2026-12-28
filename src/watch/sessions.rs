@@ -354,8 +354,8 @@ pub(super) fn a_prompt_waits(
     );
     let api = Api::for_city(city.city, city.env).map_err(|error| error.to_string())?;
     let (waits, whole) = pending_whole(&api, city)?;
-    // A list the supervisor could not fill says nothing of whether it is empty.
-    if whole {
+    // An empty list the supervisor could not fill says nothing of whether it is.
+    if whole || !waits.is_empty() {
         believed(state, "pending prompts", waits.is_empty())?;
     }
     // A wait that names no session or no request may be anyone's: the list is

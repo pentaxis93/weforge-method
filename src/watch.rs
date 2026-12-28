@@ -446,26 +446,30 @@ impl Reads {
     fn take(city: &City<'_>, now: Utc, state: &mut State) -> Reads {
         let log = take_events(city, state);
         let sessions = city.sessions().and_then(|rows| {
-            believed(state, "sessions", &rows)?;
+            believed(state, "sessions", rows.is_empty())?;
             Ok(rows)
         });
         let records = city.session_records().and_then(|rows| {
-            believed(state, "session records", &rows)?;
+            believed(state, "session records", rows.is_empty())?;
             Ok(rows)
         });
         let rigs = city.rigs();
         let beads = match &rigs {
             Ok(rigs) => city.open_beads(rigs).and_then(|beads| {
-                believed(state, "beads of the city", &beads.stores.city)?;
-                for (rig, rows) in &beads.stores.rigs {
-                    believed(state, &format!("beads of {rig}"), rows)?;
+                // A scope holds something where any of its beads is listed,
+                // a deferred one among them.
+                let held: HashSet<Option<&str>> = beads.rows().map(|(rig, _)| rig).collect();
+                believed(state, "beads of the city", !held.contains(&None))?;
+                for (rig, _) in &beads.stores.rigs {
+                    let name = format!("beads of {rig}");
+                    believed(state, &name, !held.contains(&Some(rig.as_str())))?;
                 }
                 Ok(beads)
             }),
             Err(reason) => Err(reason.clone()),
         };
         let mail = city.messages(&[]).and_then(|rows| {
-            believed(state, "mail", &rows)?;
+            believed(state, "mail", rows.is_empty())?;
             Ok(rows)
         });
         Reads {
@@ -500,8 +504,8 @@ impl Reads {
 
 /// A list that held something when last read and is empty now is taken as
 /// unread, and is believed when the next run finds it empty too.
-fn believed(state: &mut State, name: &str, rows: &[Value]) -> Result<(), String> {
-    if !rows.is_empty() {
+fn believed(state: &mut State, name: &str, empty: bool) -> Result<(), String> {
+    if !empty {
         state.held.insert(name.to_owned());
     } else if state.held.remove(name) {
         return Err(format!("the {name} came back empty"));

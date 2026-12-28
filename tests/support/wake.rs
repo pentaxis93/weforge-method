@@ -54,6 +54,11 @@ impl WakeTest {
     }
 
     pub fn command(&self) -> Command {
+        self.program("weforge-wake")
+    }
+
+    /// One of the pack's programs, run in this city.
+    pub fn program(&self, name: &str) -> Command {
         let fixture = self.h.root.path().join("answers.json");
         fs::write(&fixture, Value::Object(self.answers.clone()).to_string()).unwrap();
         let mut env = self.h.env();
@@ -74,9 +79,8 @@ impl WakeTest {
             "WEFORGE_WORKSPACE_SETTINGS".into(),
             self.workspace().display().to_string(),
         );
-        let mut command = Command::new(
-            Path::new(env!("CARGO_BIN_EXE_weforge-test-double")).with_file_name("weforge-wake"),
-        );
+        let mut command =
+            Command::new(Path::new(env!("CARGO_BIN_EXE_weforge-test-double")).with_file_name(name));
         command.current_dir(&self.city).env_clear().envs(env);
         command
     }

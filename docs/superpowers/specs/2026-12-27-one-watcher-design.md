@@ -182,16 +182,16 @@ be woken.
 no unmet wait, is told of in one of two cases:
 
 - its harness has called it idle for 15 minutes, and no prompt waits in it;
-- it has been in one unbroken `busy` or `shell` state for 12 hours. The words say
-  that it may well be a long test. The longest healthy turn on record took 6 hours
-  and 39 minutes.
+- it has been in one unbroken `busy` or `shell` state for 12 hours. The words
+  say that it may well be a long test. The longest healthy turn on record took 6
+  hours and 39 minutes.
 
-Claude Code writes that state itself, in a file for each process, with the time it
-last changed and the name of the terminal. Seen on version 2.1.354: `busy` in a
-turn, a command it waits for in the foreground included; `shell` when the turn is
-over and a command it started still runs in the background; `idle` when the turn
-is over and nothing runs. So a hand that waits for a test is known to be waiting,
-and nothing is guessed from silence.
+Claude Code writes that state itself, in a file for each process, with the time
+it last changed and the name of the terminal. Seen on version 2.1.354: `busy` in
+a turn, a command it waits for in the foreground included; `shell` when the turn
+is over and a command it started still runs in the background; `idle` when the
+turn is over and nothing runs. So a hand that waits for a test is known to be
+waiting, and nothing is guessed from silence.
 
 Nothing the watcher can read tells a long test from one that hangs, so before the
 12 hours it says nothing of either. The Mayor chose that limit: a session that
@@ -233,30 +233,29 @@ tells a key once. How long it is remembered depends on what it is:
 
 | Kind | Remembered until |
 | --- | --- |
-| Something that stands: startable work, a stopped session, a check that is down | it is not found at two runs in a row. A disk has its lower line |
+| Something that stands: startable work, a session that stopped idle, a check that is down | it is not found at two runs in a row. A disk has its lower line |
 | A session in one state for 12 hours | that state ends, whatever waits come and go meanwhile |
 | Something with a date: a bead's date, an item's | the date changes or the bead closes |
 | Something that happened: a build's end, an answer | something follows it: the piece it concerns is closed, taken up or built again; the answer is acknowledged |
 
 What a run could not judge is neither told nor forgotten.
 
-**The order of writing.** The run first saves its state in one step: the place in
-the event log and the letters still to send, each named by its reader and the time
-of its run to the second. Then it sends, with that name at the head of the
-subject, as in `watch mayor 20261227-235510: 3 things need you`. A name made from
-the clock is not used again when the state is lost, as a counter would be.
-Then it marks each as sent.
-If it dies before the first save, the next run reads
-the same events again. If it dies between a send and its mark, the next run looks
-for that name in the subjects of the log's `mail.sent` events before it sends.
-The log keeps those even when the reader has archived the letter, which is where
-`gc`'s own `--dedup` fails. If `gc` itself dies between writing the letter and
-writing the event, the letter comes twice. That is accepted.
+**The order of writing.** The run first saves its state in one step: the place
+in the event log and the letters still to send, each with a random ID of eight
+characters. Then it sends, with that ID in the subject, as in `watch 7k2m9qpx: 3
+things need you`. A counter would begin again when the state is lost, and a
+clock can be set back. Then it marks each as sent. If it dies before the first
+save, the next run reads the same events again. If it dies between a send and
+its mark, the next run looks for that ID in the subjects of the log's
+`mail.sent` events before it sends. The log keeps those even when the reader has
+archived the letter, which is where `gc`'s own `--dedup` fails. If `gc` itself
+dies between writing the letter and writing the event, the letter comes twice.
+That is accepted.
 
-**Where the log has a gap**, the watcher asks the stores for what closed since the
-last event it read, and judges it by the same rules as an event: a root that
-closed, a step that failed beneath an open root, and a publish helper that passed
-after its build had failed.
+**Where the log has a gap**, the watcher asks the stores for what closed since
+the last event it read, and judges it by the same rules as an event: a root that
+closed, a step that failed beneath an open root, and a publish helper that
+passed after its build had failed.
 
 [ADR 0068](../../adr/0068-the-watch-tells-what-became-true-in-one-letter-and-names-what-stands-every-six-hours.md)
 named everything again every six hours, because a letter that was read can be
@@ -329,14 +328,15 @@ terminal shows.
 - *A turn since the nudge:* the file's last change of state is later than the
   nudge, in a process that was running when the nudge came. A process that
   started since is a new session, and is nudged anew before anything else. So a
-  short turn between two looks is seen. The time of the last prompt in the
-  same file does not serve, since a turn that a finished command began leaves it
-  as it was. One change is no turn: a background command that ends turns `shell`
+  short turn between two looks is seen. The time of the last prompt in the same
+  file does not serve, since a turn that a finished command began leaves it as
+  it was. One change is no turn: a background command that ends turns `shell`
   into `idle`. So where the session was in `shell` at the nudge, is `idle` now
-  and the letter still lies unread, the alarm nudges once more and judges by that
-  second nudge.
+  and the letter still lies unread, the alarm nudges once more and judges by
+  that second nudge.
 - *An act:* any event in the log whose actor is that session.
-- *Gone:* no such process is alive, and tmux has no session of that name.
+- *Gone:* tmux has no session of that name, or it has one and no process of the
+  harness lives beneath its terminal.
 
 **When it calls one of them stuck.**
 
@@ -346,25 +346,28 @@ terminal shows.
 | It hangs in a turn | It is in a turn, and has made no act of its own | 45 minutes |
 | It is gone | As above, at every look | 15 minutes |
 
-The nudge comes once a letter has lain unread for 2 minutes with the session in no
-turn, once for each letter.
+The nudge comes once a letter has lain unread for 2 minutes with the session in
+no turn. It comes once for each letter, but for the two cases above: a new
+process, and a `shell` that became `idle`.
 
 **What it then does.** It mails the other of the two. A Mayor that does not take
 its mail or is gone, it also restarts, once for that case. If the case still
 stands 30 minutes later, it rings the phone. It rings at once where the other is
 stuck too or the mail cannot be sent.
 
-A session in a turn is never restarted, however quiet it is. A restart needs a
-nudge on record for that letter and that process. Straight before it the alarm
-reads the file and the end of the log again, and stops if the letter was taken or
-a turn has begun. Nor is the Mayor restarted while a prompt
-waits in its session, while the supervisor cannot say whether one does, or while
-someone has pressed a key at a terminal attached to it in the last 15 minutes. A
-restart that fails counts as mail that could not be sent.
+A session in a turn is never restarted, however quiet it is. Straight before a
+restart the alarm looks again. For mail not taken it needs a nudge on record for
+that letter and that process, and stops if the letter was taken or a turn has
+begun. For a Mayor that is gone it needs no nudge, and stops if a process lives
+after all. Nor is a living Mayor restarted while a prompt waits in its session,
+while the supervisor cannot say whether one does, or while someone has pressed a
+key at a terminal attached to it in the last 15 minutes. A restart that fails
+counts as mail that could not be sent.
 
-If the session lives and its file is missing or unreadable, its state is unknown.
-The alarm then restarts nothing. It mails the other of the two when a letter has
-lain unread for 45 minutes with no act, and rings 30 minutes later.
+If a process of the harness lives beneath the terminal and its file is missing
+or unreadable, its state is unknown. The alarm then restarts nothing. It mails
+the other of the two when a letter has lain unread for 45 minutes with no act,
+and rings 30 minutes later.
 
 **When it calls the watcher stopped.** It rings the phone when the record shows:
 
@@ -426,12 +429,12 @@ meant to do, which costs more than the gap.
 
 **What is public** is told to the liaison, by one of three routes:
 
-- *what an order publishes:* the settings name a file that the order touches when
-  its output has gone out, and how old that file may grow. The bridge is the
-  first. Today it can end well and have published nothing, when another run holds
-  its lock or the settings do not parse. So it gains one line: it touches the file
-  when every store the city publishes was confirmed at its forge, and never when
-  it had none to publish;
+- *what an order publishes:* the settings name a file that the order touches
+  when its output has gone out, and how old that file may grow. The bridge is
+  the first. Today it can end well and have published nothing, when another run
+  holds its lock or the settings do not parse. So it gains one line: it touches
+  the file when every store the city publishes was confirmed at its forge, and
+  never when it had none to publish;
 - *what an outside check guards:* the settings name the check as public;
 - *what goes out once:* the liaison keeps an item with a date for it.
 
@@ -446,7 +449,7 @@ the city never wrote down. The Mayor accepted that.
 | Starting the hand of a Wheel entry | An order of its own, `wheel-entry`, every 15 minutes, with its code moved as it is. It is an act and no watch. It goes on sending its own letters, which come on runs that end well: to the Mayor of a sealing it cannot place, to the liaison of an entry that waits on a close. It keeps what it told in a state of its own. If it fails three times the watcher says so |
 | The clock of the proposals | The watcher |
 | Telling of an order that keeps failing | The watcher; for the watcher's own order, the alarm |
-| A newer release of a model, and the hourly look at the meters | The model programs' design (`model-programs`), as the Mayor settled on 27 December. The present orders `wake-doctor` and `capacity-meter` go on telling both until that program is in force |
+| A newer release of a model, and the hourly look at the meters | The model programs' design (`model-programs`), as the Mayor settled on 27 December. The present orders `wake-doctor` and `capacity-meter` go on telling both until that program is in force and its release check has told of a release in a drill |
 | `gc weforge-method prompt` | Stays, as a command with its own file. The watcher uses its reading of who owns a prompt |
 | `gc weforge-method lost`, with `--json` | Becomes `gc weforge-method watch`, with `--json` and the same fields for letters and waits. The Mayor's instructions change with it |
 | `weforge-benchmark watch --planned-restart` | Nothing needs the mark once the benchmark's watch is gone. The restart procedure stops at a command that is missing, so the line leaves `docs/delivery.md` and weforge-infra's `docs/operations.md` before the command does |
@@ -580,13 +583,16 @@ These have a test each besides:
 - a failed build told, and a restart of the Mayor a day later;
 - a gap in the log; a lost state; a list that is empty once;
 - a crash after the letter's event; a failed step and a passed helper in a gap;
-- a lasting 404; one scope that fails; proposals that fail while the log is read;
+- a Mayor whose process died with no letter unread, with its terminal gone and
+  with it left standing;
+- a lasting 404; one scope that fails; proposals that fail while the log is
+  read;
 - two deliverers at once; an answer at the deadline; broken settings with a
   proposal waiting;
 - a part without its feature's label, and one without `member:`; a hand on an
-  unknown harness that is silent for hours; a test of 9 hours, and one
-  of 13; a hand that is gone
-  and waits on its owner; room only on an account that may not do the work;
+  unknown harness that is silent for hours; a test of 9 hours, and one of 13; a
+  hand that is gone and waits on its owner; room only on an account that may not
+  do the work;
 - an order's comment on a proposal nobody delivered;
 - three runs of an order that each complete and declare a skip; a success mark
   that was never made;
@@ -624,28 +630,28 @@ taken its place in the open. **Each effect has one owner at each step:**
    killed at its work, a hand waiting on a long command, a part without its
    label, an order failing three times, a build failing, a proposal nobody
    delivers, a lasting 404, a watcher switched off, a Mayor that takes no turn.
-   The
-   waiting hand, whose command runs for less than 12 hours, must not be told of at
-   all; everything else once, to the right one. The silent days show only that the new sees what the old saw. The
-   drills show that it sees what the old did not, and that a letter, a restart
-   and a ring arrive, the ring by the proposals' path and by the alarm's. They
-   also show that the standing list is printed at a restart and at a compaction.
-   The operator is told before the rings.
+   The waiting hand, whose command runs for less than 12 hours, must not be told
+   of at all; everything else once, to the right one. The silent days show only
+   that the new sees what the old saw. The drills show that it sees what the old
+   did not, and that a letter, a restart and a ring arrive, the ring by the
+   proposals' path and by the alarm's. They also show that the standing list is
+   printed at a restart and at a compaction. The operator is told before the
+   rings.
 3. **The pause.** It is not begun while a proposal is undelivered. One edit of
    the city's settings skips `wake-sweep`, `wake-closed`, `watchdog` and
    `benchmark`, takes out the overrides that name them, and adds `wheel-entry`,
    still silent, with the Wheel's two settings moved to it. `wake-doctor` is
    skipped only once the model programs are in force and their release check has
-   told of a release in a drill. Until then it runs on, and
-   a full scratch share may be told twice. An override that names a skipped
-   order makes Gas City pass over every override after it. After a reload the
-   outgoing dispatcher may finish the pass it is in, and the new one is put in
-   place at the next pass, once the old has drained. So the first run of
-   `wheel-entry` proves that the new dispatcher is in place. The run must say
-   that it looked through the Wheel's record, since without its settings it
-   would end well and have looked at nothing. The pause ends when it has said so
-   and no old program is still running. That takes some minutes. The watcher
-   goes on reading meanwhile and keeps what it finds.
+   told of a release in a drill. Until then it runs on, and a full scratch share
+   may be told twice. An override that names a skipped order makes Gas City pass
+   over every override after it. After a reload the outgoing dispatcher may
+   finish the pass it is in, and the new one is put in place at the next pass,
+   once the old has drained. So the first run of `wheel-entry` proves that the
+   new dispatcher is in place. The run must say that it looked through the
+   Wheel's record, since without its settings it would end well and have looked
+   at nothing. The pause ends when it has said so and no old program is still
+   running. That takes some minutes. The watcher goes on reading meanwhile and
+   keeps what it finds.
    *What is accepted:* letters and nudges come some minutes late, and so does a
    proposal that falls due just then and that the liaison does not deliver
    itself. Two owners at once would ring, nudge and restart twice.
@@ -653,17 +659,18 @@ taken its place in the open. **Each effect has one owner at each step:**
    line in the silent file was seen by the program and by nobody it was meant
    for. So the first letter to each reader holds all that stands, and every
    answer that came since the pause began. It also holds every build that ended
-   since the last event the old reader handled, which that reader's state names. That is
-   one repeat of what the old ones had told, and it is accepted, because nothing
-   that only the new watcher saw is lost. `wheel-entry` takes over the Wheel's
-   keys from the sweep's state, since the sweep did send those. The liaison is
-   told and takes its own watch down that day. Then that case is switched on,
-   and its first call covers every message the liaison has not marked read.
+   since the last event the old reader handled, which that reader's state names.
+   That is one repeat of what the old ones had told, and it is accepted, because
+   nothing that only the new watcher saw is lost. `wheel-entry` takes over the
+   Wheel's keys from the sweep's state, since the sweep did send those. The
+   liaison is told and takes its own watch down that day. Then that case is
+   switched on, and its first call covers every message the liaison has not
+   marked read.
 5. **The old goes.** After 7 days in which the Mayor and the liaison have relied
    on the two, each says so on the bead. `wake-doctor` and `capacity-meter` go
-   only when the model programs are in force, their release check proven as above. The lines that name the
-   old commands leave the procedures and instructions first, then the programs
-   and their tests are removed.
+   only when the model programs are in force, their release check proven as
+   above. The lines that name the old commands leave the procedures and
+   instructions first, then the programs and their tests are removed.
 
 **The way back**, until step 5, is the same in reverse with the same pause: the
 new stop acting and end their runs, then the old orders are let run.
@@ -695,13 +702,13 @@ Each with the option not taken.
    end told within a minute would save a few minutes for each build. It costs a
    second order, a second state and a check at every pass.
 5. **What stands is printed at a start, and not mailed again.** A Mayor that
-   reads a letter and forgets it without a restart is not reminded. It can ask for
-   the list, and a city where nothing starts for 3 hours is told of.
+   reads a letter and forgets it without a restart is not reminded. It can ask
+   for the list, and a city where nothing starts for 3 hours is told of.
 6. **The harness's own state decides whether a session has stopped.** It is a
    file of Claude Code's and may change its form. Then the state is unknown: the
-   watcher calls nobody stopped, the alarm restarts nobody, and the Mayor is told
-   that this case cannot be judged. The builder first checks whether the harness
-   offers the same state as a supported command.
+   watcher calls nobody stopped, the alarm restarts nobody, and the Mayor is
+   told that this case cannot be judged. The builder first checks whether the
+   harness offers the same state as a supported command.
 7. **The proposals' clock is in the watcher.** A program of its own would be
    purer and would read the same beads again.
 8. **A pause of some minutes at the swap, and no overlap.** Two owners at once
@@ -729,16 +736,17 @@ departures and the doctor's checks.
 ## What the review changed
 
 Codex, on `gpt-6.2-sol`, read the design on 27 December, read-only. Its first
-reading had twelve findings. The second found four of them settled, narrowed eight
-and added two. The third found four of those ten settled, narrowed six and added
-two. A fourth, narrow reading took the answers to the third and the Mayor's limit
-of 12 hours, and left small corrections. All were taken.
+reading had twelve findings. The second found four of them settled, narrowed
+eight and added two. The third found four of those ten settled, narrowed six and
+added two. A fourth and a fifth took the answers and the Mayor's limit of 12
+hours, and left small corrections. All were taken. The verdict on the final text
+stands on the patch.
 
 | Finding | What changed |
 | --- | --- |
 | 1. A skipped or blind watcher can look healthy | The alarm reads the watcher's own record and no longer `order.completed`. The log showed the finding true. An empty list is believed at the second run |
 | 2. The alarm can restart a working Mayor and miss a stopped liaison | The harness's state replaces the terminal's picture. No restart in a turn, which a running command is part of, or before a nudge has failed; replies count as mail; the evidence is read again before a restart. The other of the two is told before the phone in every case |
-| 3. The notice record can send twice or lose | The order of writing, a name from the clock in the subject, looked up in the log; memory by kind in place of one hour; and the gap, read by the same rules |
+| 3. The notice record can send twice or lose | The order of writing, a random ID in the subject, looked up in the log; memory by kind in place of one hour; and the gap, read by the same rules |
 | 4. The proposals' clock omits inputs and leaves races | Closed proposals, today's rule of who answers, one lock for every sender, a fresh read before a send and a pass, and delivery with broken settings |
 | 5. No single owner at the swap | The table of owners, a pause that ends on proof, an outside check of the alarm's own, and what crosses each way |
 | 6. The quiet hand comes back | An unknown state is never called stopped, and a long turn or command only after 12 hours, as the Mayor chose. A piece whose session is gone is told whatever it waits for. One stop, one notice |
@@ -751,7 +759,7 @@ of 12 hours, and left small corrections. All were taken.
 | 13. The Wheel's own letters had no owner | `wheel-entry` sends them |
 | 14. The watcher's order could be held back by a slow store | `no_work_gate = true` |
 | 15. The Wheel's settings could be lost at the swap | They move with the order, and its first run must say that it looked |
-| 16. The swap would have ended the telling of new models | `wake-doctor` stays until the model programs are in force |
+| 16. The swap would have ended the telling of new models | `wake-doctor` stays until the model programs are in force and their release check is proven |
 
 Of its cuts, four were taken: the terminal's picture, any event as proof of a
 living controller, the new measure of late orders, and a separate limit for

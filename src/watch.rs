@@ -188,20 +188,11 @@ fn need<T>(read: &Result<T, String>) -> Result<&T, Miss> {
     read.as_ref().map_err(|_| Miss::Read)
 }
 
-/// One thing a run has found.
-struct Found {
-    key: String,
-    to: &'static str,
-    line: String,
-    ids: Vec<String>,
-    held: bool,
-    piece: Option<String>,
-}
-
 /// What a run has found so far.
 struct Out {
     now: u64,
-    found: Vec<Found>,
+    /// Each thing found, by its key, in the order found.
+    found: Vec<(String, Told)>,
     /// Keys kept though their thing was not found anew.
     kept: BTreeSet<String>,
     before: BTreeMap<String, u64>,
@@ -228,17 +219,17 @@ impl Out {
 
     /// Tell `to` of something that stands: it is forgotten once two runs in a
     /// row have missed it.
-    fn tell(&mut self, key: String, to: &'static str, line: String) -> &mut Found {
-        self.found.push(Found {
-            key,
-            to,
+    fn tell(&mut self, key: String, to: &'static str, line: String) -> &mut Told {
+        let told = Told {
+            to: to.into(),
             line,
             ids: Vec::new(),
+            at: self.now,
             held: false,
+            misses: 0,
             piece: None,
-        });
-        let last = self.found.len() - 1;
-        &mut self.found[last]
+        };
+        &mut self.found.push_mut((key, told)).1
     }
 
     fn keep(&mut self, key: &str) {
@@ -258,7 +249,7 @@ impl Out {
     }
 }
 
-impl Found {
+impl Told {
     /// Remember it until its case keeps it no longer.
     fn held(&mut self) -> &mut Self {
         self.held = true;
@@ -398,27 +389,16 @@ fn judge_all(city: &City<'_>, reads: &Reads, state: &mut State) -> (letters::Lin
 fn settle(state: &mut State, out: Out, judged: &BTreeSet<&str>) -> letters::Lines {
     let mut new = letters::Lines::default();
     let mut found = BTreeSet::new();
-    for thing in out.found {
-        found.insert(thing.key.clone());
-        match state.told.get_mut(&thing.key) {
+    for (key, thing) in out.found {
+        found.insert(key.clone());
+        match state.told.get_mut(&key) {
             // The words stay as first told; the beads may have changed.
             Some(told) => (told.misses, told.ids) = (0, thing.ids),
             None => {
-                new.entry(thing.to.to_owned())
+                new.entry(thing.to.clone())
                     .or_default()
                     .push(thing.line.clone());
-                state.told.insert(
-                    thing.key,
-                    Told {
-                        to: thing.to.to_owned(),
-                        line: thing.line,
-                        ids: thing.ids,
-                        at: out.now,
-                        held: thing.held,
-                        misses: 0,
-                        piece: thing.piece,
-                    },
-                );
+                state.told.insert(key, thing);
             }
         }
     }

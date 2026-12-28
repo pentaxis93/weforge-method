@@ -73,7 +73,11 @@ pub(super) fn read(env: &Env) -> Result<Harness, String> {
         else {
             continue;
         };
-        let (Some(pid), Some(tmux)) = (file["pid"].as_u64(), file["tmux"].as_str()) else {
+        let (Some(pid), Some(tmux), Some(procstart)) = (
+            file["pid"].as_u64(),
+            file["tmux"].as_str(),
+            file["procStart"].as_str(),
+        ) else {
             continue;
         };
         let status = match file["status"].as_str() {
@@ -98,7 +102,7 @@ pub(super) fn read(env: &Env) -> Result<Harness, String> {
         let process = Process {
             status,
             started: file["startedAt"].as_u64().unwrap_or(0),
-            alive: began.is_some() && began == file["procStart"].as_str(),
+            alive: began == Some(procstart),
         };
         let name = tmux.split_once(':').map_or(tmux, |(name, _)| name);
         if harness

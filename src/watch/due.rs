@@ -17,8 +17,8 @@ use crate::workflow::rig_of;
 const STILL_UNREAD: u64 = 6 * 60 * 60;
 const MESSAGES_BOUND: Duration = Duration::from_secs(20);
 
-/// Each dated bead of any scope whose date has come: open or blocked, and a
-/// proposal in progress too, whose date is when it lapses. A check in progress
+/// Each dated bead of any scope whose date has come: open, blocked or deferred,
+/// and a proposal in progress too, whose date is when it lapses. A check in progress
 /// is in someone's hands, and stays told as it was.
 pub(super) fn a_date_came(
     _: &City<'_>,
@@ -28,7 +28,7 @@ pub(super) fn a_date_came(
 ) -> Result<(), Miss> {
     let (rigs, beads) = (need(&reads.rigs)?, need(&reads.beads)?);
     let mut unreadable = 0;
-    for bead in &beads.all {
+    for (_, bead) in beads.rows() {
         let Some(due) = text(bead, "due_at") else {
             continue;
         };

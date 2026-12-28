@@ -451,10 +451,10 @@ impl Supervisor {
         }
     }
 
-    /// The city's pending list is answered with what cannot be read.
-    pub fn pending_unreadable(&self, city: &str) {
+    /// The city's pending list is answered with `body`, as it stands.
+    pub fn pending_body(&self, city: &str, body: &str) {
         self.endpoint
-            .serve_body(&format!("/v0/city/{city}/pending"), "not JSON");
+            .serve_body(&format!("/v0/city/{city}/pending"), body);
     }
 
     /// `(method, path)` of each request the supervisor received.

@@ -275,6 +275,8 @@ pub(super) fn nothing_starts(
     _: &mut State,
     out: &mut Out,
 ) -> Result<(), Miss> {
+    // With the log unread, a session may have started unseen.
+    need(&reads.log)?;
     let rows = Rows::new(need(&reads.beads)?.rows(), false, reads.now);
     out.keep("idle:");
     if !rows.queue().pieces.is_empty()

@@ -120,6 +120,20 @@ impl City {
         writeln!(file, "{event}").unwrap();
     }
 
+    /// The log is replaced by one that starts past what was read, with no
+    /// archive of what came between.
+    fn lose_events(&mut self) {
+        let log = self.t.city.join(".gc/events.jsonl");
+        let kept = fs::read(&log).unwrap();
+        fs::write(&log, "").unwrap();
+        self.seq += 40;
+        self.event("bead.updated", "wf-x", json!({}));
+        let new = fs::read(&log).unwrap();
+        fs::write(&log, kept).unwrap();
+        fs::write(log.with_extension("new"), new).unwrap();
+        fs::rename(log.with_extension("new"), &log).unwrap();
+    }
+
     fn session(&mut self, alias: &str, state: &str) {
         let template = match alias.contains("weforge-method.") {
             true => format!("{RIG}/weforge-method.hand"),
@@ -599,17 +613,7 @@ fn closes_lost_to_a_gap_in_the_log_are_asked_of_the_stores() {
     let mut city = City::new();
     city.event("bead.updated", "wf-x", json!({}));
     city.run();
-    // The log is replaced by one that starts past what was read, with no
-    // archive of what came between.
-    let log = city.t.city.join(".gc/events.jsonl");
-    let kept = fs::read(&log).unwrap();
-    fs::write(&log, "").unwrap();
-    city.seq = 40;
-    city.event("bead.updated", "wf-x", json!({}));
-    let new = fs::read(&log).unwrap();
-    fs::write(&log, kept).unwrap();
-    fs::write(log.with_extension("new"), new).unwrap();
-    fs::rename(log.with_extension("new"), &log).unwrap();
+    city.lose_events();
     let closed = |rig: Option<&'static str>| {
         let mut args = vec!["bd"];
         args.extend(rig.iter().flat_map(|rig| ["--rig", rig]));
@@ -699,6 +703,23 @@ fn nothing_starting_for_three_hours_is_told_once_until_one_starts() {
     city.event("session.woke", "weforge-method/core.claude-1", json!({}));
     city.after(5).quiet();
     city.after(180).tells(&["no session has started"]);
+
+    // With the log unread, or part of it lost, a session may have started.
+    let mut unread = City::new();
+    feature(&mut unread, "demo");
+    unread.run();
+    unread.again();
+    let log = unread.t.city.join(".gc/events.jsonl");
+    fs::rename(&log, log.with_extension("aside")).unwrap();
+    fs::create_dir(&log).unwrap();
+    unread.blind = Some("event log");
+    unread.after(180).quiet();
+    fs::remove_dir(&log).unwrap();
+    fs::rename(log.with_extension("aside"), &log).unwrap();
+    unread.event("bead.updated", "wf-x", json!({}));
+    unread.blind = Some("build");
+    unread.lose_events();
+    unread.again().quiet();
 }
 
 #[test]
@@ -807,6 +828,31 @@ fn a_dead_process_is_a_lost_session() {
     city.run().quiet();
     city.again()
         .tells(&["has lost its session, and names no wait."]);
+    // With the harness unread, what was told stays.
+    let files = city.t.h.root.path().join("claude/sessions");
+    fs::rename(&files, files.with_extension("aside")).unwrap();
+    fs::write(&files, "").unwrap();
+    city.blind = Some("stopped");
+    city.again().quiet();
+    city.again().quiet();
+    fs::remove_file(&files).unwrap();
+    fs::rename(files.with_extension("aside"), &files).unwrap();
+    city.blind = None;
+    city.again().quiet();
+    city.again().quiet();
+
+    // A file in a form that is not known shows no death.
+    let mut strange = City::new();
+    let alias = strange.hand("demo", "alone", "active");
+    strange.harness(&alias, "busy", 300, false);
+    let file = format!("claude/sessions/{}.json", strange.pid);
+    let file = strange.t.h.root.path().join(file);
+    let mut fields: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    fields["procStart"] = json!(7);
+    fs::write(&file, fields.to_string()).unwrap();
+    strange.blind = Some("stopped");
+    strange.run().quiet();
+    strange.again().quiet();
 
     // One that cannot be read is not called gone.
     let mut unread = City::new();
@@ -860,7 +906,7 @@ fn a_session_idle_for_fifteen_minutes_has_stopped_and_a_waiting_one_has_not() {
     let mut blind = City::new();
     let alias = blind.hand("demo", "alone", "active");
     blind.harness(&alias, "idle", 0, true);
-    blind.t.supervisor.pending_unreadable("city");
+    blind.t.supervisor.pending_body("city", "not JSON");
     blind.blind = Some("prompt");
     blind.run().quiet();
     blind.again().quiet();
@@ -933,6 +979,16 @@ fn a_prompt_is_told_to_whoever_owns_it() {
         [format!("A prompt waits in session {person}.")]
     );
     assert!(!city.written().contains(PROMPT_MARKER));
+
+    // A wait that names no session is not passed over: it may be anyone's.
+    let mut strange = City::new();
+    let alone = strange.hand("demo", "alone", "active");
+    strange.harness(&alone, "idle", 0, true);
+    let row = json!({"items":[{"request_id":"r-1"}]});
+    strange.t.supervisor.pending_body("city", &row.to_string());
+    strange.blind = Some("prompt");
+    strange.run().quiet();
+    strange.again().quiet();
 }
 
 #[test]
@@ -967,6 +1023,10 @@ fn a_date_that_came_is_told_once_and_again_at_a_new_date() {
         .tells(&["demo: a dated check in weforge-method came due", ": look."]);
     city.again().quiet();
     city.bead("wm-due")["due_at"] = json!(at(366));
+    city.again().tells(&["came due"]);
+    // A deferred bead's date comes too.
+    city.bead("wm-due")["status"] = json!("deferred");
+    city.bead("wm-due")["due_at"] = json!(at(367));
     city.again().tells(&["came due"]);
 }
 

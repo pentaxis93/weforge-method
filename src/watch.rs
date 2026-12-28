@@ -519,10 +519,11 @@ fn believed(state: &mut State, name: &str, empty: bool) -> Result<(), String> {
 fn take_events(city: &City<'_>, state: &mut State) -> Result<(), String> {
     let tail = events::read(&city.city.join(".gc"), state.cursor.as_ref(), &EVENTS)?;
     if tail.gap {
-        // What closed meanwhile is asked of the stores, and no run of an order
-        // can be counted across the hole.
+        // What closed meanwhile is asked of the stores. No run of an order can
+        // be counted across the hole, nor the time with no session started.
         state.gap = state.gap.take().or_else(|| state.event_at.clone());
         state.orders.clear();
+        state.since.remove("idle:");
     }
     state.cursor = Some(tail.cursor);
     state.event_at = tail.at.or(state.event_at.take());

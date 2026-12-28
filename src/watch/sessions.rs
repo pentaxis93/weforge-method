@@ -332,6 +332,9 @@ pub(super) fn a_piece_lost_its_session(
             found.bead(text(bead, "id").unwrap_or_default());
         }
     }
+    // Only the harness's files show a process that died: without them, nothing
+    // told is forgotten. `stopped` records why they were not read.
+    reads.harness.as_ref().map_err(|_| Miss::Read)?;
     Ok(())
 }
 
@@ -351,12 +354,15 @@ pub(super) fn a_prompt_waits(
     );
     let api = Api::for_city(city.city, city.env).map_err(|error| error.to_string())?;
     let waits = pending(&api, city)?;
-    let ids = waits.iter().filter_map(|wait| text(wait, "session_id"));
-    out.waiting = Some(ids.map(str::to_owned).collect());
-    for wait in &waits {
-        let (Some(id), Some(request)) = (text(wait, "session_id"), text(wait, "request_id")) else {
-            continue;
-        };
+    // A wait that names no session or no request may be anyone's: the list is
+    // then as good as unread.
+    let waits = waits
+        .iter()
+        .map(|wait| Some((text(wait, "session_id")?, text(wait, "request_id")?)))
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(|| "a waiting prompt names no session or no request".to_owned())?;
+    out.waiting = Some(waits.iter().map(|(id, _)| (*id).to_owned()).collect());
+    for (id, request) in waits {
         let listed = sessions
             .iter()
             .find(|row| row["closed"] == false && text(row, "id") == Some(id));

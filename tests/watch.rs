@@ -629,20 +629,42 @@ fn closes_lost_to_a_gap_in_the_log_are_asked_of_the_stores() {
         ]);
         args
     };
+    // A root that failed, a step that failed beneath an open root, and a publish
+    // helper that passed after its build had failed.
+    let failed = root("wm-g", "fail", json!({}));
+    let open = json!({"id":"wm-o", "status":"open",
+        "metadata":{"gc.kind":"workflow", "weforge.publish.slug":"open"}});
+    let step = json!({"id":"wm-s", "status":"closed",
+        "metadata":{"gc.outcome":"fail", "gc.root_bead_id":"wm-o"}});
+    let parked = root("wm-p", "fail", json!({}));
+    let helper = root(
+        "wm-h",
+        "pass",
+        json!({"weforge.publish.caller_root":"wm-p",
+        "weforge.close.merged_commit":COMMIT}),
+    );
     let after = at(360);
     for (rig, rows) in [
         (None, json!([])),
-        (Some(RIG), json!([root("wm-g", "fail", json!({}))])),
+        (Some(RIG), json!([failed, step, helper])),
     ] {
         let mut args = closed(rig);
         args.push(&after);
         city.answer_instead(&args, json!({"stdout":rows.to_string()}));
     }
-    city.answer_instead(
-        &["bd", "--rig", RIG, "show", "wm-g", "--json"],
-        json!({"stdout":json!([root("wm-g", "fail", json!({}))]).to_string()}),
-    );
-    city.again().tells(&["a build failed"]);
+    for bead in [failed, open, parked] {
+        let id = bead["id"].as_str().unwrap().to_owned();
+        city.answer_instead(
+            &["bd", "--rig", RIG, "show", &id, "--json"],
+            json!({"stdout":json!([bead]).to_string()}),
+        );
+    }
+    let run = city.again();
+    let lines = run.to("mayor");
+    assert_eq!(lines.len(), 3, "{lines:?}");
+    for how in ["a build failed", "open: a build failed", "a build merged"] {
+        assert!(lines.iter().any(|line| line.contains(how)), "{lines:?}");
+    }
 }
 
 // Work.
@@ -754,6 +776,19 @@ fn a_session_that_cannot_start_is_told() {
     city.run()
         .tells(&["Session weforge-method/core.x is held for a rate limit"]);
     city.records[0]["metadata"]["sleep_reason"] = json!("drained");
+    city.again().quiet();
+}
+
+#[test]
+fn one_stop_is_one_line() {
+    let mut city = City::new();
+    let alias = city.hand("demo", "alone", "quarantined");
+    city.harness(&alias, "idle", 0, false);
+    city.records
+        .push(json!({"id":format!("s-{alias}"), "metadata":{"alias":alias,
+        "sleep_reason":"quarantine", "quarantined_until":at(2000)}}));
+    city.run().tells(&["is in quarantine"]);
+    city.again().quiet();
     city.again().quiet();
 }
 

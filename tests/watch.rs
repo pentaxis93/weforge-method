@@ -1078,8 +1078,11 @@ fn a_prompt_is_told_to_whoever_owns_it() {
         .supervisor
         .pending("city", &[(id.as_str(), "r-1")], PROMPT_MARKER);
     gone.run();
-    gone.t.supervisor.pending("city", &[], PROMPT_MARKER);
     gone.blind = Some("prompt");
+    let none = json!({"items":[], "partial":true}).to_string();
+    gone.t.supervisor.pending_body("city", &none);
+    gone.again().quiet();
+    gone.t.supervisor.pending("city", &[], PROMPT_MARKER);
     gone.again().quiet();
     gone.blind = None;
     assert!(!gone.again().to("mayor").is_empty());

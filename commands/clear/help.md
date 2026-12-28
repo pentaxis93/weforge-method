@@ -23,8 +23,8 @@ gc weforge-method clear [<bead or alias>] --given-up "<why>"
   open proposal stand at as it is given. A bead that is closed, or carries the
   record of an earlier clear, needs none of the three.
 - A build is not set down: it is resumed, or given up. A proposal that a
-  given-up word would withdraw stands where a folder or a branch of the piece
-  does.
+  given-up word would withdraw stands where a folder, a branch or a delivery of
+  the piece does.
 - `--proposal <id>` names the proposal the work went through, where the merge
   changed the commits so far that nothing else proves them. A clear that is run
   again remembers it.

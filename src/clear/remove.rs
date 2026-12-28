@@ -58,9 +58,11 @@ impl Run<'_> {
             });
         }
         let record = &*record;
-        for (what, why) in &found.unseen {
+        for (b, why) in &found.unseen {
             // Named, and no step that failed: the rest goes on.
-            left.things.push(format!("{what}: {why}"));
+            let repo = b.repo.display();
+            left.things
+                .push(format!("branch {} of {repo}: {why}", b.name));
         }
         for branch in &found.branches {
             let what = format!(
@@ -147,8 +149,11 @@ impl Run<'_> {
 
     fn withdraw(&self, record: &Record, repo: &Path, id: &str) -> Result<Option<String>, Stop> {
         let state = forge(self.env, repo, &["state", id])?;
-        if text(&state, "head") != record.offered.as_deref() {
-            return Ok(Some("its head has moved".into()));
+        let offered = record.offered.as_ref().map(|(of, at)| (&**of, &**at));
+        if offered != text(&state, "head").map(|head| (id, head)) {
+            return Ok(Some(
+                "its head has moved, or the word was of another".into(),
+            ));
         }
         forge(self.env, repo, &["delete", id])?;
         self.say(&format!("withdrawn: proposal {id}"));

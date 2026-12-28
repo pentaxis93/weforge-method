@@ -289,13 +289,13 @@ impl Run<'_> {
             want(repo, branch, true)?;
         }
         let earlier = record.into_iter().flat_map(|record| &record.branches);
-        let named = |b: &Branch| format!("branch {} of {}", b.name, b.repo.display());
         for branch in earlier.chain(&found.recorded) {
             if branch.repo.is_dir() {
                 want(&branch.repo, &branch.name, true)?;
             } else {
-                let gone = (named(branch), "the repository is gone".into());
-                found.unseen.push(gone);
+                found
+                    .unseen
+                    .push((branch.clone(), "the repository is gone"));
             }
         }
         let mut forges: HashMap<PathBuf, Vec<(String, String)>> = HashMap::new();
@@ -312,12 +312,15 @@ impl Run<'_> {
             // since a piece recorded it.
             let mut was = found.recorded.iter();
             let was = was.find(|b| b.repo == repo && b.name == name && name != piece.slug);
-            let moved = |now: &Option<String>, then: &Option<String>| now.is_some() && now != then;
+            // A clearing's own push puts its commit where neither side had it.
             if let Some(was) = was
-                && (moved(&local, &was.local) || moved(&forge, &was.forge))
+                && [&local, &forge]
+                    .into_iter()
+                    .any(|now| now.is_some() && *now != was.local && *now != was.forge)
             {
-                let why = "has moved since it was recorded".into();
-                found.unseen.push((named(was), why));
+                found
+                    .unseen
+                    .push((was.clone(), "has moved since it was recorded"));
             } else if local.is_some() || forge.is_some() {
                 found.branches.push(Branch {
                     repo,

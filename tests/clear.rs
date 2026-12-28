@@ -565,12 +565,16 @@ fn a_resumed_given_up_word_leaves_a_proposal_that_has_moved_on() {
         *record = json!(said.to_string());
     });
     city.proposal(7, kept, "s");
+    city.proposal(8, &head, "s");
 
-    let (code, said) = city.run(&[], &["wm-1"]);
+    // Nor is another proposal withdrawn at the head the word was given on.
+    for id in ["8", "7"] {
+        let (code, said) = city.run(&[], &["wm-1", "--proposal", id]);
 
-    assert_eq!(code, 1, "{said}");
-    assert!(said.contains("its head has moved"), "{said}");
-    assert!(city.at("proposal-7.json").exists());
+        assert_eq!(code, 1, "{said}");
+        assert!(said.contains("its head has moved"), "{said}");
+        assert!(city.at(&format!("proposal-{id}.json")).exists());
+    }
 }
 
 #[test]
@@ -681,6 +685,15 @@ fn a_change_of_the_tracked_settings_alone_is_logged_and_passed_over() {
 
     assert_eq!(code, 0, "{said}");
     assert!(said.contains("GIT binary patch"), "{said}");
+
+    let city = City::new();
+    let folder = city.hooked();
+    fs::write(folder.join(".claude/settings.json"), b"caf\xe9\n").unwrap();
+
+    let (code, said) = city.other(&["--done", "x"]);
+
+    assert_eq!(code, 2, "{said}");
+    assert!(folder.exists());
 }
 
 #[test]
@@ -1045,8 +1058,13 @@ fn a_feature_finds_the_branch_a_hand_left_where_no_rig_is() {
     city.add("beads", bead("wf-1", "", "open", "", epic));
     let gone = json!({"repo": city.at("gone"), "name": "s"});
     city.git(&home, &["branch", "review", "s"]);
+    city.git(&home, &["branch", "pushed", "s"]);
+    city.git(&home, &["push", "-q", "origin", "pushed"]);
+    let tip = city.git(&home, &["rev-parse", "s"]);
+    let pushed = json!({"repo": home, "name": "pushed", "local": tip});
     let taken = json!({"repo": home, "name": "review", "local": "1111"});
-    let record = json!({"branches": [{"repo": home, "name": "s"}, gone, taken]}).to_string();
+    let record =
+        json!({"branches": [{"repo": home, "name": "s"}, gone, taken, pushed]}).to_string();
     let phase = json!({"labels": ["s"], "metadata": {"weforge.clear": record}});
     city.add("beads", bead("wm-1", "r", "closed", "", phase));
 
@@ -1063,8 +1081,11 @@ fn a_feature_finds_the_branch_a_hand_left_where_no_rig_is() {
         !city.git(&home, &["branch", "--list", "review"]).is_empty(),
         "{said}"
     );
-    assert!(
-        city.git(&home, &["branch", "--list", "s"]).is_empty(),
-        "{said}"
-    );
+    for branch in ["s", "pushed"] {
+        let listed = city.git(&home, &["branch", "--list", branch]);
+        assert!(listed.is_empty(), "{branch}: {said}");
+    }
+    let record = city.found("beads", "wf-1")["metadata"]["weforge.clear"].to_string();
+    let gone = city.at("gone").display().to_string();
+    assert!(record.contains(&gone), "{record}");
 }

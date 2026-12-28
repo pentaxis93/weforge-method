@@ -40,7 +40,8 @@ impl Run<'_> {
             ..Record::default()
         });
         record.folders = found.folders.clone();
-        record.branches = found.branches.clone();
+        let unseen = found.unseen.iter().map(|unseen| unseen.0.clone());
+        record.branches = found.branches.iter().cloned().chain(unseen).collect();
         if let Some((_, id, _)) = &found.proposal {
             record.proposal = Some(id.clone());
         }
@@ -56,12 +57,14 @@ impl Run<'_> {
                 let branches = found.branches.iter();
                 let branches = branches.flat_map(|b| [b.local.clone(), b.forge.clone()]);
                 let parked = found.parked.iter().map(|parked| parked.2.clone());
-                let proposed = found.proposal.iter().find_map(|p| text(&p.2, "head"));
-                record.offered = proposed.map(String::from);
+                record.offered = found
+                    .proposal
+                    .as_ref()
+                    .and_then(|(_, id, state)| Some((id.clone(), text(state, "head")?.into())));
                 record.given = folders
                     .chain(branches.flatten())
                     .chain(parked)
-                    .chain(record.offered.clone())
+                    .chain(record.offered.iter().map(|offered| offered.1.clone()))
                     .collect();
             }
         }

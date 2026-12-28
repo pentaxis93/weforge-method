@@ -94,7 +94,10 @@ fn lost(args: &Args, env: &Env) -> u8 {
         return 0;
     }
     let piece = args.piece.as_deref().unwrap_or("?");
-    let what = format!("was cut off. `gc weforge-method clear {piece}` goes on from there.");
+    let what = format!(
+        "was cut off. `gc weforge-method clear {piece}` goes on from there; \
+         a hand with no bead says its word again."
+    );
     u8::from(!tell(args, env, &what))
 }
 
@@ -246,8 +249,8 @@ struct Record {
     /// The commits a given-up word covers.
     given: Vec<String>,
     proposal: Option<String>,
-    /// The head the proposal stood at when it was given up.
-    offered: Option<String>,
+    /// The proposal that was given up, and the head it stood at then.
+    offered: Option<(String, String)>,
     /// The proposal that was withdrawn.
     withdrawn: Option<String>,
 }
@@ -290,7 +293,7 @@ struct Found {
     /// The branches the clearings of a feature's pieces recorded.
     recorded: Vec<Branch>,
     /// What cannot be looked at, and so is left.
-    unseen: Vec<(String, String)>,
+    unseen: Vec<(Branch, &'static str)>,
 }
 
 fn entries(dir: &Path) -> impl Iterator<Item = PathBuf> {

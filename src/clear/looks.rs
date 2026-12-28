@@ -59,6 +59,10 @@ impl Run<'_> {
                 args.extend(["--", SETTINGS]);
                 diff += &git(self.env, folder, &args, &[])?.stdout;
             }
+            // Read as text, a byte that is none would be lost from the copy.
+            if diff.contains(char::REPLACEMENT_CHARACTER) {
+                return Ok(Some(only.to_string()));
+            }
             let at = folder.display();
             let copy = format!("kept: the change of {SETTINGS} in {at}:\n{diff}");
             self.log(&copy).map_err(failed)?;

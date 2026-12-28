@@ -40,8 +40,9 @@ Where no rig holds `<home>`, your session runs in a rig's worktree on the
 feature's branch, so that the operator's phone can reach you. Write the spec's
 commits in a worktree of `<home>` on the feature's branch, locked to your bead,
 made from the home's checkout: `git worktree add --lock --reason "piece <bead>"
-<city>/.gc/worktrees/<slug>-home <slug>` (with `-b <slug>` before the path where
-the branch is new). Push them to the home's forge. Your clear removes that
+<city>/.gc/worktrees/<slug>-home <slug>`, or, where the branch is new, with `-b
+<slug> <city>/.gc/worktrees/<slug>-home` in place of the last two words. Push
+them to the home's forge. Your clear removes that
 worktree at the brainstorm's close (section 9). The spec keeps its one home.
 
 ## 2. Readiness and the route

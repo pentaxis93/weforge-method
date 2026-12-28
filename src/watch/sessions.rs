@@ -17,7 +17,7 @@ use crate::clock::Utc;
 use crate::policy;
 use crate::supervisor_api::Api;
 use crate::wait;
-use crate::wake::{Kind, assigned_to, kind_of, pending, standing_name};
+use crate::wake::{Kind, assigned_to, kind_of, pending_whole, standing_name};
 use crate::workflow::{self, bd};
 
 /// A start that has failed this many times in a row is a start that keeps
@@ -259,7 +259,7 @@ pub(super) fn a_piece_lost_its_session(
     );
     let harness = reads.harness.as_ref().ok();
     let rows = Rows::new(beads.rows(), false, reads.now);
-    for (assignee, held) in holdings(beads) {
+    for (assignee, mut held) in holdings(beads) {
         let hand = is_hand_alias(assignee);
         // A pool's piece is one a session claimed.
         if out.stopped.contains(assignee)
@@ -283,16 +283,20 @@ pub(super) fn a_piece_lost_its_session(
         });
         // With no session on record, only a workflow's step is surely a pool's:
         // a person may have claimed any other bead.
-        let step = held
-            .iter()
-            .any(|(_, bead)| text(&bead["metadata"], "gc.root_bead_id").is_some());
-        if !hand && (leased || session.is_none() && !step) {
+        if !hand && session.is_none() {
+            held.retain(|(_, bead)| text(&bead["metadata"], "gc.root_bead_id").is_some());
+        }
+        if !hand && (leased || held.is_empty()) {
             continue;
         }
         let kept = session.map(|session| text(session, "state"));
-        let dead = session
-            .and_then(|session| harness?.get(text(session, "session_name")?))
-            .is_some_and(|process| !process.alive);
+        let process = session.and_then(|session| harness?.get(text(session, "session_name")?));
+        // Only the harness's file shows a process that died: without it, a
+        // death already told is not forgotten.
+        if session.is_some() && process.is_none() {
+            out.keep(&format!("lost:{assignee}"));
+        }
+        let dead = process.is_some_and(|process| !process.alive);
         // A suspended session is set down on purpose: it is not gone, though its
         // process be.
         let stopped = kept.is_some_and(|state| session_phase(state) == Phase::Stopped);
@@ -332,9 +336,6 @@ pub(super) fn a_piece_lost_its_session(
             found.bead(text(bead, "id").unwrap_or_default());
         }
     }
-    // Only the harness's files show a process that died: without them, nothing
-    // told is forgotten. `stopped` records why they were not read.
-    reads.harness.as_ref().map_err(|_| Miss::Read)?;
     Ok(())
 }
 
@@ -353,7 +354,7 @@ pub(super) fn a_prompt_waits(
         need(&reads.rigs)?,
     );
     let api = Api::for_city(city.city, city.env).map_err(|error| error.to_string())?;
-    let waits = pending(&api, city)?;
+    let (waits, whole) = pending_whole(&api, city)?;
     // A wait that names no session or no request may be anyone's: the list is
     // then as good as unread.
     let waits = waits
@@ -361,7 +362,8 @@ pub(super) fn a_prompt_waits(
         .map(|wait| Some((text(wait, "session_id")?, text(wait, "request_id")?)))
         .collect::<Option<Vec<_>>>()
         .ok_or_else(|| "a waiting prompt names no session or no request".to_owned())?;
-    out.waiting = Some(waits.iter().map(|(id, _)| (*id).to_owned()).collect());
+    let ids = waits.iter().map(|(id, _)| (*id).to_owned());
+    out.waiting = whole.then(|| ids.collect());
     for (id, request) in waits {
         let listed = sessions
             .iter()
@@ -384,7 +386,12 @@ pub(super) fn a_prompt_waits(
         let line = format!("A prompt waits in session {alias}.");
         out.tell(format!("prompt:{alias}:{request}"), to, line);
     }
-    Ok(())
+    match whole {
+        true => Ok(()),
+        false => Err("the supervisor could not ask every session for a prompt"
+            .to_owned()
+            .into()),
+    }
 }
 
 /// Each session that holds work, waits for nothing the store records and has

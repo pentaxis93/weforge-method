@@ -24,7 +24,7 @@ mod wheel;
 
 pub use lost::run as run_lost;
 pub(crate) use lost::{age_words, letters, mailboxes};
-pub(crate) use prompt::{Kind, kind_of, pending};
+pub(crate) use prompt::{Kind, kind_of, pending_whole};
 pub use prompt::{Prompt, run as run_prompt};
 
 use crate::ORDER_MAIL_SENDER;

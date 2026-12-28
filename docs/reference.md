@@ -528,12 +528,14 @@ watch the city today ([the
 design](superpowers/specs/2026-12-27-one-watcher-design.md)). Its order `watch`
 runs every five minutes and wakes the Mayor or the liaison with one letter each
 for what is new. Each thing is told once. A case it cannot judge keeps what it
-told and is told itself after 15 minutes. Until `[watch] live = true` stands in
+told and is told itself after 15 minutes, the other projects' messages to the
+liaison after an hour. Until `[watch] live = true` stands in
 the city's `weforge.toml` it is silent: it writes its letters to
 `watch-letters.txt` in the pack's directory for the city and sends none, so the
 other programs go on watching. Each run that judges leaves `watch-record.json`
-there, with when the last useful run ended, the time of the last event read and
-each case that could not be judged. `gc weforge-method watch` shows what stands
+there, with when the last useful run ended (`useful_at`), the time of the last
+event read (`event_at`), either left out until it is known, and each case that
+could not be judged (`unjudged`: `case`, `since` and `why`). `gc weforge-method watch` shows what stands
 ([help](../commands/watch/help.md)), and a live watcher's start hook prints it
 to the Mayor or the liaison at a start and after a compaction. The proposals'
 clock is not the watcher's yet.

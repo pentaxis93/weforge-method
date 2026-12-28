@@ -445,7 +445,13 @@ impl Reads {
     /// one after another.
     fn take(city: &City<'_>, now: Utc, state: &mut State) -> Reads {
         let log = take_events(city, state);
-        let sessions = city.sessions().and_then(|rows| {
+        // Read from the city's store: `gc` asks the supervisor where the
+        // controller does not answer, whose rows have no `closed` and whose
+        // word that a list is partial it drops.
+        let mut env = city.env.clone();
+        env.insert("GC_NO_API".into(), "1".into());
+        let local = City { env: &env, ..*city };
+        let sessions = local.sessions().and_then(|rows| {
             believed(state, "sessions", rows.is_empty())?;
             Ok(rows)
         });
@@ -494,10 +500,7 @@ impl Reads {
                 "session list",
                 why(self.sessions.as_ref().err().or(self.records.as_ref().err())),
             ),
-            (
-                "open beads",
-                why(self.rigs.as_ref().err().or(self.beads.as_ref().err())),
-            ),
+            ("open beads", why(self.beads.as_ref().err())),
             ("open mail", why(self.mail.as_ref().err())),
         ]
     }

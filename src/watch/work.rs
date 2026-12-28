@@ -174,9 +174,13 @@ impl<'a> Park<'a> {
         let Park { id, count, .. } = self;
         let root = workflow::build_root(store, bead, rigs)?;
         let root_id = text(&root, "id").ok_or("blocked step's build has no ID")?;
+        let other;
         let workflow = match self.workflow == root_id {
-            true => root.clone(),
-            false => store.show(self.workflow, rigs)?,
+            true => &root,
+            false => {
+                other = store.show(self.workflow, rigs)?;
+                &other
+            }
         };
         let resumed = text(&workflow["metadata"], "weforge.publish.resumed_at").unwrap_or("none");
         // The publish lane's own mail of the park is open: marking it read

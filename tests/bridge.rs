@@ -560,6 +560,10 @@ fn the_watcher_s_mark_is_touched_only_when_what_is_published_reached_its_forge()
     assert!(!mark.exists());
     b.ok();
     assert!(mark.exists());
+    // Touched, and what a file there holds is left alone.
+    fs::write(&mark, "kept").unwrap();
+    b.ok();
+    assert_eq!(fs::read_to_string(&mark).unwrap(), "kept");
 }
 
 #[test]

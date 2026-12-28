@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 
-use super::{LIAISON, MAYOR, Miss, Out, Reads, State, need};
+use super::{LIAISON, MAYOR, Miss, Out, Reads, State, believed, need};
 use crate::capacity::pipeline::{change_slug, labels, text};
 use crate::city::City;
 use crate::clock::Utc;
@@ -101,7 +101,7 @@ struct Message {
 pub(super) fn another_project_wrote(
     city: &City<'_>,
     reads: &Reads,
-    _: &mut State,
+    state: &mut State,
     out: &mut Out,
 ) -> Result<(), Miss> {
     let Some(program) = &need(&reads.settings)?.watch.messages else {
@@ -117,6 +117,7 @@ pub(super) fn another_project_wrote(
         .map(serde_json::from_str)
         .collect::<Result<Vec<Message>, _>>()
         .map_err(|_| unread)?;
+    believed(state, "other projects' messages", messages.is_empty())?;
     for message in messages
         .iter()
         .filter(|message| !message.read && !message.mine)

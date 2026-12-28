@@ -34,6 +34,7 @@ use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 use std::thread;
+use std::time::SystemTime;
 
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -675,7 +676,11 @@ pub fn run(city: Option<PathBuf>, hubs: &Path, env: &Env) -> i32 {
         && publish.is_subset(&named)
         && failed.iter().all(|(name, _)| !publish.contains(name));
     if let Some(mark) = set.watch.published.as_ref().filter(|_| confirmed)
-        && let Err(error) = fs::write(&mark.mark, "published\n")
+        && let Err(error) = fs::File::options()
+            .append(true)
+            .create(true)
+            .open(&mark.mark)
+            .and_then(|file| file.set_modified(SystemTime::now()))
     {
         eprintln!("bridge: cannot touch {}: {error}", mark.mark.display());
     }

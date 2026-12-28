@@ -66,11 +66,7 @@ pub(super) fn deliver(city: &City<'_>, state: &mut State, path: &Path) -> Result
     for reader in readers {
         let lines = &state.pending[&reader];
         let subject = subject(lines);
-        let body = format!(
-            "{}\n\nRead gc --city {} weforge-method watch.",
-            lines.join("\n"),
-            city.city.display()
-        );
+        let body = format!("{}\n\nRead gc weforge-method watch.", lines.join("\n"));
         let sent = match state.live {
             true => city
                 .gc_within(

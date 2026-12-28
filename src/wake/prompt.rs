@@ -109,6 +109,11 @@ pub(crate) fn kind_of(
 
 /// The sessions that wait on a prompt, as the supervisor lists them.
 pub(crate) fn pending(api: &Api, wake: &Wake<'_>) -> Result<Vec<Value>, String> {
+    Ok(pending_whole(api, wake)?.0)
+}
+
+/// [`pending`], and whether the supervisor could ask every session.
+pub(crate) fn pending_whole(api: &Api, wake: &Wake<'_>) -> Result<(Vec<Value>, bool), String> {
     let left = wake.deadline.saturating_duration_since(Instant::now());
     let (status, body) = api
         .get(
@@ -120,10 +125,11 @@ pub(crate) fn pending(api: &Api, wake: &Wake<'_>) -> Result<Vec<Value>, String> 
         return Err(format!("the supervisor's pending list answered {status}"));
     }
     let list: Value = serde_json::from_str(&body).map_err(|_| "the pending list is not JSON")?;
-    list["items"]
+    let items = list["items"]
         .as_array()
         .cloned()
-        .ok_or_else(|| "the pending list holds no items".into())
+        .ok_or("the pending list holds no items")?;
+    Ok((items, list["partial"] != true))
 }
 
 /// What the command is asked.

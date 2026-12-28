@@ -352,6 +352,13 @@ fn a_run_records_that_it_was_useful_and_what_it_read_last() {
         city.record(),
         json!({"useful_at":at(360), "event_at":at(360), "unjudged":[]})
     );
+    // The sessions are asked of the city's own store, whose answer is whole.
+    let calls = city.t.h.calls();
+    let listed = calls
+        .iter()
+        .find(|call| call["argv"][2] == "session")
+        .unwrap();
+    assert_eq!(listed["gc_env"]["GC_NO_API"], "1");
 }
 
 #[test]
@@ -474,6 +481,9 @@ fn a_live_watcher_sends_one_letter_and_keeps_it_until_it_has_gone() {
         calls.filter(|call| call[0] == "mail").collect::<Vec<_>>()
     };
     let sent = sends(&city).pop().expect("a send");
+    let path = city.t.city.to_str().unwrap();
+    let body = sent.last().unwrap();
+    assert!(!body.contains(path), "{body}");
     // It goes at the next run, once.
     city.answer_instead(
         &sent.iter().map(String::as_str).collect::<Vec<_>>(),
@@ -840,6 +850,17 @@ fn a_dead_process_is_a_lost_session() {
     city.blind = None;
     city.again().quiet();
     city.again().quiet();
+    // So does one file that cannot be read, among others that can.
+    let file = files.join(format!("{}.json", city.pid));
+    let kept = fs::read(&file).unwrap();
+    let other = city.hand("other", "alone", "active");
+    city.harness(&other, "busy", 370, true);
+    fs::write(&file, "torn").unwrap();
+    city.again().quiet();
+    city.again().quiet();
+    fs::write(&file, kept).unwrap();
+    city.again().quiet();
+    city.again().quiet();
 
     // A file in a form that is not known shows no death.
     let mut strange = City::new();
@@ -959,6 +980,21 @@ fn a_pool_worker_s_lost_piece_is_told_once_its_lease_has_run_out_at_two_runs() {
     city.again()
         .tells(&["Pool worker weforge-method/core.x has lost its session, and names no wait."]);
     city.again().quiet();
+
+    // With no session on record, only the step under an assignee is lost.
+    let mut unlisted = City::new();
+    for (id, metadata) in [
+        ("wm-step", json!({"gc.root_bead_id":"wm-root"})),
+        ("wm-mine", json!({})),
+    ] {
+        unlisted.beads.push(
+            json!({"id":id, "status":"in_progress", "assignee":"pool-1", "metadata":metadata}),
+        );
+    }
+    unlisted.run();
+    assert_eq!(unlisted.again().to("mayor").len(), 1);
+    let state = fs::read_to_string(unlisted.state()).unwrap();
+    assert!(!state.contains("wm-mine"), "{state}");
 }
 
 #[test]
@@ -989,6 +1025,24 @@ fn a_prompt_is_told_to_whoever_owns_it() {
     strange.blind = Some("prompt");
     strange.run().quiet();
     strange.again().quiet();
+
+    // Nor is a list the supervisor could not fill: what it holds is told, and
+    // no idle session is called stopped.
+    let mut part = City::new();
+    let alone = part.hand("demo", "alone", "active");
+    let person = part.hand("other", "with a person", "active");
+    part.harness(&alone, "idle", 0, true);
+    let row = json!({"items":[{"session_id":format!("s-{person}"), "request_id":"r-2"}],
+        "partial":true});
+    part.t.supervisor.pending_body("city", &row.to_string());
+    part.blind = Some("prompt");
+    let run = part.run();
+    assert_eq!(
+        run.to("liaison"),
+        [format!("A prompt waits in session {person}.")]
+    );
+    assert!(run.to("mayor").is_empty(), "{:?}", run.letters);
+    part.again().quiet();
 }
 
 #[test]
@@ -1200,6 +1254,13 @@ fn another_project_s_message_is_told_once_and_once_more_after_six_hours() {
         ["A message from another project is still unread after 6 hours."]
     );
     city.again().quiet();
+    // A list that is empty once is unread, and keeps since when each was found.
+    let since = fs::read_to_string(city.state()).unwrap();
+    write(&[]);
+    city.blind = Some("other");
+    city.again().quiet();
     let state = fs::read_to_string(city.state()).unwrap();
+    let kept = |state: &str| serde_json::from_str::<Value>(state).unwrap()["since"].clone();
+    assert_eq!(kept(&state), kept(&since));
     assert!(!state.contains("in-2"), "{state}");
 }

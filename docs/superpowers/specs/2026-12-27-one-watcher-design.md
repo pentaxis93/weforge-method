@@ -759,7 +759,8 @@ stands on the patch.
 Of its cuts, four were taken: the terminal's picture, any event as proof of a
 living controller, the new measure of late orders, and a separate limit for
 proposals in the alarm. The fifth, never to call a long turn or command stopped,
-was taken in part. Its smaller budget was not, for the reason given under Size.
+was taken in part. Its smaller budget was not, and the watcher has none now
+([Size](#size)).
 
 ## What the building changed
 

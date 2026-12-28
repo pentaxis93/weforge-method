@@ -69,7 +69,7 @@ merge and delivery.
 - The pack's programs in Rust: `weforge-forge`, `weforge-bridge`,
   `weforge-merged-check`, `weforge-hand`, `weforge-stop`,
   `weforge-close`, `weforge-channel`, `weforge-watchdog`, `weforge-wake`,
-  `weforge-derive`, `weforge-evidence-check`, `weforge-capacity`, `weforge-pin`,
+  `weforge-watch`, `weforge-derive`, `weforge-evidence-check`, `weforge-capacity`, `weforge-pin`,
   `weforge-policy`, `weforge-launch`, `weforge-own-pack`, `weforge-wait`,
   `weforge-benchmark`, `weforge-packet`, `weforge-item`,
   `weforge-settings`, `weforge-github-token`, `weforge-identity`,

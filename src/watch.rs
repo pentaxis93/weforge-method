@@ -1,0 +1,557 @@
+//! The watcher: it wakes the Mayor or the liaison when something needs them.
+//!
+//! A run reads each input once, judges each case on what was read, saves the
+//! letters it will send, sends them and writes the record the alarm reads. A
+//! case that cannot be judged is skipped alone, and what it told stays told.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::ffi::{OsStr, OsString};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::charge::Recorded;
+use crate::city::{Beads, City};
+use crate::clock::Utc;
+use crate::events::{self, Cursor};
+use crate::outcome::{self, Outcome};
+use crate::state::{self, load, lock, save};
+use crate::supervisor_api::{Readiness, city_ready, skip_for_start};
+
+pub(crate) mod builds;
+mod due;
+mod guards;
+mod harness;
+mod letters;
+pub(crate) mod sessions;
+pub(crate) mod work;
+
+type Env = HashMap<OsString, OsString>;
+
+const MAYOR: &str = "mayor";
+const LIAISON: &str = "liaison";
+const STATE: &str = "watch.json";
+/// The record the alarm reads.
+const RECORD: &str = "watch-record.json";
+/// A run has 150 seconds, of which the last 40 are kept for the letters and the
+/// record.
+const RUN: Duration = Duration::from_secs(150);
+const JUDGING: Duration = Duration::from_secs(110);
+/// A case that has not been judged for this long is told to the Mayor, and the
+/// other projects' messages, which come and go, to the liaison after an hour.
+const UNJUDGED: u64 = 15 * 60;
+const UNHEARD: u64 = 60 * 60;
+/// The kinds of event a run takes from the log.
+const EVENTS: [&str; 7] = [
+    "bead.closed",
+    "order.completed",
+    "order.failed",
+    "order.skipped",
+    "order.partial",
+    "controller.started",
+    "session.woke",
+];
+
+/// What the watcher is asked.
+pub enum Command {
+    /// The order's run.
+    Run,
+    /// The standing list.
+    List { json: bool },
+    /// The start hook: what is remembered for the session that starts.
+    Session,
+}
+
+/// Run the watcher: 0 done or busy, 1 a failure, 2 no city named.
+pub fn run(command: Command, city: Option<PathBuf>, env: &Env) -> i32 {
+    let city = city
+        .or_else(|| env.get(OsStr::new("GC_CITY")).map(PathBuf::from))
+        .filter(|city| !city.as_os_str().is_empty())
+        .and_then(|city| std::path::absolute(city).ok());
+    let Some(city) = city else {
+        // A start hook outside a city has nothing to say.
+        if matches!(command, Command::Session) {
+            return 0;
+        }
+        eprintln!("watch: set GC_CITY or pass --city");
+        return 2;
+    };
+    let done = match command {
+        Command::Run => order(&city, env),
+        Command::List { json } => letters::list(&city, env, json),
+        Command::Session => letters::session(&city, env),
+    };
+    match done {
+        Ok(()) => 0,
+        Err(reason) => {
+            eprintln!("watch: {reason}");
+            1
+        }
+    }
+}
+
+/// What the watcher keeps from one run to the next.
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+struct State {
+    /// Where the event log was read to, and when the newest event read was
+    /// recorded.
+    cursor: Option<Cursor>,
+    event_at: Option<String>,
+    /// The time from which closes were lost to a gap in the log, until the
+    /// stores have been asked for them.
+    gap: Option<String>,
+    useful_at: Option<String>,
+    /// Whether the last run sent its letters.
+    live: bool,
+    /// What was told and is remembered, by its key, which opens with its case.
+    told: BTreeMap<String, Told>,
+    /// Since when each thing that counts only once it has stood a while has
+    /// been found.
+    since: BTreeMap<String, u64>,
+    /// The lists that held something when last read.
+    held: BTreeSet<String>,
+    /// The cases that could not be judged.
+    unjudged: BTreeMap<String, Blind>,
+    /// The letters still to send, by their reader.
+    pending: BTreeMap<String, letters::Letter>,
+    /// The closes read from the log that are still to be judged.
+    closed: Vec<work::Closed>,
+    orders: BTreeMap<String, guards::Streak>,
+    /// When the controller last started.
+    started: u64,
+    charges: HashMap<String, Recorded>,
+    messages: due::Messages,
+    /// The supervisor's count of its restarts.
+    restarts: Option<u64>,
+    // What the standing list shows beside what was told.
+    sessions: Vec<sessions::Seen>,
+    free: usize,
+    lost: Value,
+}
+
+/// One thing told.
+#[derive(Serialize, Deserialize)]
+struct Told {
+    to: String,
+    line: String,
+    /// The beads it concerns, which the standing list gives and no letter does.
+    #[serde(default)]
+    ids: Vec<String>,
+    at: u64,
+    /// Remembered until its case no longer keeps it, and not until two runs
+    /// have missed it.
+    held: bool,
+    #[serde(default)]
+    misses: u8,
+    /// The piece a build that ended concerns: its change's slug.
+    #[serde(default)]
+    piece: Option<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Blind {
+    since: u64,
+    why: String,
+}
+
+/// What a run reads once, for every case.
+struct Reads {
+    now: Utc,
+    log: Result<(), String>,
+    sessions: Result<Vec<Value>, String>,
+    records: Result<Vec<Value>, String>,
+    rigs: Result<Value, String>,
+    beads: Result<Beads, String>,
+    mail: Result<Vec<Value>, String>,
+    harness: Result<harness::Harness, String>,
+}
+
+/// Why a case was not judged.
+enum Miss {
+    /// A read it needs failed, which is told of under the read's own name.
+    Read,
+    Why(String),
+}
+
+impl From<String> for Miss {
+    fn from(why: String) -> Self {
+        Miss::Why(why)
+    }
+}
+
+/// A shared read a case needs.
+fn need<T>(read: &Result<T, String>) -> Result<&T, Miss> {
+    read.as_ref().map_err(|_| Miss::Read)
+}
+
+/// One thing a run has found.
+struct Found {
+    key: String,
+    to: &'static str,
+    line: String,
+    ids: Vec<String>,
+    held: bool,
+    piece: Option<String>,
+}
+
+/// What a run has found so far.
+struct Out {
+    now: u64,
+    found: Vec<Found>,
+    /// Keys kept though their thing was not found anew.
+    kept: BTreeSet<String>,
+    before: BTreeMap<String, u64>,
+    since: BTreeMap<String, u64>,
+    /// The sessions, their names and their beads already told of as stopped,
+    /// so that one stop is one notice.
+    stopped: HashSet<String>,
+    /// The IDs of the sessions that wait on a prompt.
+    waiting: HashSet<String>,
+}
+
+impl Out {
+    fn new(before: BTreeMap<String, u64>, now: Utc) -> Out {
+        Out {
+            now: now.0,
+            found: Vec::new(),
+            kept: BTreeSet::new(),
+            before,
+            since: BTreeMap::new(),
+            stopped: HashSet::new(),
+            waiting: HashSet::new(),
+        }
+    }
+
+    /// Tell `to` of something that stands: it is forgotten once two runs in a
+    /// row have missed it.
+    fn tell(&mut self, key: String, to: &'static str, line: String) -> &mut Found {
+        self.found.push(Found {
+            key,
+            to,
+            line,
+            ids: Vec::new(),
+            held: false,
+            piece: None,
+        });
+        let last = self.found.len() - 1;
+        &mut self.found[last]
+    }
+
+    fn keep(&mut self, key: &str) {
+        self.kept.insert(key.to_owned());
+    }
+
+    /// Since when `key` has been found, run after run.
+    fn since(&mut self, key: &str) -> u64 {
+        let first = *self.before.get(key).unwrap_or(&self.now);
+        self.since.insert(key.to_owned(), first);
+        first
+    }
+
+    /// Whether `key` was found at an earlier run too.
+    fn again(&mut self, key: &str) -> bool {
+        self.since(key) < self.now
+    }
+}
+
+impl Found {
+    /// Remember it until its case keeps it no longer.
+    fn held(&mut self) -> &mut Self {
+        self.held = true;
+        self
+    }
+
+    fn bead(&mut self, id: &str) -> &mut Self {
+        self.ids.push(id.to_owned());
+        self
+    }
+}
+
+type Case = fn(&City<'_>, &Reads, &mut State, &mut Out) -> Result<(), Miss>;
+
+/// The cases, whose names open the keys of what they find. Their order is the
+/// order of a letter's lines, and for a stop, which of them tells it.
+const CASES: [(&str, Case); 21] = [
+    ("cannot", sessions::cannot_start),
+    ("lost", sessions::lost_piece),
+    ("prompt", sessions::prompts),
+    ("stopped", sessions::stopped),
+    ("stranded", sessions::stranded),
+    ("hand", sessions::hands),
+    ("build", work::ended),
+    ("blocked", work::blocked),
+    ("start", work::startable),
+    ("idle", work::nothing_starts),
+    ("unlisted", work::unlisted),
+    ("date", due::dates),
+    ("item", due::items),
+    ("other", due::messages),
+    ("check", guards::checks),
+    ("disk", guards::disks),
+    ("order", guards::orders),
+    ("public", guards::outputs),
+    ("supervisor", guards::supervisor),
+    ("controller", guards::controller),
+    ("mail", guards::mail),
+];
+
+/// One run of the order.
+fn order(city: &Path, env: &Env) -> Result<(), String> {
+    if city_ready(city, env) == Readiness::NotYet {
+        return match skip_for_start("watch", env) {
+            0 => Ok(()),
+            _ => Err("cannot declare the skipped run".into()),
+        };
+    }
+    let dir = state::city_dir(city);
+    fs::create_dir_all(&dir).map_err(|error| format!("{}: {error}", dir.display()))?;
+    let Some(_lock) = lock(&dir.join("watch.lock"), Duration::ZERO)? else {
+        println!("busy: another run holds the lock");
+        return outcome::declare(env, Outcome::Skipped, "another run holds the lock", &[])
+            .map_err(|error| format!("cannot declare the skipped run: {error}"));
+    };
+    let start = Instant::now();
+    let judge = City {
+        city,
+        env,
+        deadline: start + JUDGING,
+    };
+    let now = judge.now()?;
+    let path = dir.join(STATE);
+    let mut state: State = load(&path);
+    let reads = Reads::take(&judge, now, &mut state);
+    let (new, read_all) = judge_all(&judge, &reads, &mut state);
+    let send = City {
+        deadline: start + RUN,
+        ..judge
+    };
+    letters::post(&send, &mut state, new)?;
+    // Saved before anything is sent: a run that stops here sends at the next.
+    save(&path, &state)?;
+    let sent = letters::deliver(&send, &mut state, &path);
+    if read_all && sent.is_ok() {
+        state.useful_at = Some(now.to_string());
+    }
+    save(&path, &state)?;
+    record(&dir.join(RECORD), &state)?;
+    sent
+}
+
+/// Judge every case and settle what is told: the new lines for each reader, and
+/// whether each of the reads that a run is useful by succeeded.
+fn judge_all(city: &City<'_>, reads: &Reads, state: &mut State) -> (letters::Lines, bool) {
+    let now = reads.now.0;
+    let mut out = Out::new(std::mem::take(&mut state.since), reads.now);
+    let mut judged = BTreeSet::from(["unjudged"]);
+    let blind = |state: &mut State, name: &str, why: Option<&str>| match why {
+        Some(why) => {
+            // A reason is one line: gc's own may run on.
+            let why = why.lines().next().unwrap_or_default().to_owned();
+            println!("unjudged: {name}: {why}");
+            let entry = state.unjudged.entry(name.to_owned());
+            entry
+                .or_insert(Blind {
+                    since: now,
+                    why: String::new(),
+                })
+                .why = why;
+        }
+        None => _ = state.unjudged.remove(name),
+    };
+    let faults = reads.faults();
+    for (name, fault) in &faults {
+        blind(state, name, fault.as_deref());
+    }
+    for (name, case) in CASES {
+        match case(city, reads, state, &mut out) {
+            Ok(()) => {
+                judged.insert(name);
+                blind(state, name, None);
+            }
+            Err(Miss::Read) => {}
+            Err(Miss::Why(why)) => blind(state, name, Some(&why)),
+        }
+    }
+    for (name, Blind { since, why }) in &state.unjudged {
+        let (to, after) = match name.as_str() {
+            "other" => (LIAISON, UNHEARD),
+            _ => (MAYOR, UNJUDGED),
+        };
+        if now.saturating_sub(*since) >= after {
+            let line = format!("The watcher cannot judge its case {name:?}: {why}.");
+            out.tell(format!("unjudged:{name}"), to, line).held();
+        }
+    }
+    let new = settle(state, out, &judged);
+    (new, faults.iter().all(|(_, fault)| fault.is_none()))
+}
+
+/// Remember what was found, forget what is over, and give each reader's new
+/// lines. Nothing is forgotten of a case that was not judged.
+fn settle(state: &mut State, out: Out, judged: &BTreeSet<&str>) -> letters::Lines {
+    let mut new = letters::Lines::default();
+    let mut found = BTreeSet::new();
+    for thing in out.found {
+        found.insert(thing.key.clone());
+        match state.told.get_mut(&thing.key) {
+            // The words stay as first told; the beads may have changed.
+            Some(told) => (told.misses, told.ids) = (0, thing.ids),
+            None => {
+                new.entry(thing.to.to_owned())
+                    .or_default()
+                    .push(thing.line.clone());
+                state.told.insert(
+                    thing.key,
+                    Told {
+                        to: thing.to.to_owned(),
+                        line: thing.line,
+                        ids: thing.ids,
+                        at: out.now,
+                        held: thing.held,
+                        misses: 0,
+                        piece: thing.piece,
+                    },
+                );
+            }
+        }
+    }
+    let case = |key: &str| key.split_once(':').map_or("", |(case, _)| case).to_owned();
+    state.told.retain(|key, told| {
+        if found.contains(key) || out.kept.contains(key) {
+            told.misses = 0;
+            return true;
+        }
+        if !judged.contains(case(key).as_str()) {
+            return true;
+        }
+        told.misses += 1;
+        !told.held && told.misses < 2
+    });
+    // A case that was not judged neither finds anew nor forgets.
+    let unjudged = out.before.into_iter();
+    state
+        .since
+        .extend(unjudged.filter(|(key, _)| !judged.contains(case(key).as_str())));
+    state.since.extend(out.since);
+    new
+}
+
+impl Reads {
+    /// Read the log, the sessions, the beads, the mail and the harness's files,
+    /// one after another.
+    fn take(city: &City<'_>, now: Utc, state: &mut State) -> Reads {
+        let log = take_events(city, state);
+        let sessions = city.sessions().and_then(|rows| {
+            believed(state, "sessions", &rows)?;
+            Ok(rows)
+        });
+        let records = city.session_records().and_then(|rows| {
+            believed(state, "session records", &rows)?;
+            Ok(rows)
+        });
+        let rigs = city.rigs();
+        let beads = match &rigs {
+            Ok(rigs) => city.open_beads(rigs).and_then(|beads| {
+                believed(state, "beads of the city", &beads.stores.city)?;
+                for (rig, rows) in &beads.stores.rigs {
+                    believed(state, &format!("beads of {rig}"), rows)?;
+                }
+                Ok(beads)
+            }),
+            Err(reason) => Err(reason.clone()),
+        };
+        let mail = city.messages(&[]).and_then(|rows| {
+            believed(state, "mail", &rows)?;
+            Ok(rows)
+        });
+        Reads {
+            now,
+            log,
+            sessions,
+            records,
+            rigs,
+            beads,
+            mail,
+            harness: harness::read(city.env),
+        }
+    }
+
+    /// The reads a run is useful by, each with why it failed, where it did.
+    fn faults(&self) -> [(&'static str, Option<String>); 4] {
+        let why = |read: Option<&String>| read.cloned();
+        [
+            ("event log", why(self.log.as_ref().err())),
+            (
+                "session list",
+                why(self.sessions.as_ref().err().or(self.records.as_ref().err())),
+            ),
+            (
+                "open beads",
+                why(self.rigs.as_ref().err().or(self.beads.as_ref().err())),
+            ),
+            ("open mail", why(self.mail.as_ref().err())),
+        ]
+    }
+}
+
+/// A list that held something when last read and is empty now is taken as
+/// unread, and is believed when the next run finds it empty too.
+fn believed(state: &mut State, name: &str, rows: &[Value]) -> Result<(), String> {
+    if !rows.is_empty() {
+        state.held.insert(name.to_owned());
+    } else if state.held.remove(name) {
+        return Err(format!("the {name} came back empty"));
+    }
+    Ok(())
+}
+
+/// Take what the log holds since the last run into the state, so that the
+/// cursor may move past it.
+fn take_events(city: &City<'_>, state: &mut State) -> Result<(), String> {
+    let tail = events::read(&city.city.join(".gc"), state.cursor.as_ref(), &EVENTS)?;
+    if tail.gap {
+        // What closed meanwhile is asked of the stores, and no run of an order
+        // can be counted across the hole.
+        state.gap = state.gap.take().or_else(|| state.event_at.clone());
+        state.orders.clear();
+    }
+    state.cursor = Some(tail.cursor);
+    state.event_at = tail.at.or(state.event_at.take());
+    for event in tail.events {
+        match event.kind.as_str() {
+            "bead.closed" => state.closed.extend(work::Closed::of(&event.payload)),
+            "controller.started" => {
+                state.started = Utc::parse(&event.ts).map_or(state.started, |at| at.0);
+            }
+            "session.woke" => work::woke(state, &event.subject),
+            _ => guards::order_ran(state, &event),
+        }
+    }
+    Ok(())
+}
+
+/// Write the record the alarm reads, by a rename.
+fn record(path: &Path, state: &State) -> Result<(), String> {
+    let unjudged: Vec<Value> = state
+        .unjudged
+        .iter()
+        .map(|(case, blind)| {
+            json!({"case": case, "since": Utc(blind.since).to_string(), "why": blind.why})
+        })
+        .collect();
+    let mut record = json!({ "unjudged": unjudged });
+    for (field, at) in [
+        ("useful_at", &state.useful_at),
+        ("event_at", &state.event_at),
+    ] {
+        // Gas City writes its own times with a fraction and an offset.
+        if let Some(Ok(at)) = at.as_deref().map(Utc::parse) {
+            record[field] = at.to_string().into();
+        }
+    }
+    save(path, &record)
+}

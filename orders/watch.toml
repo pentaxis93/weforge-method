@@ -1,0 +1,13 @@
+# The watcher reads the event log, the sessions, the open beads of every scope,
+# the open mail and the harness's state files once, and wakes the Mayor or the
+# liaison with one letter each for what is new. Until the city's weforge.toml
+# says `live` under [watch] it writes its letters to watch-letters.txt in the
+# pack's directory for the city and sends none. A run has 150 seconds, and no
+# work gate, so that a store that does not answer does not hold it back.
+[order]
+scope = "city"
+no_work_gate = true
+trigger = "cooldown"
+interval = "5m"
+timeout = "3m"
+exec = 'weforge-watch'

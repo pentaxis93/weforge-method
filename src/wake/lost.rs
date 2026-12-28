@@ -66,12 +66,12 @@ fn waits_to_be_read(row: &Value) -> bool {
 }
 
 /// Each open session's addresses, by the session's ID.
-pub(super) type Mailboxes = HashMap<String, Vec<String>>;
+pub(crate) type Mailboxes = HashMap<String, Vec<String>>;
 
 /// Every address each session of `records`, the store's open session beads,
 /// can receive mail at: its ID, its alias, its runtime name and every alias it
 /// has had, as Gas City's `MailboxAddressesIncludingRuntimeName` gives them.
-pub(super) fn mailboxes(records: &[Value]) -> Mailboxes {
+pub(crate) fn mailboxes(records: &[Value]) -> Mailboxes {
     records
         .iter()
         .filter_map(|record| {
@@ -97,9 +97,9 @@ pub(super) fn mailboxes(records: &[Value]) -> Mailboxes {
 /// What a judgment found, and how many rows it could not judge, which hide
 /// none of the rest.
 #[derive(Debug)]
-pub(super) struct Found<T> {
-    pub(super) items: Vec<T>,
-    pub(super) unreadable: usize,
+pub(crate) struct Found<T> {
+    pub(crate) items: Vec<T>,
+    pub(crate) unreadable: usize,
 }
 
 impl<T> Found<T> {
@@ -112,7 +112,7 @@ impl<T> Found<T> {
 
     /// The fault of the rows it could not judge, for the caller to end on once
     /// it has told of the rest.
-    pub(super) fn whole(&self) -> Result<(), String> {
+    pub(crate) fn whole(&self) -> Result<(), String> {
         match self.unreadable {
             0 => Ok(()),
             n => Err(format!("{n} row(s) have no ID or time that can be read")),
@@ -122,17 +122,17 @@ impl<T> Found<T> {
 
 /// A mail no session will take.
 #[derive(Debug, PartialEq)]
-pub(super) struct Letter<'a> {
-    pub(super) id: &'a str,
-    pub(super) to: &'a str,
-    pub(super) from: Option<&'a str>,
+pub(crate) struct Letter<'a> {
+    pub(crate) id: &'a str,
+    pub(crate) to: &'a str,
+    pub(crate) from: Option<&'a str>,
     /// Its age in seconds.
-    pub(super) age: u64,
+    pub(crate) age: u64,
 }
 
 /// The waiting mail of `mail`, the city's open mail, older than `limit` seconds
 /// at an address none of `mailboxes` holds, but the person's, oldest first.
-pub(super) fn letters<'a>(
+pub(crate) fn letters<'a>(
     mail: &'a [Value],
     mailboxes: &Mailboxes,
     now: Utc,
@@ -173,7 +173,7 @@ pub(super) struct Holder<'a> {
     pub(super) bead: Option<&'a Value>,
     /// Its oldest unread mail, and that mail's age in seconds.
     pub(super) oldest: &'a str,
-    pub(super) age: u64,
+    pub(crate) age: u64,
 }
 
 /// Each open session that is a hand, or is assigned one of `beads`, is not in
@@ -254,7 +254,7 @@ fn between_turns(session: &Value, now: Utc) -> Option<bool> {
 
 /// Why a wait names nothing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Class {
+pub(crate) enum Class {
     /// `blocked`, with nothing named that blocks it.
     Blocked,
     /// `deferred`, with no date that returns it.
@@ -264,7 +264,7 @@ pub(super) enum Class {
 }
 
 impl Class {
-    fn name(self) -> &'static str {
+    pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Blocked => "blocked",
             Self::Deferred => "deferred",
@@ -275,23 +275,23 @@ impl Class {
 
 /// A bead whose wait names nothing that can be checked.
 #[derive(Debug, PartialEq)]
-pub(super) struct Wait<'a> {
+pub(crate) struct Wait<'a> {
     /// The rig that holds it; none for the city.
-    pub(super) rig: Option<&'a str>,
-    pub(super) id: &'a str,
-    pub(super) status: &'a str,
+    pub(crate) rig: Option<&'a str>,
+    pub(crate) id: &'a str,
+    pub(crate) status: &'a str,
     /// The change it belongs to, where its one label with no colon says so.
-    pub(super) slug: Option<&'a str>,
+    pub(crate) slug: Option<&'a str>,
     /// The seconds since its last update.
-    pub(super) age: u64,
-    pub(super) class: Class,
+    pub(crate) age: u64,
+    pub(crate) class: Class,
 }
 
 /// The beads of every scope that wait on nothing a reader watches, last
 /// updated more than `limit` seconds ago, oldest first. A bead that is open
 /// waits to be taken up, which is the queue's, whose `rows` tell whether what a
 /// bead names in `weforge.wait.for` is still to come.
-pub(super) fn waits<'a>(beads: &'a Beads, now: Utc, limit: u64, rows: &Rows) -> Found<Wait<'a>> {
+pub(crate) fn waits<'a>(beads: &'a Beads, now: Utc, limit: u64, rows: &Rows) -> Found<Wait<'a>> {
     let live: HashSet<&str> = beads
         .all
         .iter()
@@ -380,7 +380,7 @@ fn names_its_wait(bead: &Value, in_city: bool, live: &HashSet<&str>) -> bool {
 }
 
 /// An age as the mail and the listing give it, in its largest whole unit.
-pub(super) fn age_words(seconds: u64) -> String {
+pub(crate) fn age_words(seconds: u64) -> String {
     match seconds {
         0..3_600 => format!("{}m", seconds / 60),
         3_600..86_400 => format!("{}h", seconds / 3_600),
@@ -433,22 +433,7 @@ fn list(wake: &Wake<'_>, as_json: bool) -> Result<(), Fault> {
     let (letters, waits) = (found.items, waiting.items);
     let successors = successors(wake, &letters, &records, &rigs);
     if as_json {
-        let letters: Vec<Value> = letters
-            .iter()
-            .map(|letter| {
-                json!({"id": letter.id, "to": letter.to, "from": letter.from,
-                    "age_seconds": letter.age, "now": successors.get(letter.to)})
-            })
-            .collect();
-        let waits: Vec<Value> = waits
-            .iter()
-            .map(|wait| {
-                json!({"scope": wait.rig.unwrap_or("city"), "id": wait.id,
-                    "status": wait.status, "age_seconds": wait.age, "slug": wait.slug,
-                    "class": wait.class.name()})
-            })
-            .collect();
-        println!("{}", json!({"letters": letters, "waits": waits}));
+        println!("{}", as_listed(&letters, &successors, &waits));
         return Ok(whole?);
     }
     if letters.is_empty() && waits.is_empty() && whole.is_ok() {
@@ -479,6 +464,30 @@ fn list(wake: &Wake<'_>, as_json: bool) -> Result<(), Fault> {
         );
     }
     Ok(whole?)
+}
+
+/// The letters and waits as `--json` gives them.
+pub(crate) fn as_listed(
+    letters: &[Letter<'_>],
+    successors: &HashMap<String, String>,
+    waits: &[Wait<'_>],
+) -> Value {
+    let letters: Vec<Value> = letters
+        .iter()
+        .map(|letter| {
+            json!({"id": letter.id, "to": letter.to, "from": letter.from,
+                "age_seconds": letter.age, "now": successors.get(letter.to)})
+        })
+        .collect();
+    let waits: Vec<Value> = waits
+        .iter()
+        .map(|wait| {
+            json!({"scope": wait.rig.unwrap_or("city"), "id": wait.id,
+                "status": wait.status, "age_seconds": wait.age, "slug": wait.slug,
+                "class": wait.class.name()})
+        })
+        .collect();
+    json!({"letters": letters, "waits": waits})
 }
 
 /// The sweep's own quiet limit: what `city.toml` gives the sweep's order, which
@@ -516,7 +525,7 @@ fn limit_of(wake: &Wake<'_>) -> Result<u64, String> {
 /// had, where one of `records`, the open sessions, holds the alias now. The closed sessions are
 /// read in one call, and one whose record is gone, or a read that fails,
 /// leaves its letters without it.
-fn successors(
+pub(crate) fn successors(
     wake: &Wake<'_>,
     letters: &[Letter<'_>],
     records: &[Value],

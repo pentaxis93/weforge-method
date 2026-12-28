@@ -145,6 +145,12 @@ impl<'a> Rows<'a> {
         waits
     }
 
+    /// The rigs' parts of the feature `slug`.
+    pub(crate) fn parts(&self, slug: &str) -> impl Iterator<Item = &'a Value> {
+        let beads = self.beads.values();
+        beads.filter_map(move |(bead, rig)| (rig.is_some() && is_part(bead, slug)).then_some(*bead))
+    }
+
     /// Whether somebody holds `bead` or a bead beneath it.
     fn held(&self, bead: &Value) -> bool {
         bead["status"] != "closed" && text(bead, "assignee").is_some()
@@ -218,10 +224,7 @@ impl<'a> Rows<'a> {
                 .children(epic)
                 .partition(|child| phase(child).is_some());
             let feature = change_slug(epic);
-            tops.extend(self.beads.values().filter_map(|(bead, rig)| {
-                let part = rig.is_some() && bead["issue_type"] == "epic" && member(bead);
-                (part && feature.is_some_and(|slug| has_label(bead, slug))).then_some(*bead)
-            }));
+            tops.extend(feature.into_iter().flat_map(|slug| self.parts(slug)));
             // An older feature may still have a phase that is no longer worked.
             tops.retain(|top| {
                 top["status"] != "closed" && !labels(top).any(|label| label.starts_with("phase:"))
@@ -320,6 +323,11 @@ impl<'a> Rows<'a> {
     }
 }
 
+/// Whether `bead` is a part of the feature `slug`, where a rig holds it.
+pub(crate) fn is_part(bead: &Value, slug: &str) -> bool {
+    bead["issue_type"] == "epic" && member(bead) && has_label(bead, slug)
+}
+
 /// Whether the order of `part` is on record. `derive` writes the key last, so
 /// that an edge alone is an order only on a part made by hand.
 fn ordered(part: &Value) -> bool {
@@ -353,7 +361,7 @@ const PHASES: [(&str, &str); 3] = [
 
 /// Which phase a child of a feature's epic is, by its label, or by its title
 /// where it has no label that names a phase or a part.
-fn phase(bead: &Value) -> Option<usize> {
+pub(crate) fn phase(bead: &Value) -> Option<usize> {
     PHASES.iter().position(|(label, opening)| {
         has_label(bead, label)
             || text(bead, "title").is_some_and(|title| title.starts_with(opening))

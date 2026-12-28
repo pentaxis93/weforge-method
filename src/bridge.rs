@@ -636,11 +636,8 @@ pub fn run(city: Option<PathBuf>, hubs: &Path, env: &Env) -> i32 {
         Err(error) => return cannot_run(format!("cannot lock the hubs: {error}")),
     };
     // The city's line alone says what is published.
-    let publish: HashSet<String> = settings::load_or_report(&city)
-        .autonomy
-        .publish_stores
-        .into_iter()
-        .collect();
+    let set = settings::load_or_report(&city);
+    let publish: HashSet<String> = set.autonomy.publish_stores.into_iter().collect();
     let found = match scopes(env, &city) {
         Ok(found) => found,
         Err(error) => return cannot_run(format!("cannot list scopes: {}", error.cause)),
@@ -648,6 +645,7 @@ pub fn run(city: Option<PathBuf>, hubs: &Path, env: &Env) -> i32 {
     let (env, city, hubs, publish) = (env, city.as_path(), hubs.as_path(), &publish);
     let repack = &Mutex::new(());
     let total = found.len();
+    let named: HashSet<String> = found.iter().map(|(name, _)| name.clone()).collect();
     let failed: Vec<(String, String)> = thread::scope(|threads| {
         let running: Vec<_> = found
             .into_iter()
@@ -671,6 +669,16 @@ pub fn run(city: Option<PathBuf>, hubs: &Path, env: &Env) -> i32 {
             .filter_map(|scope| scope.join().expect("a scope's thread panicked"))
             .collect()
     });
+    // The watcher tells when this mark grows old: it is touched only where the
+    // city publishes something and every store of it was confirmed.
+    let confirmed = !publish.is_empty()
+        && publish.is_subset(&named)
+        && failed.iter().all(|(name, _)| !publish.contains(name));
+    if let Some(mark) = set.watch.published.get("bridge").filter(|_| confirmed)
+        && let Err(error) = fs::write(&mark.mark, "published\n")
+    {
+        eprintln!("bridge: cannot touch {}: {error}", mark.mark.display());
+    }
     if failed.is_empty() {
         return 0;
     }

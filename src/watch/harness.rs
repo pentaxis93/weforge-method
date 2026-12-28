@@ -1,0 +1,111 @@
+//! What Claude Code says of each of its sessions: a file for each process, at
+//! `sessions/<pid>.json` in its configuration directory, with the process's
+//! state, when that last changed and the terminal it runs in.
+
+use std::collections::HashMap;
+use std::ffi::{OsStr, OsString};
+use std::fs;
+use std::io::ErrorKind;
+use std::path::PathBuf;
+
+use serde_json::Value;
+
+type Env = HashMap<OsString, OsString>;
+
+/// `busy` in a turn, `shell` when the turn is over and a command it started
+/// still runs, `idle` when the turn is over and nothing runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Status {
+    Busy,
+    Shell,
+    Idle,
+}
+
+impl Status {
+    pub(super) fn word(self) -> &'static str {
+        match self {
+            Status::Busy => "busy",
+            Status::Shell => "shell",
+            Status::Idle => "idle",
+        }
+    }
+}
+
+/// One session's process.
+#[derive(Debug)]
+pub(super) struct Process {
+    /// Its state and since when, in seconds; none where the file gives it in a
+    /// form that is not known.
+    pub(super) status: Option<(Status, u64)>,
+    started: u64,
+    pub(super) alive: bool,
+}
+
+/// Each process by its terminal's session name.
+pub(super) type Harness = HashMap<String, Process>;
+
+/// Read every state file. Where two name one terminal, the live process is
+/// kept, the youngest of those that live.
+pub(super) fn read(env: &Env) -> Result<Harness, String> {
+    let set = |name: &str| env.get(OsStr::new(name)).filter(|value| !value.is_empty());
+    let config = match (set("CLAUDE_CONFIG_DIR"), set("HOME")) {
+        (Some(dir), _) => PathBuf::from(dir),
+        (None, Some(home)) => PathBuf::from(home).join(".claude"),
+        (None, None) => return Err("neither CLAUDE_CONFIG_DIR nor HOME is set".into()),
+    };
+    let proc = set("WEFORGE_WATCH_PROC").map_or_else(|| PathBuf::from("/proc"), PathBuf::from);
+    let dir = config.join("sessions");
+    let entries = match fs::read_dir(&dir) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Harness::new()),
+        Err(error) => return Err(format!("{}: {error}", dir.display())),
+    };
+    let mut harness = Harness::new();
+    let (mut files, mut known) = (0, 0);
+    for path in entries.filter_map(|entry| Some(entry.ok()?.path())) {
+        // The directory also holds each session's key, which is not read.
+        if path.extension() != Some(OsStr::new("json")) {
+            continue;
+        }
+        files += 1;
+        let Some(file) = fs::read(&path)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+        else {
+            continue;
+        };
+        let (Some(pid), Some(tmux)) = (file["pid"].as_u64(), file["tmux"].as_str()) else {
+            continue;
+        };
+        let status = match file["status"].as_str() {
+            Some("busy") => Some(Status::Busy),
+            Some("shell") => Some(Status::Shell),
+            Some("idle") => Some(Status::Idle),
+            _ => None,
+        };
+        let status = status.zip(file["statusUpdatedAt"].as_u64().map(|at| at / 1000));
+        known += usize::from(status.is_some());
+        // The process is the one the file was written by only where it began
+        // when the file says.
+        let stat = fs::read_to_string(proc.join(format!("{pid}/stat"))).unwrap_or_default();
+        let began = stat
+            .rsplit_once(')')
+            .and_then(|(_, fields)| fields.split_whitespace().nth(19));
+        let process = Process {
+            status,
+            started: file["startedAt"].as_u64().unwrap_or(0),
+            alive: began.is_some() && began == file["procStart"].as_str(),
+        };
+        let name = tmux.split_once(':').map_or(tmux, |(name, _)| name);
+        if harness
+            .get(name)
+            .is_none_or(|held| (held.alive, held.started) < (process.alive, process.started))
+        {
+            harness.insert(name.to_owned(), process);
+        }
+    }
+    match files > 0 && known == 0 {
+        true => Err("the harness's state files are in a form that is not known".into()),
+        false => Ok(harness),
+    }
+}

@@ -23,6 +23,8 @@ mod turns;
 mod wheel;
 
 pub use lost::run as run_lost;
+pub(crate) use lost::{age_words, as_listed, letters, mailboxes, successors, waits};
+pub(crate) use prompt::{Kind, kind_of, pending};
 pub use prompt::{Prompt, run as run_prompt};
 
 use crate::ORDER_MAIL_SENDER;
@@ -287,7 +289,7 @@ fn is_unread(row: &Value) -> bool {
 
 /// The standing session a row is, by its alias or its template's last
 /// dot-separated element, whatever its state.
-fn standing_name(session: &Value) -> Option<&'static str> {
+pub(crate) fn standing_name(session: &Value) -> Option<&'static str> {
     let text = |field: &str| session.get(field).and_then(Value::as_str);
     standing::NAMES.into_iter().find(|name| {
         text("alias") == Some(name)
@@ -297,7 +299,7 @@ fn standing_name(session: &Value) -> Option<&'static str> {
 
 /// Whether `bead` is assigned to `session`, by the session's ID, its session
 /// name or its alias: a pool worker's work names its ID, a hand's its alias.
-fn assigned_to(session: &Value, bead: &Value) -> bool {
+pub(crate) fn assigned_to(session: &Value, bead: &Value) -> bool {
     text(bead, "assignee").is_some_and(|assignee| {
         ["id", "session_name", "alias"]
             .into_iter()

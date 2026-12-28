@@ -21,24 +21,23 @@ use crate::capacity::pipeline::labels;
 use crate::capacity::queue::{self, Rows};
 use crate::capacity::{burn, readings, table};
 use crate::channel::carrier;
-use crate::charge::{self, Phase, Works, hand_session, is_hand_alias, session_phase};
+use crate::charge::{Phase, Recorded, hand_session, is_hand_alias, recorded, session_phase};
 use crate::clock::Utc;
-use crate::close::{HAND_PREFIX, text_or_number};
+use crate::close::HAND_PREFIX;
 use crate::outcome::{self, Outcome};
 use crate::policy;
 use crate::standing;
 use crate::supervisor_api::Api;
 use crate::wait;
-use crate::workflow::{self, StoreRead, bd, rig_of};
+use crate::watch::sessions::{Stuck, closed_since, stuck};
+use crate::watch::work::Park;
+use crate::workflow::{self, bd, rig_of};
 
 pub(super) const FILE: &str = "wake-sweep.json";
 /// A hand quiet this long is told of even while a command it started runs, so
 /// that a command that hangs hides nothing. The longest check seen on the city's
 /// host on 2026-12-24 had run under three hours.
 const HELD_BY_COMMAND: u64 = 4 * 60 * 60;
-/// A start that has failed this many times in a row is a start that keeps
-/// failing.
-const FAILING_START: u64 = 2;
 /// From this many runs in a row a skipped case is told to the Mayor.
 const UNWATCHED_AFTER: u32 = 3;
 /// The cases that must be judged for a run to count as complete, which the
@@ -346,67 +345,17 @@ fn prompts(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<()
 /// stopped on a provider's error that will not pass, or failing to start. Gas
 /// City records each and announces none.
 fn sessions(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<(), String> {
-    // Each with what a letter may call it: none where it has no alias, for the
-    // name Gas City makes for such a session holds a store ID; and with its
-    // record.
-    let mut found: Vec<(&str, Option<&str>, &Value, &str, &str)> = Vec::new();
-    for record in reads.records()? {
-        let metadata = &record["metadata"];
-        let Some(alias) = text(metadata, "alias").or_else(|| text(metadata, "session_name")) else {
-            continue;
-        };
-        let quarantined = || {
-            text(metadata, "quarantined_until")
-                .and_then(|until| Utc::parse(until).ok())
-                .is_some_and(|until| until > reads.now)
-        };
-        let (case, words) = match text(metadata, "sleep_reason") {
-            Some("quarantine" | "context-churn") if quarantined() => {
-                ("quarantined", "is in quarantine after repeated deaths")
-            }
-            Some("rate_limit") => ("held", "is held for a rate limit"),
-            Some("provider-terminal-error") => (
-                "provider-error",
-                "is stopped on a provider's error that will not pass",
-            ),
-            _ => continue,
-        };
-        found.push((alias, text(metadata, "alias"), record, case, words));
-    }
-    let episodes = wake.list(
-        &[
-            "bd",
-            "list",
-            "--json",
-            "-n",
-            "0",
-            "--type",
-            "startup-health-episode",
-            "--status",
-            "open",
-        ],
-        "start-failure records",
-    )?;
-    for episode in &episodes {
-        let metadata = &episode["metadata"];
-        let failures = metadata["startup_health_consecutive"]
-            .as_u64()
-            .or_else(|| text(metadata, "startup_health_consecutive")?.parse().ok());
-        if let Some(name) = text(metadata, "startup_health_session_name")
-            && failures.is_some_and(|failures| failures >= FAILING_START)
-        {
-            // An episode gives the session's name alone, which may hold a store
-            // ID: the session's record says what a letter may call it.
-            let record = reads
-                .records()?
-                .iter()
-                .find(|record| text(&record["metadata"], "session_name") == Some(name));
-            let record = record.unwrap_or(&Value::Null);
-            let called = text(&record["metadata"], "alias");
-            found.push((name, called, record, "failing", "keeps failing to start"));
-        }
-    }
-    for (name, called, record, case, words) in found {
+    let records = reads.records()?;
+    let episodes = wake.episodes()?;
+    let found = stuck(records, &episodes, reads.now);
+    for Stuck {
+        name,
+        alias: called,
+        record,
+        case,
+        words,
+    } in found
+    {
         let metadata = &record["metadata"];
         out.stopped.insert(name.to_owned());
         out.stopped.extend(
@@ -445,61 +394,6 @@ fn capitalized(line: &str) -> String {
     let mut rest = line.chars();
     let first = rest.next().into_iter().flat_map(char::to_uppercase);
     first.chain(rest).collect()
-}
-
-/// What the sweep read of a hand's bead's comments: how many there were, and the
-/// record each alias they name holds, whoever the bead is assigned to. The
-/// record for the assignee is chosen each run, so an assignment that changes
-/// never takes another alias's record. The comments are read again only when
-/// their count changes.
-#[derive(Clone, Deserialize, Serialize)]
-pub(super) struct Recorded {
-    comments: u64,
-    /// Each alias a record is for, with `Works: alone` and the record's time in
-    /// seconds, or none where the record cannot be read.
-    #[serde(default)]
-    records: Vec<(String, Option<(bool, u64)>)>,
-}
-
-/// The record `bead` holds for `alias`, read at its count of comments and kept
-/// in `charges`: whether it works alone, and when it was written.
-pub(super) fn recorded(
-    wake: &Wake<'_>,
-    bead: &Value,
-    alias: &str,
-    rigs: &Value,
-    charges: &mut HashMap<String, Recorded>,
-) -> Result<Option<(bool, u64)>, String> {
-    let id = text(bead, "id").ok_or("a hand's bead has no ID")?;
-    let count = bead["comment_count"].as_u64();
-    if !charges
-        .get(id)
-        .is_some_and(|read| Some(read.comments) == count)
-    {
-        let comments = if count == Some(0) {
-            Vec::new()
-        } else {
-            let mut args = bd(rig_of(id, rigs)?.0);
-            args.extend(["comments", id, "--json"]);
-            wake.list(&args, "comments")?
-        };
-        let read = Recorded {
-            comments: count.unwrap_or(comments.len() as u64),
-            records: charge::aliases(&comments)
-                .into_iter()
-                .map(|alias| {
-                    let record = charge::record(&comments, &alias)
-                        .map(|found| (found.works == Works::Alone, found.at.0));
-                    (alias, record)
-                })
-                .collect(),
-        };
-        charges.insert(id.to_owned(), read);
-    }
-    let records = charges[id].records.iter();
-    Ok(records
-        .filter(|(held, _)| held == alias)
-        .find_map(|(_, record)| *record))
 }
 
 /// The IDs of the sessions that run a command they started: a process that
@@ -755,25 +649,7 @@ fn hands(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<(), 
         let created = text(session, "created_at")
             .and_then(|at| Utc::parse(at).ok())
             .ok_or("a hand session has no valid created_at time")?;
-        let mut args = bd(alias.split_once('/').map(|(rig, _)| rig));
-        args.extend([
-            "list",
-            "--json",
-            "-n",
-            "0",
-            "--status",
-            "closed",
-            "--assignee",
-            alias,
-            "--limit",
-            "1",
-        ]);
-        let closed = wake.list(&args, "beads")?;
-        if closed.iter().any(|bead| {
-            text(bead, "closed_at")
-                .and_then(|at| Utc::parse(at).ok())
-                .is_none_or(|at| at >= created)
-        }) {
+        if closed_since(wake, alias, created)? {
             continue;
         }
         let words = "has no charge's record the sweep can read".into();
@@ -902,35 +778,17 @@ fn parks(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<(), 
         .filter_map(|mail| text(&mail["metadata"], "mail.dedup_key"))
         .collect();
     for bead in beads.iter().filter(|bead| bead["status"] == "blocked") {
-        let metadata = &bead["metadata"];
-        let Some(workflow_id) = text(metadata, "gc.root_bead_id") else {
+        let Some(park) = Park::of(bead)? else {
             continue;
         };
-        let id = text(bead, "id").ok_or("blocked step has no ID")?;
-        let count = text_or_number(&metadata["weforge.park.count"]).unwrap_or_else(|| "0".into());
-        let key = format!("park:{id}:{count}");
+        let key = format!("park:{}:{}", park.id, park.count);
         if out.told(&key) {
             continue;
         }
-        let root = workflow::build_root(wake, bead, rigs)?;
-        let root_id = text(&root, "id").ok_or("blocked step's build has no ID")?;
-        let workflow = match workflow_id == root_id {
-            true => root.clone(),
-            false => wake.show(workflow_id, rigs)?,
-        };
-        let resumed = text(&workflow["metadata"], "weforge.publish.resumed_at").unwrap_or("none");
-        // The publish lane's own mail of the park is open: marking it read
-        // adds a label without closing it.
-        let lanes = [
-            format!("weforge.parked:{id}:{count}"),
-            format!("weforge.publish.parked:{workflow_id}:{resumed}"),
-            format!("weforge.build.drain_failed:{root_id}"),
-        ];
-        if lanes.iter().any(|lane| open.contains(lane.as_str())) {
+        let Some(slug) = park.unmailed(wake, bead, rigs, &open)? else {
             continue;
-        }
-        let (store, rig) = rig_of(id, rigs)?;
-        let slug = workflow::slug(wake, &root, rigs)?;
+        };
+        let (store, rig) = rig_of(park.id, rigs)?;
         let words = format!(
             "{}: a step is blocked in {rig}",
             slug.as_deref().unwrap_or("wake")

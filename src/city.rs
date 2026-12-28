@@ -100,6 +100,24 @@ impl City<'_> {
         )
     }
 
+    /// The open records of the sessions that failed to start.
+    pub(crate) fn episodes(&self) -> Result<Vec<Value>, String> {
+        self.list(
+            &[
+                "bd",
+                "list",
+                "--json",
+                "-n",
+                "0",
+                "--type",
+                "startup-health-episode",
+                "--status",
+                "open",
+            ],
+            "start-failure records",
+        )
+    }
+
     pub(crate) fn open_beads(&self, rigs: &Value) -> Result<Beads, String> {
         let listing = rigs["rigs"]
             .as_array()

@@ -168,8 +168,15 @@ impl Run<'_> {
                 continue;
             }
             if task["status"] != "closed" {
-                let holder = text(&task, "assignee").unwrap_or_default();
-                found.tasks.push((id.to_string(), holder.to_string()));
+                // Its close is forced, past a holder and an open dependency,
+                // so its own open work, which that passes too, is asked for.
+                for child in self.list(rig, &["--parent", id, "--status", UNCLOSED])? {
+                    let child = text(&child, "id").unwrap_or_default();
+                    found
+                        .early
+                        .push(format!("{child} under its task {id} is not closed"));
+                }
+                found.tasks.push(id.to_string());
             }
             owners.push(id.to_string());
             names.push(worktrees.join(id));

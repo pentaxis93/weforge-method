@@ -284,8 +284,8 @@ struct Found {
     proposal: Option<(PathBuf, String, Value)>,
     merge: Option<Merged>,
     deliveries: Vec<Delivery>,
-    /// A build's open tasks, each with who holds it, and its convoys.
-    tasks: Vec<(String, String)>,
+    /// A build's open tasks and convoys.
+    tasks: Vec<String>,
     convoys: Vec<String>,
     /// Why the piece may not be cleared yet.
     early: Vec<String>,

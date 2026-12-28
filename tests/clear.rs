@@ -50,8 +50,7 @@ case "$1 $2" in
 "bd comments") id=$4; bead --arg c "$5" "$B.comments += [\$c]";;
 "bd close") id=$3
   have=$(jq -r --arg id "$id" "$B.assignee" "$S")
-  case " $* " in *" --actor $have "*) ;; *) [ -z "$have" ] || exit 1;; esac
-  [ -z "$(jq -r --arg id "$id" '.beads[]|select(.parent==$id and .status!="closed").id' "$S")" ] || exit 1
+  case " $* " in *" --force "*|*" --actor $have "*) ;; *) [ -z "$have" ] || exit 1;; esac
   bead --arg r "$5" "$B |= (.status=\"closed\" | .reason=\$r)";;
 "bd update")
   id=$3; shift 3
@@ -972,7 +971,7 @@ fn a_build_lands_through_its_delivery_and_names_what_did_not() {
 }
 
 #[test]
-fn a_given_up_build_closes_the_task_a_worker_holds_and_not_over_an_open_child() {
+fn a_given_up_build_closes_the_task_a_worker_holds_and_refuses_over_an_open_child() {
     for child in [false, true] {
         let city = City::new();
         build(&city, |city, task| city.commit(task, "one", "1\n"));
@@ -987,7 +986,7 @@ fn a_given_up_build_closes_the_task_a_worker_holds_and_not_over_an_open_child() 
 
         let (code, said) = city.run(&[], &["wm-5", "--given-up", "no"]);
 
-        assert_eq!(code, i32::from(child), "{said}");
+        assert_eq!(code, if child { 2 } else { 0 }, "{said}");
         let closed = city.found("beads", "wm-6")["status"] == "closed";
         assert_eq!(closed, !child, "{said}");
     }

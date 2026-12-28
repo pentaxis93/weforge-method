@@ -113,12 +113,11 @@ impl Run<'_> {
             });
         }
         let rig = piece.rig.as_deref();
-        let open = found.tasks.iter().filter(|_| piece.kind == Kind::Build);
-        for (id, holder) in open {
+        for id in found.tasks.iter().filter(|_| piece.kind == Kind::Build) {
             left.step(format!("task {id}"), || {
                 let reason = format!("Given up: {}", record.why);
-                // As its holder, a worker perhaps, whom the word overrides.
-                self.bd(rig, &["close", id, "--reason", &reason, "--actor", holder])?;
+                // Past a worker who still holds it, and tasks it waits on.
+                self.bd(rig, &["close", id, "--reason", &reason, "--force"])?;
                 self.say(&format!("closed: task {id}"));
                 Ok(None)
             });

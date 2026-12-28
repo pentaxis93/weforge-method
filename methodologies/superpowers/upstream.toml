@@ -41,7 +41,7 @@ path = "assets/workflows/superpowers-task-review/{target}.md"
 upstream_path = "superpowers/assets/workflows/superpowers-task-review/{target}.md"
 sha256 = "8d23aec5190e2eaab00638efc018a91b3603b5654a8dbd29b4a243203f1d7357"
 upstream_text = "wrote a task\nreview summary path. Record that path on the source implementation task summary\nso"
-copy_text = "wrote a task\nreview summary path: `code_review.verdict=done` and `code_review.report_path` on\nthe loop's bead, the one that `gc bd dep tree \"$CLAIMED_BEAD_ID\" --json` lists\nwhose `gc.step_id` ends in `.superpowers-task-review-loop` and whose `gc.kind`\nis `ralph`. Record that path in the task's implementation summary, the file that\n`gc.implementation.summary_path` names on the workflow root, your claim's\n`root_bead_id`,\nso"
+copy_text = "wrote a task\nreview summary path: `code_review.verdict=done` and `code_review.report_path` on\nthe loop's bead, the one that `gc bd dep tree \"$CLAIMED_BEAD_ID\" --json` lists\nwhose `gc.step_id` ends in `.superpowers-task-review-loop` and whose `gc.kind`\nis `ralph`. Record that path in the task's implementation summary, the file that\n`gc.implementation.summary_path` names on the workflow root, your claim's\n`root_bead_id` (fallbacks `gc.build.implementation_summary_path`, then\n`gc.var.summary_path`),\nso"
 
 [[copies]]
 path = "assets/workflows/superpowers-task-review/{target}.spec-compliance-review.md"

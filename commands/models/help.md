@@ -14,8 +14,9 @@ Where Gas City itself does not load, run `weforge-models` in its place.
 
 ## The accounts
 
-- Each window an account reports is a line. A window of one model, as
-  `week, Fable`, limits that model alone.
+- Each window an account reports is a line; agy's second group, of other
+  makers' models, is not read. A window of one model, as `week, Fable`, limits
+  that model alone.
 - `last 3 h` is what a window gained or lost since the reading nearest to three
   hours ago, within an hour of it. It is blank where there is none.
 - `a run there` is `free`, or, once the account is used up, `stops` where

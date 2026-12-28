@@ -39,7 +39,7 @@ use std::time::Duration;
 
 use crate::benchmark::ledger::Ledger;
 use crate::benchmark::session;
-use crate::close::{Env, call, real, say};
+use crate::calls::{Env, call, real, say};
 use crate::hand::Stop;
 use crate::process;
 

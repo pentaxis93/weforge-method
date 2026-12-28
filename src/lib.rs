@@ -1,9 +1,11 @@
 pub mod benchmark;
 pub mod bridge;
+pub mod calls;
 pub mod capacity;
 pub mod channel;
 pub mod charge;
 pub mod city_check;
+pub mod clear;
 pub mod clock;
 pub mod close;
 pub mod derive;

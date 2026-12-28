@@ -34,7 +34,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-use crate::close::{Gc, argv, call, forge, git, meta, say, short, text};
+use crate::calls::{Gc, argv, call, forge, git, meta, say, short, text};
 use crate::hand::Stop;
 use crate::policy::lead;
 use crate::scratch_city::{
@@ -220,7 +220,7 @@ impl Ctx<'_> {
 }
 
 fn pin(args: &Args, env: &Env) -> Result<i32, Stop> {
-    let city = crate::close::find_city(args.city.clone(), env)?;
+    let city = crate::calls::find_city(args.city.clone(), env)?;
     if !args.check && city_ready(&city, env) == Readiness::NotYet {
         return Ok(skip_for_start("pin", env));
     }
@@ -1049,13 +1049,13 @@ enum Inside {
 /// Fast-forward `repo`, which must be on `branch` with no change to a tracked
 /// file, to `commit`. The reason is given when it cannot.
 fn fast_forward(env: &Env, repo: &Path, branch: &str, commit: &str) -> Result<(), String> {
-    let Some(current) = crate::close::can_fast_forward(env, repo, branch, commit)? else {
+    let Some(current) = crate::calls::can_fast_forward(env, repo, branch, commit)? else {
         return Ok(());
     };
     if crate::merged::holds(env, repo, &current, commit) {
         return Err(format!("it has commits past {}", short(commit)));
     }
-    crate::close::merge_ff_only(env, repo, commit)
+    crate::calls::merge_ff_only(env, repo, commit)
 }
 
 /// `fast_forward` of the running city, a failure of the move. A checkout that

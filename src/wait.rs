@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use crate::close::{Env, argv, call, find_city, say, text};
+use crate::calls::{Env, argv, call, find_city, say, text};
 use crate::hand::Stop;
 use crate::workflow::{self, rig_of};
 

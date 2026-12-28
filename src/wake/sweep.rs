@@ -17,13 +17,13 @@ use super::{
     Beads, Env, LIAISON, MAIL_BOUND, MAYOR, Wake, assigned_to, last_active, load, lost, prompt,
     save, standing_name, text, turns, wheel,
 };
+use crate::calls::{HAND_PREFIX, text_or_number};
 use crate::capacity::pipeline::labels;
 use crate::capacity::queue::{self, Rows};
 use crate::capacity::{burn, readings, table};
 use crate::channel::carrier;
 use crate::charge::{self, Phase, Works, hand_session, is_hand_alias, session_phase};
 use crate::clock::Utc;
-use crate::close::{HAND_PREFIX, text_or_number};
 use crate::outcome::{self, Outcome};
 use crate::policy;
 use crate::standing;

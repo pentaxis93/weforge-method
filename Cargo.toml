@@ -48,6 +48,10 @@ name = "weforge-stop"
 path = "src/bin/stop.rs"
 
 [[bin]]
+name = "weforge-clear"
+path = "src/bin/clear.rs"
+
+[[bin]]
 name = "weforge-close"
 path = "src/bin/close.rs"
 

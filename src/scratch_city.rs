@@ -7,10 +7,10 @@ use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::close::git;
+use crate::calls::git;
 use crate::hand::Stop;
 
-pub type Env = crate::close::Env;
+pub type Env = crate::calls::Env;
 
 /// The variables a call in the scratch copy must not inherit, so that nothing
 /// but `--city` names a city or a store.

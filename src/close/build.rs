@@ -25,7 +25,7 @@ use crate::wait::MERGED_COMMIT;
 use super::{
     Busy, Env, Gc, Guard, Handled, Level, argv, bring_level_mode, call, commit_at, default_branch,
     find_city, forge, forge_branches, git, lasting_path, meta, parent_of, remove_linked_worktree,
-    remove_parked_refs, say, short, text, text_or_number,
+    say, short, text, text_or_number,
 };
 
 /// Run the command; the status is its exit code.
@@ -550,7 +550,7 @@ impl Plan<'_> {
             fail("forge-branch", error);
         }
 
-        // 3. The convoy's members: their worktrees and parked refs. A convoy
+        // 3. The convoy's members: their worktrees. A convoy
         // whose bead is gone or is no convoy (an older shape) is passed over.
         let mut convoy_open = None;
         let mut first_member = None;
@@ -733,8 +733,8 @@ impl Plan<'_> {
         read_members(&self.gc(), convoy).map_err(Stop::Failed)
     }
 
-    /// A member's worktree, from the `work_dir` its record gives, and its
-    /// parked refs.
+    /// A member's worktree, from the `work_dir` its record gives. Its parked
+    /// refs stay: nothing here asks whether what they hold landed.
     fn remove_member(&self, member: &Member) -> Result<(), Stop> {
         let mut result = Ok(());
         match &member.work_dir {
@@ -745,7 +745,6 @@ impl Plan<'_> {
             }
             None => say(&format!("gone: worktree (none recorded for {})", member.id)),
         }
-        remove_parked_refs(self.env, &self.repo, &member.id, self.dry)?;
         result
     }
 

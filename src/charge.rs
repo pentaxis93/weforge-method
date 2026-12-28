@@ -3,8 +3,8 @@
 
 use serde_json::Value;
 
+use crate::calls::HAND_PREFIX;
 use crate::clock::Utc;
-use crate::close::HAND_PREFIX;
 
 /// Who drives a hand's session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

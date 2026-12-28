@@ -154,11 +154,12 @@ these stops it, with every reason named, and the session goes on as it was:
 - the piece may not be cleared yet, by the table above.
 
 One change does not stop it. Gas City writes its hooks into
-`.claude/settings.json`, which some repositories track. Where only the key
-`hooks` of that file differs from its commit, the program copies the difference
-into its log, names it, and goes on. The log stands where the present program
-keeps its own, in the city's directory for this pack's files. It need not judge
-whose the change is, and nothing is lost if it was the hand's.
+`.claude/settings.json`, which some repositories track. Where that file is the
+only change, the program copies its difference from the commit into its log,
+names it, and goes on, whatever the difference is. The log stands where the
+present program keeps its own, in the city's directory for this pack's files.
+The program need not judge whose the change is, and nothing is lost if it was the
+hand's.
 
 ### Then it goes on alone, where its own session is to end
 
@@ -166,8 +167,10 @@ The caller's session cannot see the end of a program that closes it. So the
 command starts the same program in a systemd unit of the account and returns
 when that runs. Until then nothing has changed. The unit is named
 `weforge-clear-<bead or alias>`, outlives the session, runs from the city, and
-is given the city and the scratch directory by path and none of the session's
-names. Anyone else's clear runs in front of them. Tried on 27 December: a unit
+is given the city and the scratch directory by path. It gets none of the
+session's names in its environment, so that it is not taken for the session; the
+alias comes to it as a word, to be written down as whose word this was. Anyone
+else's clear runs in front of them. Tried on 27 December: a unit
 with only `PATH` and the city set reads the forge and the store.
 
 Either way the program takes the lock that also guards a hand's start, and holds

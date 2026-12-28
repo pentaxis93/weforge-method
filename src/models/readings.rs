@@ -3,6 +3,7 @@
 
 use std::fs;
 use std::io;
+use std::os::unix::fs::DirBuilderExt;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -182,7 +183,11 @@ fn keep(path: &Path, record: &[Snapshot], snapshot: &Snapshot) -> io::Result<()>
         .chain([snapshot])
         .map(|line| serde_json::to_string(line).map(|line| line + "\n"))
         .collect::<Result<String, _>>()?;
-    fs::create_dir_all(path.parent().expect("the record lies in a directory"))?;
+    // The record is of the accounts' use: its directory is the owner's alone.
+    fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(path.parent().expect("the record lies in a directory"))?;
     let new = path.with_extension(std::process::id().to_string());
     fs::write(&new, kept)?;
     fs::rename(new, path)

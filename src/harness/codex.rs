@@ -60,6 +60,10 @@ fn account(answer: &Value) -> Result<Account, Failure> {
         });
     }
     let result = &answer["result"];
+    // Null means it cannot say, and the windows' figures do not say for it.
+    let allowed = result["ordinaryUsageAllowed"]
+        .as_bool()
+        .ok_or(Failure::Shape)?;
     let windows = ["primary", "secondary"]
         .into_iter()
         .map(|key| &result["rateLimits"][key])
@@ -74,7 +78,7 @@ fn account(answer: &Value) -> Result<Account, Failure> {
         // It has no switch: once ordinary use has ended, a run draws on the
         // account's credits.
         paid: Some(true),
-        ended: result["ordinaryUsageAllowed"] == false,
+        ended: !allowed,
     })
 }
 

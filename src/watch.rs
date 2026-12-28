@@ -376,13 +376,16 @@ fn judge_all(city: &City<'_>, reads: &Reads, state: &mut State) -> (letters::Lin
             Err(Miss::Why(why)) => blind(state, name, Some(&why)),
         }
     }
-    for (name, Blind { since, why }) in &state.unjudged {
+    for (name, Blind { since, .. }) in &state.unjudged {
         let (to, after) = match name.as_str() {
             "other" => (LIAISON, UNHEARD),
             _ => (MAYOR, UNJUDGED),
         };
         if now.saturating_sub(*since) >= after {
-            let line = format!("The watcher cannot judge its case {name:?}: {why}.");
+            // The reason may hold a store ID, so the letter leaves it to the list.
+            let line = format!(
+                "The watcher cannot judge its case {name:?}; gc weforge-method watch says why."
+            );
             out.tell(format!("unjudged:{name}"), to, line).held();
         }
     }

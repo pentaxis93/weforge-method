@@ -405,7 +405,10 @@ fn a_scope_that_fails_is_not_a_useful_run_and_is_told_after_fifteen_minutes() {
     city.again().quiet();
     city.again().quiet();
     city.after(5)
-        .tells(&["cannot judge its case \"open beads\"", "the store is shut"]);
+        .tells(&["cannot judge its case \"open beads\""]);
+    assert!(!city.written().contains("the store is shut"));
+    let list = city.program(&["list"], &[]);
+    assert!(String::from_utf8_lossy(&list.stdout).contains("the store is shut"));
     // What could not be judged was not forgotten, so it is not told again.
     city.instead.clear();
     city.blind = None;

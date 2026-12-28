@@ -764,6 +764,24 @@ fn a_published_face_with_a_diacritic_starts_no_hand() {
 }
 
 #[test]
+fn a_sealing_is_not_called_unmatched_while_a_record_is_unread() {
+    let mut city = City::new();
+    city.working("5-trial", "face = \"Trial\"\nheld back by these words\n");
+    city.push();
+    fs::write(
+        city.path("in/sealing-20261217T092543Z-9c060f201ab8.tar"),
+        "",
+    )
+    .unwrap();
+
+    let (result, told) = city.run();
+
+    result.unwrap_err();
+    let keys: Vec<&str> = told.iter().map(|(key, _, _)| key.as_str()).collect();
+    assert_eq!(keys, ["wheel:record:trial"]);
+}
+
+#[test]
 fn a_record_that_cannot_be_read_is_told_and_holds_no_other_back() {
     let mut city = City::new();
     city.working(

@@ -98,10 +98,12 @@ impl Ledger {
     }
 
     /// Keep of another state's ledger what it told of `case`, and nothing
-    /// else.
+    /// else. A letter it never sent may have held any of that, so while one
+    /// waits none of it counts as told.
     pub(crate) fn only(mut self, case: &str) -> Self {
         let prefix = format!("{case}:");
-        self.told.retain(|key, _| key.starts_with(&prefix));
+        let sent = self.letters.is_empty();
+        self.told.retain(|key, _| sent && key.starts_with(&prefix));
         self.letters.clear();
         self.activity.clear();
         self

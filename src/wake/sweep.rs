@@ -308,7 +308,7 @@ pub(super) fn quiet_limit(
 fn prompts(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<(), String> {
     let (rigs, sessions, beads) = (reads.rigs()?, reads.sessions()?, &reads.beads()?.all);
     let api = Api::for_city(wake.city, wake.env).map_err(|error| error.to_string())?;
-    let prompt::Pending { waits, .. } = prompt::pending(&api, wake)?;
+    let prompt::Pending { waits, whole } = prompt::pending(&api, wake)?;
     for wait in &waits {
         let Some(session) = sessions
             .iter()
@@ -329,6 +329,10 @@ fn prompts(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<()
                 next: format!("Read gc --city {} weforge-method prompt list.", api.city()),
             },
         );
+    }
+    // A list the supervisor could not fill does not say who waits on none.
+    if !whole {
+        return Err("the supervisor could not ask every session for a prompt".into());
     }
     out.waiting = Some(waits.into_iter().map(|wait| wait.session).collect());
     Ok(())

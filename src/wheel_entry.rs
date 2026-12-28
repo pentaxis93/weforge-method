@@ -202,9 +202,12 @@ fn sealings(
             let (working, face) = match (candidates.next(), candidates.next()) {
                 (Some(candidate), None) => candidate,
                 (None, _) => {
-                    let problem =
-                        "The sealing does not identify a package and matching Wheel working.";
-                    sealing(found, name, problem);
+                    // A record that could not be read may be the match.
+                    if record.unread.is_ok() {
+                        let problem =
+                            "The sealing does not identify a package and matching Wheel working.";
+                        sealing(found, name, problem);
+                    }
                     return Ok(());
                 }
                 (_, Some(_)) => {
@@ -255,7 +258,7 @@ fn sealings(
             sealing(
                 found,
                 name,
-                "The run could not handle this sealing. Read the skipped: wheel line of its run.",
+                "The run could not handle this sealing. Read the wheel line of its run.",
             );
             failed.get_or_insert(reason);
         }
@@ -303,8 +306,7 @@ fn answers(
             Ok::<(), String>(())
         })();
         if let Err(reason) = result {
-            let problem =
-                "The sweep could not handle this working. Read the skipped: wheel line of its run.";
+            let problem = "The run could not handle this working. Read the wheel line of its run.";
             unanswered(found, working, problem);
             failed = failed.and(Err(reason));
         }
@@ -531,10 +533,10 @@ impl<'a, 'env> Record<'a, 'env> {
             else {
                 continue;
             };
-            let metadata = record.git(&["show", file], &[])?;
             // A parse error quotes what it stumbled on, so it is dropped here:
             // nothing of the file leaves it.
-            let metadata = metadata.parse::<toml::Table>().ok();
+            let shown = record.git(&["show", file], &[]).ok();
+            let metadata = shown.and_then(|text| text.parse::<toml::Table>().ok());
             let Some(metadata) =
                 metadata.filter(|held| held.get(key).is_none_or(toml::Value::is_str))
             else {

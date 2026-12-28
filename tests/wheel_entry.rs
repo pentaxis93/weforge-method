@@ -166,15 +166,21 @@ fn live_it_tells_once_what_waits_and_keeps_it() {
     assert!(kept["told"]["wheel:close:trial"].is_object(), "{kept}");
 }
 
-#[test]
-fn its_first_live_run_takes_up_what_the_sweep_told_of_the_wheel() {
+/// A city where the sweep told of the close that is waited on, and left
+/// `letters` unsent.
+fn after_the_sweep(letters: Value) -> City {
     let city = City::new("");
     fs::create_dir_all(city.state("")).unwrap();
     let told = json!({"at": NOW, "to": "liaison", "subject": "s", "line": "l", "next": ""});
     let sweep = json!({"told": {"wheel:close:trial": told, "session:x:held": told},
-        "letters": [{"to": "mayor", "key": "k", "subject": "s", "body": "b"}],
-        "last_complete": NOW});
+        "letters": letters, "last_complete": NOW});
     fs::write(city.state("wake-sweep.json"), sweep.to_string()).unwrap();
+    city
+}
+
+#[test]
+fn its_first_live_run_takes_up_what_the_sweep_told_of_the_wheel() {
+    let city = after_the_sweep(json!([]));
 
     success(&city.run(Some("true")));
 
@@ -183,6 +189,17 @@ fn its_first_live_run_takes_up_what_the_sweep_told_of_the_wheel() {
         serde_json::from_slice(&fs::read(city.state("wheel-entry.json")).unwrap()).unwrap();
     let keys: Vec<&String> = kept["told"].as_object().unwrap().keys().collect();
     assert_eq!(keys, ["wheel:close:trial"]);
+}
+
+#[test]
+fn what_the_sweep_never_sent_is_told_again() {
+    let city = after_the_sweep(json!([
+        {"to": "liaison", "key": "k", "subject": "s", "body": "b"}
+    ]));
+
+    success(&city.run(Some("true")));
+
+    assert_eq!(city.calls("mail send liaison"), 1);
 }
 
 #[test]

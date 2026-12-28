@@ -809,8 +809,8 @@ the repositories is [unverified]).
     `Charge: below`, keeping `Works: with a person` for an interactive shaping
     hand whose principles are not yet settled.
   - `skills/packet/SKILL.md`: the caller widens from the liaison alone to
-    brainstorm hands cutting change-design packets and auditing and logging
-    their misses; the daily circle's formulations stay the liaison's.
+    brainstorm hands cutting change-design packets; the daily circle's
+    formulations stay the liaison's.
   - `src/wait.rs`, `commands/wait/help.md`, `src/wake.rs` (the hands case,
     the boot report and `room_design`), their tests, and
     `docs/upstream/departures.md`.

@@ -20,7 +20,12 @@ const MESSAGES_BOUND: Duration = Duration::from_secs(20);
 /// Each dated bead of any scope whose date has come: open or blocked, and a
 /// proposal in progress too, whose date is when it lapses. A check in progress
 /// is in someone's hands, and stays told as it was.
-pub(super) fn dates(_: &City<'_>, reads: &Reads, _: &mut State, out: &mut Out) -> Result<(), Miss> {
+pub(super) fn a_date_came(
+    _: &City<'_>,
+    reads: &Reads,
+    _: &mut State,
+    out: &mut Out,
+) -> Result<(), Miss> {
     let (rigs, beads) = (need(&reads.rigs)?, need(&reads.beads)?);
     let mut unreadable = 0;
     for bead in &beads.all {
@@ -59,7 +64,7 @@ pub(super) fn dates(_: &City<'_>, reads: &Reads, _: &mut State, out: &mut Out) -
 
 /// Each item of the liaison's whose own date has come, told to the liaison, or
 /// to the Mayor where none runs.
-pub(super) fn items(
+pub(super) fn an_items_date_came(
     city: &City<'_>,
     reads: &Reads,
     _: &mut State,
@@ -93,7 +98,7 @@ struct Message {
 
 /// Another project wrote: told to the liaison, in words that hold no name,
 /// place or word of a message, and no more do the keys or the program's errors.
-pub(super) fn messages(
+pub(super) fn another_project_wrote(
     city: &City<'_>,
     reads: &Reads,
     _: &mut State,

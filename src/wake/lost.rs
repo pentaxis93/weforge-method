@@ -173,7 +173,7 @@ pub(super) struct Holder<'a> {
     pub(super) bead: Option<&'a Value>,
     /// Its oldest unread mail, and that mail's age in seconds.
     pub(super) oldest: &'a str,
-    pub(crate) age: u64,
+    pub(super) age: u64,
 }
 
 /// Each open session that is a hand, or is assigned one of `beads`, is not in
@@ -254,7 +254,7 @@ fn between_turns(session: &Value, now: Utc) -> Option<bool> {
 
 /// Why a wait names nothing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Class {
+pub(super) enum Class {
     /// `blocked`, with nothing named that blocks it.
     Blocked,
     /// `deferred`, with no date that returns it.
@@ -264,7 +264,7 @@ pub(crate) enum Class {
 }
 
 impl Class {
-    pub(crate) fn name(self) -> &'static str {
+    fn name(self) -> &'static str {
         match self {
             Self::Blocked => "blocked",
             Self::Deferred => "deferred",
@@ -275,23 +275,23 @@ impl Class {
 
 /// A bead whose wait names nothing that can be checked.
 #[derive(Debug, PartialEq)]
-pub(crate) struct Wait<'a> {
+pub(super) struct Wait<'a> {
     /// The rig that holds it; none for the city.
-    pub(crate) rig: Option<&'a str>,
-    pub(crate) id: &'a str,
-    pub(crate) status: &'a str,
+    pub(super) rig: Option<&'a str>,
+    pub(super) id: &'a str,
+    pub(super) status: &'a str,
     /// The change it belongs to, where its one label with no colon says so.
-    pub(crate) slug: Option<&'a str>,
+    pub(super) slug: Option<&'a str>,
     /// The seconds since its last update.
-    pub(crate) age: u64,
-    pub(crate) class: Class,
+    pub(super) age: u64,
+    pub(super) class: Class,
 }
 
 /// The beads of every scope that wait on nothing a reader watches, last
 /// updated more than `limit` seconds ago, oldest first. A bead that is open
 /// waits to be taken up, which is the queue's, whose `rows` tell whether what a
 /// bead names in `weforge.wait.for` is still to come.
-pub(crate) fn waits<'a>(beads: &'a Beads, now: Utc, limit: u64, rows: &Rows) -> Found<Wait<'a>> {
+pub(super) fn waits<'a>(beads: &'a Beads, now: Utc, limit: u64, rows: &Rows) -> Found<Wait<'a>> {
     let live: HashSet<&str> = beads
         .all
         .iter()
@@ -433,7 +433,22 @@ fn list(wake: &Wake<'_>, as_json: bool) -> Result<(), Fault> {
     let (letters, waits) = (found.items, waiting.items);
     let successors = successors(wake, &letters, &records, &rigs);
     if as_json {
-        println!("{}", as_listed(&letters, &successors, &waits));
+        let letters: Vec<Value> = letters
+            .iter()
+            .map(|letter| {
+                json!({"id": letter.id, "to": letter.to, "from": letter.from,
+                    "age_seconds": letter.age, "now": successors.get(letter.to)})
+            })
+            .collect();
+        let waits: Vec<Value> = waits
+            .iter()
+            .map(|wait| {
+                json!({"scope": wait.rig.unwrap_or("city"), "id": wait.id,
+                    "status": wait.status, "age_seconds": wait.age, "slug": wait.slug,
+                    "class": wait.class.name()})
+            })
+            .collect();
+        println!("{}", json!({"letters": letters, "waits": waits}));
         return Ok(whole?);
     }
     if letters.is_empty() && waits.is_empty() && whole.is_ok() {
@@ -464,30 +479,6 @@ fn list(wake: &Wake<'_>, as_json: bool) -> Result<(), Fault> {
         );
     }
     Ok(whole?)
-}
-
-/// The letters and waits as `--json` gives them.
-pub(crate) fn as_listed(
-    letters: &[Letter<'_>],
-    successors: &HashMap<String, String>,
-    waits: &[Wait<'_>],
-) -> Value {
-    let letters: Vec<Value> = letters
-        .iter()
-        .map(|letter| {
-            json!({"id": letter.id, "to": letter.to, "from": letter.from,
-                "age_seconds": letter.age, "now": successors.get(letter.to)})
-        })
-        .collect();
-    let waits: Vec<Value> = waits
-        .iter()
-        .map(|wait| {
-            json!({"scope": wait.rig.unwrap_or("city"), "id": wait.id,
-                "status": wait.status, "age_seconds": wait.age, "slug": wait.slug,
-                "class": wait.class.name()})
-        })
-        .collect();
-    json!({"letters": letters, "waits": waits})
 }
 
 /// The sweep's own quiet limit: what `city.toml` gives the sweep's order, which
@@ -525,7 +516,7 @@ fn limit_of(wake: &Wake<'_>) -> Result<u64, String> {
 /// had, where one of `records`, the open sessions, holds the alias now. The closed sessions are
 /// read in one call, and one whose record is gone, or a read that fails,
 /// leaves its letters without it.
-pub(crate) fn successors(
+fn successors(
     wake: &Wake<'_>,
     letters: &[Letter<'_>],
     records: &[Value],

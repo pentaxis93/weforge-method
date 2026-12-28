@@ -76,7 +76,7 @@ impl Closed {
 
 /// Each build that ended: by the closes the log gave, and after a gap in it by
 /// those the stores give.
-pub(super) fn ended(
+pub(super) fn a_build_ended(
     city: &City<'_>,
     reads: &Reads,
     state: &mut State,
@@ -194,7 +194,7 @@ impl<'a> Park<'a> {
 }
 
 /// Each blocked step that no open mail of its own lane tells of.
-pub(super) fn blocked(
+pub(super) fn a_step_is_blocked(
     city: &City<'_>,
     reads: &Reads,
     state: &mut State,
@@ -231,7 +231,7 @@ pub(super) fn place(rig: Option<&str>) -> &str {
 }
 
 /// Work that two runs in a row find startable with nobody on it.
-pub(super) fn startable(
+pub(super) fn work_can_start(
     _: &City<'_>,
     reads: &Reads,
     state: &mut State,
@@ -287,12 +287,11 @@ pub(super) fn nothing_starts(
 }
 
 /// Parts the queue ties to no open feature, features and parts set aside with
-/// no wait that can end, and parts with no recorded order. The findings and
-/// tasks that lie free are only counted, for the standing list.
-pub(super) fn unlisted(
+/// no wait that can end, and parts with no recorded order.
+pub(super) fn work_no_list_shows(
     _: &City<'_>,
     reads: &Reads,
-    state: &mut State,
+    _: &mut State,
     out: &mut Out,
 ) -> Result<(), Miss> {
     let beads = need(&reads.beads)?;
@@ -303,20 +302,12 @@ pub(super) fn unlisted(
         .filter(|(rig, bead)| rig.is_none() && top(bead))
         .filter_map(|(_, bead)| change_slug(bead))
         .collect();
-    let mut free = 0;
     for (rig, bead) in beads.rows() {
         let Some(id) = text(bead, "id") else {
             continue;
         };
         let waits = rows.waits(bead);
         if !top(bead) {
-            free += usize::from(
-                parent(bead).is_none()
-                    && bead["status"] == "open"
-                    && bead["issue_type"] != "epic"
-                    && text(bead, "assignee").is_none()
-                    && waits.is_empty(),
-            );
             continue;
         }
         let named = change_slug(bead)
@@ -346,6 +337,5 @@ pub(super) fn unlisted(
                 .bead(part);
         }
     }
-    state.free = free;
     Ok(())
 }

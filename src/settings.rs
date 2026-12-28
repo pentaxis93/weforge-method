@@ -9,7 +9,7 @@
 //! An integration has an environment variable that wins over the file
 //! ([`integration`]). An autonomy setting is read from the file alone.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::fs;
@@ -63,11 +63,11 @@ pub struct Watch {
     pub public_checks: Vec<String>,
     /// The liaison's program that gives the other projects' messages.
     pub messages: Option<PathBuf>,
-    /// What each order publishes, by the order's name.
-    pub published: BTreeMap<String, Published>,
+    /// What the bridge publishes.
+    pub published: Option<Published>,
 }
 
-/// A file an order touches when its output has gone out, and how old it may
+/// A file the bridge touches when its output has gone out, and how old it may
 /// grow.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Published {
@@ -283,23 +283,19 @@ fn set(settings: &mut Settings, table: &str, key: &str, value: &Value) -> Result
         }
         ("watch", "messages") => settings.watch.messages = path()?,
         ("watch", "published") => {
-            let wrong = || "must be a table of an order's mark and within".to_string();
-            for (order, entry) in value.as_table().ok_or_else(wrong)? {
-                let mark = entry.get("mark").and_then(Value::as_str);
-                let within = entry.get("within").and_then(Value::as_str);
-                let (Some(mark), Some(within), 2) = (
-                    mark.filter(|mark| !mark.is_empty()),
-                    within.and_then(Span::parse),
-                    entry.as_table().map_or(0, Table::len),
-                ) else {
-                    return Err(wrong());
-                };
-                let published = Published {
-                    mark: PathBuf::from(mark),
-                    within,
-                };
-                settings.watch.published.insert(order.clone(), published);
-            }
+            let mark = value.get("mark").and_then(Value::as_str);
+            let within = value.get("within").and_then(Value::as_str);
+            let (Some(mark), Some(within), 2) = (
+                mark.filter(|mark| !mark.is_empty()),
+                within.and_then(Span::parse),
+                value.as_table().map_or(0, Table::len),
+            ) else {
+                return Err("must be a table of a mark and a within".into());
+            };
+            settings.watch.published = Some(Published {
+                mark: PathBuf::from(mark),
+                within,
+            });
         }
         _ => return Err("unknown key".to_string()),
     }

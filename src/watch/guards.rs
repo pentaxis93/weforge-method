@@ -1,22 +1,20 @@
 //! What guards the city and no bead shows: a check that is down, a disk that
-//! fills, an order that keeps failing, a public output that is overdue, a
-//! supervisor that died, a slow controller and mail no session will take.
+//! fills, an order that keeps failing, a public output that is overdue, a slow
+//! controller and mail no session will take.
 
-use std::ffi::OsStr;
 use std::fs;
 use std::io::ErrorKind;
-use std::time::{Duration, UNIX_EPOCH};
+use std::time::UNIX_EPOCH;
 
 use serde::{Deserialize, Serialize};
 
 use super::{LIAISON, MAYOR, Miss, Out, Reads, State, need};
 use crate::benchmark::trace;
-use crate::capacity::queue::Rows;
 use crate::channel::carrier;
 use crate::city::City;
 use crate::clock::Utc;
 use crate::events::Event;
-use crate::wake::{as_listed, letters, mailboxes, successors, waits};
+use crate::wake::{letters, mailboxes};
 use crate::workspace;
 
 /// The checks the alarm and the proposals' clock look after themselves.
@@ -30,13 +28,12 @@ const KEEPS_FAILING: u32 = 3;
 const SETTLING: u64 = 10 * 60;
 /// The watchdog's guard on the tick's p95, in seconds, which stays as it was.
 const SLOW_TICK: f64 = 90.0;
-/// Mail and waits are lost once they have stood this long, as for `lost`.
+/// Mail is lost once it has stood this long, as for `lost`.
 const LOST: u64 = 15 * 60;
-const SYSTEMD_BOUND: Duration = Duration::from_secs(10);
 
 /// Each check that is down but the alarm's own and the proposals', to the
 /// liaison where the settings say it guards something public.
-pub(super) fn checks(
+pub(super) fn a_check_is_down(
     city: &City<'_>,
     reads: &Reads,
     _: &mut State,
@@ -63,7 +60,12 @@ pub(super) fn checks(
     Ok(())
 }
 
-pub(super) fn disks(_: &City<'_>, reads: &Reads, _: &mut State, out: &mut Out) -> Result<(), Miss> {
+pub(super) fn a_disk_fills(
+    _: &City<'_>,
+    reads: &Reads,
+    _: &mut State,
+    out: &mut Out,
+) -> Result<(), Miss> {
     let mut fault = None;
     for disk in &need(&reads.settings)?.watch.disks {
         match workspace::fill(disk) {
@@ -111,7 +113,7 @@ pub(super) fn order_ran(state: &mut State, event: &Event) {
     }
 }
 
-pub(super) fn orders(
+pub(super) fn an_order_keeps_failing(
     _: &City<'_>,
     reads: &Reads,
     state: &mut State,
@@ -127,60 +129,33 @@ pub(super) fn orders(
     Ok(())
 }
 
-/// Each public output whose mark is older than the settings allow, or was never
-/// made in that time since the setting was first read.
-pub(super) fn outputs(
+/// What the bridge publishes is overdue where its mark is older than the
+/// settings allow, or was never made in that time since the setting was first
+/// read.
+pub(super) fn a_public_output_is_overdue(
     _: &City<'_>,
     reads: &Reads,
     _: &mut State,
     out: &mut Out,
 ) -> Result<(), Miss> {
-    let now = reads.now.0;
-    for (order, public) in &need(&reads.settings)?.watch.published {
-        let made = match fs::metadata(&public.mark).and_then(|mark| mark.modified()) {
-            Ok(at) => at
-                .duration_since(UNIX_EPOCH)
-                .map_or(0, |since| since.as_secs()),
-            Err(error) if error.kind() == ErrorKind::NotFound => {
-                out.since(&format!("public:unmade:{order}"))
-            }
-            Err(error) => return Err(format!("{}: {error}", public.mark.display()).into()),
-        };
-        if now.saturating_sub(made) > public.within.secs {
-            let line = format!("The public output of the order {order} is overdue.");
-            out.tell(format!("public:{order}"), LIAISON, line);
-        }
-    }
-    Ok(())
-}
-
-/// A supervisor that systemd restarted by itself, which a planned restart does
-/// not count as.
-pub(super) fn supervisor(
-    city: &City<'_>,
-    _: &Reads,
-    state: &mut State,
-    out: &mut Out,
-) -> Result<(), Miss> {
-    let Some(unit) = city.env.get(OsStr::new("GC_SUPERVISOR_SYSTEMD_UNIT")) else {
+    let Some(public) = &need(&reads.settings)?.watch.published else {
         return Ok(());
     };
-    let unit = unit.to_string_lossy();
-    let args = ["--user", "show", &unit, "-p", "NRestarts", "--value"].map(Into::into);
-    let count: u64 = city
-        .call("systemctl", &args, None, SYSTEMD_BOUND)?
-        .trim()
-        .parse()
-        .map_err(|_| "systemctl did not give the supervisor's restarts".to_owned())?;
-    if state.restarts.is_some_and(|before| count > before) {
-        let line = "The supervisor died, and systemd restarted it.";
-        out.tell(format!("supervisor:{count}"), MAYOR, line.into());
+    let made = match fs::metadata(&public.mark).and_then(|mark| mark.modified()) {
+        Ok(at) => at
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |since| since.as_secs()),
+        Err(error) if error.kind() == ErrorKind::NotFound => out.since("public:unmade"),
+        Err(error) => return Err(format!("{}: {error}", public.mark.display()).into()),
+    };
+    if reads.now.0.saturating_sub(made) > public.within.secs {
+        let line = "What the bridge publishes is overdue.";
+        out.tell("public:bridge".into(), LIAISON, line.into());
     }
-    state.restarts = Some(count);
     Ok(())
 }
 
-pub(super) fn controller(
+pub(super) fn the_controller_is_slow(
     city: &City<'_>,
     reads: &Reads,
     _: &mut State,
@@ -195,26 +170,35 @@ pub(super) fn controller(
     Ok(())
 }
 
-/// Mail at an address no open session answers, each letter told once. The
-/// standing list gets it here, with the waits that name nothing.
-pub(super) fn mail(
-    city: &City<'_>,
+/// A letter no session will take, as the standing list gives it.
+#[derive(Serialize, Deserialize)]
+pub(super) struct Unanswered {
+    pub(super) id: String,
+    pub(super) to: String,
+    pub(super) from: Option<String>,
+    pub(super) age_seconds: u64,
+}
+
+/// Mail at an address no open session answers, each letter told once.
+pub(super) fn mail_no_session_will_take(
+    _: &City<'_>,
     reads: &Reads,
     state: &mut State,
     out: &mut Out,
 ) -> Result<(), Miss> {
     let (mail, records) = (need(&reads.mail)?, need(&reads.records)?);
-    let (beads, rigs) = (need(&reads.beads)?, need(&reads.rigs)?);
     let found = letters(mail, &mailboxes(records), reads.now, LOST);
-    let rows = Rows::new(beads.rows(), false, reads.now);
-    let waiting = waits(beads, reads.now, LOST, &rows);
-    let successors = successors(city, &found.items, records, rigs);
-    state.lost = as_listed(&found.items, &successors, &waiting.items);
+    state.lost.clear();
     for letter in &found.items {
+        state.lost.push(Unanswered {
+            id: letter.id.to_owned(),
+            to: letter.to.to_owned(),
+            from: letter.from.map(str::to_owned),
+            age_seconds: letter.age,
+        });
         let line = "Mail stands at an address no open session answers.";
         out.tell(format!("mail:{}", letter.id), MAYOR, line.into())
             .bead(letter.id);
     }
-    found.whole().and(waiting.whole())?;
-    Ok(())
+    Ok(found.whole()?)
 }

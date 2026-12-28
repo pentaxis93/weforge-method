@@ -44,6 +44,6 @@
 # The liaison's program that prints the messages of your other projects, one
 # JSON object a line: {"id": "...", "mine": false, "read": false}.
 # messages = "/path/to/a/program"
-# What each order publishes: the file it touches when its output has gone out,
-# and how old that file may grow. The bridge touches its own.
-# published = { bridge = { mark = "/path/to/a/mark", within = "3h" } }
+# What the bridge publishes: the file it touches when its output has gone out,
+# and how old that file may grow.
+# published = { mark = "/path/to/a/mark", within = "3h" }

@@ -674,7 +674,7 @@ pub fn run(city: Option<PathBuf>, hubs: &Path, env: &Env) -> i32 {
     let confirmed = !publish.is_empty()
         && publish.is_subset(&named)
         && failed.iter().all(|(name, _)| !publish.contains(name));
-    if let Some(mark) = set.watch.published.get("bridge").filter(|_| confirmed)
+    if let Some(mark) = set.watch.published.as_ref().filter(|_| confirmed)
         && let Err(error) = fs::write(&mark.mark, "published\n")
     {
         eprintln!("bridge: cannot touch {}: {error}", mark.mark.display());

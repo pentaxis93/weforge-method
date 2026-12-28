@@ -122,15 +122,13 @@ fn write(city: &City<'_>, reader: &str, subject: &str, body: &str) -> Result<(),
 pub(super) fn list(city: &Path, env: &Env, as_json: bool) -> Result<(), String> {
     let state = kept(&state::city_dir(city).join(STATE))?;
     let now = Utc::now(env).map_err(|_| "cannot read the current UTC time")?;
-    let list = |key: &str| state.lost[key].as_array().cloned().unwrap_or_default();
     if as_json {
         let told: Vec<Value> = state
             .told
             .values()
             .map(|told| json!({"to": told.to, "line": told.line, "ids": told.ids}))
             .collect();
-        let listed = json!({"letters": list("letters"), "waits": list("waits"),
-            "told": told, "sessions": state.sessions, "free": state.free});
+        let listed = json!({"letters": state.lost, "told": told, "sessions": state.sessions});
         println!("{listed}");
         return Ok(());
     }
@@ -151,27 +149,13 @@ pub(super) fn list(city: &Path, env: &Env, as_json: bool) -> Result<(), String> 
             println!("  {}{ids}", told.line);
         }
     }
-    for letter in list("letters") {
-        let now = letter["now"].as_str().map(|alias| format!("  now {alias}"));
+    for letter in &state.lost {
         println!(
-            "letter  {}  to {}  from {}  {}{}",
-            letter["id"].as_str().unwrap_or("-"),
-            letter["to"].as_str().unwrap_or("-"),
-            letter["from"].as_str().unwrap_or("-"),
-            age_words(letter["age_seconds"].as_u64().unwrap_or(0)),
-            now.unwrap_or_default()
-        );
-    }
-    for wait in list("waits") {
-        let field = |name: &str| wait[name].as_str().unwrap_or("-").to_owned();
-        println!(
-            "wait    {}  {}  {}  {}  {}  {}",
-            field("scope"),
-            field("id"),
-            field("status"),
-            age_words(wait["age_seconds"].as_u64().unwrap_or(0)),
-            field("slug"),
-            field("class")
+            "letter  {}  to {}  from {}  {}",
+            letter.id,
+            letter.to,
+            letter.from.as_deref().unwrap_or("-"),
+            age_words(letter.age_seconds)
         );
     }
     for session in &state.sessions {
@@ -185,7 +169,6 @@ pub(super) fn list(city: &Path, env: &Env, as_json: bool) -> Result<(), String> 
             age.unwrap_or_default()
         );
     }
-    println!("free findings and tasks with no wait: {}", state.free);
     for (case, blind) in &state.unjudged {
         println!(
             "not judged since {}: {case}: {}",

@@ -201,7 +201,7 @@ fn names(session: &Value) -> impl Iterator<Item = String> {
 }
 
 /// Each session that does not come back by itself.
-pub(super) fn cannot_start(
+pub(super) fn a_session_cannot_start(
     city: &City<'_>,
     reads: &Reads,
     _: &mut State,
@@ -246,7 +246,7 @@ pub(super) fn cannot_start(
 /// once with what it waits for; and one whose session was suspended, when
 /// nothing is left to wait for. Gas City brings a pool worker back by itself,
 /// so its piece is told of only once its claim's lease has run out too.
-pub(super) fn lost_piece(
+pub(super) fn a_piece_lost_its_session(
     city: &City<'_>,
     reads: &Reads,
     state: &mut State,
@@ -338,7 +338,7 @@ pub(super) fn lost_piece(
 /// Each session that waits on a prompt, told to whoever owns a prompt there
 /// ([`Kind::owner`]). The line names the session and holds none of the
 /// prompt's text.
-pub(super) fn prompts(
+pub(super) fn a_prompt_waits(
     city: &City<'_>,
     reads: &Reads,
     state: &mut State,
@@ -383,7 +383,7 @@ pub(super) fn prompts(
 
 /// Each session that holds work, waits for nothing the store records and has
 /// been idle for fifteen minutes, or in one turn or command for twelve hours.
-pub(super) fn stopped(
+pub(super) fn a_session_stopped(
     city: &City<'_>,
     reads: &Reads,
     state: &mut State,
@@ -484,9 +484,8 @@ pub(super) fn stopped(
     Ok(())
 }
 
-/// Each hand with no charge's record, and each that has waited on the liaison
-/// for two hours, with or without a session.
-pub(super) fn hands(
+/// Each hand with no charge's record.
+pub(super) fn a_hand_cannot_be_read(
     city: &City<'_>,
     reads: &Reads,
     state: &mut State,
@@ -504,23 +503,12 @@ pub(super) fn hands(
     state.charges.retain(|id, _| open.contains(id.as_str()));
     let uncharged = |out: &mut Out, alias: &str| {
         let line = format!("Hand {alias} has no charge's record that can be read.");
-        out.tell(format!("hand:uncharged:{alias}"), MAYOR, line);
+        out.tell(format!("uncharged:{alias}"), MAYOR, line);
     };
     let mut holding = HashSet::new();
-    for (_, bead) in beads.rows() {
-        let Some(alias) = text(bead, "assignee").filter(|alias| is_hand_alias(alias)) else {
-            continue;
-        };
+    for (alias, bead) in hands_work(beads) {
         let listed = hand_session(sessions, alias).and_then(|session| text(session, "alias"));
         holding.extend(listed);
-        if wait::waits_on(bead) == Some(wait::On::Liaison) {
-            let key = format!("hand:liaison:{alias}");
-            if reads.now.0.saturating_sub(out.since(&key)) >= ON_LIAISON {
-                let line = format!("Hand {alias} has waited on the liaison for 2 hours.");
-                let id = text(bead, "id").unwrap_or_default();
-                out.tell(key, MAYOR, line).bead(id);
-            }
-        }
         if recorded(city, bead, alias, rigs, &mut state.charges)?.is_none() {
             uncharged(out, alias);
         }
@@ -544,4 +532,34 @@ pub(super) fn hands(
         }
     }
     Ok(())
+}
+
+/// Each hand that has waited on the liaison for two hours, with or without a
+/// session.
+pub(super) fn a_hand_waits_on_the_liaison(
+    _: &City<'_>,
+    reads: &Reads,
+    _: &mut State,
+    out: &mut Out,
+) -> Result<(), Miss> {
+    for (alias, bead) in hands_work(need(&reads.beads)?) {
+        if wait::waits_on(bead) != Some(wait::On::Liaison) {
+            continue;
+        }
+        let key = format!("on-liaison:{alias}");
+        if reads.now.0.saturating_sub(out.since(&key)) >= ON_LIAISON {
+            let line = format!("Hand {alias} has waited on the liaison for 2 hours.");
+            let id = text(bead, "id").unwrap_or_default();
+            out.tell(key, MAYOR, line).bead(id);
+        }
+    }
+    Ok(())
+}
+
+/// Each bead a hand holds, with the hand's alias.
+fn hands_work(beads: &Beads) -> impl Iterator<Item = (&str, &Value)> {
+    beads.rows().filter_map(|(_, bead)| {
+        let alias = text(bead, "assignee").filter(|alias| is_hand_alias(alias))?;
+        Some((alias, bead))
+    })
 }

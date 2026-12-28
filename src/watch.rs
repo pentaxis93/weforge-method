@@ -125,12 +125,9 @@ struct State {
     /// When the controller last started.
     started: u64,
     charges: HashMap<String, Recorded>,
-    /// The supervisor's count of its restarts.
-    restarts: Option<u64>,
     // What the standing list shows beside what was told.
     sessions: Vec<sessions::Seen>,
-    free: usize,
-    lost: Value,
+    lost: Vec<guards::Unanswered>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -274,31 +271,33 @@ impl Told {
 
 type Case = fn(&City<'_>, &Reads, &mut State, &mut Out) -> Result<(), Miss>;
 
-/// The cases, whose names open the keys of what they find. Their order is the
-/// order of a letter's lines, and for a stop, which of them tells it.
+/// The cases, each a row of the design's table and named as it is there, with
+/// the word that opens the keys of what it finds. Their order is the order of a
+/// letter's lines, and for a stop, which of them tells it.
 const CASES: [(&str, Case); 20] = [
-    ("cannot", sessions::cannot_start),
-    ("lost", sessions::lost_piece),
-    ("prompt", sessions::prompts),
-    ("stopped", sessions::stopped),
-    ("hand", sessions::hands),
-    ("build", work::ended),
-    ("blocked", work::blocked),
-    ("start", work::startable),
+    ("cannot", sessions::a_session_cannot_start),
+    ("lost", sessions::a_piece_lost_its_session),
+    ("prompt", sessions::a_prompt_waits),
+    ("stopped", sessions::a_session_stopped),
+    ("uncharged", sessions::a_hand_cannot_be_read),
+    ("on-liaison", sessions::a_hand_waits_on_the_liaison),
+    ("build", work::a_build_ended),
+    ("blocked", work::a_step_is_blocked),
+    ("start", work::work_can_start),
     ("idle", work::nothing_starts),
-    ("unlisted", work::unlisted),
-    ("date", due::dates),
-    ("item", due::items),
-    ("other", due::messages),
-    ("check", guards::checks),
-    ("disk", guards::disks),
-    ("order", guards::orders),
-    ("public", guards::outputs),
-    ("supervisor", guards::supervisor),
-    ("controller", guards::controller),
-    ("mail", guards::mail),
+    ("unlisted", work::work_no_list_shows),
+    ("date", due::a_date_came),
+    ("item", due::an_items_date_came),
+    ("other", due::another_project_wrote),
+    ("check", guards::a_check_is_down),
+    ("disk", guards::a_disk_fills),
+    ("order", guards::an_order_keeps_failing),
+    ("public", guards::a_public_output_is_overdue),
+    ("controller", guards::the_controller_is_slow),
+    ("mail", guards::mail_no_session_will_take),
 ];
 
+/// The order's whole run: read, judge, tell and keep.
 fn order(city: &Path, env: &Env) -> Result<(), String> {
     if city_ready(city, env) == Readiness::NotYet {
         return match skip_for_start("watch", env) {
@@ -540,13 +539,15 @@ fn take_events(city: &City<'_>, state: &mut State) -> Result<(), String> {
     Ok(())
 }
 
-/// Write the record the alarm reads, by a rename.
+/// Write the record the alarm reads, by a rename. The alarm sends its `why` off
+/// the host, so no path, ID or output of a command stands there.
 fn record(path: &Path, state: &State) -> Result<(), String> {
     let unjudged: Vec<Value> = state
         .unjudged
         .iter()
         .map(|(case, blind)| {
-            json!({"case": case, "since": Utc(blind.since).to_string(), "why": blind.why})
+            let why = format!("the case {case:?} cannot be judged");
+            json!({"case": case, "since": Utc(blind.since).to_string(), "why": why})
         })
         .collect();
     let mut record = json!({ "unjudged": unjudged });

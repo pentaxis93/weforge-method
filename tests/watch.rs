@@ -394,9 +394,16 @@ fn a_list_that_is_empty_once_is_taken_as_unread() {
     let beads = std::mem::take(&mut city.beads);
     city.blind = Some("open beads");
     city.again().quiet();
+    // The record leaves the host, so it names the case and the list says why.
     assert_eq!(
         city.record()["unjudged"][0]["why"],
-        "the beads of weforge-method came back empty"
+        "the case \"open beads\" cannot be judged"
+    );
+    let list = city.program(&["list"], &[]);
+    let list = String::from_utf8_lossy(&list.stdout).into_owned();
+    assert!(
+        list.contains("the beads of weforge-method came back empty"),
+        "{list}"
     );
     // Empty twice, it is believed.
     city.blind = None;
@@ -499,7 +506,6 @@ fn a_silent_watcher_s_start_hook_says_nothing() {
     let listed: Value = serde_json::from_slice(&listed.stdout).unwrap();
     assert_eq!(listed["told"][0]["ids"], json!(["wm-demo.p"]));
     assert_eq!(listed["letters"], json!([]));
-    assert_eq!(listed["waits"], json!([]));
 }
 
 // A build ended.
@@ -1035,32 +1041,13 @@ fn a_public_output_overdue_is_told_to_the_liaison() {
     let mut city = City::new();
     let mark = city.t.h.root.path().join("mark");
     city.settings(&format!(
-        "[watch]\npublished = {{ bridge = {{ mark = \"{}\", within = \"1h\" }} }}\n",
+        "[watch]\npublished = {{ mark = \"{}\", within = \"1h\" }}\n",
         mark.display()
     ));
     city.run().quiet();
     city.after(55).quiet();
     let run = city.after(10);
-    assert_eq!(
-        run.to("liaison"),
-        ["The public output of the order bridge is overdue."]
-    );
-}
-
-#[test]
-fn a_supervisor_that_systemd_restarted_is_told() {
-    let mut city = City::new();
-    city.t.h.link("systemctl");
-    city.env
-        .push(("GC_SUPERVISOR_SYSTEMD_UNIT", "gc.service".into()));
-    let args = ["--user", "show", "gc.service", "-p", "NRestarts", "--value"];
-    let key = json!(["systemctl", args]).to_string();
-    city.t
-        .answers
-        .insert(key.clone(), json!([{"stdout":"1\n"}]));
-    city.run().quiet();
-    city.t.answers.insert(key, json!([{"stdout":"2\n"}]));
-    city.again().tells(&["The supervisor died"]);
+    assert_eq!(run.to("liaison"), ["What the bridge publishes is overdue."]);
 }
 
 #[test]
@@ -1093,6 +1080,10 @@ fn mail_no_session_will_take_is_told_once() {
     city.run()
         .tells(&["Mail stands at an address no open session answers."]);
     city.again().quiet();
+    let listed = city.program(&["list", "--json"], &[]);
+    let listed: Value = serde_json::from_slice(&listed.stdout).unwrap();
+    let row = json!({"id":"wm-mail", "to":"gone", "from":"mayor", "age_seconds":3900});
+    assert_eq!(listed["letters"], json!([row]));
     // A new one behind it is news of its own.
     city.mail.push(
         json!({"id":"wm-next", "assignee":"gone", "created_at":at(300),

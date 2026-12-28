@@ -23,7 +23,7 @@ mod turns;
 mod wheel;
 
 pub use lost::run as run_lost;
-pub(crate) use lost::{age_words, as_listed, letters, mailboxes, successors, waits};
+pub(crate) use lost::{age_words, letters, mailboxes};
 pub(crate) use prompt::{Kind, kind_of, pending};
 pub use prompt::{Prompt, run as run_prompt};
 

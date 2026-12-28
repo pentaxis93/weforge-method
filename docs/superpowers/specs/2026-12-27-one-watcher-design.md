@@ -246,11 +246,11 @@ characters. Then it sends, with that ID in the subject, as in `watch 7k2m9qpx: 3
 things need you`. A counter would begin again when the state is lost, and a
 clock can be set back. Then it marks each as sent. If it dies before the first
 save, the next run reads the same events again. If it dies between a send and
-its mark, the next run looks for that ID in the subjects of the log's
-`mail.sent` events before it sends. The log keeps those even when the reader has
-archived the letter, which is where `gc`'s own `--dedup` fails. If `gc` itself
-dies between writing the letter and writing the event, the letter comes twice.
-That is accepted.
+its mark, the next run looks in the log's `mail.sent` events for a letter to
+that reader with that ID before it sends. The log keeps those even when the
+reader has archived the letter, which is where `gc`'s own `--dedup` fails. If
+`gc` itself dies between writing the letter and writing the event, the letter
+comes twice. That is accepted.
 
 **Where the log has a gap**, the watcher asks the stores for what closed since
 the last event it read, and judges it by the same rules as an event: a root that
@@ -359,10 +359,11 @@ A session in a turn is never restarted, however quiet it is. Straight before a
 restart the alarm looks again. For mail not taken it needs a nudge on record for
 that letter and that process, and stops if the letter was taken or a turn has
 begun. For a Mayor that is gone it needs no nudge, and stops if a process lives
-after all. Nor is a living Mayor restarted while a prompt waits in its session,
-while the supervisor cannot say whether one does, or while someone has pressed a
-key at a terminal attached to it in the last 15 minutes. A restart that fails
-counts as mail that could not be sent.
+after all. A living Mayor is not restarted while a prompt waits in its session,
+or while the supervisor cannot say whether one does. No Mayor, living or gone,
+is restarted while someone has pressed a key at its terminal in the last 15
+minutes, since they may be mending it there. A restart that fails counts as mail
+that could not be sent.
 
 If a process of the harness lives beneath the terminal and its file is missing
 or unreadable, its state is unknown. The alarm then restarts nothing. It mails
@@ -583,8 +584,8 @@ These have a test each besides:
 - a failed build told, and a restart of the Mayor a day later;
 - a gap in the log; a lost state; a list that is empty once;
 - a crash after the letter's event; a failed step and a passed helper in a gap;
-- a Mayor whose process died with no letter unread, with its terminal gone and
-  with it left standing;
+- a Mayor whose process died with no letter unread: with its terminal gone, with
+  it left standing, and with someone typing there;
 - a lasting 404; one scope that fails; proposals that fail while the log is
   read;
 - two deliverers at once; an answer at the deadline; broken settings with a
@@ -745,7 +746,7 @@ stands on the patch.
 | Finding | What changed |
 | --- | --- |
 | 1. A skipped or blind watcher can look healthy | The alarm reads the watcher's own record and no longer `order.completed`. The log showed the finding true. An empty list is believed at the second run |
-| 2. The alarm can restart a working Mayor and miss a stopped liaison | The harness's state replaces the terminal's picture. No restart in a turn, which a running command is part of, or before a nudge has failed; replies count as mail; the evidence is read again before a restart. The other of the two is told before the phone in every case |
+| 2. The alarm can restart a working Mayor and miss a stopped liaison | The harness's state replaces the terminal's picture. No restart in a turn, which a running command is part of; none for unread mail before a nudge has failed; none while someone types at the terminal; replies count as mail; the evidence is read again before a restart. The other of the two is told before the phone in every case |
 | 3. The notice record can send twice or lose | The order of writing, a random ID in the subject, looked up in the log; memory by kind in place of one hour; and the gap, read by the same rules |
 | 4. The proposals' clock omits inputs and leaves races | Closed proposals, today's rule of who answers, one lock for every sender, a fresh read before a send and a pass, and delivery with broken settings |
 | 5. No single owner at the swap | The table of owners, a pause that ends on proof, an outside check of the alarm's own, and what crosses each way |

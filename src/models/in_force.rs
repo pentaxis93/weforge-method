@@ -249,28 +249,28 @@ impl Loaded {
         written: &[(&Listed, Runs)],
     ) -> Result<Vec<String>, String> {
         let resolved = self.config.resolved();
-        let line = |who: &str, written: &Runs, given: Option<&BTreeSet<Runs>>| {
-            // An agent's own command, which names no harness, runs whatever a
-            // line says.
-            let as_written = given.is_some_and(|given| {
-                given
-                    .iter()
-                    .all(|runs| runs == written || runs.harness.is_empty())
-            });
+        // `own` lets an agent's own command, which names no harness, stand.
+        let line = |who: &str, written: &Runs, given: Option<&BTreeSet<Runs>>, own: bool| {
+            let stands = |runs: &Runs| runs == written || (own && runs.harness.is_empty());
+            let as_written = given.is_some_and(|given| given.iter().all(stands));
             let given = show(given);
             (!as_written).then(|| format!("{who}: written {written}, Gas City gives it {given}"))
         };
         let mut wrong: Vec<String> = written
             .iter()
             .filter_map(|(agent, runs)| {
-                line(&agent.qualified_name, runs, resolved.get(&agent.key()))
+                // A scripted worker runs its command whatever its line says. A
+                // role the table names has to run as the table says.
+                let own = !table.lists(agent.role());
+                let given = resolved.get(&agent.key());
+                line(&agent.qualified_name, runs, given, own)
             })
             .collect();
         for name in providers {
             let own = self.config.defaults(name);
             let given = BTreeSet::from([self.config.runs(name, Some(&own))]);
             let who = format!("provider {name}");
-            wrong.extend(line(&who, &table.start(name)?, Some(&given)));
+            wrong.extend(line(&who, &table.start(name)?, Some(&given), false));
         }
         Ok(wrong)
     }
@@ -459,7 +459,8 @@ fn print_differences(now: &Loaded, new: &Loaded) {
     let mut differ = 0;
     for name in &names {
         let (was, will) = (was.get(*name), will.get(*name));
-        if was != will {
+        // Two agents Gas City cannot tell apart show whenever they differ.
+        if was != will || was.is_some_and(|was| was.len() > 1) {
             differ += 1;
             println!("{name}: {} -> {}", show(was), show(will));
         }

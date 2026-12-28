@@ -380,7 +380,7 @@ order keeps failing, as for any order.
 | Part | Lines | Why |
 | --- | --- | --- |
 | `harness/` claude, codex, antigravity | 270 | Three accounts answer in three ways |
-| `table.rs` | 210 | Read, refuse, resolve a kind, one tier up or down |
+| `table.rs` | 220 | Read, refuse, resolve a kind, one tier up or down |
 | `in_force.rs` | 590 | The lines, the shadow, the comparison, the soft reload |
 | `for_now.rs` | 75 | A kind for some days, one build, two makers |
 | `hold.rs` | 45 | Who is held, the floor, the end |

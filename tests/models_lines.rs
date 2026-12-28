@@ -341,6 +341,13 @@ fn a_refused_table_or_result_leaves_the_last_lines() {
     city.refresh(Options::default())
         .expect_err("the judge is given an effort");
 
+    // A role the table names may not run its own command instead.
+    let mut scripted = agents();
+    scripted[2].4 = Value::Null;
+    city.answers(&agents(), &scripted);
+    city.refresh(Options::default())
+        .expect_err("the judge runs a script");
+
     city.answers(&agents(), &agents());
     city.loaded(
         r#""ok":true"#,

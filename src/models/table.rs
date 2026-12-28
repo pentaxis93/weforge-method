@@ -96,17 +96,23 @@ impl Table {
         self.runs(harness, harness, self.start.tier, effort)
     }
 
+    fn listed(&self, role: &str) -> Option<&Kind> {
+        let lists = |kind: &&Kind| kind.roles.iter().any(|listed| listed == role);
+        self.kinds.values().find(lists)
+    }
+
+    /// Whether a kind names `role`.
+    pub fn lists(&self, role: &str) -> bool {
+        self.listed(role).is_some()
+    }
+
     /// What the agent `role`, its name without its rig, runs on. `provider` is
     /// the one the city gives it apart from the table, and `harness` the one
     /// that provider rests on.
     pub fn agent(&self, role: &str, provider: &str, harness: &str) -> Result<Runs, String> {
-        let listed = self
-            .kinds
-            .values()
-            .find(|kind| kind.roles.iter().any(|listed| listed == role));
         if let Some(Kind {
             tier, on: Some(on), ..
-        }) = listed
+        }) = self.listed(role)
         {
             return self.runs(on, on, *tier, &self.effort);
         }

@@ -4,7 +4,7 @@ Date: 2026-12-23
 
 ## Status
 
-Proposed
+Superseded 2026-12-28 by [ADR 74](0074-no-release-is-planned-for-others-so-the-definition-builds-no-environment-to-install.md).
 
 Amended 2026-12-26: WeForge hosts no factory for anyone else (weforge-commons
 `rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`, its ADR 0058, which supersedes its ADR

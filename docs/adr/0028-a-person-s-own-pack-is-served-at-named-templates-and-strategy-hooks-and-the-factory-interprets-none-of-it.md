@@ -10,6 +10,10 @@ Amended 2026-11-15 by [ADR 0029](0029-the-operator-talks-with-a-liaison-which-br
 
 Amended 2026-12-03 by [ADR 0040](0040-the-hand-s-prompt-renders-a-template-of-a-person-s-own-pack-at-the-end-of-its-charge.md): a fourth template, hand-design-research, rendered at the end of the hand's charge.
 
+Amended 2026-12-28 by [ADR 74](0074-no-release-is-planned-for-others-so-the-definition-builds-no-environment-to-install.md):
+the template names and strategy hooks keep their meaning because a person's
+pack is written against them; no version number speaks of them.
+
 ## Context
 
 A person who runs a factory brings two things of their own to it: who they

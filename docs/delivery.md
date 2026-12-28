@@ -282,7 +282,7 @@ checkout it names.
 ### Babbie's programs
 
 To verify a delivery, confirm on Babbie that the programs are installed, by the
-line under [Verification](#verification) with `weforge-pin` added. Then confirm
+line under [Verification](#verification). Then confirm
 the installed build is the merged commit: `weforge-forge --version` prints
 `weforge-forge <commit>`, and the commit is the merged commit (`unknown` is a
 build that does not know its commit, and the pin treats it as differing). Run it
@@ -352,10 +352,7 @@ The programs are `weforge-forge`, `weforge-bridge`, `weforge-merged-check`,
 `weforge-benchmark`, `weforge-item`, `weforge-settings`, `weforge-github-token`,
 `weforge-identity`, `weforge-github-send` and `weforge-alarm`, built from this
 repository's flake package `weforge-method`. The pack's orders, commands and
-gate call them by name. The flake's `factory` package holds them beside the
-tools and the packs, all but `weforge-pin`, for a machine that declares a city
-with `nixosModules.default`; [`factory/manifest.toml`](../factory/manifest.toml)
-lists what that places outside the Nix store.
+gate call them by name.
 
 An account's `~/.config/weforge/workspace.toml` ([ADR
 0012](adr/0012-an-environment-configures-where-scratch-and-worktrees-go.md))
@@ -680,7 +677,7 @@ the order in which the Mayor posts them.
 
 In a login shell of the account, confirm that the programs are installed:
 
-    command -v weforge-forge weforge-bridge weforge-merged-check weforge-hand weforge-stop weforge-close weforge-channel weforge-watchdog weforge-wake weforge-wheel-entry weforge-prompt weforge-watch weforge-derive weforge-evidence-check weforge-capacity weforge-models weforge-policy weforge-launch weforge-own-pack weforge-wait weforge-benchmark weforge-item weforge-settings weforge-github-token weforge-identity weforge-github-send weforge-alarm
+    command -v weforge-forge weforge-bridge weforge-merged-check weforge-hand weforge-stop weforge-close weforge-channel weforge-watchdog weforge-wake weforge-wheel-entry weforge-prompt weforge-watch weforge-derive weforge-evidence-check weforge-capacity weforge-models weforge-pin weforge-policy weforge-launch weforge-own-pack weforge-wait weforge-benchmark weforge-item weforge-settings weforge-github-token weforge-identity weforge-github-send weforge-alarm
 
 Every name prints a path. `gc supervisor status` answers. `gc doctor --check
 weforge-method:left-behind` is a check of the city's state: an error while `gc

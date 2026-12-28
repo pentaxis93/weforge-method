@@ -14,6 +14,10 @@ Amended 2026-11-15 by [ADR 0031](0031-the-city-s-pin-follows-the-pack-by-an-orde
 
 Amended 2026-12-23 by [ADR 0060](0060-the-weforge-pack-is-installed-with-the-factory-it-runs-on-and-a-city-imports-it-by-path.md): the factory holds the packs beside their programs, and a city of an installed factory imports them by path, with no entry in `packs.lock`.
 
+Amended 2026-12-28 by [ADR 74](0074-no-release-is-planned-for-others-so-the-definition-builds-no-environment-to-install.md):
+ADR 60 is superseded: no factory is installed, and a city follows the pack by
+its pin.
+
 ## Context
 
 [ADR 0018](0018-the-weforge-pack-is-founded-at-the-repository-s-root.md) founded

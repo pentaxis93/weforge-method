@@ -6,6 +6,10 @@ Date: 2026-09-25
 
 Proposed
 
+Amended 2026-12-28 by [ADR 74](0074-no-release-is-planned-for-others-so-the-definition-builds-no-environment-to-install.md):
+no release is planned for others to install, so no public API is declared for
+one, no changelog is kept for one and no consumer follows a version line.
+
 ## Context
 
 A consumer needs to know which revisions it can take without re-examining

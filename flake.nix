@@ -50,13 +50,6 @@
         agents = llm-agents.packages.${system};
         revision = self.rev or "unknown";
       };
-      packs = import ./nix/packs.nix {
-        inherit pkgs;
-        source = ./.;
-        gascityPacks = gascity-packs;
-        gascitySource = gascity.gc.src;
-        python = tools.python;
-      };
       rust-bin = rust-overlay.lib.mkRustBin { } pkgs;
       toolchain = rust-bin.stable."1.98.1".minimal;
       package = (pkgs.makeRustPlatform {
@@ -123,21 +116,11 @@
         doCheck = false;
         installPhase = "touch $out";
       };
-      factory = pkgs.callPackage ./nix/factory.nix {
-        source = ./.;
-        inherit tools packs version;
-        programs = package;
-        revision = self.rev or "unknown";
-        gascityPacks = gascity-packs;
-      };
     in
     {
       packages.${system} =
         {
-          # What an account installs, and the programs alone, which a city that
-          # follows the pack by its pin still takes.
-          inherit factory;
-          default = factory;
+          # The programs, which a city takes beside the pack by its pin.
           weforge-method = package;
           gc-unwrapped = gascity.gc;
           gascity-go = gascity.go;
@@ -145,20 +128,8 @@
           gc-unwrapped-main = gascityMain.gc;
           gascity-go-release = gascityRelease.go;
           gascity-go-main = gascityMain.go;
-          inherit packs;
-          # A virtual machine whose city the machine module declares, held to
-          # its own account and apart from an ordinary one. Not one of `checks`,
-          # for its length.
-          hosting-check = pkgs.callPackage ./nix/checks/hosting.nix {
-            inherit (self.packages.${system}) factory;
-            module = self.nixosModules.default;
-          };
         }
         // tools;
-      # Gives a named account the factory and applies the account contract.
-      nixosModules.default = import ./nix/module.nix {
-        factory = system: self.packages.${system}.factory;
-      };
       checks.${system} = {
         programs = self.packages.${system}.weforge-method.overrideAttrs (_: {
           doCheck = true;
@@ -166,89 +137,6 @@
           GASCITY_SRC = gascity.gc.src;
         });
         inherit lint;
-        # The machine module's declaration of a city, without a machine.
-        module-eval = pkgs.callPackage ./nix/checks/module-eval.nix {
-          inherit system;
-          inherit (nixpkgs.lib) nixosSystem;
-          module = self.nixosModules.default;
-        };
-        python-bound = pkgs.runCommand "weforge-python-bound" { } ''
-          packs=${self.packages.${system}.packs}
-          ${tools.python}/bin/python3 - "$packs" <<'PY'
-          import pathlib
-          import re
-          import sys
-
-          command = re.compile(r"(^|[\s(|;&`])python3(?=$|[\s()|;&`\"'<>])")
-          unbound = []
-          for path in pathlib.Path(sys.argv[1]).rglob("*"):
-              if not path.is_file():
-                  continue
-              for number, line in enumerate(path.read_text().splitlines(), 1):
-                  if line.startswith("#!"):
-                      code = line
-                  else:
-                      code = line.split("#", 1)[0]
-                  if command.search(code):
-                      unbound.append(f"{path}:{number}: {line}")
-          if unbound:
-              raise SystemExit("Unbound Python commands:\n" + "\n".join(unbound))
-          PY
-
-          test_root="$TMPDIR/python-bound"
-          mkdir -p "$test_root"/{home,gc,runtime,tmux,tmp,stub}
-          export HOME="$test_root/home"
-          export GC_HOME="$test_root/gc"
-          export XDG_RUNTIME_DIR="$test_root/runtime"
-          export TMUX_TMPDIR="$test_root/tmux"
-          export TMPDIR="$test_root/tmp"
-          export GC_DISABLE_USAGE_METRICS=1
-          export DO_NOT_TRACK=1
-          export DOLT_DISABLE_EVENT_FLUSH=1
-          cp ${./tests/fixtures/build-requirements.md} "$test_root/requirements.md"
-          ${tools.jq}/bin/jq -n '{metadata: {
-            "gc.build.artifact_schema": "gc.build.requirements.v1",
-            "gc.build.artifact_path_keys": "gc.implementation.summary_path",
-            "gc.root_bead_id": "factory-root"
-          }}' > "$test_root/step.json"
-          ${tools.jq}/bin/jq -n --arg path "$test_root/requirements.md" \
-            '{metadata: {"gc.implementation.summary_path": $path}}' > "$test_root/root.json"
-          cat > "$test_root/stub/gc" <<'SH'
-          #!${pkgs.runtimeShell}
-          case "$*" in
-            'bd show factory-step --json') cat "$test_root/step.json" ;;
-            'bd show factory-root --json') cat "$test_root/root.json" ;;
-            *) echo "Unexpected gate command: $*" >&2; exit 99 ;;
-          esac
-          SH
-          chmod +x "$test_root/stub/gc"
-          export test_root
-          export PATH="${tools.gc}/bin:${tools.bd}/bin:${tools.dolt}/bin:${tools.jq}/bin:${tools.toolset}/bin"
-          if command -v python3; then
-            echo "Python leaked onto the check PATH" >&2
-            exit 1
-          fi
-          "$packs/gascity/assets/scripts/validate_build_artifact.py" \
-            --schema gc.build.requirements.v1 --path "$test_root/requirements.md"
-          PATH="$test_root/stub:$PATH" GC_BEAD_ID=factory-step \
-            bash "$packs/gascity/assets/scripts/checks/build-artifact-valid.sh"
-          touch "$out"
-        '';
-        # The installed factory's layout, and every check it ships started as Gas
-        # City starts a step's check.
-        factory =
-          pkgs.runCommand "weforge-factory-check"
-            {
-              nativeBuildInputs = [ pkgs.systemd ];
-            }
-            ''
-              ${tools.python}/bin/python3 ${./nix/factory-check.py} \
-                ${factory} ${package} ${version} ${self.rev or "unknown"} \
-                ${./factory/weforge-factory.service.in} \
-                ${./tests/fixtures/build-requirements.md} \
-                ${pkgs.runtimeShell} "$TMPDIR/factory"
-              touch "$out"
-            '';
         pins = pkgs.runCommand "weforge-pins" { } ''
           pins_tmp="$TMPDIR"
           export HOME="$pins_tmp/home"

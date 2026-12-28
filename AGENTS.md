@@ -1,8 +1,8 @@
 # Project instructions
 
 This repository is the one definition of WeForge's factory: a Nix flake that
-pins Gas City, its tools and the coding agents and ships the packs and their
-programs. WeForge Method is its
+pins Gas City, its tools and the coding agents and builds the programs of the
+packs that live here. WeForge Method is its
 pack: the Gas City pack by which a city works the WeForge way, from an idea,
 through design and implementation, to a feature merged on the forge the project
 names, Radicle for this repository, and delivered. It connects upstream

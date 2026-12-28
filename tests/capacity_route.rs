@@ -625,30 +625,7 @@ fn prove_with_the_expected_pins(mut r: Routes) {
 }
 
 #[test]
-fn the_pins_are_read_from_the_factory_through_the_link() {
-    let r = Routes::new();
-    let factory = r.h.root.path().join("factory");
-    let release = factory.join("share/weforge-factory");
-    fs::create_dir_all(&release).unwrap();
-    fs::write(
-        release.join("release.toml"),
-        "revision = \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n\
-         gascity_packs = \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"\n",
-    )
-    .unwrap();
-    std::os::unix::fs::symlink(&factory, r.city.join("factory")).unwrap();
-    // A city of the factory's imports by path, with no version to read.
-    fs::write(
-        r.city.join("pack.toml"),
-        "[imports.weforge-method]\nsource = \"./factory/packs/weforge-method\"\n",
-    )
-    .unwrap();
-
-    prove_with_the_expected_pins(r);
-}
-
-#[test]
-fn a_city_with_no_link_reads_pack_toml_with_its_sha_prefix() {
+fn a_pin_is_read_from_pack_toml_with_its_sha_prefix() {
     let r = Routes::new();
     let pack = fs::read_to_string(r.city.join("pack.toml")).unwrap();
     assert!(pack.contains("sha:aaaa"), "{pack}");

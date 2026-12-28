@@ -1,6 +1,7 @@
-//! The product is for whoever holds a city, so what the pack ships and what its
-//! programs print name no path or layout of a machine, no host, no secret's path,
-//! no provider or model, no Radicle ID, no other repository of WeForge's and no
+//! The pack is public, and a machine, a model and a path change under it, each
+//! set in the city's own files. So what the pack ships and what its programs
+//! print name no path or layout of a machine, no host, no secret's path, no
+//! provider or model, no Radicle ID, no other repository of WeForge's and no
 //! person. The places that may are named here, each with its reason.
 
 mod shipped;
@@ -69,8 +70,6 @@ const ALLOWED: &[(&[Kind], &str, &str)] = &[
     // Says which provider's paid runs it refuses.
     (PROVIDER, "commands/route/help.md", "Codex"),
     (PROVIDER, "agents/hand-codex/agent.toml", ""),
-    (PROVIDER, "factory/manifest.toml", "Claude Code's"),
-    (PROVIDER, "factory/manifest.toml", "Codex's own"),
     // A harness's own setting.
     (
         PROVIDER,

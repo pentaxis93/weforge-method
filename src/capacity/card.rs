@@ -1,7 +1,6 @@
 //! Read-only capacity facts and their text and JSON presentations.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::ffi::OsString;
 use std::path::Path;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
@@ -11,24 +10,13 @@ use serde_json::{Value, json};
 use super::Env;
 use super::burn::{self, Forecast, Row};
 use super::harness::{self, Harness};
-use super::machine::{self, Machine};
-use super::pipeline::{self, Pipeline, Reason, Stage, Stores};
-use super::queue::{Queue, Rows};
 use super::readers;
 use super::readings::{self, Reading};
 use super::routes::{self, State, Usable};
 use super::table::{Table, provider_of};
 use crate::clock::Utc;
-use crate::process;
-use crate::workflow::{self, StoreRead};
-
-const STAGES: [Stage; 5] = [
-    Stage::Briefed,
-    Stage::Brainstorm,
-    Stage::Queued,
-    Stage::Plan,
-    Stage::Build,
-];
+use crate::machine::{self, Machine};
+use crate::work::{self, pipeline::Pipeline, queue::Rows};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Proof {
@@ -264,47 +252,8 @@ fn assigned_text(assigned: &Assigned) -> String {
     )
 }
 
-fn counts((closed, total): (usize, usize)) -> Value {
-    json!({"closed":closed,"total":total})
-}
-
-/// A reason's kind.
-fn reason(reason: &Reason) -> &str {
-    match reason {
-        Reason::Parked => "parked",
-        Reason::Idle => "idle",
-    }
-}
-
 /// The same facts as text, with optional facts represented by JSON null.
 pub fn json(card: &Card) -> Value {
-    let pipeline: Vec<_> = STAGES
-        .iter()
-        .map(|stage| {
-            let name = stage.name();
-            let lines: Vec<_> = card
-                .pipeline
-                .lines
-                .iter()
-                .filter(|line| line.stage == *stage)
-                .map(|line| {
-                    let reason = line
-                        .reason
-                        .as_ref()
-                        .map(|r| json!({"kind": reason(r), "text": null}));
-                    json!({
-                        "slug": line.slug,
-                        "priority": line.priority,
-                        "note": line.note,
-                        "parts": counts(line.parts),
-                        "tasks": line.tasks.map(counts),
-                        "reason": reason
-                    })
-                })
-                .collect();
-            json!({"stage": name, "lines": lines})
-        })
-        .collect();
     let burn: Vec<_> =
         card.burn
             .iter()
@@ -384,7 +333,6 @@ pub fn json(card: &Card) -> Value {
             (scope.clone(), Value::Object(kinds))
         })
         .collect();
-    let running = &card.pipeline.running;
     let warnings: Vec<_> = card
         .warnings
         .iter()
@@ -399,66 +347,14 @@ pub fn json(card: &Card) -> Value {
     json!({
         "at": card.at.to_string(),
         "queues": {"briefed": card.pipeline.queues.0, "queued": card.pipeline.queues.1},
-        "pipeline": pipeline,
+        "pipeline": work::pipeline_json(&card.pipeline),
         "burn": burn,
         "kinds": kinds,
         "assignments": assignments,
         "warnings": warnings,
-        "running": {
-            "builds": running.builds,
-            "rigs": running.rigs,
-            "hands": running.hands,
-            "brainstorms": running.brainstorms
-        },
-        "machine": {
-            "load": card.machine.load,
-            "cores": card.machine.cores,
-            "memory_available": card.machine.available,
-            "memory_total": card.machine.total,
-            "nix_build": card.machine.nix_build
-        }
+        "running": work::running_json(&card.pipeline.running),
+        "machine": card.machine.json()
     })
-}
-
-fn bar((closed, total): (usize, usize)) -> String {
-    let cells = total.min(10);
-    let filled = if total > 10 {
-        (closed as f64 * 10.0 / total as f64).round() as usize
-    } else {
-        closed
-    };
-    "▮".repeat(filled.min(cells)) + &"▯".repeat(cells.saturating_sub(filled))
-}
-
-fn progress(line: &pipeline::Line) -> String {
-    let mut result = Vec::new();
-    if let Some(note) = line.note {
-        result.push(note.to_owned());
-    }
-    let selected = match line.stage {
-        Stage::Build if line.parts.1 == 1 => line.tasks.map(|count| (count, "tasks")),
-        Stage::Build => Some((line.parts, "parts")),
-        _ => None,
-    };
-    if let Some((count, unit)) = selected {
-        result.push(format!("{}  {} of {} {unit}", bar(count), count.0, count.1));
-        if line.stage == Stage::Build
-            && line.parts.1 != 1
-            && let Some(tasks) = line.tasks
-        {
-            result.push(format!("{} of {} tasks", tasks.0, tasks.1));
-        }
-    }
-    if let Some(why) = &line.reason {
-        result.push(reason(why).to_owned());
-    }
-    result.join(" · ")
-}
-
-pub(crate) fn time(at: Utc) -> String {
-    let weekday = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"][(at.0 / 86400 % 7) as usize];
-    let iso = at.to_string();
-    format!("{weekday} {}Z", &iso[11..16])
 }
 
 /// A past time, with its date where its weekday alone could name a day a
@@ -466,10 +362,10 @@ pub(crate) fn time(at: Utc) -> String {
 /// ahead of it, as a gauge's clock can be.
 fn past(at: Utc, now: Utc) -> String {
     if at <= now && now.0 - at.0 < 6 * 86_400 {
-        return time(at);
+        return at.weekday_time();
     }
     let iso = at.to_string();
-    format!("{} {}", &iso[..10], time(at))
+    format!("{} {}", &iso[..10], at.weekday_time())
 }
 
 /// A failed read: its kind, and since when, or `now` where the card's own
@@ -581,11 +477,14 @@ fn burn_text(row: &Row, now: Utc) -> String {
         } else {
             ""
         };
-        format!("used up until {}{paid}", time(until))
+        format!("used up until {}{paid}", until.weekday_time())
     } else {
         let left = row.left().unwrap_or_default();
         match until {
-            Some(until) => format!("{percent:>3}% used · {left}% left until {}", time(until)),
+            Some(until) => format!(
+                "{percent:>3}% used · {left}% left until {}",
+                until.weekday_time()
+            ),
             None => format!("{percent:>3}% used"),
         }
     };
@@ -604,7 +503,9 @@ fn tail(row: &Row, now: Utc) -> String {
         }
     }
     match row.forecast {
-        Some(Forecast::UsedUp(at)) => result.push_str(&format!(" · used up by {}", time(at))),
+        Some(Forecast::UsedUp(at)) => {
+            result.push_str(&format!(" · used up by {}", at.weekday_time()))
+        }
         Some(Forecast::Unused(points)) => result.push_str(&format!(" · {points}% unused then")),
         None => {}
     }
@@ -626,9 +527,12 @@ fn shown(row: &Row, now: Utc) -> bool {
 
 /// A meter within another shows its use against its own cap, and its purpose.
 fn within_text(row: &Row, now: Utc) -> String {
-    let until = row.resets_at.filter(|reset| *reset > now).map(time);
+    let until = row
+        .resets_at
+        .filter(|reset| *reset > now)
+        .map(Utc::weekday_time);
     let mut result = match (row.used_up(now), row.percent, until) {
-        (Some(reset), _, _) => format!("used up until {}", time(reset)),
+        (Some(reset), _, _) => format!("used up until {}", reset.weekday_time()),
         (None, Some(percent), Some(until)) => format!("{percent}% of its cap until {until}"),
         (None, Some(percent), None) => format!("{percent}% of its cap"),
         (None, None, _) => "missing".into(),
@@ -640,108 +544,9 @@ fn within_text(row: &Row, now: Utc) -> String {
     result
 }
 
-fn machine_text(machine: &Machine) -> String {
-    let gib = |bytes: u64| format!("{:.1}", bytes as f64 / f64::from(1u32 << 30));
-    let load = match (machine.load, machine.cores) {
-        (Some(load), Some(1)) => format!("load {load:.1} of 1 core"),
-        (Some(load), Some(cores)) => format!("load {load:.1} of {cores} cores"),
-        (Some(load), None) => format!("load {load:.1}"),
-        (None, _) => "load unknown".into(),
-    };
-    let memory = match (machine.available, machine.total) {
-        (Some(available), Some(total)) => {
-            format!("{} of {} GiB available", gib(available), gib(total))
-        }
-        (Some(available), None) => format!("{} GiB available", gib(available)),
-        (None, _) => "memory unknown".into(),
-    };
-    let nix = match machine.nix_build {
-        Some(true) => "a Nix build running",
-        Some(false) => "no Nix build",
-        None => "Nix unknown",
-    };
-    format!("{load} · {memory} · {nix}")
-}
-
-/// The queue, at the head of the card: the pieces that can start, the first of
-/// them first, then each open feature that nobody works on and what it waits
-/// for. The card is read on the host, so it names each bead.
-pub fn queue_text(queue: &Queue) -> String {
-    let mut out = String::new();
-    let mut line = |head: &str, first: bool, text: String| {
-        out.push_str(&format!("{:<10}{text}\n", if first { head } else { "" }));
-    };
-    if queue.pieces.is_empty() {
-        line("Next", true, "nothing can start".into());
-    }
-    for (at, piece) in queue.pieces.iter().enumerate() {
-        let (feature, rig) = (
-            piece.feature.unwrap_or("-"),
-            piece.rig.unwrap_or("the city"),
-        );
-        let text = format!("{feature}  {rig}  {}  {}", piece.bead, piece.title);
-        line("Next", at == 0, text);
-    }
-    for (at, idle) in queue.idle.iter().enumerate() {
-        let mut why = Vec::new();
-        if !idle.waits.is_empty() {
-            let waits: Vec<_> = idle.waits.iter().map(String::as_str).collect();
-            why.push(format!("waits for {}", waits.join(", ")));
-        }
-        if !idle.unordered.is_empty() {
-            why.push(format!("order not recorded: {}", idle.unordered.join(", ")));
-        }
-        if why.is_empty() {
-            why.push("waits for nothing, and nobody has it".into());
-        }
-        line(
-            "Idle",
-            at == 0,
-            format!("{}  {}", idle.feature, why.join(" · ")),
-        );
-    }
-    out
-}
-
 /// Print the card from Queues down. Heading and Room belong to the Mayor.
 pub fn text(card: &Card) -> String {
-    let mut out = format!(
-        "Queues    for you: {} briefed · for the city: {} queued\nPipeline\n",
-        card.pipeline.queues.0, card.pipeline.queues.1
-    );
-    let slug_width = card
-        .pipeline
-        .lines
-        .iter()
-        .map(|line| line.slug.chars().count())
-        .max()
-        .unwrap_or(0);
-    for stage in STAGES {
-        let name = stage.name();
-        let lines: Vec<_> = card
-            .pipeline
-            .lines
-            .iter()
-            .filter(|line| line.stage == stage)
-            .collect();
-        if lines.is_empty() {
-            out.push_str(&format!("  {name:<10}  0\n"));
-        }
-        for (index, line) in lines.iter().enumerate() {
-            if index == 0 {
-                out.push_str(&format!("  {name:<10}  {:<2} ", lines.len()));
-            } else {
-                out.push_str("                 ");
-            }
-            out.push_str(&line.slug);
-            let extra = progress(line);
-            if !extra.is_empty() {
-                out.push_str(&" ".repeat(slug_width.saturating_sub(line.slug.chars().count()) + 2));
-                out.push_str(&extra);
-            }
-            out.push('\n');
-        }
-    }
+    let mut out = work::stages_text(&card.pipeline);
     out.push_str("Burn      used · left until the reset · where the last day's use leads\n");
     let label_width = card
         .burn
@@ -804,92 +609,10 @@ pub fn text(card: &Card) -> String {
     for warning in &card.warnings {
         out.push_str(&format!("Routes    warning: {warning}\n"));
     }
-    let running = &card.pipeline.running;
-    // The builds running and their rigs, with no count to hold them against:
-    // the machine's line beneath them is what the Mayor judges the host by.
-    let mut builds = format!("builds {}", running.builds);
-    if !running.rigs.is_empty() {
-        builds.push_str(&format!(": {}", running.rigs.join(", ")));
-    }
-    out.push_str(&format!(
-        "Running   {builds} · hands {} · brainstorms {}\n",
-        running.hands, running.brainstorms
-    ));
-    out.push_str(&format!("Machine   {}\n", machine_text(&card.machine)));
-    for scope in &card.pipeline.unreadable {
-        out.push_str(&format!("unreadable: {scope}\n"));
-    }
+    out.push_str(&work::running_text(&card.pipeline.running));
+    out.push_str(&format!("Machine   {}\n", card.machine.text()));
+    out.push_str(&work::unreadable_text(&card.pipeline));
     out
-}
-
-/// All scopes are already listed. An absent ancestor makes the line unreadable;
-/// it cannot justify a second, potentially inconsistent scope listing.
-struct Store<'a> {
-    city: &'a Path,
-    env: &'a Env,
-    stores: &'a Stores,
-}
-
-impl StoreRead for Store<'_> {
-    fn json(&self, args: &[&str]) -> Result<Value, String> {
-        // The city's synthetic name is used only by the shared resolver's
-        // prefix map: the resolver reaches the city with no --rig selector.
-        if let Some(answer) =
-            crate::rigs::bd_direct(self.city, self.env, args, Duration::from_secs(20))
-        {
-            return answer.map_err(|_| "cannot read workflow relationship".to_owned());
-        }
-        let mut full = vec![OsString::from("--city"), self.city.as_os_str().to_owned()];
-        full.extend(args.iter().map(OsString::from));
-        let output = process::run_bounded(
-            "gc".as_ref(),
-            &full,
-            self.city,
-            self.env,
-            &[],
-            None,
-            Duration::from_secs(20),
-        )
-        .map_err(|_| "cannot read workflow relationship".to_owned())?;
-        serde_json::from_str(&output.stdout).map_err(|_| "invalid workflow relationship".to_owned())
-    }
-
-    fn show(&self, id: &str, _rigs: &Value) -> Result<Value, String> {
-        let mut matches = self
-            .stores
-            .city
-            .iter()
-            .chain(self.stores.rigs.iter().flat_map(|(_, rows)| rows))
-            .filter(|row| row["id"].as_str() == Some(id));
-        let row = matches
-            .next()
-            .ok_or("workflow ancestor missing from scope listings")?;
-        if matches.next().is_some() {
-            return Err("workflow ancestor is ambiguous".into());
-        }
-        Ok(row.clone())
-    }
-}
-
-fn scope_map(stores: &Stores) -> Value {
-    let mut rigs = Vec::new();
-    for (name, rows) in std::iter::once(("@city", &stores.city))
-        .chain(stores.rigs.iter().map(|(name, rows)| (name.as_str(), rows)))
-    {
-        let prefixes: BTreeSet<_> = rows
-            .iter()
-            .filter_map(|row| {
-                row["id"]
-                    .as_str()?
-                    .split_once('-')
-                    .map(|(prefix, _)| prefix)
-            })
-            .collect();
-        for prefix in prefixes {
-            rigs.push(json!({"name":name,"prefix":prefix,"hq":name=="@city"}));
-        }
-    }
-    json!({"rigs":rigs})
 }
 
 /// How long from the card's start a provider's meter may take: its reader
@@ -1016,18 +739,7 @@ fn print_card(
         unreadable.push("routes".to_owned());
         State::default()
     });
-    let (stores, failed) = pipeline::read(city, env);
-    unreadable.extend(failed);
-    let reader = Store {
-        city,
-        env,
-        stores: &stores,
-    };
-    let rigs = scope_map(&stores);
-    let mut pipeline = pipeline::pipeline(&stores, &|bead| {
-        let root = workflow::build_root(&reader, bead, &rigs)?;
-        workflow::slug(&reader, &root, &rigs)
-    });
+    let (stores, mut pipeline) = work::read(city, env);
     let machine = machine::read(&machine::root(env));
     if !machine.complete() {
         unreadable.push("machine".to_owned());
@@ -1061,7 +773,7 @@ fn print_card(
         card["queue"] = json!(queue);
         println!("{card}");
     } else {
-        print!("{}{}", queue_text(&queue), text(&card));
+        print!("{}{}", work::queue_text(&queue), text(&card));
     }
     i32::from(!card.pipeline.unreadable.is_empty())
 }

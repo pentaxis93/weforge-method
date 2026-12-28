@@ -2,10 +2,10 @@
 //! order, and what every other feature waits for. No store is read.
 
 use serde_json::{Value, json};
-use weforge_method::capacity::card::queue_text;
-use weforge_method::capacity::pipeline::Stores;
-use weforge_method::capacity::queue::Rows;
 use weforge_method::clock::Utc;
+use weforge_method::work::pipeline::Stores;
+use weforge_method::work::queue::Rows;
+use weforge_method::work::queue_text;
 
 const NOW: &str = "2026-12-22T12:00:00Z";
 const LATER: &str = "2026-12-23T12:00:00Z";

@@ -267,7 +267,7 @@ pub(super) fn changes(rows: &[Value], now: &str) -> Result<BTreeMap<String, Chan
     let epics: BTreeMap<_, _> = rows
         .iter()
         .filter_map(|row| {
-            crate::capacity::pipeline::change_epic_slug(row, rows).map(|slug| (slug, row))
+            crate::work::pipeline::change_epic_slug(row, rows).map(|slug| (slug, row))
         })
         .collect();
     epics

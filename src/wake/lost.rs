@@ -21,13 +21,13 @@ use super::{
     BUDGET, Beads, Env, Fault, Wake, age_of, assigned_to, city_of, is_unread, last_active,
     standing_name, text,
 };
-use crate::capacity::pipeline::{change_slug, edges, labels};
-use crate::capacity::queue::Rows;
 use crate::channel;
 use crate::charge::{Phase, is_hand_alias, session_phase};
 use crate::clock::Utc;
 use crate::standing::GRACE;
 use crate::wait;
+use crate::work::pipeline::{change_slug, edges, labels};
+use crate::work::queue::Rows;
 use crate::workflow::{StoreRead, rig_of};
 
 /// The person's address, whose mail is read at the person's pace and is never
@@ -569,7 +569,7 @@ fn successors(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::capacity::pipeline::Stores;
+    use crate::work::pipeline::Stores;
 
     const NOW: &str = "2026-11-11T06:00:00Z";
     const LIMIT: u64 = 900;

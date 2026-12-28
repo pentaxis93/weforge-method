@@ -1,16 +1,18 @@
-//! The host's reading for the card: its load against its cores, its available
+//! The host's reading for the Mayor: its load against its cores, its available
 //! memory, and whether a Nix build is running in its store.
 
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use super::Env;
+use serde_json::{Value, json};
+
+use crate::process::Env;
 
 /// The variable that names another process filesystem; it is for tests.
 const PROC_VARIABLE: &str = "WEFORGE_PROC";
 
-/// What the host shows when the card is read; a fact it would not give is
+/// What the host shows when it is read; a fact it would not give is
 /// `None`.
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct Machine {
@@ -30,6 +32,40 @@ impl Machine {
             && self.available.is_some()
             && self.total.is_some()
             && self.nix_build.is_some()
+    }
+
+    pub fn json(&self) -> Value {
+        json!({
+            "load": self.load,
+            "cores": self.cores,
+            "memory_available": self.available,
+            "memory_total": self.total,
+            "nix_build": self.nix_build
+        })
+    }
+
+    /// The host in one line.
+    pub fn text(&self) -> String {
+        let gib = |bytes: u64| format!("{:.1}", bytes as f64 / f64::from(1u32 << 30));
+        let load = match (self.load, self.cores) {
+            (Some(load), Some(1)) => format!("load {load:.1} of 1 core"),
+            (Some(load), Some(cores)) => format!("load {load:.1} of {cores} cores"),
+            (Some(load), None) => format!("load {load:.1}"),
+            (None, _) => "load unknown".into(),
+        };
+        let memory = match (self.available, self.total) {
+            (Some(available), Some(total)) => {
+                format!("{} of {} GiB available", gib(available), gib(total))
+            }
+            (Some(available), None) => format!("{} GiB available", gib(available)),
+            (None, _) => "memory unknown".into(),
+        };
+        let nix = match self.nix_build {
+            Some(true) => "a Nix build running",
+            Some(false) => "no Nix build",
+            None => "Nix unknown",
+        };
+        format!("{load} · {memory} · {nix}")
     }
 }
 

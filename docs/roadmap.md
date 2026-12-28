@@ -166,6 +166,12 @@ merge and delivery.
 - The queue of work: what can start, in order, and what every other open feature
   that nobody works on waits for
   ([ADR 0055](adr/0055-ready-means-startable-and-no-open-change-is-passed-over.md)).
+- The look at the accounts: `gc weforge-method models` reads what each account
+  has left at the moment it is asked, says what a run there would meet, and
+  shows the card's queue, stages and what runs. It is the first part of
+  [the model programs](superpowers/specs/2026-12-27-model-programs-design.md),
+  which replace the capacity card, the policy and the launcher, and stands
+  beside them.
 - The capacity card: `gc weforge-method capacity` opens with the queue, then
   reads pipeline, progress, routes and what is running from the city's and
   rigs' stores and local state, each provider's meter as it is now, or as of a

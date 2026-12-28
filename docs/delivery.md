@@ -284,7 +284,7 @@ checkout it names.
 ### Babbie's programs
 
 To verify a delivery, confirm on Babbie that the programs are installed, by the
-line under [Verification](#verification) with `weforge-pin` added. Then confirm
+line under [Verification](#verification). Then confirm
 the installed build is the merged commit: `weforge-forge --version` prints
 `weforge-forge <commit>`, and the commit is the merged commit (`unknown` is a
 build that does not know its commit, and the pin treats it as differing). Run it

@@ -5,7 +5,9 @@
 //! material it replaced.
 
 use std::fs;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use toml::Table;
 
@@ -824,4 +826,43 @@ fn the_two_packs_ship_no_common_asset_path() {
             "the WeForge pack also ships {path}"
         );
     }
+}
+
+/// The city's Superpowers build checks its documents with upstream's artifact
+/// gate. The programs check sets `GASCITY_PACKS_SRC`; elsewhere nothing runs.
+#[test]
+fn upstreams_artifact_gate_accepts_a_sound_document() {
+    let Some(packs) = std::env::var_os("GASCITY_PACKS_SRC") else {
+        eprintln!("GASCITY_PACKS_SRC is unset; skipping the artifact gate");
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let step = serde_json::json!({"metadata": {
+        "gc.build.artifact_schema": "gc.build.requirements.v1",
+        "gc.build.artifact_path_keys": "gc.implementation.summary_path",
+        "gc.implementation.summary_path": format!("{ROOT}/tests/fixtures/build-requirements.md"),
+    }});
+    fs::write(dir.path().join("step.json"), step.to_string()).unwrap();
+    let gc = dir.path().join("gc");
+    fs::write(&gc, "#!/bin/sh\ncat \"$(dirname \"$0\")/step.json\"\n").unwrap();
+    fs::set_permissions(&gc, fs::Permissions::from_mode(0o755)).unwrap();
+    let output = Command::new("bash")
+        .arg(Path::new(&packs).join("gascity/assets/scripts/checks/build-artifact-valid.sh"))
+        .env(
+            "PATH",
+            format!(
+                "{}:{}",
+                dir.path().display(),
+                std::env::var("PATH").unwrap()
+            ),
+        )
+        .env("GC_BEAD_ID", "step")
+        .env_remove("GC_WORK_DIR")
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
 }

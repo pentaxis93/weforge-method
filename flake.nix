@@ -121,7 +121,6 @@
       packages.${system} =
         {
           # The programs, which a city takes beside the pack by its pin.
-          default = package;
           weforge-method = package;
           gc-unwrapped = gascity.gc;
           gascity-go = gascity.go;

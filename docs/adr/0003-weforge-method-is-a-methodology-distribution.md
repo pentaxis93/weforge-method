@@ -8,6 +8,10 @@ Proposed
 
 Amended 2026-11-03 by [ADR 0019](0019-the-weforge-pack-is-the-method-in-the-city.md): the distribution is the WeForge pack; the plugin and the harness packages it names are retired.
 
+Amended 2026-12-28 by [ADR 73](0073-no-release-is-planned-for-others-so-the-definition-builds-no-environment-to-install.md):
+no release is planned for others to install, so the distribution is not
+released to them.
+
 ## Context
 
 Established development methodologies such as Superpowers are maintained by

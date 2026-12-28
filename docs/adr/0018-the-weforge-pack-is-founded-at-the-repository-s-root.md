@@ -10,6 +10,10 @@ Amended 2026-11-03 by [ADR 0019](0019-the-weforge-pack-is-the-method-in-the-city
 
 Amended 2026-11-09 by [ADR 0022](0022-the-weforge-pack-names-no-methodology-and-a-methodology-s-integration-is-a-pack-beside-it.md): the pack's import surface is none and its `do-work` copy is pinned by its own record; the unlisted pointer and the proposals to upstream are documented under `docs/upstream/`.
 
+Amended 2026-12-28 by [ADR 73](0073-no-release-is-planned-for-others-so-the-definition-builds-no-environment-to-install.md):
+no release is planned for others to install, so no release bundles the pack
+and no compatibility surface is declared for others.
+
 ## Context
 
 WeForge Method connects upstream methodologies to WeForge's harnesses, forge

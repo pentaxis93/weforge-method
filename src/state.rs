@@ -7,8 +7,14 @@
 //! imported by its path, which no move of the pin changes: once the city
 //! imports the pack by path, it is `GC_PACK_STATE_DIR` itself.
 
-use std::fs;
+use std::fs::{self, File, OpenOptions};
+use std::os::fd::AsRawFd;
 use std::path::{Path, PathBuf};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use serde::Serialize;
+use serde::de::DeserializeOwned;
 
 /// The pack's directory for its programs' state in `city`.
 pub fn city_dir(city: &Path) -> PathBuf {
@@ -65,4 +71,52 @@ pub fn adopt(city: &Path, file: &str) -> std::io::Result<()> {
     let staged = home.join(format!("{file}.adopted"));
     fs::copy(&earlier, &staged)?;
     fs::rename(&staged, home.join(file))
+}
+
+/// The state kept at `path`, empty where none can be read.
+pub(crate) fn load<S: DeserializeOwned + Default>(path: &Path) -> S {
+    fs::read(path)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default()
+}
+
+/// Atomically replace the file at `path`, under the caller's lock.
+pub(crate) fn save(path: &Path, state: &impl Serialize) -> Result<(), String> {
+    let staged = path.with_extension("json.tmp");
+    fs::write(
+        &staged,
+        serde_json::to_vec(state).expect("state serializes"),
+    )
+    .and_then(|()| fs::rename(&staged, path))
+    .map_err(|error| format!("cannot save {}: {error}", path.display()))
+}
+
+/// Keep the returned descriptor open for the entire read/mail/write operation.
+pub(crate) fn lock(path: &Path, wait: Duration) -> Result<Option<File>, String> {
+    let file = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(path)
+        .map_err(|error| error.to_string())?;
+    let deadline = Instant::now() + wait;
+    loop {
+        // SAFETY: file owns a live descriptor; flock only changes its lock.
+        if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
+            return Ok(Some(file));
+        }
+        let error = std::io::Error::last_os_error();
+        if error.kind() != std::io::ErrorKind::WouldBlock
+            && error.kind() != std::io::ErrorKind::Interrupted
+        {
+            return Err(error.to_string());
+        }
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Ok(None);
+        }
+        thread::sleep(Duration::from_millis(50).min(left));
+    }
 }

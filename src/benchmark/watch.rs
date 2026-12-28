@@ -21,7 +21,7 @@ use crate::clock::Utc;
 use crate::events::{self, Cursor};
 use crate::outcome::{self, Outcome};
 use crate::state;
-use crate::wake::{self, Wake};
+use crate::wake::Wake;
 
 type Env = HashMap<OsString, OsString>;
 
@@ -205,7 +205,7 @@ fn watch(args: &Args, env: &Env) -> Result<(), String> {
     let city = &args.city;
     let dir = state::city_dir(city).join("benchmark");
     fs::create_dir_all(&dir).map_err(|error| format!("{}: {error}", dir.display()))?;
-    let Some(_lock) = wake::lock(&dir.join("watch.lock"), LOCK_WAIT)? else {
+    let Some(_lock) = state::lock(&dir.join("watch.lock"), LOCK_WAIT)? else {
         println!("busy: another watch holds the state lock");
         return outcome::declare(env, Outcome::Skipped, "another watch was running", &[])
             .map_err(|error| format!("cannot declare the skipped run: {error}"));
@@ -585,7 +585,7 @@ pub fn planned_restart(city: &Path, env: &Env, minutes: u64) -> Result<(), Strin
     let dir = state::city_dir(city).join("benchmark");
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     // The restart that names this window stops where the mark fails.
-    let _lock = wake::lock(&dir.join("watch.lock"), MARK_WAIT)?
+    let _lock = state::lock(&dir.join("watch.lock"), MARK_WAIT)?
         .ok_or("another watch holds the state lock")?;
     let path = dir.join("watch.json");
     let mut state: State = match fs::read(&path) {

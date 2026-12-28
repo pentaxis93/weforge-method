@@ -320,7 +320,9 @@ terminal shows.
   reader. `mail.read`, `mail.marked_read` and `mail.archived` name the letter
   that was taken. A letter with none of these is unread. One that the alarm or
   the session itself sent does not count: a session writes itself a note at each
-  compaction.
+  compaction. A letter is forgotten once a turn has followed its nudge, read or
+  not: the log is archived from time to time, and a reading it never shows must
+  not stay for good.
 - *In a turn:* the file says `busy`. A command of 25 minutes that the session
   waits for is part of the turn. With `idle` and `shell` the turn is over.
   `shell` must count so: the liaison shows it all day, since its own watch runs
@@ -560,7 +562,7 @@ building and not forecasts to be filled.
 | Guards | 80 | Checks, disks, orders, supervisor, slow controller |
 | Letters and the list | 100 | Told once; what stands |
 | **Watcher** | **1,000** | |
-| **Alarm** | **200** | Reading 60, the two sessions 70, the watcher's record 15, acts 35, ping and state 20 |
+| **Alarm** | **read in one sitting** | No count: the first limit of 200 lines was an estimate no draft had tried, and a program that stands apart carries its own readers |
 
 The review would budget 670 and 150 from nothing. The limits stand higher because
 its findings ask for more than that budget holds: the run's record, the crash
@@ -568,8 +570,8 @@ between send and mark, and every gate of the proposals. A builder who comes out
 lower keeps what is saved.
 
 What goes: about 5,900 lines of the wake, the watchdog and the benchmark's
-watch, and about 9,700 lines of their tests. What comes: 1,200 lines, and about
-1,200 of tests. The Wheel's start (690 lines and its tests) and the prompt
+watch, and about 9,700 lines of their tests. What comes: the watcher's 1,000
+lines and the alarm, with their tests. The Wheel's start (690 lines and its tests) and the prompt
 command (310) move and are not made smaller here.
 
 The shared readers stay: the event log's, the queue's, the rigs' and the

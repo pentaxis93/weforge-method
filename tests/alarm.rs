@@ -2,6 +2,7 @@
 //! `pgrep` and `curl` are stand-ins that record what they are asked; times are
 //! minutes after `T0`, and `WEFORGE_NOW` is fixed to the run's.
 
+use std::cell::Cell;
 use std::fs;
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
@@ -43,6 +44,8 @@ struct City {
     live: bool,
     /// Minutes after `T0` of the watcher's last useful run, when not the run's.
     watched: Option<i64>,
+    /// The log's last sequence.
+    seq: Cell<u64>,
 }
 
 struct Ran {
@@ -76,7 +79,11 @@ fn millis(minute: i64) -> i64 {
 impl City {
     fn new() -> City {
         let dir = tempfile::tempdir().unwrap();
-        for path in ["bin", "sessions", "weforge/.gc/runtime/packs/weforge-method"] {
+        for path in [
+            "bin",
+            "sessions",
+            "weforge/.gc/runtime/packs/weforge-method",
+        ] {
             fs::create_dir_all(dir.path().join(path)).unwrap();
         }
         for (name, body) in STANDINS {
@@ -86,11 +93,14 @@ impl City {
         }
         fs::write(dir.path().join("ping"), format!("{SECRET}\n")).unwrap();
         fs::write(dir.path().join("weforge/.gc/events.jsonl"), "").unwrap();
-        City {
+        let city = City {
             dir,
             live: true,
             watched: None,
-        }
+            seq: Cell::new(0),
+        };
+        city.event(-1000, "order.completed", "controller", "o", "");
+        city
     }
 
     fn path(&self, name: &str) -> PathBuf {
@@ -129,7 +139,8 @@ impl City {
     }
 
     fn event(&self, minute: i64, kind: &str, actor: &str, subject: &str, message: &str) {
-        let event = json!({"ts": at(minute), "type": kind, "actor": actor,
+        self.seq.set(self.seq.get() + 1);
+        let event = json!({"seq": self.seq.get(), "ts": at(minute), "type": kind, "actor": actor,
             "subject": subject, "message": message});
         let mut log = fs::OpenOptions::new()
             .append(true)
@@ -142,11 +153,17 @@ impl City {
         self.event(minute, "mail.sent", from, id, to);
     }
 
+    /// A run with the watcher's record as the watcher would leave it.
     fn run(&self, minute: i64) -> Ran {
         let watched = self.watched.unwrap_or(minute);
         let record = json!({"useful_at": at(watched), "event_at": at(minute),
             "unjudged": [{"case": "x", "since": at(0), "why": "the session list failed"}]});
-        fs::write(self.state("watch-record.json"), record.to_string()).unwrap();
+        self.run_over(minute, "watch-record.json", &record.to_string())
+    }
+
+    /// A run that finds `text` in the state directory's `file`.
+    fn run_over(&self, minute: i64, file: &str, text: &str) -> Ran {
+        fs::write(self.state(file), text).unwrap();
         let _ = fs::remove_file(self.path("calls"));
         let path = format!(
             "{}:{}",
@@ -200,10 +217,17 @@ fn a_mayor_that_takes_no_mail_is_nudged_then_restarted_then_rung() {
     assert!(city.run(4).quiet(), "one nudge for one letter");
     assert!(city.run(14).quiet());
     let told = city.run(15);
-    assert!(told.has("gc mail send liaison --from alarm --notify"), "{}", told.calls);
+    assert!(
+        told.has("gc mail send liaison --from alarm --notify"),
+        "{}",
+        told.calls
+    );
     assert!(told.has("gc session reset mayor"), "{}", told.calls);
     assert!(!told.rang() && told.success);
-    assert!(city.run(17).quiet(), "one mail and one restart for one case");
+    assert!(
+        city.run(17).quiet(),
+        "one mail and one restart for one case"
+    );
     let rung = city.run(45);
     assert!(rung.rang(), "{}", rung.calls);
     assert!(rung.has("The mayor is stuck: it does not take its mail."));
@@ -215,9 +239,15 @@ fn a_liaison_is_told_of_and_never_restarted() {
     let city = City::new();
     city.session("mayor", "idle", -5);
     city.session("liaison", "shell", -500);
-    assert!(city.run(0).quiet(), "hours at rest with a command behind it");
+    assert!(
+        city.run(0).quiet(),
+        "hours at rest with a command behind it"
+    );
     city.event(1, "mail.replied", "mayor", "r1", "liaison");
-    assert!(city.run(3).has("gc session nudge liaison"), "a reply is mail");
+    assert!(
+        city.run(3).has("gc session nudge liaison"),
+        "a reply is mail"
+    );
     let told = city.run(16);
     assert!(told.has("gc mail send mayor"), "{}", told.calls);
     assert!(!told.has("reset"), "{}", told.calls);
@@ -227,7 +257,10 @@ fn a_liaison_is_told_of_and_never_restarted() {
 fn a_session_in_a_turn_is_neither_nudged_nor_restarted() {
     let city = untaken();
     city.session("mayor", "busy", -1);
-    assert!(city.run(25).quiet(), "a command of 25 minutes is part of the turn");
+    assert!(
+        city.run(25).quiet(),
+        "a command of 25 minutes is part of the turn"
+    );
     let hung = city.run(45);
     assert!(hung.has("gc mail send liaison"), "{}", hung.calls);
     assert!(!hung.has("reset") && !hung.has("nudge"), "{}", hung.calls);
@@ -264,12 +297,49 @@ fn a_turn_between_two_looks_is_seen() {
 }
 
 #[test]
+fn a_letter_whose_reading_the_log_never_shows_ends_with_its_turn() {
+    let city = untaken();
+    city.run(2);
+    city.session("mayor", "idle", 3);
+    city.run(4);
+    city.harness("mayor", "idle", 9, 9, true);
+    assert!(city.run(30).quiet(), "no nudge for the next process");
+    city.session("mayor", "waiting", 31);
+    assert!(
+        city.run(90).quiet(),
+        "nor is it unread where the state is unknown"
+    );
+}
+
+#[test]
+fn what_cannot_be_read_is_not_read_as_empty() {
+    for (file, words) in [
+        ("alarm.json", "it cannot read its state"),
+        ("watch-record.json", "The watcher's record cannot be read."),
+    ] {
+        let city = City::new();
+        city.session("mayor", "idle", -5);
+        city.session("liaison", "idle", -5);
+        city.run(0);
+        let run = city.run_over(1, file, "{");
+        assert!(run.has(words) && run.rang(), "{file}: {}", run.calls);
+    }
+    let city = City::new();
+    city.set("weforge/.gc/events.jsonl", "not an event\n");
+    assert!(city.run(0).has("it finds no event in the event log"));
+}
+
+#[test]
 fn a_process_that_started_after_the_nudge_is_nudged_anew() {
     let city = untaken();
     city.run(2);
     city.harness("mayor", "idle", 9, 9, true);
     let again = city.run(16);
-    assert!(again.has("nudge mayor") && !again.has("reset"), "{}", again.calls);
+    assert!(
+        again.has("nudge mayor") && !again.has("reset"),
+        "{}",
+        again.calls
+    );
     assert!(city.run(29).has("reset mayor"));
 }
 
@@ -280,7 +350,11 @@ fn a_command_that_ends_is_no_turn() {
     city.run(2);
     city.session("mayor", "idle", 5);
     let again = city.run(16);
-    assert!(again.has("nudge mayor") && !again.has("reset"), "{}", again.calls);
+    assert!(
+        again.has("nudge mayor") && !again.has("reset"),
+        "{}",
+        again.calls
+    );
     assert!(city.run(29).has("reset mayor"));
 }
 
@@ -295,7 +369,11 @@ fn a_restart_that_does_not_return_rings() {
     assert!(gone.has("gc session reset mayor"), "{}", gone.calls);
     assert!(city.run(30).quiet());
     let rung = city.run(45);
-    assert!(rung.has("The mayor is stuck: it is gone."), "{}", rung.calls);
+    assert!(
+        rung.has("The mayor is stuck: it is gone."),
+        "{}",
+        rung.calls
+    );
 }
 
 #[test]
@@ -324,7 +402,10 @@ fn a_living_mayor_is_left_while_a_prompt_waits_or_cannot_be_asked_about() {
         city.set("pending", answer);
         city.run(2);
         let told = city.run(15);
-        assert!(told.has("mail send liaison") && !told.has("reset"), "{answer}");
+        assert!(
+            told.has("mail send liaison") && !told.has("reset"),
+            "{answer}"
+        );
     }
 }
 
@@ -384,7 +465,11 @@ fn a_run_that_cannot_save_its_state_acts_on_nothing_and_says_so() {
     let city = untaken();
     fs::create_dir(city.state("alarm.json.new")).unwrap();
     let run = city.run(2);
-    assert!(run.has("cannot save its state") && run.rang(), "{}", run.calls);
+    assert!(
+        run.has("cannot save its state") && run.rang(),
+        "{}",
+        run.calls
+    );
     assert!(!run.has("gc "), "{}", run.calls);
 }
 

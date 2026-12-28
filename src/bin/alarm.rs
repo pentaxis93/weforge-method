@@ -6,12 +6,14 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::io::{Read, Seek, SeekFrom, Write};
+use std::io::{ErrorKind, Read, Seek, SeekFrom, Write};
 use std::path::PathBuf;
 use std::process::{Command, ExitCode, Stdio};
+use std::sync::LazyLock;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use clap::Parser;
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -19,7 +21,14 @@ const NAMES: [&str; 2] = ["mayor", "liaison"];
 const UNTAKEN: &str = "it does not take its mail";
 const GONE: &str = "it is gone";
 
+/// The build commit and version, as every program here prints them.
+static VERSION: LazyLock<String> = LazyLock::new(|| {
+    let commit = option_env!("WEFORGE_BUILD_COMMIT").unwrap_or("unknown");
+    format!("{commit} {}", env!("CARGO_PKG_VERSION"))
+});
+
 #[derive(Parser)]
+#[command(name = "weforge-alarm", version = VERSION.as_str())]
 struct Args {
     /// The city, whose directory's name is also its tmux socket and its name
     /// in the supervisor's API.
@@ -40,7 +49,9 @@ struct Args {
 #[serde(default)]
 struct Memory {
     sessions: BTreeMap<String, Session>,
-    /// What the last run rang for, so that a silent one writes it once.
+    /// The last event read: a letter is taken in once, when it is sent.
+    seq: u64,
+    /// Silent mode's: what the last run would have rung for.
     rung: Vec<String>,
 }
 
@@ -94,14 +105,20 @@ enum Look {
     /// In a turn, since then.
     Busy(u64),
     /// In no turn since then, with a command in the background when `shell`.
-    Resting { pid: u64, since: u64, shell: bool },
+    Resting {
+        pid: u64,
+        since: u64,
+        shell: bool,
+    },
 }
 
 /// Why a session is stuck now, with the letter it leaves untaken.
 type Due = Option<(&'static str, Option<String>)>;
 
-/// Whether a case that stands goes on standing, and why one is due.
-fn judge(session: &Session, look: Look, now: u64) -> (bool, Due) {
+/// Whether a case that stands goes on standing, and why one is due. A turn
+/// since its nudge is all a letter waits for: it is forgotten, read or not, so
+/// that one whose reading the log never shows does not stay.
+fn judge(session: &mut Session, look: Look, now: u64) -> (bool, Due) {
     let old = |at: u64, minutes: u64| now.saturating_sub(at) >= minutes * 60;
     match look {
         Look::Gone => {
@@ -121,12 +138,12 @@ fn judge(session: &Session, look: Look, now: u64) -> (bool, Due) {
             (hung, hung.then_some((why, None)))
         }
         Look::Resting { pid, since, shell } => {
-            // A turn begun after its nudge takes a letter off this list.
+            let waits = |l: &Letter| l.nudged(pid, shell).is_none_or(|at| since <= at);
+            session.letters.retain(|_, letter| waits(letter));
             let mut untaken = session
                 .letters
                 .iter()
                 .filter(|(_, l)| old(l.at, 15))
-                .filter(|(_, l)| l.nudged(pid, shell).is_none_or(|at| since <= at))
                 .peekable();
             let stands = untaken.peek().is_some();
             let due = untaken.find(|(_, l)| l.nudged(pid, shell).is_some_and(|at| old(at, 13)));
@@ -154,6 +171,16 @@ impl Run {
         name.to_string_lossy().into_owned()
     }
 
+    /// A file of the state directory: none where there is none, and an error
+    /// where it cannot be read.
+    fn kept<T: DeserializeOwned>(&self, name: &str) -> Result<Option<T>, ()> {
+        match fs::read(self.file(name)) {
+            Ok(bytes) => serde_json::from_slice(&bytes).map(Some).map_err(drop),
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+            Err(_) => Err(()),
+        }
+    }
+
     fn save(&self, memory: &Memory) -> Result<(), &'static str> {
         let next = self.file("alarm.json.new");
         let text = serde_json::to_vec(memory).expect("memory is plain data");
@@ -173,34 +200,35 @@ impl Run {
         file.seek(SeekFrom::Start(start)).map_err(unread)?;
         let mut bytes = Vec::new();
         file.read_to_end(&mut bytes).map_err(unread)?;
-        let mut last = 0;
-        // A read from the middle begins within a line.
+        let (mut last, mut seq) = (0, 0);
+        // A read from the middle begins within a line, and the last line may
+        // still be written.
         for line in bytes.split(|b| *b == b'\n').skip(usize::from(start > 0)) {
             let event: Value = serde_json::from_slice(line).unwrap_or_default();
             let text = |key: &str| event[key].as_str().unwrap_or("");
-            let Some(at) = epoch(text("ts")) else {
+            let Some((at, number)) = epoch(text("ts")).zip(event["seq"].as_u64()) else {
                 continue;
             };
-            last = last.max(at);
+            (last, seq) = (at, number);
             if let Some(session) = memory.sessions.get_mut(text("actor")) {
                 session.act = session.act.max(at);
             }
             // A mail event's subject is the letter and its message the reader.
             let (id, to) = (text("subject"), text("message"));
             match text("type") {
-                "mail.sent" | "mail.replied" => {
-                    let from = event["payload"]["message"]["from"].as_str();
-                    let from = from.unwrap_or(text("actor"));
+                "mail.sent" | "mail.replied" if seq > memory.seq => {
+                    let from = text("actor");
                     // A note to oneself and the alarm's own letter wait for no
                     // turn.
-                    if from != to && from != "alarm" {
-                        if let Some(session) = memory.sessions.get_mut(to) {
-                            let letter = Letter {
-                                at,
-                                ..Letter::default()
-                            };
-                            session.letters.entry(id.into()).or_insert(letter);
-                        }
+                    if from != to
+                        && from != "alarm"
+                        && let Some(session) = memory.sessions.get_mut(to)
+                    {
+                        let letter = Letter {
+                            at,
+                            ..Letter::default()
+                        };
+                        session.letters.entry(id.into()).or_insert(letter);
                     }
                 }
                 "mail.read" | "mail.marked_read" | "mail.archived" | "mail.deleted" => {
@@ -211,6 +239,10 @@ impl Run {
                 _ => {}
             }
         }
+        if seq == 0 {
+            return Err("it finds no event in the event log");
+        }
+        memory.seq = seq;
         Ok(last)
     }
 
@@ -264,7 +296,11 @@ impl Run {
     /// pressed at the terminal in the last 15 minutes, or in a living session a
     /// prompt that waits or cannot be asked about.
     fn held(&self, name: &str, look: Look) -> bool {
-        let recent = |input: &str| input.parse().map_or(true, |at| self.now < at + 15 * 60);
+        let recent = |input: &str| {
+            input
+                .parse()
+                .map_or(true, |at: u64| self.now < at + 15 * 60)
+        };
         let target = format!("={name}");
         let typing = match self.tmux(&["list-clients", "-t", &target, "-F", "#{client_activity}"]) {
             (Some(0), inputs) => inputs.lines().any(recent),
@@ -278,17 +314,6 @@ impl Run {
         let (_, body) = call("curl", 5, &["--silent", "--fail", &url]);
         let answer: Value = serde_json::from_str(&body).unwrap_or_default();
         answer["supported"] != true || !answer["pending"].is_null()
-    }
-
-    fn note(&mut self, words: &str) -> bool {
-        let (_, stamp) = call("date", 5, &["-u", "+%FT%TZ"]);
-        let log = fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(self.file("alarm-silent.log"));
-        let noted = log.and_then(|mut log| writeln!(log, "{} would {words}", stamp.trim()));
-        self.done &= noted.is_ok();
-        noted.is_ok()
     }
 
     /// One act on the city, made when live and written down when silent. It is
@@ -326,8 +351,9 @@ impl Run {
         let words = "You have unread mail. Read it with gc mail inbox.";
         let gc = ["session", "nudge", name, words];
         if !self.act(20, &format!("nudge the {name}"), &gc) {
+            let letters = &mut session(memory, name).letters;
             for id in fresh {
-                session(memory, name).letters.entry(id).or_default().nudge = None;
+                letters.get_mut(&id).expect("just nudged for").nudge = None;
             }
         }
         Ok(())
@@ -335,24 +361,24 @@ impl Run {
 
     /// Open or close the session's case, and act on it: mail the other of the
     /// two, and restart a Mayor that takes no mail or is gone.
-    fn judge(&mut self, name: &str, memory: &mut Memory) -> Result<(), &'static str> {
+    fn attend(&mut self, name: &str, memory: &mut Memory) -> Result<(), &'static str> {
         let look = self.look(name)?;
         let now = self.now;
-        let seen = session(memory, name);
-        seen.gone_since = matches!(look, Look::Gone).then(|| seen.gone_since.unwrap_or(now));
-        self.nudge(name, look, memory)?;
-        let seen = session(memory, name);
-        let (stands, due) = judge(seen, look, now);
+        let found = session(memory, name);
+        found.gone_since = matches!(look, Look::Gone).then(|| found.gone_since.unwrap_or(now));
+        let (stands, due) = judge(found, look, now);
         if !stands && due.is_none() {
-            seen.case = None;
+            found.case = None;
         }
+        self.nudge(name, look, memory)?;
+        let found = session(memory, name);
         let Some((why, letter)) = due else {
             return Ok(());
         };
-        if seen.case.is_none() {
+        if found.case.is_none() {
             // A letter that has cost a restart takes up the case it cost it in.
-            let cost = letter.as_ref().and_then(|id| seen.letters[id].restarted);
-            seen.case = Some(Case {
+            let cost = letter.as_ref().and_then(|id| found.letters[id].restarted);
+            found.case = Some(Case {
                 told: cost.unwrap_or(now),
                 why: why.into(),
                 restarted: cost.is_some(),
@@ -382,24 +408,27 @@ impl Run {
         if again != Some((why, letter.clone())) || self.held(name, look) {
             return Ok(());
         }
-        let case = case(memory, name);
-        case.restarted = true;
-        let told = case.told;
+        let open = case(memory, name);
+        open.restarted = true;
+        let told = open.told;
         if let Some(id) = letter {
-            session(memory, name).letters.entry(id).or_default().restarted = Some(told);
+            let letters = &mut session(memory, name).letters;
+            letters.get_mut(&id).expect("still untaken").restarted = Some(told);
         }
         self.save(memory)?;
         let words = format!("restart the {name}: {why}");
         if !self.act(60, &words, &["session", "reset", name]) {
-            self::case(memory, name).failed = true;
+            case(memory, name).failed = true;
         }
         Ok(())
     }
 
     /// Why the watcher counts as stopped, by its record.
     fn watcher(&self, last: u64) -> Vec<String> {
-        let record = fs::read(self.file("watch-record.json")).unwrap_or_default();
-        let record: Value = serde_json::from_slice(&record).unwrap_or_default();
+        let record = match self.kept::<Value>("watch-record.json") {
+            Ok(record) => record.unwrap_or_default(),
+            Err(()) => return vec!["The watcher's record cannot be read.".into()],
+        };
         let time = |key: &str| record[key].as_str().and_then(epoch);
         let mut reasons = Vec::new();
         if time("useful_at").is_none_or(|at| self.now >= at + 20 * 60) {
@@ -419,14 +448,15 @@ impl Run {
     /// One run; gives what to ring for.
     fn run(&mut self) -> Result<Vec<String>, &'static str> {
         fs::create_dir_all(self.file("")).map_err(|_| "it cannot make its directory")?;
-        let memory = fs::read(self.file("alarm.json")).unwrap_or_default();
-        let mut memory: Memory = serde_json::from_slice(&memory).unwrap_or_default();
+        let memory = self.kept("alarm.json");
+        let memory: Option<Memory> = memory.map_err(|()| "it cannot read its state")?;
+        let mut memory = memory.unwrap_or_default();
         for name in NAMES {
             memory.sessions.entry(name.into()).or_default();
         }
         let last = self.read_log(&mut memory)?;
         for name in NAMES {
-            self.judge(name, &mut memory)?;
+            self.attend(name, &mut memory)?;
         }
         let both = memory.sessions.values().all(|s| s.case.is_some());
         let mut reasons = Vec::new();
@@ -438,16 +468,36 @@ impl Run {
             }
         }
         reasons.extend(self.watcher(last));
-        if !self.args.live && !reasons.is_empty() && reasons != memory.rung {
+        let reasons = self.hush(reasons, &mut memory);
+        self.save(&memory)?;
+        Ok(reasons)
+    }
+}
+
+/// Silent mode, for the days before the change-over, and gone with them: these
+/// two, `--live`, `Memory::rung` and the two calls.
+impl Run {
+    /// Write what would ring, once for each change, and ring nothing.
+    fn hush(&mut self, reasons: Vec<String>, memory: &mut Memory) -> Vec<String> {
+        if self.args.live {
+            return reasons;
+        }
+        if !reasons.is_empty() && reasons != memory.rung {
             self.note(&format!("ring: {}", reasons.join(" ")));
         }
         memory.rung = reasons;
-        self.save(&memory)?;
-        Ok(if self.args.live {
-            memory.rung
-        } else {
-            Vec::new()
-        })
+        Vec::new()
+    }
+
+    fn note(&mut self, words: &str) -> bool {
+        let (_, stamp) = call("date", 5, &["-u", "+%FT%TZ"]);
+        let log = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(self.file("alarm-silent.log"));
+        let noted = log.and_then(|mut log| writeln!(log, "{} would {words}", stamp.trim()));
+        self.done &= noted.is_ok();
+        noted.is_ok()
     }
 }
 
@@ -490,7 +540,9 @@ fn epoch(time: &str) -> Option<u64> {
     // Days from the civil date, with the year counted from March.
     let year = year - u64::from(month < 3);
     let days = 365 * year + year / 4 - year / 100 + year / 400;
-    let days = days + (153 * ((month + 9) % 12) + 2) / 5 + day - 719_469;
+    let days = days + (153 * ((month + 9) % 12) + 2) / 5 + day;
+    // None before 1970, as Go's zero time is.
+    let days = days.checked_sub(719_469)?;
     Some(days * 86_400 + part(11, 13)? * 3600 + part(14, 16)? * 60 + part(17, 19)?)
 }
 

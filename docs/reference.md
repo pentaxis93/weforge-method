@@ -97,7 +97,7 @@ The pack's programs are written in Rust, as weforge-commons' ADR 0014
 `weforge-policy`, `weforge-launch`, `weforge-own-pack`, `weforge-wait`,
 `weforge-benchmark`, `weforge-packet`, `weforge-item`,
 `weforge-settings`, `weforge-github-token`, `weforge-identity`,
-`weforge-github-register` and `weforge-github-send`, all
+`weforge-github-register`, `weforge-github-send` and `weforge-alarm`, all
 built from the crate at the repository root. The flake's package
 `weforge-method` installs them all. Its `postInstall` removes
 only the test double, so a program the crate declares needs no change to the
@@ -795,6 +795,43 @@ follows:
   `env = { GC_ESCALATION_RECIPIENT = "mayor" }`.
 - In `[orders]`, set `skip = ["dolt-remotes-patrol"]`,
   so the bridge owns the scopes' remotes.
+
+### The alarm
+
+`weforge-alarm` acts when the Mayor, the liaison or the watcher has stopped
+([design](superpowers/specs/2026-12-27-one-watcher-design.md#the-alarm)). No
+pack order runs it: the host's configuration runs it from a user timer every two
+minutes.
+
+    weforge-alarm --city <city> --ping <file> --sessions <dir> [--live]
+
+`--ping` names the file that holds the ping URL of its outside check, and
+`--sessions` the directory of Claude Code's state files, `~/.claude/sessions`.
+The city directory's name is also the city's tmux socket and its name in the
+supervisor's API at `127.0.0.1:8372`.
+
+Without `--live` it is silent. It mails nobody, nudges nobody, restarts nobody
+and rings nobody: it writes what it would do to `alarm-silent.log`, and its
+ping fails only when the alarm itself does. It keeps that file, its state
+`alarm.json` and the watcher's `watch-record.json`, which it reads, in
+`<city>/.gc/runtime/packs/weforge-method`.
+
+With `--live`, for the Mayor and the liaison: it nudges one that leaves a
+letter unread for 2 minutes outside a turn. It mails the other when the letter
+is 15 minutes old and no turn followed the nudge, when one is gone for 15
+minutes, when one has done nothing for 45 minutes within a turn, and when one's
+state cannot be read and a letter and it have both been still for 45 minutes. A
+Mayor that takes no mail or is gone it also restarts, once: never in a turn,
+nor while someone has typed at its terminal in the last 15 minutes or, for a
+living one, while a prompt waits or the supervisor cannot say. The phone rings
+when the case still stands 30 minutes later, at once when the mail or restart
+failed or both are stuck, and when the watcher has had no useful run for 20
+minutes or is 20 minutes behind the event log. A run that could not act pings
+no success.
+
+It runs `gc`, `tmux`, `pgrep`, `curl`, `timeout` and `date` from its `PATH`,
+needs the `TMUX_TMPDIR` of the city's sessions, and should be stopped by its
+unit after 100 seconds.
 
 ### Answering a proposal
 

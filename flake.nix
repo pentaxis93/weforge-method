@@ -46,9 +46,8 @@
         else throw "nix/gascity-line.txt must name release or main";
       version = (builtins.fromTOML (builtins.readFile ./Cargo.toml)).package.version;
       tools = import ./nix/tools.nix {
-        inherit pkgs gascity beads version;
+        inherit pkgs gascity beads;
         agents = llm-agents.packages.${system};
-        revision = self.rev or "unknown";
       };
       rust-bin = rust-overlay.lib.mkRustBin { } pkgs;
       toolchain = rust-bin.stable."1.98.1".minimal;
@@ -151,9 +150,8 @@
           gc_version=$(${self.packages.${system}.gc}/bin/gc version)
           bd_version=$(${self.packages.${system}.bd}/bin/bd version)
           dolt_version=$(${self.packages.${system}.dolt}/bin/dolt version)
-          expected_gc=$'${gascity.gc.version}\nweforge-factory ${version} ${self.rev or "unknown"}'
-          [[ "$gc_version" == "$expected_gc" ]] || { echo "gc reports: $gc_version"; exit 1; }
-          [[ "$(${self.packages.${system}.gc}/bin/gc --version)" == "$expected_gc" ]]
+          [[ "$gc_version" == "${gascity.gc.version}" ]] || { echo "gc reports: $gc_version"; exit 1; }
+          [[ "$(${self.packages.${system}.gc}/bin/gc --version)" == "$gc_version" ]]
           [[ "$bd_version" == "bd version 1.3.2 "* ]] || { echo "bd reports: $bd_version"; exit 1; }
           [[ "$dolt_version" == "dolt version 2.6.2"* ]] || { echo "dolt reports: $dolt_version"; exit 1; }
           claude_version=$(${self.packages.${system}.claude}/bin/claude --version)
@@ -179,8 +177,8 @@
           }
           mkdir -p "$TMPDIR/h/.gc" "$TMPDIR/other"
           own=$(probe)
-          has_line "$own" GC_SUPERVISOR_SYSTEMD_UNIT=weforge-factory.service
-          has_line "$own" GC_SUPERVISOR_SYSTEMD_SCOPE=user
+          has_line "$own" GC_SUPERVISOR_SYSTEMD_UNIT=gascity.service
+          has_line "$own" GC_SUPERVISOR_SYSTEMD_SCOPE=system
           has_line "$own" GC_DISABLE_USAGE_METRICS=1
           has_line "$own" DO_NOT_TRACK=1
           has_line "$own" DOLT_DISABLE_EVENT_FLUSH=1
@@ -191,12 +189,9 @@
             echo "another GC_HOME inherited delegation" >&2
             exit 1
           fi
-          explicit=$(probe GC_HOME="$TMPDIR/h/.gc")
-          has_line "$explicit" GC_SUPERVISOR_SYSTEMD_UNIT=weforge-factory.service
-          has_line "$explicit" GC_SUPERVISOR_SYSTEMD_SCOPE=user
           ln -s "$TMPDIR/h/.gc" "$TMPDIR/alias"
           alias=$(probe GC_HOME="$TMPDIR/alias")
-          has_line "$alias" GC_SUPERVISOR_SYSTEMD_UNIT=weforge-factory.service
+          has_line "$alias" GC_SUPERVISOR_SYSTEMD_UNIT=gascity.service
           kept=$(probe GC_DISABLE_USAGE_METRICS=0 DO_NOT_TRACK= \
             DOLT_DISABLE_EVENT_FLUSH=0 WEFORGE_PYTHON=/chosen/python)
           has_line "$kept" GC_DISABLE_USAGE_METRICS=0

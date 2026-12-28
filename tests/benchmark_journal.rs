@@ -199,7 +199,7 @@ fn a_systemd_manager_pid_is_not_the_exited_process_pid() {
 
 #[test]
 fn a_host_with_another_supervisor_unit_has_its_journal_read() {
-    for unit in ["weforge-factory.service", "weforge-factory"] {
+    for unit in ["city-supervisor.service", "city-supervisor"] {
         let h = Harness::new();
         h.link("journalctl");
         h.link("gc");
@@ -223,7 +223,7 @@ fn a_host_with_another_supervisor_unit_has_its_journal_read() {
         .to_string();
         let own_exit = json!({
             "__REALTIME_TIMESTAMP": (at.0 * 1_000_000).to_string(),
-            "MESSAGE": "weforge-factory.service: Main process exited, code=exited, status=2/INVALIDARGUMENT"
+            "MESSAGE": "city-supervisor.service: Main process exited, code=exited, status=2/INVALIDARGUMENT"
         });
         let other_exit = json!({
             "__REALTIME_TIMESTAMP": (at.0 * 1_000_000).to_string(),

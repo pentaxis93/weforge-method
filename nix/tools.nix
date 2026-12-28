@@ -3,8 +3,6 @@
   agents,
   gascity,
   beads,
-  version,
-  revision,
 }:
 let
   python = pkgs.python3.withPackages (p: [ p.pyyaml ]);
@@ -27,9 +25,7 @@ let
           --replace-fail '@realpath@' '${pkgs.coreutils}/bin/realpath' \
           --replace-fail '@util_linux@' '${pkgs.util-linux}' \
           --replace-fail '@procps@' '${pkgs.procps}' \
-          --replace-fail '@lsof@' '${pkgs.lsof}' \
-          --replace-fail '@version@' '${version}' \
-          --replace-fail '@revision@' '${revision}'
+          --replace-fail '@lsof@' '${pkgs.lsof}'
         chmod +x "$out/bin/gc"
       '';
   wrapHarness =

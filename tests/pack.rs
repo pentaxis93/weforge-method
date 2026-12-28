@@ -823,11 +823,7 @@ fn the_flake_reads_the_version_from_cargo_toml() {
     );
     assert!(
         !flake.contains(&format!("version = \"{}\"", env!("CARGO_PKG_VERSION"))),
-        "the package and wrapper must use Cargo's version instead of a literal"
-    );
-    assert!(
-        !flake.contains(&format!("weforge-factory {} ", env!("CARGO_PKG_VERSION"))),
-        "the pins check must use the shared version instead of a literal"
+        "the package must use Cargo's version instead of a literal"
     );
 }
 

@@ -215,15 +215,13 @@ impl Run<'_> {
         }
         for helper in &helpers {
             names.extend(meta(helper, "weforge.publish.worktree").map(|p| real(Path::new(p))));
-            if let (Some(source), Some(tested), Some(base)) = (
+            if let (Some(source), Some(tested)) = (
                 meta(helper, "weforge.publish.source_head"),
                 meta(helper, "weforge.publish.tested_commit"),
-                meta(helper, "weforge.publish.base"),
             ) {
                 found.deliveries.push(Delivery {
                     source: source.into(),
                     tested: tested.into(),
-                    base: base.into(),
                 });
             }
         }
@@ -253,7 +251,7 @@ impl Run<'_> {
                     found.merge = merged::merged(&state);
                     found.proposal = Some((repo, id, state));
                 }
-                // The forge may no longer know one whose withdrawal was begun.
+                // The forge may no longer know one that was withdrawn.
                 Err(error) if record.is_some_and(|r| r.withdrawn) => {
                     self.say(&format!("proposal {id}: {error}"));
                 }
@@ -278,9 +276,8 @@ impl Run<'_> {
             }
         }
         for repo in repos.iter().filter(|_| piece.kind != Kind::Build) {
-            let here = found.folders.iter().any(|f| f.repo == *repo);
             let own = piece.kind == Kind::Hand && *repo == piece.repo;
-            let sure = here || own || found.repos.contains(repo);
+            let sure = own || found.repos.contains(repo);
             // Where a hand had nothing, the slug may be another hand's.
             if sure || piece.kind == Kind::Feature {
                 want(repo, &piece.slug, sure)?;
@@ -292,8 +289,13 @@ impl Run<'_> {
             want(repo, branch, true)?;
         }
         let earlier = record.into_iter().flat_map(|record| &record.branches);
-        for branch in earlier.chain(&found.recorded).filter(|b| b.repo.is_dir()) {
-            want(&branch.repo, &branch.name, true)?;
+        for branch in earlier.chain(&found.recorded) {
+            if branch.repo.is_dir() {
+                want(&branch.repo, &branch.name, true)?;
+            } else {
+                let (name, repo) = (&branch.name, branch.repo.display());
+                self.keep(format!("branch {name} of {repo}: the repository is gone"));
+            }
         }
         let mut forges: HashMap<PathBuf, Vec<(String, String)>> = HashMap::new();
         for ((repo, name), local) in wanted {

@@ -74,11 +74,13 @@ impl Run<'_> {
         record: &Record,
         merge: Option<&Merged>,
     ) -> Result<(), Stop> {
-        let Some(bead) = &piece.bead else {
-            self.say(&format!("{}: {}", record.by, record.why));
-            return Ok(());
-        };
         let json = serde_json::to_string(record).map_err(|e| Stop::Failed(e.to_string()))?;
+        let Some(bead) = &piece.bead else {
+            // The log is the only record there is, so it must be written.
+            let line = format!("{}: {} {json}", record.by, record.why);
+            say(&line);
+            return self.log(&line).map_err(failed);
+        };
         let entry = format!("{RECORD}={json}");
         let merged = merge.map(|merge| format!("{MERGED_COMMIT}={}", merge.commit));
         let mut rest = vec!["update", &piece.name, "--set-metadata", &entry];

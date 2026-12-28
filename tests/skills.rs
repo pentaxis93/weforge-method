@@ -1177,7 +1177,7 @@ fn the_design_desk_closes_its_bead_as_its_last_act() {
     let clear = "Clear your piece, `gc weforge-method clear <bead> --done";
     assert!(last.starts_with(clear), "last step: {last}");
     for owed in [
-        "remove its worktree under the scratch",
+        "removes it and records where the branch is",
         "outcome mail to `mayor`",
         "mark the approval's mail read",
     ] {

@@ -50,9 +50,12 @@ impl Run<'_> {
         if let [only] = changes[..]
             && only.get(3..) == Some(SETTINGS)
         {
-            let diff = git(self.env, folder, &["diff", "HEAD", "--", SETTINGS], &[])?;
+            // Staged and not: either may be all there is of a change.
+            let staged = git(self.env, folder, &["diff", "--cached", "--", SETTINGS], &[])?;
+            let unstaged = git(self.env, folder, &["diff", "--", SETTINGS], &[])?;
             let at = folder.display();
-            let copy = format!("kept: the change of {SETTINGS} in {at}:\n{}", diff.stdout);
+            let diff = staged.stdout + &unstaged.stdout;
+            let copy = format!("kept: the change of {SETTINGS} in {at}:\n{diff}");
             self.log(&copy).map_err(failed)?;
             say(&copy);
             return Ok(None);
@@ -107,7 +110,7 @@ impl Run<'_> {
                 .split('\0')
                 .flat_map(|word| [Some(word), word.split_once('=').map(|(_, value)| value)])
                 .flatten()
-                .map(|word| cwd.join(word))
+                .map(|word| real(&cwd.join(word)))
                 .collect();
             uses.push(cwd);
             uses.extend(entries(&process.join("fd")).filter_map(|fd| fs::read_link(fd).ok()));
@@ -136,6 +139,10 @@ impl Run<'_> {
             fetch.push(remote);
             fetch.extend(refs.iter().map(|r| r.1));
             git(self.env, dir, &fetch, &[])?;
+            // Taken by name, so one that moved meanwhile was not looked at.
+            if git(self.env, dir, &list, &[])?.stdout != listed {
+                return Err(Stop::Failed("a ref moved during the look".into()));
+            }
             heads.extend(refs.iter().map(|r| r.0.to_string()));
         }
         Ok(heads)
@@ -155,14 +162,14 @@ impl Run<'_> {
             }
             let Ok(heads) = self.remote_heads(&dir, &remotes) else {
                 unsaved.push(format!(
-                    "{} has a remote that gives no answer",
+                    "{} has a remote that cannot be read",
                     dir.display()
                 ));
                 continue;
             };
             let mut only = vec!["rev-list", "--max-count=1", "--all", "--not"];
             only.extend(heads.iter().map(String::as_str));
-            if !read(&["status", "--porcelain"])?.is_empty() {
+            if !read(&["status", "--porcelain", "--untracked-files=normal"])?.is_empty() {
                 unsaved.push(format!("{} has a change no commit has", dir.display()));
             } else if !read(&only)?.is_empty() {
                 unsaved.push(format!(
@@ -216,11 +223,31 @@ impl Run<'_> {
                 ));
             }
         }
+        if piece.kind == Kind::Build && record.word == Some(Word::SetDown) {
+            against.push("a build is not set down: it is resumed, or given up".into());
+        }
         let another = |who| who != "mayor" && Some(who) != piece.alias.as_deref();
-        if matches!(self.args.ending, Some((Word::GivenUp, _)))
-            && self.caller().is_some_and(another)
-        {
+        let giving_up = matches!(self.args.ending, Some((Word::GivenUp, _)));
+        if giving_up && self.caller().is_some_and(another) {
             against.push("another's piece is given up by the Mayor or a person alone".into());
+        }
+        // What is withdrawn must be the piece's work; a Radicle patch names no
+        // branch to tell it by.
+        if giving_up
+            && let Some((repo, id, state)) = &found.proposal
+            && state["status"] == "open"
+            && let Some(head) = text(state, "head")
+        {
+            let folders = found.folders.iter().filter_map(|f| f.head.as_ref());
+            let branches = found.branches.iter();
+            let branches = branches.flat_map(|b| [b.local.as_ref(), b.forge.as_ref()]);
+            let delivered = found.deliveries.iter().map(|delivery| &delivery.tested);
+            let mut commits = folders.chain(branches.flatten()).chain(delivered);
+            if !commits.any(|commit| merged::holds(self.env, repo, commit, head)) {
+                against.push(format!(
+                    "proposal {id} is at {head}, which is no commit of the piece's"
+                ));
+            }
         }
         if let Some((_, id, state)) = &found.proposal
             && let Some(branch) = text(state, "branch")

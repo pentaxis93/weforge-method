@@ -245,7 +245,7 @@ struct Record {
     /// The commits a given-up word covers.
     given: Vec<String>,
     proposal: Option<String>,
-    /// Whether the proposal's withdrawal was begun.
+    /// Whether the proposal was withdrawn.
     withdrawn: bool,
 }
 
@@ -265,7 +265,6 @@ impl Folder {
 struct Delivery {
     source: String,
     tested: String,
-    base: String,
 }
 
 #[derive(Default)]

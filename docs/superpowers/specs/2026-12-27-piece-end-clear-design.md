@@ -281,13 +281,14 @@ same 43 are still proved. A merge commit is not accepted, because what was
 settled in it could be lost.
 
 A build's tasks are proved through the delivery. Publish records the commit it
-took as the source, the base it stood on and the tested commit it made from it,
-all of one delivery. Once that tested commit has itself landed, by the rules
-above, a task's commit has landed when the source contains it and no commit
-between that base and the source is a merge, since publish's rebase drops what
-was settled in one. A commit added later has not. If the proposal was
-rewritten after publish made it, the tested commit has not landed, and the tasks
-stay and are named. An attempt that a retry replaced is asked the same question
+took as the source and the tested commit it made from it. Once that tested
+commit has itself landed, by the rules above, a task's commit has landed when
+the source contains it and publish's rebase carried it over: none of its commits
+that the tested commit lacks is a merge, since the rebase drops what was settled
+in one, and each has one there by the same author at the same second. A commit
+added later has not, also where publish stopped after recording a newer source
+and before testing it. If the proposal was rewritten after publish made it, the
+tested commit has not landed, and the tasks stay and are named. An attempt that a retry replaced is asked the same question
 as any other work. If it did not land, its ref stays and is named, and the Mayor
 looks.
 
@@ -418,18 +419,18 @@ program grows from here only to mend a fault.
 
 | File | Lines | What it holds |
 | --- | --- | --- |
-| `src/clear.rs` | 559 | The command and its words, finding the piece, the order of a clear, the unit |
-| `src/clear/find.rs` | 319 | Its folders and branches: name, lock, inner worktrees |
-| `src/clear/looks.rs` | 285 | Every reason that would lose work or stop someone |
-| `src/clear/remove.rs` | 278 | The forge, folders, branches, scratch and convoy |
-| `src/clear/record.rs` | 168 | A clearing that was cut off can be finished; the bead and what is left |
+| `src/clear.rs` | 558 | The command and its words, finding the piece, the order of a clear, the unit |
+| `src/clear/find.rs` | 321 | Its folders and branches: name, lock, inner worktrees |
+| `src/clear/looks.rs` | 312 | Every reason that would lose work or stop someone |
+| `src/clear/remove.rs` | 282 | The forge, folders, branches, scratch and convoy |
+| `src/clear/record.rs` | 170 | A clearing that was cut off can be finished; the bead and what is left |
 | `src/clear/session.rs` | 98 | The session's end and the wait |
-| `src/clear/landed.rs` | 88 | The three proofs. The first two exist in `src/merged.rs` |
-| **Together** | **1,795** | |
+| `src/clear/landed.rs` | 105 | The three proofs. The first two exist in `src/merged.rs` |
+| **Together** | **1,846** | |
 
 What goes: 5,069 lines of the close, of which about 200 are the shared helpers
 that move, 8,073 lines of its tests, and the `left-behind` check with its own.
-The hand command grows by about 40 lines. Tests of the new program come to 915
+The hand command grows by about 40 lines. Tests of the new program come to 1,044
 lines, past the 900 first set, since each fault the reviews found has one.
 
 The tests run on real Git repositories in a temporary directory, with a false

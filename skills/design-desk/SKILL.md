@@ -38,10 +38,11 @@ with the liaison.
 
 Where no rig holds `<home>`, your session runs in a rig's worktree on the
 feature's branch, so that the operator's phone can reach you. Write the spec's
-commits in a worktree of `<home>` that you make under `<scratch>/<slug>/home`
-from the home's checkout, on the feature's branch; push them to the home's
-forge; and remove that worktree at the brainstorm's close (section 9). The
-spec keeps its one home.
+commits in a worktree of `<home>` that you make directly under the city's
+`.gc/worktrees/` from the home's checkout, on the feature's branch and locked to
+your bead (`git worktree add --lock --reason "piece <bead>"`); push them to the
+home's forge. Your clear removes that worktree at the brainstorm's close
+(section 9). The spec keeps its one home.
 
 ## 2. Readiness and the route
 
@@ -307,8 +308,8 @@ taking each step only where it is not already done:
 2. Rewrite the feature's epic brief in the city's scope from the approved spec:
    home, ordered parts, completion condition, and the spec's path on its
    branch.
-3. For a home no rig holds, push the branch to the home's forge and remove its
-   worktree under the scratch.
+3. For a home no rig holds, push the branch to the home's forge and leave its
+   worktree: your clear, below, removes it and records where the branch is.
 4. Send your outcome mail to `mayor` with `--notify`, saying that the
    `phase:brainstorm` bead closes next and naming `<approved-sha>` and
    `<final-sha>`.

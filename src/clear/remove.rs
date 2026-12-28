@@ -48,9 +48,13 @@ impl Run<'_> {
             && state["status"] == "open"
         {
             left.step(format!("proposal {id}"), || {
-                record.withdrawn = true;
-                self.write_again(piece, record)?;
-                self.withdraw(record, repo, id)
+                let why = self.withdraw(record, repo, id)?;
+                // Said only once it is gone: a half done one is looked at again.
+                if why.is_none() {
+                    record.withdrawn = true;
+                    self.write_again(piece, record)?;
+                }
+                Ok(why)
             });
         }
         let record = &*record;

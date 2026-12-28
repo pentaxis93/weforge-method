@@ -1,0 +1,1355 @@
+//! The watcher: each thing it tells of is a small city in files, with the
+//! letter it must give and one it must not; what it told stays told, and what
+//! it could not judge is neither told nor forgotten.
+
+// Shared with the other watchers' tests, which use more of it.
+#[allow(dead_code)]
+#[path = "support/wake.rs"]
+mod city;
+mod support;
+
+use std::fs;
+use std::io::Write;
+use std::path::PathBuf;
+use std::process::Output;
+
+use city::*;
+use serde_json::{Value, json};
+use support::stand_in;
+
+/// 2026-11-11T00:00:00Z, the day every run starts in.
+const MIDNIGHT: u64 = 1_794_355_200;
+const RIG: &str = "weforge-method";
+
+fn at(minute: u64) -> String {
+    let (day, minute) = (11 + minute / (24 * 60), minute % (24 * 60));
+    format!("2026-11-{day}T{:02}:{:02}:00Z", minute / 60, minute % 60)
+}
+
+/// What one run gave: the letters it wrote, each with its reader and lines.
+struct Run {
+    output: Output,
+    letters: Vec<(String, Vec<String>)>,
+}
+
+impl Run {
+    fn stdout(&self) -> String {
+        String::from_utf8_lossy(&self.output.stdout).into_owned()
+    }
+
+    /// The lines of the letter to `reader`.
+    fn to(&self, reader: &str) -> Vec<&str> {
+        let letters = self.letters.iter().filter(|(to, _)| to == reader);
+        letters
+            .flat_map(|(_, lines)| lines.iter().map(String::as_str))
+            .collect()
+    }
+
+    #[track_caller]
+    fn quiet(&self) {
+        assert!(self.letters.is_empty(), "{:?}", self.letters);
+    }
+
+    /// The Mayor is told one thing, which says each of `words`.
+    #[track_caller]
+    fn tells(&self, words: &[&str]) {
+        let lines = self.to("mayor");
+        assert_eq!(lines.len(), 1, "{:?}\n{}", self.letters, self.stdout());
+        for word in words {
+            assert!(lines[0].contains(word), "{:?} lacks {word:?}", lines[0]);
+        }
+    }
+}
+
+/// A city as one run reads it.
+struct City {
+    t: WakeTest,
+    minute: u64,
+    sessions: Vec<Value>,
+    records: Vec<Value>,
+    hq: Vec<Value>,
+    beads: Vec<Value>,
+    mail: Vec<Value>,
+    episodes: Vec<Value>,
+    comments: Vec<(String, Value)>,
+    /// Answers that stand for the run's own, by the call of `gc`'s.
+    instead: Vec<(Vec<String>, Value)>,
+    env: Vec<(&'static str, String)>,
+    seq: u64,
+    pid: u32,
+    /// The case whose failure a test expects a run to print.
+    blind: Option<&'static str>,
+}
+
+impl City {
+    fn new() -> Self {
+        let t = WakeTest::new();
+        let gc = t.city.join(".gc");
+        fs::create_dir_all(gc.join("runtime/session-reconciler-trace/segments")).unwrap();
+        fs::write(gc.join("events.jsonl"), "").unwrap();
+        fs::create_dir_all(t.h.root.path().join("claude/sessions")).unwrap();
+        Self {
+            t,
+            minute: 360,
+            sessions: vec![],
+            records: vec![],
+            hq: vec![],
+            beads: vec![],
+            mail: vec![],
+            episodes: vec![],
+            comments: vec![],
+            instead: vec![],
+            env: vec![],
+            seq: 0,
+            pid: 100,
+            blind: None,
+        }
+    }
+
+    fn settings(&self, text: &str) {
+        fs::write(self.t.city.join("weforge.toml"), text).unwrap();
+    }
+
+    /// An event of the city's log, at the time of the next run.
+    fn event(&mut self, kind: &str, subject: &str, payload: Value) {
+        self.seq += 1;
+        let event = json!({"seq":self.seq, "type":kind, "ts":at(self.minute),
+            "actor":"gc", "subject":subject, "payload":payload});
+        let log = self.t.city.join(".gc/events.jsonl");
+        let mut file = fs::OpenOptions::new().append(true).open(log).unwrap();
+        writeln!(file, "{event}").unwrap();
+    }
+
+    /// The log is replaced by one that starts past what was read, with no
+    /// archive of what came between.
+    fn lose_events(&mut self) {
+        let log = self.t.city.join(".gc/events.jsonl");
+        let kept = fs::read(&log).unwrap();
+        fs::write(&log, "").unwrap();
+        self.seq += 40;
+        self.event("bead.updated", "wf-x", json!({}));
+        let new = fs::read(&log).unwrap();
+        fs::write(&log, kept).unwrap();
+        fs::write(log.with_extension("new"), new).unwrap();
+        fs::rename(log.with_extension("new"), &log).unwrap();
+    }
+
+    fn session(&mut self, alias: &str, state: &str) {
+        let template = match alias.contains("weforge-method.") {
+            true => format!("{RIG}/weforge-method.hand"),
+            false => alias.to_owned(),
+        };
+        self.sessions
+            .push(json!({"id":format!("s-{alias}"), "alias":alias,
+            "session_name":name(alias), "template":template, "closed":false,
+            "state":state, "created_at":at(60), "last_active":at(self.minute)}));
+    }
+
+    /// A hand on a bead of the rig, charged to work `works`, with a live
+    /// session in `state`.
+    fn hand(&mut self, slug: &str, works: &str, state: &str) -> String {
+        let alias = format!("{RIG}/weforge-method.{slug}");
+        self.session(&alias, state);
+        self.beads
+            .push(json!({"id":format!("wm-{slug}"), "status":"in_progress",
+            "issue_type":"task", "assignee":alias, "comment_count":1, "labels":[slug],
+            "updated_at":at(self.minute), "metadata":{}}));
+        self.comments.push((
+            format!("wm-{slug}"),
+            json!([{"id":"c-1", "author":"mayor", "created_at":at(60),
+                "text":format!("Charge for {alias}\nWorks: {works}\nCharge: below\nDo it.")}]),
+        ));
+        alias
+    }
+
+    fn bead(&mut self, id: &str) -> &mut Value {
+        let beads = self.beads.iter_mut().chain(&mut self.hq);
+        beads.into_iter().find(|bead| bead["id"] == id).unwrap()
+    }
+
+    /// The state file of `alias`'s process, `status` since `since`; a process
+    /// that has ended where `alive` is not.
+    fn harness(&mut self, alias: &str, status: &str, since: u64, alive: bool) {
+        self.pid += 1;
+        let root = self.t.h.root.path();
+        let file = json!({"pid":self.pid, "procStart":"7", "status":status,
+            "statusUpdatedAt":(MIDNIGHT + since * 60) * 1000, "startedAt":self.pid,
+            "tmux":format!("{}:@1.%1", name(alias))});
+        fs::write(
+            root.join(format!("claude/sessions/{}.json", self.pid)),
+            file.to_string(),
+        )
+        .unwrap();
+        if alive {
+            let dir = root.join(format!("proc/{}", self.pid));
+            fs::create_dir_all(&dir).unwrap();
+            let stat = format!("{} (claude) S{} 7 0", self.pid, " 0".repeat(18));
+            fs::write(dir.join("stat"), stat).unwrap();
+        }
+    }
+
+    fn answer_instead(&mut self, args: &[&str], answer: Value) {
+        let args = args.iter().map(|arg| (*arg).to_owned()).collect();
+        self.instead.push((args, answer));
+    }
+
+    fn answers(&mut self) {
+        self.t.answers.retain(|key, _| !key.starts_with("[\"gc\""));
+        let t = &mut self.t;
+        rigs(t);
+        answer_json(
+            t,
+            &["session", "list", "--json"],
+            json!({"sessions":self.sessions}),
+        );
+        for (rig, rows) in [(None, &self.hq), (Some(RIG), &self.beads)] {
+            let mut args = vec!["bd"];
+            args.extend(rig.iter().flat_map(|rig| ["--rig", rig]));
+            args.extend(["list", "--json", "-n", "0", "--include-ephemeral"]);
+            args.extend(["--exclude-type", "session,message", "--status"]);
+            args.push("open,in_progress,blocked,deferred");
+            answer_json(t, &args, json!(rows));
+        }
+        let list = ["bd", "list", "--json", "-n", "0"];
+        let mail = [&list[..], &["--type", "message", "--status", "open"]].concat();
+        answer_json(t, &mail, json!(self.mail));
+        let records = [
+            "--include-ephemeral",
+            "--type",
+            "session",
+            "--status",
+            "open",
+        ];
+        answer_json(t, &[&list[..], &records].concat(), json!(self.records));
+        let episodes = ["--type", "startup-health-episode", "--status", "open"];
+        answer_json(t, &[&list[..], &episodes].concat(), json!(self.episodes));
+        for (id, comments) in &self.comments {
+            let mut args = vec!["bd"];
+            if !id.starts_with("wf-") {
+                args.extend(["--rig", RIG]);
+            }
+            args.extend(["comments", id, "--json"]);
+            answer_json(t, &args, comments.clone());
+        }
+        for (args, answer) in &self.instead {
+            let mut full = vec!["--city", t.city.to_str().unwrap()];
+            full.extend(args.iter().map(String::as_str));
+            t.answers
+                .insert(json!(["gc", full]).to_string(), json!([answer]));
+        }
+    }
+
+    fn written(&self) -> String {
+        fs::read_to_string(self.t.state.join("watch-letters.txt")).unwrap_or_default()
+    }
+
+    fn program(&mut self, args: &[&str], vars: &[(&str, &str)]) -> Output {
+        self.answers();
+        let root = self.t.h.root.path();
+        let mut command = self.t.program("weforge-watch");
+        command
+            .args(args)
+            .env("WEFORGE_NOW", at(self.minute))
+            .env("CLAUDE_CONFIG_DIR", root.join("claude"))
+            .env("WEFORGE_WATCH_PROC", root.join("proc"));
+        for (name, value) in &self.env {
+            command.env(name, value);
+        }
+        for (name, value) in vars {
+            command.env(name, value);
+        }
+        command.output().unwrap()
+    }
+
+    #[track_caller]
+    fn run(&mut self) -> Run {
+        let before = self.written().len();
+        let output = self.program(&[], &[]);
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{stdout}{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        for line in stdout.lines().filter(|line| line.starts_with("unjudged:")) {
+            let expected = self.blind.is_some_and(|case| line.contains(case));
+            assert!(expected, "{line}");
+        }
+        let letters = self.written()[before..]
+            .split("\n\n")
+            .filter(|block| block.contains("  to "))
+            .map(|block| {
+                let mut lines = block.lines();
+                let head = lines.next().unwrap();
+                let to = head.split("  ").nth(1).unwrap()[3..].to_owned();
+                (to, lines.map(str::to_owned).collect())
+            })
+            .collect();
+        Run { output, letters }
+    }
+
+    /// The next run, `minutes` on.
+    #[track_caller]
+    fn after(&mut self, minutes: u64) -> Run {
+        self.minute += minutes;
+        self.run()
+    }
+
+    #[track_caller]
+    fn again(&mut self) -> Run {
+        self.after(5)
+    }
+
+    fn record(&self) -> Value {
+        serde_json::from_slice(&fs::read(self.t.state.join("watch-record.json")).unwrap()).unwrap()
+    }
+
+    fn state(&self) -> PathBuf {
+        self.t.state.join("watch.json")
+    }
+}
+
+/// The session name Gas City gives the session of `alias`.
+fn name(alias: &str) -> String {
+    format!("s-{}", alias.replace(['/', '.'], "-"))
+}
+
+/// An open part of the rig for the feature `slug`, and the feature's epic.
+fn feature(city: &mut City, slug: &str) {
+    city.hq.push(
+        json!({"id":format!("wf-{slug}"), "issue_type":"epic", "status":"open",
+        "priority":2, "labels":[slug], "title":slug, "created_at":at(10)}),
+    );
+    city.beads.push(
+        json!({"id":format!("wm-{slug}.p"), "issue_type":"epic", "status":"open",
+        "priority":2, "labels":[slug, format!("member:{RIG}")], "title":slug,
+        "created_at":at(20), "updated_at":at(20), "metadata":{"weforge.wait.for":"none"}}),
+    );
+}
+
+/// A build's root, closed with `outcome`.
+fn root(id: &str, outcome: &str, more: Value) -> Value {
+    let mut metadata = json!({"gc.kind":"workflow", "gc.outcome":outcome,
+        "weforge.publish.slug":"demo"});
+    for (key, value) in more.as_object().into_iter().flatten() {
+        metadata[key] = value.clone();
+    }
+    json!({"id":id, "status":"closed", "closed_at":at(355), "issue_type":"task",
+        "metadata":metadata})
+}
+
+const COMMIT: &str = "0123456789012345678901234567890123456789";
+
+// The record, and what is told once.
+
+#[test]
+fn a_run_records_that_it_was_useful_and_what_it_read_last() {
+    let mut city = City::new();
+    city.event("bead.updated", "wf-x", json!({}));
+    city.run().quiet();
+    assert_eq!(
+        city.record(),
+        json!({"useful_at":at(360), "event_at":at(360), "unjudged":[]})
+    );
+    // The sessions are asked of the city's own store, whose answer is whole.
+    let calls = city.t.h.calls();
+    let listed = calls
+        .iter()
+        .find(|call| call["argv"][2] == "session")
+        .unwrap();
+    assert_eq!(listed["gc_env"]["GC_NO_API"], "1");
+}
+
+#[test]
+fn a_scope_that_fails_is_not_a_useful_run_and_is_told_after_fifteen_minutes() {
+    let mut city = City::new();
+    feature(&mut city, "demo");
+    city.run();
+    city.again()
+        .tells(&["demo: work can start in weforge-method"]);
+    let args = [
+        "bd",
+        "--rig",
+        RIG,
+        "list",
+        "--json",
+        "-n",
+        "0",
+        "--include-ephemeral",
+        "--exclude-type",
+        "session,message",
+        "--status",
+        "open,in_progress,blocked,deferred",
+    ];
+    city.answer_instead(
+        &args,
+        json!({"code":1, "stderr":"gc bd: the store is shut\n"}),
+    );
+    city.blind = Some("open beads");
+    city.again().quiet();
+    let record = city.record();
+    assert_eq!(record["useful_at"], at(365));
+    assert_eq!(record["unjudged"][0]["case"], "open beads");
+    assert_eq!(record["unjudged"][0]["since"], at(370));
+    city.again().quiet();
+    city.again().quiet();
+    city.after(5)
+        .tells(&["cannot judge its case \"open beads\""]);
+    assert!(!city.written().contains("the store is shut"));
+    let list = city.program(&["list"], &[]);
+    assert!(String::from_utf8_lossy(&list.stdout).contains("the store is shut"));
+    // What could not be judged was not forgotten, so it is not told again.
+    city.instead.clear();
+    city.blind = None;
+    city.again().quiet();
+    city.again().quiet();
+}
+
+#[test]
+fn a_list_that_is_empty_once_is_taken_as_unread() {
+    let mut city = City::new();
+    feature(&mut city, "demo");
+    city.run();
+    city.again();
+    let beads = std::mem::take(&mut city.beads);
+    city.blind = Some("open beads");
+    city.again().quiet();
+    // The record leaves the host, so it names the case and the list says why.
+    assert_eq!(
+        city.record()["unjudged"][0]["why"],
+        "the case \"open beads\" cannot be judged"
+    );
+    let list = city.program(&["list"], &[]);
+    let list = String::from_utf8_lossy(&list.stdout).into_owned();
+    assert!(
+        list.contains("the beads of weforge-method came back empty"),
+        "{list}"
+    );
+    // Empty twice, it is believed.
+    city.blind = None;
+    city.again().quiet();
+    assert_eq!(city.record()["useful_at"], at(375));
+    city.beads = beads;
+}
+
+#[test]
+fn a_city_that_is_not_ready_leaves_the_record() {
+    let mut city = City::new();
+    city.run();
+    let record = city.record();
+    city.t.supervisor.starting();
+    let out = city.program(&[], &[]);
+    assert!(String::from_utf8_lossy(&out.stdout).contains("not yet ready"));
+    assert_eq!(city.record(), record);
+}
+
+#[test]
+fn a_lost_state_tells_what_stands_once_more_in_one_letter() {
+    let mut city = City::new();
+    feature(&mut city, "demo");
+    city.beads
+        .push(json!({"id":"wm-due", "status":"open", "due_at":at(100), "title":"look"}));
+    city.run();
+    assert_eq!(city.again().to("mayor").len(), 1);
+    fs::remove_file(city.state()).unwrap();
+    city.again();
+    let run = city.again();
+    assert_eq!(run.letters.len(), 1);
+    assert!(run.to("mayor")[0].contains("work can start"));
+    // One that cannot be read is not lost.
+    fs::remove_file(city.state()).unwrap();
+    fs::create_dir(city.state()).unwrap();
+    for args in [&[][..], &["list"]] {
+        assert_eq!(city.program(args, &[]).status.code(), Some(1));
+    }
+}
+
+#[test]
+fn a_live_watcher_sends_one_letter_and_keeps_it_until_it_has_gone() {
+    let mut city = City::new();
+    feature(&mut city, "demo");
+    city.run();
+    city.again();
+    // Going live, the first letter holds all that stands.
+    city.settings("[watch]\nlive = true\n");
+    city.minute += 5;
+    let out = city.program(&[], &[]);
+    assert!(String::from_utf8_lossy(&out.stderr).contains("cannot send the letter to mayor"));
+    let sends = |city: &City| {
+        let calls = city.t.calls().into_iter();
+        calls.filter(|call| call[0] == "mail").collect::<Vec<_>>()
+    };
+    let sent = sends(&city).pop().expect("a send");
+    let path = city.t.city.to_str().unwrap();
+    let body = sent.last().unwrap();
+    assert!(!body.contains(path), "{body}");
+    // No letter can say that none goes out: the record does.
+    let blind = &city.record()["unjudged"][0];
+    assert_eq!(blind["case"], "letters");
+    assert_eq!(blind["why"], "the watcher's letters cannot be sent");
+    // It goes at the next run, once.
+    city.answer_instead(
+        &sent.iter().map(String::as_str).collect::<Vec<_>>(),
+        json!({"stdout":""}),
+    );
+    city.again();
+    city.again();
+    assert_eq!(sends(&city), [sent.clone(), sent]);
+    assert_eq!(city.record()["unjudged"], json!([]));
+    city.settings("[watch");
+    city.minute += 5;
+    city.program(&[], &[]);
+    city.minute += 15;
+    city.program(&[], &[]);
+    assert_eq!(sends(&city).len(), 3, "it went silent");
+    // The start hook prints what is remembered, a day later too.
+    city.minute += 24 * 60;
+    let hook = city.program(&["session"], &[("GC_ALIAS", "mayor")]);
+    let hook = String::from_utf8_lossy(&hook.stdout).into_owned();
+    assert!(
+        hook.contains("demo: work can start in weforge-method"),
+        "{hook}"
+    );
+    let other = city.program(&["session"], &[("GC_ALIAS", "demo")]);
+    assert!(other.stdout.is_empty());
+}
+
+#[test]
+fn a_silent_watcher_s_start_hook_says_nothing() {
+    let mut city = City::new();
+    feature(&mut city, "demo");
+    city.run();
+    city.again();
+    let hook = city.program(&["session"], &[("GC_ALIAS", "mayor")]);
+    assert!(hook.stdout.is_empty());
+    let list = city.program(&["list"], &[]);
+    let list = String::from_utf8_lossy(&list.stdout).into_owned();
+    assert!(
+        list.contains(
+            "to mayor:\n  demo: work can start in weforge-method, and nobody has it.  [wm-demo.p]"
+        ),
+        "{list}"
+    );
+    let listed = city.program(&["list", "--json"], &[]);
+    let listed: Value = serde_json::from_slice(&listed.stdout).unwrap();
+    assert_eq!(listed["told"][0]["ids"], json!(["wm-demo.p"]));
+    assert_eq!(listed["letters"], json!([]));
+}
+
+// A build ended.
+
+#[test]
+fn a_build_that_ended_is_one_line_and_stands_until_something_follows_it() {
+    let mut city = City::new();
+    feature(&mut city, "demo");
+    city.beads[0]["assignee"] = json!("human");
+    city.run().quiet();
+    // A retry's attempt ends no build.
+    city.event(
+        "bead.closed",
+        "wm-try",
+        json!({"bead":
+        {"id":"wm-try", "metadata":{"gc.attempt":"1", "gc.outcome":"fail"}}}),
+    );
+    city.again().quiet();
+    city.answer_instead(
+        &["bd", "--rig", RIG, "show", "wm-b", "--json"],
+        json!({"stdout":json!([root("wm-b", "fail", json!({}))]).to_string()}),
+    );
+    city.event(
+        "bead.closed",
+        "wm-b",
+        json!({"bead":root("wm-b", "fail", json!({}))}),
+    );
+    city.again()
+        .tells(&["demo: a build failed in weforge-method."]);
+    // Whatever closes beneath the root is the same end.
+    city.event(
+        "bead.closed",
+        "wm-s",
+        json!({"bead":{"id":"wm-s",
+        "metadata":{"gc.outcome":"fail", "gc.root_bead_id":"wm-b"}}}),
+    );
+    city.again().quiet();
+    city.instead.clear();
+    city.again().quiet();
+    city.again().quiet();
+    let list = city.program(&["list"], &[]);
+    assert!(String::from_utf8_lossy(&list.stdout).contains("a build failed"));
+    // Taken up, it is over.
+    city.beads[0]["started_at"] = json!(at(city.minute));
+    city.again().quiet();
+    let list = city.program(&["list"], &[]);
+    assert!(!String::from_utf8_lossy(&list.stdout).contains("a build failed"));
+}
+
+#[test]
+fn a_build_taken_up_before_it_is_read_does_not_stay() {
+    let mut city = City::new();
+    feature(&mut city, "demo");
+    city.beads[0]["assignee"] = json!("human");
+    city.run();
+    let mut ended = root("wm-b", "fail", json!({}));
+    ended["updated_at"] = json!(at(city.minute + 1));
+    city.beads[0]["started_at"] = json!(at(city.minute + 2));
+    city.answer_instead(
+        &["bd", "--rig", RIG, "show", "wm-b", "--json"],
+        json!({"stdout":json!([ended]).to_string()}),
+    );
+    city.event("bead.closed", "wm-b", ended);
+    city.again().tells(&["a build failed"]);
+    city.again();
+    let list = city.program(&["list"], &[]);
+    assert!(!String::from_utf8_lossy(&list.stdout).contains("a build failed"));
+}
+
+#[test]
+fn a_build_merged_and_one_closed_unmerged_are_told_as_such() {
+    let mut city = City::new();
+    city.run();
+    let merged = root(
+        "wm-m",
+        "pass",
+        json!({"weforge.close.merged_commit":COMMIT}),
+    );
+    city.event("bead.closed", "wm-m", json!({"bead":merged}));
+    city.again().tells(&["demo: a build merged"]);
+    city.event(
+        "bead.closed",
+        "wm-c",
+        json!({"bead":root("wm-c", "pass", json!({}))}),
+    );
+    city.again().tells(&["demo: a build closed unmerged"]);
+}
+
+#[test]
+fn closes_lost_to_a_gap_in_the_log_are_asked_of_the_stores() {
+    let mut city = City::new();
+    city.event("bead.updated", "wf-x", json!({}));
+    city.run();
+    city.lose_events();
+    let closed = |rig: Option<&'static str>| {
+        let mut args = vec!["bd"];
+        args.extend(rig.iter().flat_map(|rig| ["--rig", rig]));
+        args.extend([
+            "list",
+            "--json",
+            "-n",
+            "0",
+            "--include-ephemeral",
+            "--status",
+            "closed",
+            "--closed-after",
+        ]);
+        args
+    };
+    // A root that failed, a step that failed beneath an open root, and a publish
+    // helper that passed after its build had failed.
+    let failed = root("wm-g", "fail", json!({}));
+    let open = json!({"id":"wm-o", "status":"open",
+        "metadata":{"gc.kind":"workflow", "weforge.publish.slug":"open"}});
+    let step = json!({"id":"wm-s", "status":"closed",
+        "metadata":{"gc.outcome":"fail", "gc.root_bead_id":"wm-o"}});
+    let parked = root("wm-p", "fail", json!({}));
+    let helper = root(
+        "wm-h",
+        "pass",
+        json!({"weforge.publish.caller_root":"wm-p",
+        "weforge.close.merged_commit":COMMIT}),
+    );
+    let after = at(360);
+    // While the stores cannot say what closed, no run is useful.
+    city.blind = Some("build");
+    city.again().quiet();
+    assert_eq!(city.record()["useful_at"], after.as_str());
+    city.blind = None;
+    for (rig, rows) in [
+        (None, json!([])),
+        (Some(RIG), json!([failed, step, helper])),
+    ] {
+        let mut args = closed(rig);
+        args.push(&after);
+        city.answer_instead(&args, json!({"stdout":rows.to_string()}));
+    }
+    for bead in [failed, open, parked] {
+        let id = bead["id"].as_str().unwrap().to_owned();
+        city.answer_instead(
+            &["bd", "--rig", RIG, "show", &id, "--json"],
+            json!({"stdout":json!([bead]).to_string()}),
+        );
+    }
+    let run = city.again();
+    let lines = run.to("mayor");
+    assert_eq!(lines.len(), 3, "{lines:?}");
+    for how in ["a build failed", "open: a build failed", "a build merged"] {
+        assert!(lines.iter().any(|line| line.contains(how)), "{lines:?}");
+    }
+}
+
+// Work.
+
+#[test]
+fn work_is_told_once_two_runs_find_it_startable_with_nobody_on_it() {
+    let mut city = City::new();
+    feature(&mut city, "demo");
+    city.run().quiet();
+    city.again()
+        .tells(&["demo: work can start in weforge-method, and nobody has it."]);
+    city.again().quiet();
+    // Held, it is no longer startable.
+    let mut held = City::new();
+    feature(&mut held, "demo");
+    held.beads[0]["assignee"] = json!("human");
+    held.run();
+    held.again().quiet();
+}
+
+#[test]
+fn nothing_starting_for_three_hours_is_told_once_until_one_starts() {
+    let mut city = City::new();
+    feature(&mut city, "demo");
+    city.run();
+    city.again();
+    city.after(170).quiet();
+    city.after(5).tells(&["no session has started"]);
+    city.after(5).quiet();
+    // A start ends the spell.
+    city.event("session.woke", "weforge-method/core.claude-1", json!({}));
+    city.after(5).quiet();
+    city.after(180).tells(&["no session has started"]);
+
+    // With the log unread, or part of it lost, a session may have started.
+    let mut unread = City::new();
+    feature(&mut unread, "demo");
+    unread.run();
+    unread.again();
+    let log = unread.t.city.join(".gc/events.jsonl");
+    fs::rename(&log, log.with_extension("aside")).unwrap();
+    fs::create_dir(&log).unwrap();
+    unread.blind = Some("event log");
+    unread.after(180).quiet();
+    fs::remove_dir(&log).unwrap();
+    fs::rename(log.with_extension("aside"), &log).unwrap();
+    unread.event("bead.updated", "wf-x", json!({}));
+    unread.blind = Some("build");
+    unread.lose_events();
+    unread.again().quiet();
+}
+
+#[test]
+fn a_part_the_queue_ties_to_no_feature_is_told_whichever_label_it_lacks() {
+    for labels in [json!(["demo"]), json!([format!("member:{RIG}")])] {
+        let mut city = City::new();
+        feature(&mut city, "demo");
+        city.beads[0]["assignee"] = json!("human");
+        city.beads
+            .push(json!({"id":"wm-lost", "issue_type":"epic", "status":"open",
+            "labels":labels, "created_at":at(20)}));
+        city.run()
+            .tells(&["a part in weforge-method is tied to no open feature"]);
+    }
+}
+
+#[test]
+fn what_is_set_aside_for_nothing_and_a_part_with_no_order_are_told() {
+    let mut city = City::new();
+    feature(&mut city, "demo");
+    city.beads[0]["metadata"] = json!({});
+    city.run().tells(&["demo: a part has no recorded order"]);
+    city.beads[0]["status"] = json!("deferred");
+    city.again()
+        .tells(&["demo: a part is set aside, and names no wait that can end"]);
+    // A date that returns it is a wait that can end.
+    let mut dated = City::new();
+    feature(&mut dated, "demo");
+    dated.beads[0]["status"] = json!("deferred");
+    dated.beads[0]["defer_until"] = json!(at(2000));
+    dated.run().quiet();
+}
+
+#[test]
+fn a_blocked_step_is_told_where_no_mail_of_its_lane_says_so() {
+    let mut city = City::new();
+    city.beads.push(json!({"id":"wm-step", "status":"blocked",
+        "metadata":{"gc.root_bead_id":"wm-root", "weforge.park.count":1}}));
+    let show = json!({"stdout":json!([{"id":"wm-root", "status":"open",
+        "metadata":{"gc.kind":"workflow", "weforge.publish.slug":"demo"}}]).to_string()});
+    city.answer_instead(
+        &["bd", "--rig", RIG, "show", "wm-root", "--json"],
+        show.clone(),
+    );
+    city.run()
+        .tells(&["demo: a step is blocked in weforge-method."]);
+    city.again().quiet();
+
+    let mut mailed = City::new();
+    mailed.beads = city.beads.clone();
+    mailed.mail.push(
+        json!({"id":"wf-m", "assignee":"mayor", "created_at":at(350),
+        "metadata":{"mail.dedup_key":"weforge.parked:wm-step:1"}}),
+    );
+    mailed.answer_instead(&["bd", "--rig", RIG, "show", "wm-root", "--json"], show);
+    mailed.run().quiet();
+}
+
+// Sessions.
+
+#[test]
+fn a_session_that_cannot_start_is_told() {
+    let mut city = City::new();
+    city.records.push(
+        json!({"id":"wf-s", "metadata":{"alias":"weforge-method/core.x",
+        "sleep_reason":"rate_limit"}}),
+    );
+    city.run()
+        .tells(&["Session weforge-method/core.x is held for a rate limit"]);
+    city.records[0]["metadata"]["sleep_reason"] = json!("drained");
+    city.again().quiet();
+}
+
+#[test]
+fn one_stop_is_one_line() {
+    let mut city = City::new();
+    let alias = city.hand("demo", "alone", "quarantined");
+    city.harness(&alias, "idle", 0, false);
+    city.records
+        .push(json!({"id":format!("s-{alias}"), "metadata":{"alias":alias,
+        "sleep_reason":"quarantine", "quarantined_until":at(2000)}}));
+    city.run().tells(&["is in quarantine"]);
+    city.again().quiet();
+    city.again().quiet();
+}
+
+#[test]
+fn a_piece_that_lost_its_session_is_told_once_with_what_it_waits_for() {
+    let mut city = City::new();
+    let alias = city.hand("demo", "alone", "active");
+    city.bead("wm-demo")["metadata"]["weforge.wait.on"] = json!("owner");
+    city.sessions.clear();
+    city.session("mayor", "active");
+    city.run().quiet();
+    city.again().tells(&[&format!(
+        "Hand {alias} has lost its session, and waits on its owner."
+    )]);
+    city.again().quiet();
+}
+
+#[test]
+fn a_dead_process_is_a_lost_session() {
+    let mut city = City::new();
+    let alias = city.hand("demo", "alone", "active");
+    city.harness(&alias, "busy", 300, false);
+    city.run().quiet();
+    city.again()
+        .tells(&["has lost its session, and names no wait."]);
+    // With the harness unread, what was told stays.
+    let files = city.t.h.root.path().join("claude/sessions");
+    fs::rename(&files, files.with_extension("aside")).unwrap();
+    fs::write(&files, "").unwrap();
+    city.blind = Some("stopped");
+    city.again().quiet();
+    city.again().quiet();
+    fs::remove_file(&files).unwrap();
+    fs::rename(files.with_extension("aside"), &files).unwrap();
+    city.blind = None;
+    city.again().quiet();
+    city.again().quiet();
+    // So does one file that cannot be read, among others that can.
+    let file = files.join(format!("{}.json", city.pid));
+    let kept = fs::read(&file).unwrap();
+    let other = city.hand("other", "alone", "active");
+    city.harness(&other, "busy", 370, true);
+    fs::write(&file, "torn").unwrap();
+    city.again().quiet();
+    city.again().quiet();
+    fs::write(&file, kept).unwrap();
+    city.again().quiet();
+    city.again().quiet();
+
+    // A death seen once is seen again after a run that read no file.
+    let mut once = City::new();
+    let alias = once.hand("demo", "alone", "active");
+    once.harness(&alias, "busy", 300, false);
+    once.run().quiet();
+    let files = once.t.h.root.path().join("claude/sessions");
+    fs::rename(&files, files.with_extension("aside")).unwrap();
+    fs::write(&files, "").unwrap();
+    once.blind = Some("stopped");
+    once.again().quiet();
+    fs::remove_file(&files).unwrap();
+    fs::rename(files.with_extension("aside"), &files).unwrap();
+    once.blind = None;
+    once.again().tells(&["has lost its session"]);
+
+    // A file in a form that is not known shows no death.
+    let mut strange = City::new();
+    let alias = strange.hand("demo", "alone", "active");
+    strange.harness(&alias, "busy", 300, false);
+    let file = format!("claude/sessions/{}.json", strange.pid);
+    let file = strange.t.h.root.path().join(file);
+    let mut fields: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    fields["procStart"] = json!(7);
+    fs::write(&file, fields.to_string()).unwrap();
+    strange.blind = Some("stopped");
+    strange.run().quiet();
+    strange.again().quiet();
+
+    // One that cannot be read is not called gone.
+    let mut unread = City::new();
+    let alias = unread.hand("demo", "alone", "active");
+    unread.harness(&alias, "busy", 300, false);
+    let stat = format!("proc/{}/stat", unread.pid);
+    fs::create_dir_all(unread.t.h.root.path().join(stat)).unwrap();
+    unread.run().quiet();
+    unread.again().quiet();
+}
+
+#[test]
+fn a_suspended_session_is_told_of_only_when_its_wait_is_met() {
+    let mut city = City::new();
+    let alias = city.hand("demo", "alone", "suspended");
+    city.harness(&alias, "idle", 0, false);
+    city.beads
+        .push(json!({"id":"wm-first", "status":"open", "assignee":"human"}));
+    city.bead("wm-demo")["metadata"]["weforge.wait.for"] = json!("wm-first:closed");
+    city.run().quiet();
+    city.again().quiet();
+    city.beads.pop();
+    city.again()
+        .tells(&["can be woken: nothing it waits for is left."]);
+
+    // Listed asleep while its process runs, it sleeps nowhere.
+    let mut unreached = City::new();
+    let alias = unreached.hand("demo", "alone", "asleep");
+    unreached.harness(&alias, "busy", 0, true);
+    unreached.run().quiet();
+    unreached.again().quiet();
+}
+
+#[test]
+fn a_session_idle_for_fifteen_minutes_has_stopped_and_a_waiting_one_has_not() {
+    let mut city = City::new();
+    let alias = city.hand("demo", "alone", "active");
+    city.harness(&alias, "idle", 350, true);
+    city.run().quiet();
+    city.again()
+        .tells(&[&format!("Session {alias} holds work and has been idle")]);
+    city.again().quiet();
+
+    // A person works in it.
+    let mut person = City::new();
+    let alias = person.hand("demo", "with a person", "active");
+    person.harness(&alias, "idle", 0, true);
+    person.run().quiet();
+
+    // It waits for what the store records.
+    let mut waits = City::new();
+    let alias = waits.hand("demo", "alone", "active");
+    waits.harness(&alias, "idle", 0, true);
+    waits.bead("wm-demo")["metadata"]["weforge.wait.on"] = json!("owner");
+    waits.run().quiet();
+
+    // With the prompts unread, it may wait in one.
+    let mut blind = City::new();
+    let alias = blind.hand("demo", "alone", "active");
+    blind.harness(&alias, "idle", 0, true);
+    blind.t.supervisor.pending_body("city", "not JSON");
+    blind.blind = Some("prompt");
+    blind.run().quiet();
+    blind.again().quiet();
+}
+
+#[test]
+fn a_long_test_is_quiet_at_nine_hours_and_told_of_at_thirteen() {
+    let mut city = City::new();
+    let alias = city.hand("demo", "alone", "active");
+    city.harness(&alias, "shell", 360, true);
+    city.after(9 * 60).quiet();
+    city.after(4 * 60)
+        .tells(&["12 hours", "may well be a long test"]);
+    // A wait that comes and goes does not tell the one state again.
+    city.bead("wm-demo")["metadata"]["weforge.wait.on"] = json!("owner");
+    city.again().quiet();
+    city.again().quiet();
+    city.bead("wm-demo")["metadata"] = json!({});
+    city.again().quiet();
+}
+
+#[test]
+fn a_hand_on_an_unknown_harness_is_never_called_stopped() {
+    let mut city = City::new();
+    city.hand("demo", "alone", "active");
+    city.run().quiet();
+    city.after(5 * 60).quiet();
+    let list = city.program(&["list"], &[]);
+    let list = String::from_utf8_lossy(&list.stdout).into_owned();
+    assert!(
+        list.contains("session  weforge-method/weforge-method.demo  unknown"),
+        "{list}"
+    );
+}
+
+#[test]
+fn a_pool_worker_s_lost_piece_is_told_once_its_lease_has_run_out_at_two_runs() {
+    let mut city = City::new();
+    city.session("weforge-method/core.x", "drained");
+    city.beads.push(
+        json!({"id":"wm-work", "status":"in_progress", "assignee":"s-weforge-method-core-x",
+        "labels":["demo"], "lease_expires_at":at(368), "metadata":{}}),
+    );
+    // A person's claim, which no session holds.
+    city.beads
+        .push(json!({"id":"wm-mine", "status":"in_progress", "assignee":"someone"}));
+    city.run().quiet();
+    city.again().quiet();
+    city.after(5).quiet();
+    city.again()
+        .tells(&["Pool worker weforge-method/core.x has lost its session, and names no wait."]);
+    city.again().quiet();
+
+    // With no session on record, only the step under an assignee is lost.
+    let mut unlisted = City::new();
+    for (id, metadata) in [
+        ("wm-step", json!({"gc.root_bead_id":"wm-root"})),
+        ("wm-mine", json!({})),
+    ] {
+        unlisted.beads.push(
+            json!({"id":id, "status":"in_progress", "assignee":"pool-1", "metadata":metadata}),
+        );
+    }
+    unlisted.run();
+    assert_eq!(unlisted.again().to("mayor").len(), 1);
+    let state = fs::read_to_string(unlisted.state()).unwrap();
+    assert!(!state.contains("wm-mine"), "{state}");
+    let mut unclaimed = City::new();
+    unclaimed
+        .beads
+        .push(json!({"id":"wm-step", "status":"open", "assignee":"pool-1",
+        "metadata":{"gc.root_bead_id":"wm-root"}}));
+    unclaimed
+        .beads
+        .push(json!({"id":"wm-mine", "status":"in_progress", "assignee":"pool-1", "metadata":{}}));
+    unclaimed.run().quiet();
+    unclaimed.again().quiet();
+}
+
+#[test]
+fn a_prompt_is_told_to_whoever_owns_it() {
+    let mut city = City::new();
+    let alone = city.hand("demo", "alone", "active");
+    let person = city.hand("other", "with a person", "active");
+    let ids = [format!("s-{alone}"), format!("s-{person}")];
+    let waits = [(ids[0].as_str(), "r-1"), (ids[1].as_str(), "r-2")];
+    city.t.supervisor.pending("city", &waits, PROMPT_MARKER);
+    let run = city.run();
+    assert_eq!(
+        run.to("mayor"),
+        [format!("A prompt waits in session {alone}.")]
+    );
+    assert_eq!(
+        run.to("liaison"),
+        [format!("A prompt waits in session {person}.")]
+    );
+    assert!(!city.written().contains(PROMPT_MARKER));
+
+    // A wait that names no session is not passed over: it may be anyone's.
+    let mut strange = City::new();
+    let alone = strange.hand("demo", "alone", "active");
+    strange.harness(&alone, "idle", 0, true);
+    let row = json!({"items":[{"request_id":"r-1"}]});
+    strange.t.supervisor.pending_body("city", &row.to_string());
+    strange.blind = Some("prompt");
+    strange.run().quiet();
+    strange.again().quiet();
+
+    // Nor is a list the supervisor could not fill: what it holds is told, and
+    // no idle session is called stopped.
+    let mut part = City::new();
+    let alone = part.hand("demo", "alone", "active");
+    let person = part.hand("other", "with a person", "active");
+    part.harness(&alone, "idle", 0, true);
+    let row = json!({"items":[{"session_id":format!("s-{person}"), "request_id":"r-2"}],
+        "partial":true});
+    part.t.supervisor.pending_body("city", &row.to_string());
+    part.blind = Some("prompt");
+    let run = part.run();
+    assert_eq!(
+        run.to("liaison"),
+        [format!("A prompt waits in session {person}.")]
+    );
+    assert!(run.to("mayor").is_empty(), "{:?}", run.letters);
+    part.again().quiet();
+    // The wait it did list counts: the first empty list after it is not yet
+    // believed.
+    part.t.supervisor.pending("city", &[], PROMPT_MARKER);
+    part.again().quiet();
+
+    // Nor one that is empty the first time after it held a wait.
+    let mut gone = City::new();
+    let alone = gone.hand("demo", "alone", "active");
+    gone.harness(&alone, "idle", 0, true);
+    let id = format!("s-{alone}");
+    gone.t
+        .supervisor
+        .pending("city", &[(id.as_str(), "r-1")], PROMPT_MARKER);
+    gone.run();
+    gone.blind = Some("prompt");
+    let none = json!({"items":[], "partial":true}).to_string();
+    gone.t.supervisor.pending_body("city", &none);
+    gone.again().quiet();
+    gone.t.supervisor.pending("city", &[], PROMPT_MARKER);
+    gone.again().quiet();
+    gone.blind = None;
+    assert!(!gone.again().to("mayor").is_empty());
+}
+
+#[test]
+fn a_hand_with_no_record_and_one_long_on_the_liaison_are_told() {
+    let mut city = City::new();
+    let alias = city.hand("demo", "alone", "active");
+    city.comments[0].1 = json!([]);
+    city.run()
+        .tells(&[&format!("Hand {alias} has no charge's record")]);
+
+    let mut waits = City::new();
+    let alias = waits.hand("demo", "alone", "active");
+    waits.bead("wm-demo")["metadata"]["weforge.wait.on"] = json!("liaison");
+    waits.run().quiet();
+    waits.after(115).quiet();
+    waits.after(10).tells(&[&format!(
+        "Hand {alias} has waited on the liaison for 2 hours."
+    )]);
+}
+
+// Dates, guards and other projects.
+
+#[test]
+fn a_date_that_came_is_told_once_and_again_at_a_new_date() {
+    let mut city = City::new();
+    city.beads.push(
+        json!({"id":"wm-due", "status":"open", "due_at":at(365), "title":"look",
+        "labels":["demo"]}),
+    );
+    city.run().quiet();
+    city.again()
+        .tells(&["demo: a dated check in weforge-method came due", ": look."]);
+    city.again().quiet();
+    city.bead("wm-due")["due_at"] = json!(at(366));
+    city.again().tells(&["came due"]);
+    // A deferred bead's date comes too.
+    city.bead("wm-due")["status"] = json!("deferred");
+    city.bead("wm-due")["due_at"] = json!(at(367));
+    city.again().tells(&["came due"]);
+}
+
+#[test]
+fn a_check_down_is_told_but_for_the_alarm_s_and_the_proposals() {
+    let mut city = City::new();
+    city.t.h.link("curl");
+    let key = city.t.h.root.path().join("checks-key");
+    fs::write(&key, "synthetic-key\n").unwrap();
+    city.env
+        .push(("WEFORGE_WAKE_CHECKS_KEY", key.display().to_string()));
+    city.settings("[watch]\npublic_checks = [\"site\"]\n");
+    let args = [
+        "--silent",
+        "--show-error",
+        "--fail",
+        "--max-time",
+        "30",
+        "--config",
+        "-",
+        "https://healthchecks.io/api/v3/checks/",
+    ];
+    let checks = json!({"checks":[{"name":"machine", "status":"down"},
+        {"name":"site", "status":"down"}, {"name":"city-alarm", "status":"down"},
+        {"name":"mayor-escalation", "status":"down"}, {"name":"fine", "status":"up"}]});
+    city.t.answers.insert(
+        json!(["curl", args]).to_string(),
+        json!([{"stdout":checks.to_string()}]),
+    );
+    let run = city.run();
+    run.tells(&["a check is down: machine."]);
+    assert_eq!(
+        run.to("liaison"),
+        ["Healthchecks says a check is down: site."]
+    );
+}
+
+#[test]
+fn a_disk_that_is_full_is_told_once() {
+    let mut city = City::new();
+    // A file system that reports no blocks reads as full.
+    city.settings("[watch]\ndisks = [\"/proc\"]\n");
+    city.run().tells(&["The disk of /proc is 100% full."]);
+    city.again().quiet();
+}
+
+#[test]
+fn an_order_that_fails_three_runs_in_a_row_is_told() {
+    let mut city = City::new();
+    city.run();
+    for run in 1..=3 {
+        city.event("order.completed", "bridge", json!({}));
+        city.event("order.skipped", "bridge", json!({}));
+        let told = city.again();
+        match run {
+            3 => told.tells(&["The order bridge has failed or done only a part"]),
+            _ => told.quiet(),
+        }
+    }
+    let mut healed = City::new();
+    healed.run();
+    for _ in 0..2 {
+        healed.event("order.failed", "bridge", json!({}));
+    }
+    healed.event("order.completed", "bridge", json!({}));
+    healed.event("order.failed", "bridge", json!({}));
+    healed.again().quiet();
+
+    // A controller that started before the first run has its grace all the same.
+    let mut young = City::new();
+    young.event("controller.started", "city", json!({}));
+    young.run();
+    for _ in 0..3 {
+        young.event("order.failed", "bridge", json!({}));
+    }
+    young.again().quiet();
+}
+
+#[test]
+fn a_public_output_overdue_is_told_to_the_liaison() {
+    let mut city = City::new();
+    let mark = city.t.h.root.path().join("mark");
+    city.settings(&format!(
+        "[watch]\npublished = {{ mark = \"{}\", within = \"1h\" }}\n",
+        mark.display()
+    ));
+    city.run().quiet();
+    city.after(55).quiet();
+    let run = city.after(10);
+    assert_eq!(run.to("liaison"), ["What the bridge publishes is overdue."]);
+}
+
+#[test]
+fn a_slow_controller_is_told() {
+    let mut city = City::new();
+    let segment = city
+        .t
+        .city
+        .join(".gc/runtime/session-reconciler-trace/segments/2026/11/11");
+    fs::create_dir_all(&segment).unwrap();
+    let tick = |duration: u64| {
+        format!(
+            "{}\n",
+            json!({"record_type":"cycle_result", "ts":at(355), "duration_ms":duration})
+        )
+    };
+    fs::write(segment.join("segment-1.jsonl"), tick(80_000)).unwrap();
+    city.run().quiet();
+    fs::write(segment.join("segment-1.jsonl"), tick(95_000)).unwrap();
+    city.again().tells(&["The controller is slow"]);
+    // An hour with no tick on record is no recovery.
+    fs::write(segment.join("segment-1.jsonl"), "").unwrap();
+    city.again().quiet();
+    city.again().quiet();
+    fs::write(segment.join("segment-1.jsonl"), tick(95_000)).unwrap();
+    city.again().quiet();
+}
+
+#[test]
+fn mail_no_session_will_take_is_told_once() {
+    let mut city = City::new();
+    city.mail.push(
+        json!({"id":"wm-mail", "assignee":"gone", "created_at":at(300),
+        "metadata":{"from":"mayor"}}),
+    );
+    city.run()
+        .tells(&["Mail stands at an address no open session answers."]);
+    city.again().quiet();
+    let listed = city.program(&["list", "--json"], &[]);
+    let listed: Value = serde_json::from_slice(&listed.stdout).unwrap();
+    let row = json!({"id":"wm-mail", "to":"gone", "from":"mayor", "age_seconds":3900});
+    assert_eq!(listed["letters"], json!([row]));
+    // A new one behind it is news of its own.
+    city.mail.push(
+        json!({"id":"wm-next", "assignee":"gone", "created_at":at(300),
+        "metadata":{"from":"mayor"}}),
+    );
+    city.again()
+        .tells(&["Mail stands at an address no open session answers."]);
+
+    // One found while an older letter is still unsent does not fold into it.
+    let mut unsent = City::new();
+    let file = unsent.t.state.join("watch-letters.txt");
+    fs::create_dir_all(&file).unwrap();
+    for id in ["wm-mail", "wm-next"] {
+        unsent
+            .mail
+            .push(json!({"id":id, "assignee":"gone", "created_at":at(300),
+            "metadata":{"from":"mayor"}}));
+        assert_eq!(unsent.program(&[], &[]).status.code(), Some(1));
+        unsent.minute += 5;
+    }
+    fs::remove_dir(&file).unwrap();
+    assert_eq!(unsent.run().to("mayor").len(), 2);
+}
+
+#[test]
+fn a_settings_file_that_cannot_be_read_empties_nothing_and_is_told() {
+    let mut city = City::new();
+    let disk = "[watch]\ndisks = [\"/proc\"]\n";
+    city.settings(disk);
+    city.run().tells(&["The disk of /proc"]);
+    city.settings("[watch");
+    city.blind = Some("settings");
+    city.again().quiet();
+    city.after(15)
+        .tells(&["cannot judge its case \"settings\""]);
+    assert_eq!(city.record()["useful_at"], at(city.minute).as_str());
+    city.settings(disk);
+    city.blind = None;
+    city.again().quiet();
+}
+
+#[test]
+fn another_project_s_message_is_told_once_and_once_more_after_six_hours() {
+    let mut city = City::new();
+    let program = city.t.h.root.path().join("messages");
+    let messages = city.t.h.root.path().join("messages.jsonl");
+    stand_in(&program, &format!("cat {}\n", messages.display()));
+    city.settings(&format!("[watch]\nmessages = \"{}\"\n", program.display()));
+    let write = |list: &[(&str, bool, bool)]| {
+        let lines: String = list
+            .iter()
+            .map(|(id, mine, read)| format!("{}\n", json!({"id":id, "mine":mine, "read":read})))
+            .collect();
+        fs::write(&messages, lines).unwrap();
+    };
+    let called = "Another project wrote, and its message is unread.";
+    write(&[("own-1", true, false), ("old-1", false, true)]);
+    city.run().quiet();
+    write(&[("in-1", false, false), ("in-2", false, false)]);
+    assert_eq!(city.again().to("liaison"), [called]);
+    // Reading one of two is no arrival.
+    write(&[("in-1", false, true), ("in-2", false, false)]);
+    city.again().quiet();
+    // An arrival while one is unread is.
+    write(&[("in-2", false, false), ("in-3", false, false)]);
+    assert_eq!(city.again().to("liaison"), [called]);
+    assert_eq!(
+        city.after(6 * 60).to("liaison"),
+        ["A message from another project is still unread after 6 hours."]
+    );
+    city.again().quiet();
+    // A list that is empty once is unread, and keeps since when each was found.
+    let since = fs::read_to_string(city.state()).unwrap();
+    write(&[]);
+    city.blind = Some("other");
+    city.again().quiet();
+    let state = fs::read_to_string(city.state()).unwrap();
+    let kept = |state: &str| serde_json::from_str::<Value>(state).unwrap()["since"].clone();
+    assert_eq!(kept(&state), kept(&since));
+    assert!(!state.contains("in-2"), "{state}");
+}

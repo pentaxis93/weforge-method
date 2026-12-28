@@ -93,10 +93,11 @@ The pack's programs are written in Rust, as weforge-commons' ADR 0014
 `rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`) decides: `weforge-forge`, `weforge-bridge`,
 `weforge-merged-check`, `weforge-hand`, `weforge-stop`,
 `weforge-close`, `weforge-channel`, `weforge-watchdog`, `weforge-wake`,
-`weforge-derive`, `weforge-evidence-check`, `weforge-capacity`, `weforge-models`,
-`weforge-pin`, `weforge-policy`, `weforge-launch`, `weforge-own-pack`, `weforge-wait`,
-`weforge-benchmark`, `weforge-item`, `weforge-settings`, `weforge-github-token`,
-`weforge-identity`, `weforge-github-send` and `weforge-alarm`, all
+`weforge-watch`, `weforge-derive`, `weforge-evidence-check`, `weforge-capacity`,
+`weforge-models`, `weforge-pin`, `weforge-policy`, `weforge-launch`,
+`weforge-own-pack`, `weforge-wait`, `weforge-benchmark`, `weforge-item`,
+`weforge-settings`, `weforge-github-token`, `weforge-identity`,
+`weforge-github-send` and `weforge-alarm`, all
 built from the crate at the repository root. The flake's package
 `weforge-method` installs them all. Its `postInstall` removes
 only the test double, so a program the crate declares needs no change to the
@@ -507,6 +508,24 @@ until the table takes it. A table or list that cannot be read keeps what was
 told of it. A session that dies is restarted by the controller, and no order
 listens for a crash. `gc weforge-method prompt list` and `prompt answer` read and
 answer a waiting prompt; no program answers one.
+
+The watcher, `weforge-watch`, is to take the place of the four programs that
+watch the city today ([the
+design](superpowers/specs/2026-12-27-one-watcher-design.md)). Its order `watch`
+runs every five minutes and wakes the Mayor or the liaison with one letter each
+for what is new. Each thing is told once. A case it cannot judge keeps what it
+told and is told itself after 15 minutes, the other projects' messages to the
+liaison after an hour. Until `[watch] live = true` stands in
+the city's `weforge.toml` it is silent: it writes its letters to
+`watch-letters.txt` in the pack's directory for the city and sends none, so the
+other programs go on watching. Each run that judges leaves `watch-record.json`
+there, with when the last useful run ended (`useful_at`), the time of the last
+event read (`event_at`), either left out until it is known, and each case that
+could not be judged, or the sending of letters that failed (`unjudged`: `case`,
+`since` and `why`). `gc weforge-method watch` shows what stands
+([help](../commands/watch/help.md)), and a live watcher's start hook prints it
+to the Mayor or the liaison at a start and after a compaction. The proposals'
+clock is not the watcher's yet.
 
 The queue of work is what can start, in order, and what every other open feature
 that nobody works on waits for. The capacity card opens with it, and the sweep

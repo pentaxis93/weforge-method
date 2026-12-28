@@ -23,7 +23,7 @@ use toml::{Table, Value};
 pub const FILE: &str = "weforge.toml";
 
 /// Every table and key the factory knows, in the order it shows them.
-pub const KEYS: [(&str, &[&str]); 4] = [
+pub const KEYS: [(&str, &[&str]); 5] = [
     (
         "autonomy",
         &["merge", "proposal_deadline", "publish_stores"],
@@ -31,6 +31,10 @@ pub const KEYS: [(&str, &[&str]); 4] = [
     ("watchdog", &["city_ping", "liaison_bound"]),
     ("channel", &["escalation_ping"]),
     ("wake", &["quiet", "checks_key"]),
+    (
+        "watch",
+        &["live", "disks", "public_checks", "messages", "published"],
+    ),
 ];
 
 /// The only value `merge` takes: the factory merges its own reviewed proposal.
@@ -45,6 +49,30 @@ pub struct Settings {
     pub watchdog: Watchdog,
     pub channel: Channel,
     pub wake: Wake,
+    pub watch: Watch,
+}
+
+/// What the watcher is told of the city.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Watch {
+    /// The watcher sends its letters; without its line they go to a file.
+    pub live: bool,
+    /// Each path whose disk is watched.
+    pub disks: Vec<PathBuf>,
+    /// The checks that guard something public.
+    pub public_checks: Vec<String>,
+    /// The liaison's program that gives the other projects' messages.
+    pub messages: Option<PathBuf>,
+    /// What the bridge publishes.
+    pub published: Option<Published>,
+}
+
+/// A file the bridge touches when its output has gone out, and how old it may
+/// grow.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Published {
+    pub mark: PathBuf,
+    pub within: Span,
 }
 
 /// What the factory does without its owner; each off without its line.
@@ -236,22 +264,53 @@ fn set(settings: &mut Settings, table: &str, key: &str, value: &Value) -> Result
             settings.autonomy.proposal_deadline = deadline;
         }
         ("autonomy", "publish_stores") => {
-            let wrong = || "must be an array of scope names".to_string();
-            settings.autonomy.publish_stores = value
-                .as_array()
-                .ok_or_else(wrong)?
-                .iter()
-                .map(|scope| text(scope).map(str::to_string).map_err(|_| wrong()))
-                .collect::<Result<_, _>>()?;
+            settings.autonomy.publish_stores = strings(value, "scope names")?;
         }
         ("watchdog", "city_ping") => settings.watchdog.city_ping = path()?,
         ("watchdog", "liaison_bound") => settings.watchdog.liaison_bound = span()?,
         ("channel", "escalation_ping") => settings.channel.escalation_ping = path()?,
         ("wake", "quiet") => settings.wake.quiet = span()?,
         ("wake", "checks_key") => settings.wake.checks_key = path()?,
+        ("watch", "live") => {
+            settings.watch.live = value.as_bool().ok_or("must be true or false")?;
+        }
+        ("watch", "disks") => {
+            let disks = strings(value, "paths")?;
+            settings.watch.disks = disks.into_iter().map(PathBuf::from).collect();
+        }
+        ("watch", "public_checks") => {
+            settings.watch.public_checks = strings(value, "check names")?;
+        }
+        ("watch", "messages") => settings.watch.messages = path()?,
+        ("watch", "published") => {
+            let mark = value.get("mark").and_then(Value::as_str);
+            let within = value.get("within").and_then(Value::as_str);
+            let (Some(mark), Some(within), 2) = (
+                mark.filter(|mark| !mark.is_empty()),
+                within.and_then(Span::parse),
+                value.as_table().map_or(0, Table::len),
+            ) else {
+                return Err("must be a table of a mark and a within".into());
+            };
+            settings.watch.published = Some(Published {
+                mark: PathBuf::from(mark),
+                within,
+            });
+        }
         _ => return Err("unknown key".to_string()),
     }
     Ok(())
+}
+
+/// An array of strings that each say something, of `what`.
+fn strings(value: &Value, what: &str) -> Result<Vec<String>, String> {
+    let wrong = || format!("must be an array of {what}");
+    value
+        .as_array()
+        .ok_or_else(wrong)?
+        .iter()
+        .map(|one| text(one).map(str::to_string).map_err(|_| wrong()))
+        .collect()
 }
 
 /// A string that says something.

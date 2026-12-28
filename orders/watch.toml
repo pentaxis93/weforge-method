@@ -1,0 +1,9 @@
+# The watcher has no work gate, so that a store that does not answer does not
+# hold it back.
+[order]
+scope = "city"
+no_work_gate = true
+trigger = "cooldown"
+interval = "5m"
+timeout = "3m"
+exec = 'weforge-watch'

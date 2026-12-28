@@ -55,6 +55,8 @@ const ALLOWED: &[(&[Kind], &str, &str)] = &[
     (PROVIDER, "src/policy/", ""),
     (PROVIDER, "commands/policy/help.md", ""),
     (PROVIDER, "doctor/policy/help.md", ""),
+    (PROVIDER, "src/watch/harness.rs", ""),
+    (PROVIDER, "commands/watch/help.md", "Claude Code's"),
     // Runs each harness its own way.
     (PROVIDER, "skills/harnesses/", ""),
     (PROVIDER, "skills/README.md", ""),

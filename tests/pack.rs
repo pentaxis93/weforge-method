@@ -214,7 +214,11 @@ fn the_claude_overlay_registers_the_policy_doors_with_one_command() {
         for (entry, matcher) in entries.iter().zip(matchers) {
             assert_eq!(entry.get("matcher").and_then(|v| v.as_str()), matcher);
             let commands: &[&str] = match event {
-                "SessionStart" => &["weforge-policy admit", "weforge-item session"],
+                "SessionStart" => &[
+                    "weforge-policy admit",
+                    "weforge-item session",
+                    "weforge-watch session",
+                ],
                 "UserPromptSubmit" => &["weforge-item status"],
                 _ => &["weforge-policy admit"],
             };

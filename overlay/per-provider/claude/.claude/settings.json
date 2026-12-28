@@ -3,7 +3,8 @@
     "SessionStart": [
       { "hooks": [
         { "type": "command", "command": "weforge-policy admit", "timeout": 10 },
-        { "type": "command", "command": "weforge-item session", "timeout": 10 }
+        { "type": "command", "command": "weforge-item session", "timeout": 10 },
+        { "type": "command", "command": "weforge-watch session", "timeout": 10 }
       ] }
     ],
     "UserPromptSubmit": [

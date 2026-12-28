@@ -31,3 +31,19 @@
 # The file holding a read key of the checks service, so that a check that is
 # down is told to the Mayor.
 # checks_key = "/path/to/a/key/file"
+
+# [watch]
+# The watcher writes its letters to a file in the pack's directory for the city
+# and sends none, until this line.
+# live = true
+# Each path whose disk is told of at 70 percent full, until it is under 65.
+# disks = ["/path/of/a/mount"]
+# The checks that guard something public: one that is down is told to the
+# liaison.
+# public_checks = ["<check name>"]
+# The liaison's program that prints the messages of your other projects, one
+# JSON object a line: {"id": "...", "mine": false, "read": false}.
+# messages = "/path/to/a/program"
+# What the bridge publishes: the file it touches when its output has gone out,
+# and how old that file may grow.
+# published = { mark = "/path/to/a/mark", within = "3h" }

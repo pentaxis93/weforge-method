@@ -1,10 +1,15 @@
 //! A hand's charge's record: the comment on its bead that says what it is
 //! charged with and whether it works alone.
 
+use std::collections::HashMap;
+
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::city::{City, text};
 use crate::clock::Utc;
 use crate::close::HAND_PREFIX;
+use crate::workflow::{bd, rig_of};
 
 /// Who drives a hand's session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -104,6 +109,61 @@ pub fn is_hand_alias(alias: &str) -> bool {
     };
     name.strip_prefix(HAND_PREFIX)
         .is_some_and(|slug| !slug.is_empty() && slug != "liaison")
+}
+
+/// What was read of a hand's bead's comments: how many there were, and the
+/// record each alias they name holds, whoever the bead is assigned to. The
+/// record for the assignee is chosen each run, so an assignment that changes
+/// never takes another alias's record. The comments are read again only when
+/// their count changes.
+#[derive(Clone, Deserialize, Serialize)]
+pub(crate) struct Recorded {
+    comments: u64,
+    /// Each alias a record is for, with `Works: alone` and the record's time in
+    /// seconds, or none where the record cannot be read.
+    #[serde(default)]
+    records: Vec<(String, Option<(bool, u64)>)>,
+}
+
+/// The record `bead` holds for `alias`, read at its count of comments and kept
+/// in `charges`: whether it works alone, and when it was written.
+pub(crate) fn recorded(
+    city: &City<'_>,
+    bead: &Value,
+    alias: &str,
+    rigs: &Value,
+    charges: &mut HashMap<String, Recorded>,
+) -> Result<Option<(bool, u64)>, String> {
+    let id = text(bead, "id").ok_or("a hand's bead has no ID")?;
+    let count = bead["comment_count"].as_u64();
+    if !charges
+        .get(id)
+        .is_some_and(|read| Some(read.comments) == count)
+    {
+        let comments = if count == Some(0) {
+            Vec::new()
+        } else {
+            let mut args = bd(rig_of(id, rigs)?.0);
+            args.extend(["comments", id, "--json"]);
+            city.list(&args, "comments")?
+        };
+        let read = Recorded {
+            comments: count.unwrap_or(comments.len() as u64),
+            records: aliases(&comments)
+                .into_iter()
+                .map(|alias| {
+                    let record = record(&comments, &alias)
+                        .map(|found| (found.works == Works::Alone, found.at.0));
+                    (alias, record)
+                })
+                .collect(),
+        };
+        charges.insert(id.to_owned(), read);
+    }
+    let records = charges[id].records.iter();
+    Ok(records
+        .filter(|(held, _)| held == alias)
+        .find_map(|(_, record)| *record))
 }
 
 /// Where a hand's session is in its life, by the state Gas City lists.

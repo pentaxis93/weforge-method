@@ -47,6 +47,8 @@ pub struct Event {
     pub ts: String,
     pub subject: String,
     pub message: String,
+    /// What the event carries of its subject, where it carries anything.
+    pub payload: Value,
 }
 
 /// What a read found.
@@ -64,6 +66,9 @@ pub struct Tail {
     /// The cursor was older than every file kept: events were lost between it
     /// and what remains, and the read started again at the log's head.
     pub gap: bool,
+    /// When the newest event this read went over was recorded, of any kind,
+    /// as Gas City wrote it; none where it went over none.
+    pub at: Option<String>,
 }
 
 /// A rotated file and the sequence window its name gives.
@@ -90,12 +95,14 @@ pub fn read(dir: &Path, cursor: Option<&Cursor>, kinds: &[&str]) -> Result<Tail,
                 inode,
             },
             events: Vec::new(),
+            at: lines.at.take(),
             earlier: lines.from(0),
             gap: false,
         });
     };
     let meta = fs::metadata(&log).map_err(|error| format!("{}: {error}", log.display()))?;
     let mut events = Vec::new();
+    let mut at = None;
     let mut gap = false;
     let mut next = cursor.seq + 1;
     let start = if meta.ino() == cursor.inode && meta.len() >= cursor.offset {
@@ -115,6 +122,7 @@ pub fn read(dir: &Path, cursor: Option<&Cursor>, kinds: &[&str]) -> Result<Tail,
                     let after = lines
                         .last()
                         .map_or(file.last + 1, |last| last.max(file.last) + 1);
+                    at = lines.at.take().or(at);
                     events.extend(lines.from(next));
                     next = after;
                 }
@@ -136,6 +144,7 @@ pub fn read(dir: &Path, cursor: Option<&Cursor>, kinds: &[&str]) -> Result<Tail,
         .last()
         .filter(|last| *last >= from)
         .unwrap_or(from.saturating_sub(1));
+    at = lines.at.take().or(at);
     events.extend(lines.from(from));
     events.sort_by_key(|event| event.seq);
     Ok(Tail {
@@ -143,6 +152,7 @@ pub fn read(dir: &Path, cursor: Option<&Cursor>, kinds: &[&str]) -> Result<Tail,
         events,
         earlier: Vec::new(),
         gap,
+        at,
     })
 }
 
@@ -151,6 +161,8 @@ pub fn read(dir: &Path, cursor: Option<&Cursor>, kinds: &[&str]) -> Result<Tail,
 struct Lines<'a> {
     kinds: &'a [&'a str],
     read: Vec<(u64, Option<Event>)>,
+    /// The time of the last line pushed.
+    at: Option<String>,
 }
 
 impl<'a> Lines<'a> {
@@ -158,6 +170,7 @@ impl<'a> Lines<'a> {
         Lines {
             kinds,
             read: Vec::new(),
+            at: None,
         }
     }
 
@@ -183,7 +196,11 @@ impl<'a> Lines<'a> {
             ts: text("ts"),
             subject: text("subject"),
             message: text("message"),
+            payload: event["payload"].clone(),
         });
+        if let Some(ts) = event["ts"].as_str() {
+            self.at = Some(ts.to_owned());
+        }
         self.read.push((seq, kept));
         Ok(())
     }
@@ -283,6 +300,7 @@ fn read_rotated(dir: &Path, file: &Rotated, lines: &mut Lines) -> Result<(), Str
         match read_whole(&path, compressed, &mut read) {
             Ok(()) => {
                 lines.read.extend(read.read);
+                lines.at = read.at.or(lines.at.take());
                 return Ok(());
             }
             Err(error) if error.kind() == ErrorKind::NotFound => {

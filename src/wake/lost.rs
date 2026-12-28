@@ -66,12 +66,12 @@ fn waits_to_be_read(row: &Value) -> bool {
 }
 
 /// Each open session's addresses, by the session's ID.
-pub(super) type Mailboxes = HashMap<String, Vec<String>>;
+pub(crate) type Mailboxes = HashMap<String, Vec<String>>;
 
 /// Every address each session of `records`, the store's open session beads,
 /// can receive mail at: its ID, its alias, its runtime name and every alias it
 /// has had, as Gas City's `MailboxAddressesIncludingRuntimeName` gives them.
-pub(super) fn mailboxes(records: &[Value]) -> Mailboxes {
+pub(crate) fn mailboxes(records: &[Value]) -> Mailboxes {
     records
         .iter()
         .filter_map(|record| {
@@ -97,9 +97,9 @@ pub(super) fn mailboxes(records: &[Value]) -> Mailboxes {
 /// What a judgment found, and how many rows it could not judge, which hide
 /// none of the rest.
 #[derive(Debug)]
-pub(super) struct Found<T> {
-    pub(super) items: Vec<T>,
-    pub(super) unreadable: usize,
+pub(crate) struct Found<T> {
+    pub(crate) items: Vec<T>,
+    pub(crate) unreadable: usize,
 }
 
 impl<T> Found<T> {
@@ -112,7 +112,7 @@ impl<T> Found<T> {
 
     /// The fault of the rows it could not judge, for the caller to end on once
     /// it has told of the rest.
-    pub(super) fn whole(&self) -> Result<(), String> {
+    pub(crate) fn whole(&self) -> Result<(), String> {
         match self.unreadable {
             0 => Ok(()),
             n => Err(format!("{n} row(s) have no ID or time that can be read")),
@@ -122,17 +122,17 @@ impl<T> Found<T> {
 
 /// A mail no session will take.
 #[derive(Debug, PartialEq)]
-pub(super) struct Letter<'a> {
-    pub(super) id: &'a str,
-    pub(super) to: &'a str,
-    pub(super) from: Option<&'a str>,
+pub(crate) struct Letter<'a> {
+    pub(crate) id: &'a str,
+    pub(crate) to: &'a str,
+    pub(crate) from: Option<&'a str>,
     /// Its age in seconds.
-    pub(super) age: u64,
+    pub(crate) age: u64,
 }
 
 /// The waiting mail of `mail`, the city's open mail, older than `limit` seconds
 /// at an address none of `mailboxes` holds, but the person's, oldest first.
-pub(super) fn letters<'a>(
+pub(crate) fn letters<'a>(
     mail: &'a [Value],
     mailboxes: &Mailboxes,
     now: Utc,
@@ -380,7 +380,7 @@ fn names_its_wait(bead: &Value, in_city: bool, live: &HashSet<&str>) -> bool {
 }
 
 /// An age as the mail and the listing give it, in its largest whole unit.
-pub(super) fn age_words(seconds: u64) -> String {
+pub(crate) fn age_words(seconds: u64) -> String {
     match seconds {
         0..3_600 => format!("{}m", seconds / 60),
         3_600..86_400 => format!("{}h", seconds / 3_600),

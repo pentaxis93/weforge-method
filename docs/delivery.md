@@ -338,7 +338,8 @@ hand's steps.
 
 The programs are `weforge-forge`, `weforge-bridge`, `weforge-merged-check`,
 `weforge-hand`, `weforge-stop`, `weforge-close`,
-`weforge-channel`, `weforge-watchdog`, `weforge-wake`, `weforge-derive`,
+`weforge-channel`, `weforge-watchdog`, `weforge-wake`, `weforge-watch`,
+`weforge-derive`,
 `weforge-evidence-check`, `weforge-capacity`, `weforge-pin`,
 `weforge-policy`, `weforge-launch`, `weforge-own-pack`, `weforge-wait`,
 `weforge-benchmark`, `weforge-item`, `weforge-settings`, `weforge-github-token`,
@@ -672,7 +673,7 @@ the order in which the Mayor posts them.
 
 In a login shell of the account, confirm that the programs are installed:
 
-    command -v weforge-forge weforge-bridge weforge-merged-check weforge-hand weforge-stop weforge-close weforge-channel weforge-watchdog weforge-wake weforge-derive weforge-evidence-check weforge-capacity weforge-models weforge-policy weforge-launch weforge-own-pack weforge-wait weforge-benchmark weforge-item weforge-settings weforge-github-token weforge-identity weforge-github-send weforge-alarm
+    command -v weforge-forge weforge-bridge weforge-merged-check weforge-hand weforge-stop weforge-close weforge-channel weforge-watchdog weforge-wake weforge-watch weforge-derive weforge-evidence-check weforge-capacity weforge-models weforge-policy weforge-launch weforge-own-pack weforge-wait weforge-benchmark weforge-item weforge-settings weforge-github-token weforge-identity weforge-github-send weforge-alarm
 
 Every name prints a path. `gc supervisor status` answers. `gc doctor --check
 weforge-method:left-behind` is a check of the city's state: an error while `gc

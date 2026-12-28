@@ -548,6 +548,25 @@ fn mirrors_a_cut_when_the_forge_holds_the_record_and_the_history_holds_it() {
 }
 
 #[test]
+fn the_watcher_s_mark_is_touched_only_when_what_is_published_reached_its_forge() {
+    let b = Bridge::new();
+    let mark = b.city.join("mark");
+    b.settings(&format!(
+        "[autonomy]\npublish_stores = [\"weforge\"]\n\
+         [watch]\npublished = {{ mark = \"{}\", within = \"1h\" }}\n",
+        mark.display()
+    ));
+    b.with_forge(json!({"plain": refused("rejected")}));
+    assert!(!mark.exists());
+    b.ok();
+    assert!(mark.exists());
+    // Touched, and what a file there holds is left alone.
+    fs::write(&mark, "kept").unwrap();
+    b.ok();
+    assert_eq!(fs::read_to_string(&mark).unwrap(), "kept");
+}
+
+#[test]
 fn refuses_to_mirror_without_a_record() {
     let b = Bridge::new().pushing();
     b.with_forge(json!({"plain": refused("target-moved")}));

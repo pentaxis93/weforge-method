@@ -18,9 +18,8 @@ use std::time::Instant;
 
 use serde_json::{Value, json};
 
-use super::sweep::{Recorded, recorded};
 use super::{BUDGET, CALL_BOUND, Env, Fault, LIAISON, MAYOR, Wake, city_of, standing_name, text};
-use crate::charge::{hand_session, is_hand_alias};
+use crate::charge::{Recorded, hand_session, is_hand_alias, recorded};
 use crate::supervisor_api::Api;
 
 /// The lines of a session's pane the list shows.
@@ -29,7 +28,7 @@ const PANE_LINES: &str = "40";
 /// What a session that waits on a prompt is, which says whom the prompt is told
 /// to (Decision 18's table) and what `prompt list` calls it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Kind {
+pub(crate) enum Kind {
     Mayor,
     Liaison,
     /// A hand whose charge's record says it works alone.
@@ -58,7 +57,7 @@ impl Kind {
     /// works alone and for the liaison's; the liaison for the Mayor's own and
     /// for a hand a person works in or that has no readable record, whose prompt
     /// only the operator answers.
-    pub(super) fn owner(self) -> &'static str {
+    pub(crate) fn owner(self) -> &'static str {
         match self {
             Kind::Liaison | Kind::HandAlone | Kind::PoolWorker => MAYOR,
             Kind::Mayor | Kind::HandWithPerson | Kind::HandUncharged => LIAISON,
@@ -71,7 +70,7 @@ impl Kind {
 /// cannot be read, is treated as a person's); any other is a pool worker. A
 /// record that says a person works in the hand settles it, whatever another bead
 /// lacks, and a read that fails is the answer only where none does.
-pub(super) fn kind_of(
+pub(crate) fn kind_of(
     wake: &Wake<'_>,
     session: &Value,
     sessions: &[Value],
@@ -109,7 +108,12 @@ pub(super) fn kind_of(
 }
 
 /// The sessions that wait on a prompt, as the supervisor lists them.
-pub(super) fn pending(api: &Api, wake: &Wake<'_>) -> Result<Vec<Value>, String> {
+pub(crate) fn pending(api: &Api, wake: &Wake<'_>) -> Result<Vec<Value>, String> {
+    Ok(pending_whole(api, wake)?.0)
+}
+
+/// [`pending`], and whether the supervisor could ask every session.
+pub(crate) fn pending_whole(api: &Api, wake: &Wake<'_>) -> Result<(Vec<Value>, bool), String> {
     let left = wake.deadline.saturating_duration_since(Instant::now());
     let (status, body) = api
         .get(
@@ -121,10 +125,11 @@ pub(super) fn pending(api: &Api, wake: &Wake<'_>) -> Result<Vec<Value>, String> 
         return Err(format!("the supervisor's pending list answered {status}"));
     }
     let list: Value = serde_json::from_str(&body).map_err(|_| "the pending list is not JSON")?;
-    list["items"]
+    let items = list["items"]
         .as_array()
         .cloned()
-        .ok_or_else(|| "the pending list holds no items".into())
+        .ok_or("the pending list holds no items")?;
+    Ok((items, list["partial"] != true))
 }
 
 /// What the command is asked.

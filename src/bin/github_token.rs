@@ -8,7 +8,7 @@ use std::process::ExitCode;
 use clap::Parser;
 use weforge_method::clock::Utc;
 use weforge_method::github_settings::{Settings, VARIABLE};
-use weforge_method::github_token::{mint, minter_home, refuse_named_places, send_dir};
+use weforge_method::github_token::{mint, minter_home, refuse_named_places, send_dir, withdrawn};
 
 #[derive(Parser)]
 #[command(
@@ -33,8 +33,17 @@ fn run() -> Result<Minted, String> {
         .filter(|value| !value.is_empty())
         .map(PathBuf::from)
         .unwrap_or_else(|| home.join("public/github.toml"));
-    let Some(settings) = Settings::find(&file).map_err(|error| error.0)? else {
-        return Ok(Minted::Nothing(file));
+    let settings = match Settings::find(&file) {
+        Ok(Some(settings)) => settings,
+        Ok(None) => return Ok(Minted::Nothing(file)),
+        // What stands where the sessions read may be a token that writes, and
+        // a file that is not whole may still say where that is.
+        Err(error) => {
+            return Err(match Settings::token_file(&file) {
+                Some(token_file) if !matches!(send, Ok(None)) => withdrawn(&token_file, error.0),
+                _ => error.0,
+            });
+        }
     };
     Ok(Minted::Until(mint(&home, &settings, send)?.expires_at))
 }

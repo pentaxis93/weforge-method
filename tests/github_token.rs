@@ -598,6 +598,17 @@ fn a_run_that_fails_at_the_signing_the_call_the_answer_or_the_write_leaves_the_s
     );
     assert!(!m.token_file.exists());
     assert_eq!(m.h.calls().len(), 1);
+
+    // A file that is not whole mints nothing, and leaves nothing either.
+    let (m, _) = Minter::with_sender();
+    m.old_token();
+    let file = m.home.join("public/github.toml");
+    let text = fs::read_to_string(&file).unwrap();
+    fs::write(&file, text.replace("installation_id = 880001\n", "")).unwrap();
+    let output = m.run();
+    assert_eq!(output.status, 1, "{}", output.stderr);
+    assert!(!m.token_file.exists());
+    assert!(m.h.calls().is_empty());
 }
 
 #[test]

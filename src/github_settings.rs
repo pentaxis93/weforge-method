@@ -78,6 +78,13 @@ impl Settings {
         Settings::parse(file, &text).map(Some)
     }
 
+    /// Where `file` says the sessions' token is, whether or not the rest of it
+    /// can be used.
+    pub fn token_file(file: &Path) -> Option<PathBuf> {
+        let table: toml::Table = toml::from_str(&fs::read_to_string(file).ok()?).ok()?;
+        Some(table.get("token_file")?.as_str()?.into())
+    }
+
     /// The settings in `file`, which must be there.
     pub fn read(file: &Path) -> Result<Settings, SettingsError> {
         Settings::find(file)?.ok_or_else(|| refuse(file, "there are no settings for GitHub"))

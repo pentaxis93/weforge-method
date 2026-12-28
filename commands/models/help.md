@@ -10,6 +10,7 @@ down, the work that can start, the stages and what runs, as
 `gc weforge-method capacity` shows them. `--city` names the city; otherwise
 `GC_CITY`. Without either, the accounts and the host print alone. No table and
 nothing of Gas City is needed for the accounts.
+Where Gas City itself does not load, run `weforge-models` in its place.
 
 ## The accounts
 

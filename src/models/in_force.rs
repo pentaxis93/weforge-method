@@ -16,7 +16,7 @@ use crate::capacity::routes::atomic;
 use crate::harness;
 use crate::policy::fragment::DECLARED;
 use crate::policy::program::soft_reload;
-use crate::process::{CommandError, Output, run_bounded};
+use crate::process::run_bounded;
 use crate::scratch_city::{Env, copy_env};
 
 use super::table::{Runs, Table};
@@ -425,13 +425,17 @@ fn print_differences(now: &Loaded, new: &Loaded) {
     println!("{differ} of {} agents differ", agents.len());
 }
 
-/// What Gas City says of `city`, or, given `lines`, of its shadow with them as
-/// the file in force.
+/// What Gas City says of `city`, with `lines`, where given, as its file in
+/// force. It is asked in a shadow, so that the asking writes nothing into the
+/// city, and by `--city` alone, so that it reaches no other.
 fn load(city: &Path, env: &Env, lines: Option<&str>) -> Result<Loaded, String> {
-    let shadow = lines.map(|lines| Shadow::make(city, lines)).transpose()?;
-    let city = shadow.as_ref().map_or(city, |shadow| &shadow.0);
+    let shadow = Shadow::make(city, lines)?;
     let ask = |args: &[&str]| {
-        gc(city, env, args, Duration::from_secs(300))
+        let mut full: Vec<OsString> = vec!["--city".into(), (&shadow.0).into()];
+        full.extend(args.iter().map(OsString::from));
+        let bound = Duration::from_secs(300);
+        let env = copy_env(env);
+        run_bounded("gc".as_ref(), &full, &shadow.0, &env, &[], None, bound)
             .map_err(|error| format!("gc {}: {error}", args.join(" ")))
     };
     let read = |error: serde_json::Error| format!("cannot read gc's answer: {error}");
@@ -445,21 +449,13 @@ fn load(city: &Path, env: &Env, lines: Option<&str>) -> Result<Loaded, String> {
     })
 }
 
-/// `gc` on `city`, which it is told by `--city` alone, so that a run on a copy
-/// of a city reaches no other.
-fn gc(city: &Path, env: &Env, args: &[&str], bound: Duration) -> Result<Output, CommandError> {
-    let mut full: Vec<OsString> = vec!["--city".into(), city.into()];
-    full.extend(args.iter().map(OsString::from));
-    run_bounded("gc".as_ref(), &full, city, &copy_env(env), &[], None, bound)
-}
-
 /// A directory of links beside the city's, so that every name relative to the
-/// city or its parent reaches the same file, with a `city.toml` of its own
-/// whose file in force is the given lines. Dropping it removes it.
+/// city or its parent reaches the same file, with a `city.toml` of its own. It
+/// has no `.gc`, where Gas City writes. Dropping it removes it.
 struct Shadow(PathBuf);
 
 impl Shadow {
-    fn make(city: &Path, lines: &str) -> Result<Self, String> {
+    fn make(city: &Path, lines: Option<&str>) -> Result<Self, String> {
         let failed = |error: String| format!("cannot make a shadow of {}: {error}", city.display());
         let io = |error: std::io::Error| failed(error.to_string());
         let city = fs::canonicalize(city).map_err(io)?;
@@ -475,7 +471,7 @@ impl Shadow {
         let mut config: toml::Table = text
             .parse()
             .map_err(|error: toml::de::Error| failed(error.to_string()))?;
-        let lines_name = "models-candidate.toml";
+        let candidate = "models-candidate.toml";
         let mut include: Vec<toml::Value> = config
             .get("include")
             .and_then(toml::Value::as_array)
@@ -483,11 +479,18 @@ impl Shadow {
             .unwrap_or_default();
         let in_force = |file: &toml::Value| {
             file.as_str()
-                .is_some_and(|file| IN_FORCE.iter().any(|path| file.ends_with(path)))
+                .filter(|file| IN_FORCE.iter().any(|path| file.ends_with(path)))
+                .map(|file| city.join(file).display().to_string())
         };
-        match include.iter_mut().find(|file| in_force(file)) {
-            Some(file) => *file = lines_name.into(),
-            None => include.push(lines_name.into()),
+        let at = include
+            .iter()
+            .enumerate()
+            .find_map(|(at, file)| Some((at, in_force(file)?)));
+        match (at, lines) {
+            (Some((at, _)), Some(_)) => include[at] = candidate.into(),
+            (Some((at, present)), None) => include[at] = present.into(),
+            (None, Some(_)) => include.push(candidate.into()),
+            (None, None) => {}
         }
         config.insert("include".into(), include.into());
         let config = toml::to_string(&config).map_err(|error| failed(error.to_string()))?;
@@ -496,12 +499,14 @@ impl Shadow {
         let shadow = Self(shadow);
         for entry in fs::read_dir(&city).map_err(io)? {
             let name = entry.map_err(io)?.file_name();
-            if name != "city.toml" {
+            if name != "city.toml" && name != ".gc" {
                 symlink(city.join(&name), shadow.0.join(&name)).map_err(io)?;
             }
         }
         fs::write(shadow.0.join("city.toml"), config).map_err(io)?;
-        fs::write(shadow.0.join(lines_name), lines).map_err(io)?;
+        if let Some(lines) = lines {
+            fs::write(shadow.0.join(candidate), lines).map_err(io)?;
+        }
         Ok(shadow)
     }
 }

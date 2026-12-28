@@ -48,13 +48,16 @@ pub(super) fn post(live: Option<bool>, state: &mut State, mut new: Lines) {
         }
     }
     state.live = live;
+    // Equal lines found together are one line. One still unsent is another
+    // thing's.
     for (reader, lines) in new {
-        let letter = state.pending.entry(reader).or_default();
+        let mut found: Vec<String> = Vec::new();
         for line in lines {
-            if !letter.contains(&line) {
-                letter.push(line);
+            if !found.contains(&line) {
+                found.push(line);
             }
         }
+        state.pending.entry(reader).or_default().append(&mut found);
     }
 }
 

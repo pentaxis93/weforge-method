@@ -862,6 +862,21 @@ fn a_dead_process_is_a_lost_session() {
     city.again().quiet();
     city.again().quiet();
 
+    // A death seen once is seen again after a run that read no file.
+    let mut once = City::new();
+    let alias = once.hand("demo", "alone", "active");
+    once.harness(&alias, "busy", 300, false);
+    once.run().quiet();
+    let files = once.t.h.root.path().join("claude/sessions");
+    fs::rename(&files, files.with_extension("aside")).unwrap();
+    fs::write(&files, "").unwrap();
+    once.blind = Some("stopped");
+    once.again().quiet();
+    fs::remove_file(&files).unwrap();
+    fs::rename(files.with_extension("aside"), &files).unwrap();
+    once.blind = None;
+    once.again().tells(&["has lost its session"]);
+
     // A file in a form that is not known shows no death.
     let mut strange = City::new();
     let alias = strange.hand("demo", "alone", "active");
@@ -995,6 +1010,16 @@ fn a_pool_worker_s_lost_piece_is_told_once_its_lease_has_run_out_at_two_runs() {
     assert_eq!(unlisted.again().to("mayor").len(), 1);
     let state = fs::read_to_string(unlisted.state()).unwrap();
     assert!(!state.contains("wm-mine"), "{state}");
+    let mut unclaimed = City::new();
+    unclaimed
+        .beads
+        .push(json!({"id":"wm-step", "status":"open", "assignee":"pool-1",
+        "metadata":{"gc.root_bead_id":"wm-root"}}));
+    unclaimed
+        .beads
+        .push(json!({"id":"wm-mine", "status":"in_progress", "assignee":"pool-1", "metadata":{}}));
+    unclaimed.run().quiet();
+    unclaimed.again().quiet();
 }
 
 #[test]
@@ -1043,6 +1068,21 @@ fn a_prompt_is_told_to_whoever_owns_it() {
     );
     assert!(run.to("mayor").is_empty(), "{:?}", run.letters);
     part.again().quiet();
+
+    // Nor one that is empty the first time after it held a wait.
+    let mut gone = City::new();
+    let alone = gone.hand("demo", "alone", "active");
+    gone.harness(&alone, "idle", 0, true);
+    let id = format!("s-{alone}");
+    gone.t
+        .supervisor
+        .pending("city", &[(id.as_str(), "r-1")], PROMPT_MARKER);
+    gone.run();
+    gone.t.supervisor.pending("city", &[], PROMPT_MARKER);
+    gone.blind = Some("prompt");
+    gone.again().quiet();
+    gone.blind = None;
+    assert!(!gone.again().to("mayor").is_empty());
 }
 
 #[test]
@@ -1148,6 +1188,15 @@ fn an_order_that_fails_three_runs_in_a_row_is_told() {
     healed.event("order.completed", "bridge", json!({}));
     healed.event("order.failed", "bridge", json!({}));
     healed.again().quiet();
+
+    // A controller that started before the first run has its grace all the same.
+    let mut young = City::new();
+    young.event("controller.started", "city", json!({}));
+    young.run();
+    for _ in 0..3 {
+        young.event("order.failed", "bridge", json!({}));
+    }
+    young.again().quiet();
 }
 
 #[test]
@@ -1182,6 +1231,12 @@ fn a_slow_controller_is_told() {
     city.run().quiet();
     fs::write(segment.join("segment-1.jsonl"), tick(95_000)).unwrap();
     city.again().tells(&["The controller is slow"]);
+    // An hour with no tick on record is no recovery.
+    fs::write(segment.join("segment-1.jsonl"), "").unwrap();
+    city.again().quiet();
+    city.again().quiet();
+    fs::write(segment.join("segment-1.jsonl"), tick(95_000)).unwrap();
+    city.again().quiet();
 }
 
 #[test]
@@ -1205,6 +1260,21 @@ fn mail_no_session_will_take_is_told_once() {
     );
     city.again()
         .tells(&["Mail stands at an address no open session answers."]);
+
+    // One found while an older letter is still unsent does not fold into it.
+    let mut unsent = City::new();
+    let file = unsent.t.state.join("watch-letters.txt");
+    fs::create_dir_all(&file).unwrap();
+    for id in ["wm-mail", "wm-next"] {
+        unsent
+            .mail
+            .push(json!({"id":id, "assignee":"gone", "created_at":at(300),
+            "metadata":{"from":"mayor"}}));
+        assert_eq!(unsent.program(&[], &[]).status.code(), Some(1));
+        unsent.minute += 5;
+    }
+    fs::remove_dir(&file).unwrap();
+    assert_eq!(unsent.run().to("mayor").len(), 2);
 }
 
 #[test]

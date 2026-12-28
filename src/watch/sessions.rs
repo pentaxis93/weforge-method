@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::harness::Status;
-use super::{LIAISON, MAYOR, Miss, Out, Reads, State, need, work::place};
+use super::{LIAISON, MAYOR, Miss, Out, Reads, State, believed, need, work::place};
 use crate::capacity::pipeline::{change_slug, text};
 use crate::capacity::queue::Rows;
 use crate::charge::{Phase, hand_session, is_hand_alias, recorded, session_phase};
@@ -261,19 +261,15 @@ pub(super) fn a_piece_lost_its_session(
     let rows = Rows::new(beads.rows(), false, reads.now);
     for (assignee, mut held) in holdings(beads) {
         let hand = is_hand_alias(assignee);
-        // A pool's piece is one a session claimed.
-        if out.stopped.contains(assignee)
-            || !hand && !held.iter().any(|(_, bead)| bead["status"] == "in_progress")
-        {
-            continue;
-        }
         let session = match hand {
             true => hand_session(sessions, assignee),
             false => sessions
                 .iter()
                 .find(|session| held.iter().any(|(_, bead)| assigned_to(session, bead))),
         };
-        if session.is_some_and(|session| standing_name(session).is_some()) {
+        if out.stopped.contains(assignee)
+            || session.is_some_and(|session| standing_name(session).is_some())
+        {
             continue;
         }
         let leased = held.iter().any(|(_, bead)| {
@@ -286,7 +282,8 @@ pub(super) fn a_piece_lost_its_session(
         if !hand && session.is_none() {
             held.retain(|(_, bead)| text(&bead["metadata"], "gc.root_bead_id").is_some());
         }
-        if !hand && (leased || held.is_empty()) {
+        // A pool's piece is one a session claimed.
+        if !hand && (leased || !held.iter().any(|(_, bead)| bead["status"] == "in_progress")) {
             continue;
         }
         let kept = session.map(|session| text(session, "state"));
@@ -336,6 +333,9 @@ pub(super) fn a_piece_lost_its_session(
             found.bead(text(bead, "id").unwrap_or_default());
         }
     }
+    // With the harness unread, a death seen once must be there to see again.
+    // `stopped` records why its files were not read.
+    reads.harness.as_ref().map_err(|_| Miss::Read)?;
     Ok(())
 }
 
@@ -355,6 +355,7 @@ pub(super) fn a_prompt_waits(
     );
     let api = Api::for_city(city.city, city.env).map_err(|error| error.to_string())?;
     let (waits, whole) = pending_whole(&api, city)?;
+    believed(state, "pending prompts", waits.is_empty())?;
     // A wait that names no session or no request may be anyone's: the list is
     // then as good as unread.
     let waits = waits

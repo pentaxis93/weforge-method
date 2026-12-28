@@ -530,7 +530,11 @@ fn take_events(city: &City<'_>, state: &mut State) -> Result<(), String> {
     }
     state.cursor = Some(tail.cursor);
     state.event_at = tail.at.or(state.event_at.take());
-    for event in tail.events {
+    // On a first read the log's older events are no news, but the grace after a
+    // controller's start runs from the last of them.
+    let starts = tail.earlier.into_iter();
+    let starts = starts.filter(|event| event.kind == "controller.started");
+    for event in starts.chain(tail.events) {
         match event.kind.as_str() {
             "bead.closed" => state.closed.extend(work::Closed::of(&event.payload)),
             "controller.started" => {

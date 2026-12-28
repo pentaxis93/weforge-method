@@ -163,6 +163,10 @@ pub(super) fn the_controller_is_slow(
 ) -> Result<(), Miss> {
     let mut ticks = trace::cycles(&city.city.join(".gc").join(trace::ROOT), reads.now)?;
     ticks.sort_by(f64::total_cmp);
+    // An hour with no tick on record shows no recovery.
+    if ticks.is_empty() {
+        out.keep("controller:slow");
+    }
     if trace::nearest_rank(&ticks, 0.95).is_some_and(|p95| p95 > SLOW_TICK) {
         let line = "The controller is slow: its tick's p95 over the last hour is above 90 seconds.";
         out.tell("controller:slow".into(), MAYOR, line.into());

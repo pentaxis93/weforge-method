@@ -136,17 +136,9 @@ fn until_it_is_live_it_looks_and_neither_starts_nor_mails() {
         out.contains("looked through the record: 1 answering"),
         "{out}"
     );
-    assert!(
-        out.contains("would see to the entry hand of trial"),
-        "{out}"
-    );
 
     let waiting = City::new("");
-    let out = success(&waiting.run(Some("false")));
-    assert!(
-        out.contains("silent: to liaison: workings/5-trial"),
-        "{out}"
-    );
+    success(&waiting.run(Some("false")));
 
     for city in [due, waiting] {
         assert_eq!(fs::read_to_string(city.path("calls")).ok(), None);

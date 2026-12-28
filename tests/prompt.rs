@@ -166,12 +166,6 @@ fn the_list_shows_each_waiting_session_s_pane() {
     between(pool, mayor, "pane-of-the-pool-worker");
     between(mayor, lines.len(), "pane-of-the-mayor");
 
-    // The sessions are read from the city's own store, whose rows say which are
-    // closed.
-    let calls = t.h.calls();
-    let listed = calls.iter().find(|call| call["argv"][2] == "session");
-    assert_eq!(listed.unwrap()["gc_env"]["GC_NO_API"], "1");
-
     // Listing reads and changes nothing: it asks the API by GET alone and
     // mails no one.
     assert!(

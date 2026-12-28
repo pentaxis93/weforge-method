@@ -4,8 +4,8 @@
 //! record start its hand.
 //!
 //! The order `wheel-entry` runs it ([`run`]) and is silent until
-//! `WEFORGE_WHEEL_ENTRY_LIVE` is `true`: it reads the record and says what it
-//! would do, and starts no hand and mails nobody. Until then the wake's sweep
+//! `WEFORGE_WHEEL_ENTRY_LIVE` is `true`: it reads the record and says that it
+//! looked, and starts no hand and mails nobody. Until then the wake's sweep
 //! runs it too, and is the one that acts.
 
 use std::collections::{HashMap, HashSet};
@@ -98,9 +98,6 @@ fn order(city: &Path, env: &Env) -> Result<(), String> {
     };
     let looked = look(&judge, &start, &mut found);
     if !live {
-        for says in found.iter().filter_map(|notice| notice.says.as_ref()) {
-            println!("silent: to {}: {}", says.to, says.line);
-        }
         return looked;
     }
     let path = dir.join(STATE);
@@ -535,37 +532,23 @@ impl<'a, 'env> Record<'a, 'env> {
                 continue;
             };
             let metadata = record.git(&["show", file], &[])?;
-            // A parse error quotes the line it stumbled on: its first line says
-            // where, and holds nothing of the file.
-            let metadata = metadata.parse::<toml::Table>().map_err(|error| {
-                error
-                    .to_string()
-                    .lines()
-                    .next()
-                    .unwrap_or_default()
-                    .to_owned()
-            });
-            let held = metadata.and_then(|metadata| match metadata.get(key) {
-                None => Ok(None),
-                Some(value) => match value.as_str() {
-                    Some(held) => Ok(Some((held.to_owned(), metadata))),
-                    None => Err(format!("its {key} is not text")),
-                },
-            });
-            let (held, metadata) = match held {
-                Ok(Some(held)) => held,
-                Ok(None) => continue,
-                Err(why) => {
-                    let path = format!("workings/{folder}/working.toml");
-                    let line =
-                        format!("The record of one working could not be read. Check {path}.");
-                    let key = format!("wheel:record:{}", unnumbered(folder));
-                    tell(found, key, MAYOR, "Wheel entry needs attention", line);
-                    let reason = format!("cannot read {path}: {why}");
-                    record.unread = record.unread.and(Err(reason));
-                    continue;
-                }
+            // A parse error quotes what it stumbled on, so it is dropped here:
+            // nothing of the file leaves it.
+            let metadata = metadata.parse::<toml::Table>().ok();
+            let Some(metadata) =
+                metadata.filter(|held| held.get(key).is_none_or(toml::Value::is_str))
+            else {
+                let path = format!("workings/{folder}/working.toml");
+                let line = format!("The record of one working could not be read. Check {path}.");
+                let key = format!("wheel:record:{}", unnumbered(folder));
+                tell(found, key, MAYOR, "Wheel entry needs attention", line);
+                record.unread = record.unread.and(Err(format!("cannot read {path}")));
+                continue;
             };
+            let Some(held) = metadata.get(key).and_then(toml::Value::as_str) else {
+                continue;
+            };
+            let held = held.to_owned();
             let name = if key == "face" {
                 Some(face_slug(&held))
             } else {
@@ -681,7 +664,6 @@ fn commission(
 ) -> Result<Option<Stop>, String> {
     let casting = &working.casting;
     if !start.live {
-        println!("silent: would see to the entry hand of {casting}");
         return Ok(None);
     }
     let rows = city.json(&[

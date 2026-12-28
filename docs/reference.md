@@ -527,7 +527,7 @@ prompt; no program answers one.
 The order `wheel-entry`, every 15 minutes, is to take the Wheel's entry hands
 from the sweep at the change-over to the watcher. Until
 `WEFORGE_WHEEL_ENTRY_LIVE = "true"` stands in its env it is silent: it reads the
-record and the sealing inbox, prints what it would do, and starts no hand and
+record and the sealing inbox, says that it looked, and starts no hand and
 mails nobody, so that the sweep alone acts. Live, it does what the sweep does of
 the Wheel, keeps what it told in `wheel-entry.json`, and at its first live run
 takes up what the sweep had told. Under either, a working whose record cannot be

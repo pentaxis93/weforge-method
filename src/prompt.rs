@@ -157,55 +157,54 @@ pub(crate) fn pending(api: &Api, city: &City<'_>) -> Result<Pending, String> {
 }
 
 /// What the command is asked.
+#[derive(clap::Subcommand)]
 pub enum Prompt {
+    /// Show each session that waits on a prompt: its kind, the request, the
+    /// options and the last lines of its pane.
     List {
+        /// Print JSON.
+        #[arg(long)]
         json: bool,
     },
+    /// Answer the prompt of a session, by the request's ID.
     Answer {
+        /// The session's alias, as `list` prints it.
         alias: String,
+        #[arg(value_parser = ["approve", "deny"])]
         action: String,
+        /// The request ID of the prompt the answer is for.
+        #[arg(long, value_name = "ID")]
         request: String,
     },
-}
-
-enum Fault {
-    Refused(String),
-    Failed(String),
-}
-
-impl From<String> for Fault {
-    fn from(message: String) -> Self {
-        Self::Failed(message)
-    }
 }
 
 /// Run the command: 0 done, 1 a failure or a refused answer, 2 invalid
 /// arguments.
 pub fn run(command: Prompt, city: Option<PathBuf>, env: &HashMap<OsString, OsString>) -> i32 {
-    let outcome = city::named(city, env)
-        .ok_or_else(|| Fault::Refused("set GC_CITY or pass --city".into()))
-        .and_then(|city| {
-            let city = City {
-                city: &city,
-                env,
-                deadline: Instant::now() + BUDGET,
-            };
-            match command {
-                Prompt::List { json } => list(&city, json),
-                Prompt::Answer {
-                    alias,
-                    action,
-                    request,
-                } => answer(&city, &alias, &action, &request),
-            }
-        });
-    let (message, code) = match outcome {
-        Ok(()) => return 0,
-        Err(Fault::Refused(message)) => (message, 2),
-        Err(Fault::Failed(message)) => (message, 1),
+    let Some(city) = city::named(city, env) else {
+        eprintln!("prompt: set GC_CITY or pass --city");
+        return 2;
     };
-    eprintln!("prompt: {message}");
-    code
+    let city = City {
+        city: &city,
+        env,
+        deadline: Instant::now() + BUDGET,
+    };
+    let outcome = match command {
+        Prompt::List { json } => list(&city, json),
+        Prompt::Answer {
+            alias,
+            action,
+            request,
+        } => answer(&city, &alias, &action, &request),
+    };
+    match outcome {
+        Ok(()) => 0,
+        Err(message) => {
+            eprintln!("prompt: {message}");
+            1
+        }
+    }
 }
 
 /// What the list shows of one waiting session.
@@ -219,7 +218,7 @@ struct Waiting {
     pane: Option<String>,
 }
 
-fn list(city: &City<'_>, json: bool) -> Result<(), Fault> {
+fn list(city: &City<'_>, json: bool) -> Result<(), String> {
     let api = Api::for_city(city.city, city.env).map_err(|error| error.to_string())?;
     let Pending { waits, whole } = pending(&api, city)?;
     // The session list is read when a prompt waits; a city with none reads
@@ -293,9 +292,7 @@ fn list(city: &City<'_>, json: bool) -> Result<(), Fault> {
     }
     match whole {
         true => Ok(()),
-        false => Err(Fault::Failed(
-            "the supervisor could not ask every session for a prompt".into(),
-        )),
+        false => Err("the supervisor could not ask every session for a prompt".into()),
     }
 }
 
@@ -324,7 +321,7 @@ fn options(api: &Api, id: &str) -> Option<Vec<String>> {
 /// upstream's answer. The request ID keeps an answer to its own prompt: the
 /// API refuses it, with 409, when the session's present prompt has another.
 /// The command refuses nothing by itself.
-fn answer(city: &City<'_>, alias: &str, action: &str, request: &str) -> Result<(), Fault> {
+fn answer(city: &City<'_>, alias: &str, action: &str, request: &str) -> Result<(), String> {
     let sessions = city.sessions()?;
     let id = hand_session(&sessions, alias)
         .and_then(|row| text(row, "id"))
@@ -342,13 +339,13 @@ fn answer(city: &City<'_>, alias: &str, action: &str, request: &str) -> Result<(
             println!("{}", body.trim_end());
             Ok(())
         }
-        409 => Err(Fault::Failed(format!(
+        409 => Err(format!(
             "refused: the session has no prompt with request {request}: {}",
             body.trim_end()
-        ))),
-        _ => Err(Fault::Failed(format!(
+        )),
+        _ => Err(format!(
             "the supervisor answered {status}: {}",
             body.trim_end()
-        ))),
+        )),
     }
 }

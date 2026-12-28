@@ -62,7 +62,7 @@ use crate::capacity::routes;
 use crate::capacity::table;
 use crate::forge::project::{self, Forge};
 use crate::hand::Stop;
-use crate::litter::{LITTER, only_litter};
+use crate::litter::{self, LITTER, only_litter};
 use crate::merged;
 use crate::policy::hands;
 use crate::state;
@@ -72,9 +72,6 @@ use crate::workspace;
 /// The process table a sweep reads, `/proc` unless `WEFORGE_CLOSE_PROC` names
 /// another directory laid out the same way (the tests fill it).
 const PROC: &str = "WEFORGE_CLOSE_PROC";
-
-/// The line that marks the litter's exclusion in a repository's own ignore file.
-const MARKER: &str = "# weforge-close: a session's files";
 
 /// Run the command; the status is its exit code.
 pub fn run(dry: bool, city: Option<PathBuf>, env: &Env) -> i32 {
@@ -1756,43 +1753,11 @@ impl Sweep<'_> {
         }
     }
 
-    /// Record the litter's exclusion in the repository's own ignore file,
-    /// adding the marker and any name that is missing.
+    /// Record the litter's exclusion in the repository's own ignore file.
     fn write_exclusion(&self, repo: &Path) -> Result<(), Stop> {
-        let common = git(self.env, repo, &["rev-parse", "--git-common-dir"], &[])?;
-        let common = PathBuf::from(common.stdout.trim());
-        let common = if common.is_absolute() {
-            common
-        } else {
-            repo.join(common)
-        };
-        let file = common.join("info/exclude");
-        let current = fs::read_to_string(&file).unwrap_or_default();
-        let has_marker = current.lines().any(|line| line == MARKER);
-        let missing: Vec<String> = LITTER
-            .iter()
-            .map(|name| format!("/{name}/"))
-            .filter(|entry| !current.lines().any(|line| line == entry))
-            .collect();
-        if has_marker && missing.is_empty() {
-            return Ok(());
+        if let Some(file) = litter::exclude(self.env, repo)? {
+            say(&format!("recorded: exclude {}", file.display()));
         }
-        let mut block = String::new();
-        if !current.is_empty() && !current.ends_with('\n') {
-            block.push('\n');
-        }
-        if !has_marker {
-            block.push_str(MARKER);
-            block.push('\n');
-        }
-        for entry in missing {
-            block.push_str(&entry);
-            block.push('\n');
-        }
-        let failed = |error: std::io::Error| Stop::Failed(format!("{}: {error}", file.display()));
-        fs::create_dir_all(file.parent().unwrap_or(&common)).map_err(failed)?;
-        fs::write(&file, format!("{current}{block}")).map_err(failed)?;
-        say(&format!("recorded: exclude {}", file.display()));
         Ok(())
     }
 

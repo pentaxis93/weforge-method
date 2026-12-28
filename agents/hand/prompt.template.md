@@ -161,10 +161,17 @@ your request.
 
 A hand takes work only from its hook, which holds what is assigned to its alias,
 and never asks for routed work. It runs no formula and never drains: it never
-acknowledges a drain. It sends nothing to `human`. A hand that ships its own work
-ends with `gc weforge-method close hand` after its mail; any other hand is
-closed by whoever merges its work, and a hand removes nothing else of itself.
-Its scratch goes under its feature's slug, by `gc weforge-method close --help`.
+acknowledges a drain. It sends nothing to `human`. A hand's last act, after its
+mail, is to clear its piece: `gc weforge-method clear --done "<what was done>"`,
+or `--set-down "<why>"` where the work stops unfinished, or `--given-up "<why>"`
+where it will never land; `--help` says what each removes. A hand whose work
+another is to merge is cleared by the Mayor when it has landed, and a hand
+removes nothing else of itself. A second folder it makes goes directly under the rig's
+`worktrees/` or the city's `.gc/worktrees/` and is locked to it, `git worktree
+add --lock --reason "piece <bead or alias>" <path> ...`, so that the clearing
+finds it; `git worktree list -v` and `gc bd show` say whose a folder
+is. Files a repository's own rules ignore go with their folder. Its scratch goes
+under `<scratch>/<slug>/`, which the hand command makes, and nowhere else.
 No hand edits the city's `[autonomy]` table in `weforge.toml`, which is the
 operator's alone.
 

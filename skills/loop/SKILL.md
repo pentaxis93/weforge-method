@@ -174,21 +174,24 @@ cannot be undone are always guarded, once.
 
 A part's work is proposed on the forge its project names, and passes the
 elegance gate, its checks and its review before it merges. The operator merges
-it, unless the city lets the factory. The step that confirms a merge removes the
-worktrees, branches and working files the work left: publish for a part it
-built, and whoever merges a hand's branch.
+it, unless the city lets the factory. Whoever finishes a piece clears away what
+it leaves, with `gc weforge-method clear`: publish a part it built, a hand its
+own piece as its last act, and the Mayor a hand whose work another merged, and
+the feature.
 
 | Record | Closed by | When, and with what reason |
 | --- | --- | --- |
 | Task | The session that did it | Its work is done: what was done |
+| Hand's piece | Its clear | Nothing of it is left: what was done |
 | Part | Publish, or whoever merges its branch | Merged with no task open: `Merged as <commit>` |
 | Build's phase bead | The Mayor | Every part with the slug is closed, in every scope |
-| Epic | The Mayor | The completion condition is met: the path of the committed evidence |
+| Epic | The Mayor, by its clear | The completion condition is met: the path of the committed evidence |
 
 A part with a task still open at its merge stays open, and `bd` refuses to
 close it. Whoever merged it records the commit on the part as
 `weforge.close.merged_commit`, which is what a later part's wait reads, and
-whoever closes the last task closes the part with `Merged as <commit>`.
+whoever closes the last task clears the part with
+`gc weforge-method clear <part> --done "Merged as <commit>"`.
 
 The Mayor checks the epic's completion condition against the build's final
 report, which publish commits under the slug. Once the epic is closed, the

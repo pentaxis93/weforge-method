@@ -16,11 +16,11 @@ use super::{
     Beads, Env, LIAISON, MAIL_BOUND, MAYOR, Wake, assigned_to, last_active, load, lost, save, text,
     turns,
 };
+use crate::calls::HAND_PREFIX;
 use crate::capacity::{burn, readings, table};
 use crate::channel::carrier;
 use crate::charge::{Phase, Recorded, hand_session, is_hand_alias, recorded, session_phase};
 use crate::clock::Utc;
-use crate::close::HAND_PREFIX;
 use crate::ledger::{Kept, Ledger, Notice, Says, post};
 use crate::outcome::{self, Outcome};
 use crate::policy;

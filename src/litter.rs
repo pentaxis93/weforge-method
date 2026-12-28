@@ -2,12 +2,52 @@
 //! session's directory.
 //!
 //! A directory holding nothing else is no change's work, so `hand` takes it as
-//! absent.
+//! absent, and a repository is told to ignore them.
 
-use std::path::Path;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use crate::calls::{Env, git};
+use crate::hand::Stop;
 
 /// The names at a worktree's top level that a session leaves behind.
 pub const LITTER: [&str; 5] = [".gc", ".claude", ".agents", ".codex", ".gemini"];
+
+/// The line that heads the names in a repository's ignore file.
+const MARKER: &str = "# weforge-close: a session's files";
+
+/// Name the litter in `repo`'s own ignore file, under the marker; the file,
+/// where a name was missing.
+pub fn exclude(env: &Env, repo: &Path) -> Result<Option<PathBuf>, Stop> {
+    let common = git(env, repo, &["rev-parse", "--git-common-dir"], &[])?;
+    // Git answers relative to the repository; an absolute path stands.
+    let file = repo.join(common.stdout.trim()).join("info/exclude");
+    let current = fs::read_to_string(&file).unwrap_or_default();
+    let has = |wanted: &str| current.lines().any(|line| line == wanted);
+    let missing: String = LITTER
+        .iter()
+        .map(|name| format!("/{name}/"))
+        .filter(|entry| !has(entry))
+        .map(|entry| entry + "\n")
+        .collect();
+    if missing.is_empty() {
+        return Ok(None);
+    }
+    let end = if current.is_empty() || current.ends_with('\n') {
+        ""
+    } else {
+        "\n"
+    };
+    let head = if has(MARKER) {
+        String::new()
+    } else {
+        format!("{MARKER}\n")
+    };
+    let failed = |error: std::io::Error| Stop::Failed(format!("{}: {error}", file.display()));
+    fs::create_dir_all(file.parent().unwrap_or(repo)).map_err(failed)?;
+    fs::write(&file, format!("{current}{end}{head}{missing}")).map_err(failed)?;
+    Ok(Some(file))
+}
 
 /// Whether every entry at the top of `dir` is a name in `LITTER`; an empty
 /// directory is.

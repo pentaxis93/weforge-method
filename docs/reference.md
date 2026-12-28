@@ -57,8 +57,9 @@ finds that every relative link resolves from there.
 records the instruction layers, derivation, evidence and the Mayor's handoff
 at a seam.
 [ADR 0030](adr/0030-what-merged-work-leaves-is-removed-by-the-step-that-confirms-the-merge.md)
-records that the step that confirms a merge removes what the work left, by
-`weforge-close`, and
+records that the step that confirms a merge removes what the work left, and
+[ADR 0075](adr/0075-whoever-finishes-a-piece-clears-it-on-their-word-and-nothing-guesses-what-is-finished.md)
+that whoever finishes a piece clears it, by `weforge-clear`.
 [ADR 0031](adr/0031-the-city-s-pin-follows-the-pack-by-an-order-and-never-names-a-pack-whose-programs-are-not-installed.md)
 that a city pinned through `packs.lock` has its pin follow the pack by an order
 and never name a pack whose programs are not installed.
@@ -90,9 +91,10 @@ The pack's programs are written in Rust, as weforge-commons' ADR 0014
 (`docs/adr/0014-weforge-writes-its-programs-in-rust.md` in
 `rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`) decides: `weforge-forge`, `weforge-bridge`,
 `weforge-merged-check`, `weforge-hand`, `weforge-stop`,
-`weforge-close`, `weforge-channel`, `weforge-watchdog`, `weforge-wake`,
-`weforge-wheel-entry`, `weforge-prompt`, `weforge-watch`, `weforge-derive`,
-`weforge-evidence-check`, `weforge-capacity`, `weforge-models`, `weforge-pin`,
+`weforge-clear`, `weforge-close`, `weforge-channel`, `weforge-watchdog`,
+`weforge-wake`, `weforge-wheel-entry`, `weforge-prompt`, `weforge-watch`,
+`weforge-derive`, `weforge-evidence-check`, `weforge-capacity`, `weforge-models`,
+`weforge-pin`,
 `weforge-policy`, `weforge-launch`, `weforge-own-pack`, `weforge-wait`,
 `weforge-benchmark`, `weforge-item`,
 `weforge-settings`, `weforge-github-token`, `weforge-identity`,
@@ -245,32 +247,16 @@ inside your own tmux: it starts the session without `TMUX`, so tmux does not
 refuse the nested client. The [command's help](../commands/hand/help.md) holds the
 details and exit codes.
 
-Nothing is left behind when work merges ([ADR
-0030](adr/0030-what-merged-work-leaves-is-removed-by-the-step-that-confirms-the-merge.md)).
-`weforge-close`, run as `gc weforge-method close`, removes what a feature's
-merged work left, and removes only what it can prove is merged or empty. It
-lists what it leaves and why, and removes work that will never merge only with
-`--discard`, after a decision someone has recorded on the feature's bead; no
-timer, name or age decides that work is finished.
+A piece of work, a hand's, a build or a feature, is cleared away as it ends, by
+`weforge-clear`, run as `gc weforge-method clear` ([ADR
+0075](adr/0075-whoever-finishes-a-piece-clears-it-on-their-word-and-nothing-guesses-what-is-finished.md),
+[help](../commands/clear/help.md)). A folder says whose it is by its name or by
+Git's lock, `git worktree list -v`, and `gc bd show` says whether that piece is
+open. A piece's scratch is `<scratch>/<slug>/`.
 
-    gc weforge-method close hand <rig|city> <slug> [--repo <path>] [--proposal <id>] [--discard]
-    gc weforge-method close build <build root> [--rig <rig>] [--discard]
-    gc weforge-method close sweep [--dry-run]
-
-`close hand` ends a hand's work: it closes the session, removes the worktree,
-deletes the local branch and the forge's branch of the slug with
-`weforge-forge delete-ref`, and brings the repository's checkout level with the
-default branch. `close build` ends a part's build once the merge is confirmed:
-it removes the delivery and item worktrees and the build's working directory,
-closes the convoy, and closes the part, or records the merge on it while a task
-of it is open. publish's pointers run it as their last act, and `ship` ends a
-hand's work with `close hand`. `close sweep` removes what merged work already
-left on the machine, found through the forge's `branches`, and what a closed
-feature keeps under the environment's scratch directory and in the city's
-publish evidence, and the sweep's `--dry-run` changes nothing. When a rig is removed, run `gc rig remove <rig>`
-and then `gc weforge-method close sweep`, which removes what the rig's scope
-left running. The [command's help](../commands/close/help.md) holds the details,
-the lines it prints and its exit codes.
+`weforge-close`, the program this replaces, stays installed as the way back
+until the builds started before the change have ended, after `git worktree
+unlock <folder>`; its [help](../commands/close/help.md) says what it does.
 
 A city pinned through `packs.lock` has its pin follow the pack by itself
 ([ADR
@@ -287,8 +273,7 @@ branch has moved past is made again, and one the forge refuses for good is
 recorded in a task and not merged again. A move that changes a formula, a
 prompt, a check, the worker role or a program a step or gate runs opens a
 `route-audit` task first. `weforge-pin --check --city <city>` shows why the pin
-is where it is. `gc doctor` runs `weforge-method:left-behind`, which reports
-what merged work left, by the sweep's dry run. The [delivery
+is where it is. The [delivery
 procedure](delivery.md) says what the Mayor does when the pin waits.
 
 The operator's conversation with the city runs through the liaison, a standing

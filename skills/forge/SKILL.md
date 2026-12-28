@@ -170,11 +170,11 @@ still holds the proposal's head. On Radicle it removes the factory's part of the
 patch; what others wrote stays. A Radicle patch that keeps commits retrievable
 stays open, as the radicle skill says.
 
-A hand's proposal is withdrawn with
-`gc weforge-method close hand <rig|city> <slug> [--repo <path>] --proposal <id> --discard`
-in place of `delete`, after the decision is recorded on its bead, with the
-arguments the hand was started with (`city` takes `--repo <path>`). It withdraws
-the proposal and removes the hand's session, worktree and branches.
+A hand's proposal is withdrawn with `gc weforge-method clear <bead or alias>
+--given-up "<why>" --proposal <id>` in place of `delete`, with `--session <id>`
+where the caller is not the hand and its session still runs. The word and its
+reason are the recorded decision: the clear withdraws the proposal and removes
+the hand's session, folders and branches.
 
 ## Push a branch or a tag
 

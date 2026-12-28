@@ -344,10 +344,10 @@ since two owners would start two hands on one entry.
 ## Programs
 
 The programs are `weforge-forge`, `weforge-bridge`, `weforge-merged-check`,
-`weforge-hand`, `weforge-stop`, `weforge-close`,
+`weforge-hand`, `weforge-stop`, `weforge-clear`, `weforge-close`,
 `weforge-channel`, `weforge-watchdog`, `weforge-wake`, `weforge-wheel-entry`,
 `weforge-prompt`, `weforge-watch`, `weforge-derive`,
-`weforge-evidence-check`, `weforge-capacity`, `weforge-pin`,
+`weforge-evidence-check`, `weforge-capacity`, `weforge-models`, `weforge-pin`,
 `weforge-policy`, `weforge-launch`, `weforge-own-pack`, `weforge-wait`,
 `weforge-benchmark`, `weforge-item`, `weforge-settings`, `weforge-github-token`,
 `weforge-identity`, `weforge-github-send` and `weforge-alarm`, built from this
@@ -357,7 +357,7 @@ gate call them by name.
 An account's `~/.config/weforge/workspace.toml` ([ADR
 0012](adr/0012-an-environment-configures-where-scratch-and-worktrees-go.md))
 belongs to its owner or its machine, and delivery does not place it. Its
-`scratch` is read by the close's sweep and the wake's doctor run
+`scratch` is read by the hand command, the clear and the wake's doctor run
 ([ADR 0039](adr/0039-a-closed-change-s-scratch-is-removed-and-a-filling-share-is-told.md)).
 
 An owner's [own pack](../README.md#a-persons-own-pack), imported by a path, needs
@@ -677,12 +677,9 @@ the order in which the Mayor posts them.
 
 In a login shell of the account, confirm that the programs are installed:
 
-    command -v weforge-forge weforge-bridge weforge-merged-check weforge-hand weforge-stop weforge-close weforge-channel weforge-watchdog weforge-wake weforge-wheel-entry weforge-prompt weforge-watch weforge-derive weforge-evidence-check weforge-capacity weforge-models weforge-pin weforge-policy weforge-launch weforge-own-pack weforge-wait weforge-benchmark weforge-item weforge-settings weforge-github-token weforge-identity weforge-github-send weforge-alarm
+    command -v weforge-forge weforge-bridge weforge-merged-check weforge-hand weforge-stop weforge-clear weforge-close weforge-channel weforge-watchdog weforge-wake weforge-wheel-entry weforge-prompt weforge-watch weforge-derive weforge-evidence-check weforge-capacity weforge-models weforge-pin weforge-policy weforge-launch weforge-own-pack weforge-wait weforge-benchmark weforge-item weforge-settings weforge-github-token weforge-identity weforge-github-send weforge-alarm
 
-Every name prints a path. `gc supervisor status` answers. `gc doctor --check
-weforge-method:left-behind` is a check of the city's state: an error while `gc
-weforge-method close sweep` would remove something merged work left, and a
-warning for what the sweep only lists.
+Every name prints a path. `gc supervisor status` answers.
 
 Run `gc weforge-method derive --help` from the city: it must print the
 [derive command's help](../commands/derive/help.md). This checks that the pack
@@ -740,7 +737,8 @@ Programs that need the city's rigs read them from `city.toml`,
 `.beads/metadata.json` ([`rigs`](../src/rigs.rs)) and ask `gc rig list --json`
 only for a city whose files do not give them all, such as one with a `[storage]`
 binding or a rig whose store prefix the files give two ways.
-The capacity card, the wake sweep and the close programs read a store with `bd`
+The capacity card, the wake sweep and the close and clear programs read a store
+with `bd`
 itself, run in the store's directory, where the files name it; `gc bd` checks
 every cached pack checkout with git before it runs `bd`, which costs seconds a
 call on a loaded machine.

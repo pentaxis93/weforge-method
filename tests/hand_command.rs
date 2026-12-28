@@ -272,6 +272,14 @@ fn a_rig_with_no_branch_and_no_session_gets_a_worktree_from_the_forges_head() {
     );
     assert_eq!(git(&worktree, &["rev-parse", "--abbrev-ref", "HEAD"]), SLUG);
     assert_eq!(git(&f.repo, &["rev-parse", "refs/heads/x"]), f.head);
+    // Git's lock says whose the folder is, and a session's files are ignored.
+    let listed = git(&f.repo, &["worktree", "list", "--porcelain"]);
+    assert!(
+        listed.contains("locked piece rig/weforge-method.x"),
+        "{listed}"
+    );
+    let ignored = fs::read_to_string(f.repo.join(".git/info/exclude")).unwrap();
+    assert!(ignored.contains("\n/.claude/\n"), "{ignored}");
     let city = f.city.display().to_string();
     let repo = f.repo.display().to_string();
     assert_eq!(
@@ -350,18 +358,32 @@ fn an_existing_worktree_is_reused() {
     f.rigs();
     f.sessions(json!([]));
     f.session_new("rig/weforge-method.hand", true);
+    let root = f.h.root.path().canonicalize().unwrap();
+    let (scratch, settings) = (root.join("scratch"), root.join("workspace.toml"));
+    let text = format!("format_version = 1\nscratch = {scratch:?}\n");
+    fs::write(&settings, text).unwrap();
+    f.extra
+        .push(("WEFORGE_WORKSPACE_SETTINGS", settings.display().to_string()));
 
     let output = f.run(&["rig", SLUG, "--no-attach"]);
 
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let piece = scratch.join(SLUG);
     assert_eq!(
-        stdout(&output)[..2],
+        stdout(&output)[..3],
         [
             format!("worktree: {} reused", worktree.display()),
             format!("branch: {SLUG} existing"),
+            format!("scratch: {}", piece.display()),
         ]
     );
+    assert!(piece.is_dir());
     assert_eq!(f.worktrees(), 2);
+    let listed = git(&f.repo, &["worktree", "list", "--porcelain"]);
+    assert!(
+        listed.contains("locked piece rig/weforge-method.x"),
+        "{listed}"
+    );
     assert!(f.calls().iter().all(|(tool, _)| tool != "weforge-forge"));
 }
 

@@ -6,9 +6,9 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::calls::HAND_PREFIX;
 use crate::city::{City, text};
 use crate::clock::Utc;
-use crate::close::HAND_PREFIX;
 use crate::workflow::{bd, rig_of};
 
 /// Who drives a hand's session.

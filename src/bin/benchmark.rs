@@ -9,8 +9,8 @@ use weforge_method::benchmark::counts::{Args, run};
 use weforge_method::benchmark::session;
 use weforge_method::benchmark::trace::{self, median, nearest_rank};
 use weforge_method::benchmark::watch;
+use weforge_method::calls::find_city;
 use weforge_method::clock::Utc;
-use weforge_method::close::find_city;
 
 #[derive(Parser)]
 #[command(

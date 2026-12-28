@@ -97,14 +97,18 @@ current file.
    For a new or rebuilt delivery worktree, make a fresh Git worktree of the
    rig's repository, detached at the last item's head, with no branch, at
    `<rig>/worktrees/publish-<helper root id>` under the rig's `worktrees`
-   link, and record it as `weforge.publish.worktree`. Before making it,
-   remove any worktree of the rig's repository already at that path with
-   `git worktree remove --force` from the rig's repository, whether it is the
+   link, and record it as `weforge.publish.worktree`. Lock it to the part in
+   the act that makes it, `git worktree add --lock --reason "piece <part>"
+   --detach`, with `weforge.publish.part`. Before making it,
+   remove any worktree of the rig's repository already at that path with `git
+   worktree remove --force --force` from the rig's repository, whether it is the
    recorded one of a rebuild or one an earlier `push` made and did not record.
    The old worktree is never renamed or kept, since the items' worktrees hold
    the work and stay the source a rebuild starts from. Record the last item's HEAD as
    `weforge.publish.source_head` and the first item's base as
-   `weforge.publish.base`.
+   `weforge.publish.base`, and in the same write unset
+   `weforge.publish.tested_commit`, which belonged to the delivery this one
+   replaces.
    Only when the forge's default branch is no longer the first item's base,
    rebase inside the delivery worktree onto the returned `head`:
    `git rebase --onto <new head> <first base>`, and record the new head as

@@ -22,7 +22,7 @@ In what follows `<bead>` is the feature's `phase:brainstorm` bead in the city's
 scope, `<city>` the city's root, `<home>` the feature's home repository, and
 `<scratch>` the directory that the `scratch` key of your environment's
 workspace file names. Your scratch files go under `<scratch>/<slug>/`, as
-`gc weforge-method close --help` describes.
+`gc weforge-method clear --help` describes.
 
 ## 1. The hand and its charge
 
@@ -38,10 +38,12 @@ with the liaison.
 
 Where no rig holds `<home>`, your session runs in a rig's worktree on the
 feature's branch, so that the operator's phone can reach you. Write the spec's
-commits in a worktree of `<home>` that you make under `<scratch>/<slug>/home`
-from the home's checkout, on the feature's branch; push them to the home's
-forge; and remove that worktree at the brainstorm's close (section 9). The
-spec keeps its one home.
+commits in a worktree of `<home>` on the feature's branch, locked to your bead,
+made from the home's checkout: `git worktree add --lock --reason "piece <bead>"
+<city>/.gc/worktrees/<slug>-home <slug>`, or, where the branch is new, with `-b
+<slug> <city>/.gc/worktrees/<slug>-home` in place of the last two words. Push
+them to the home's forge. Your clear removes that
+worktree at the brainstorm's close (section 9). The spec keeps its one home.
 
 ## 2. Readiness and the route
 
@@ -306,15 +308,17 @@ taking each step only where it is not already done:
 2. Rewrite the feature's epic brief in the city's scope from the approved spec:
    home, ordered parts, completion condition, and the spec's path on its
    branch.
-3. For a home no rig holds, push the branch to the home's forge and remove its
-   worktree under the scratch.
+3. For a home no rig holds, push the branch to the home's forge and leave its
+   worktree: your clear, below, removes it and records where the branch is.
 4. Send your outcome mail to `mayor` with `--notify`, saying that the
    `phase:brainstorm` bead closes next and naming `<approved-sha>` and
    `<final-sha>`.
 5. Note on `<bead>` that you have sent that mail, and mark the approval's mail
    read, where one woke you.
-6. Close `<bead>` with both commits in its reason. It is your last act: a close
-   can start you fresh, and whatever you still owed would then not be done.
+6. Clear your piece, `gc weforge-method clear <bead> --done "<final-sha>,
+   approved at <approved-sha>"`, which closes `<bead>` with those words. It is
+   your last act: it ends your session, and whatever you still owed would then
+   not be done.
 
 ## 10. The session record
 

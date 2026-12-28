@@ -683,7 +683,6 @@ fn a_merged_build_leaves_nothing() {
 
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     let lines = stdout(&output);
-    let parked = format!("refs/weforge/parked/{}/stash", MEMBERS[0]);
     let order = [
         format!(
             "moved: {} {}..{}",
@@ -693,7 +692,6 @@ fn a_merged_build_leaves_nothing() {
         ),
         format!("removed: worktree {}", f.delivery.display()),
         format!("removed: worktree {}", f.items[0].display()),
-        format!("removed: parked-ref {parked}"),
         format!("removed: worktree {}", f.items[1].display()),
         format!("removed: working-directory {}", f.artifact_root.display()),
         format!("closed: convoy {CONVOY}"),
@@ -715,9 +713,9 @@ fn a_merged_build_leaves_nothing() {
     }
     let listed = git(&f.repo, &["worktree", "list", "--porcelain"]);
     assert_eq!(listed.matches("worktree ").count(), 1, "{listed}");
-    // The parked ref is deleted.
+    // The parked ref stays: nothing here asks whether what it holds landed.
     assert_eq!(f.branches(), ["main"]);
-    assert_eq!(git(&f.repo, &["for-each-ref", "refs/weforge/parked"]), "");
+    assert_ne!(git(&f.repo, &["for-each-ref", "refs/weforge/parked"]), "");
     // The checkout is level with the merged commit, and the forge's storage
     // is as the test left it.
     assert_eq!(git(&f.repo, &["rev-parse", "HEAD"]), f.merged);
@@ -1359,7 +1357,6 @@ fn a_merge_of_the_tested_commit_closes_as_today() {
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     // The lines are the lines of the close before the merged rule widened, and
     // no line is added for the record or the proof.
-    let parked = format!("refs/weforge/parked/{}/stash", MEMBERS[0]);
     assert_eq!(
         stdout(&output),
         [
@@ -1371,7 +1368,6 @@ fn a_merge_of_the_tested_commit_closes_as_today() {
             ),
             format!("removed: worktree {}", f.delivery.display()),
             format!("removed: worktree {}", f.items[0].display()),
-            format!("removed: parked-ref {parked}"),
             format!("removed: worktree {}", f.items[1].display()),
             format!("removed: working-directory {}", f.artifact_root.display()),
             format!("closed: convoy {CONVOY}"),

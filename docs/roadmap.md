@@ -15,8 +15,8 @@ merge and delivery.
   each option with its trade-offs, and the recommended option with its reason.
 - **The workspace configuration:** deciding whether the pack should use the
   `worktrees` setting in `~/.config/weforge/workspace.toml`. The pack accepts
-  that setting but leaves it unused. The close's sweep and the wake's doctor
-  run both read `scratch` when the file supplies it
+  that setting but leaves it unused. The hand command, `weforge-clear` and the
+  wake's doctor run read `scratch` when the file supplies it
   ([ADR 0039](adr/0039-a-closed-change-s-scratch-is-removed-and-a-filling-share-is-told.md)).
 - **The remote work app:** the operator's phone and watch app, through which they
   see the city's state at a glance and act. It replaces the channel's carrier,
@@ -60,12 +60,14 @@ merge and delivery.
   every rig.
 - The pack's programs in Rust: `weforge-forge`, `weforge-bridge`,
   `weforge-merged-check`, `weforge-hand`, `weforge-stop`,
-  `weforge-close`, `weforge-channel`, `weforge-watchdog`, `weforge-wake`,
-  `weforge-watch`, `weforge-derive`, `weforge-evidence-check`, `weforge-capacity`, `weforge-pin`,
+  `weforge-clear`, `weforge-close`, `weforge-channel`, `weforge-watchdog`,
+  `weforge-wake`, `weforge-wheel-entry`, `weforge-prompt`, `weforge-watch`,
+  `weforge-derive`, `weforge-evidence-check`, `weforge-capacity`, `weforge-models`,
+  `weforge-pin`,
   `weforge-policy`, `weforge-launch`, `weforge-own-pack`, `weforge-wait`,
   `weforge-benchmark`, `weforge-item`,
-  `weforge-settings`, `weforge-github-token`, `weforge-identity` and
-  `weforge-github-send`.
+  `weforge-settings`, `weforge-github-token`, `weforge-identity`,
+  `weforge-github-send` and `weforge-alarm`.
   The flake's `weforge-method` package installs them all, and
   `nix flake check` tests them. The pack calls them by name on `PATH`.
 - The benchmark (`weforge-benchmark`): counts of a command's config loads and of
@@ -207,20 +209,16 @@ merge and delivery.
   hand`, which makes a feature's worktree and starts or attaches to the hand in
   it. A person's own pack may define `hand-design-research`, rendered at the
   end of every hand's charge.
-- The close: `weforge-close`, run as `gc weforge-method close hand|build|sweep`,
-  removes what merged work left, a dispatched part's or a hand's: the session,
-  the worktrees, the branches local and on the forge, the convoy, the build's
-  working directory and the part. It removes only what it can prove is merged
-  or empty, lists what it leaves and why, and discards unmerged work only on a
-  decision recorded on the bead. publish's pointers and `ship` run it after a
-  confirmed merge, and `gc weforge-method close sweep` follows `gc rig remove`
-  ([ADR 0030](adr/0030-what-merged-work-leaves-is-removed-by-the-step-that-confirms-the-merge.md)).
-  The sweep also removes what a closed feature keeps under the environment's
-  scratch directory, named by its slug, and the Mayor runs it after closing a
-  feature's epic; the wake's doctor run tells the Mayor when the scratch share
-  is 70 percent full
+- Clearing a piece as it ends: `weforge-clear`, run as `gc weforge-method
+  clear`, clears a hand's piece, a build or a feature on the word of whoever
+  finishes it: the session, the folders, the branches here and on the forge, the
+  scratch, the convoy and the bead. Work leaves a branch only where it has
+  landed or was given up in writing, and what is left is named
+  ([ADR 0075](adr/0075-whoever-finishes-a-piece-clears-it-on-their-word-and-nothing-guesses-what-is-finished.md)).
+  publish's pointers and `ship` run it, and the wake's doctor run tells the Mayor
+  when the scratch share is 70 percent full
   ([ADR 0039](adr/0039-a-closed-change-s-scratch-is-removed-and-a-filling-share-is-told.md)).
-  The `left-behind` check reports what a sweep would remove.
+  `weforge-close`, which it replaces, stays as the way back.
 - The forge contract's `delete-ref` and `branches`: `weforge-forge delete-ref`
   deletes one ref only while the forge holds the leased commit, and `branches`
   lists the node's branches but the default branch and the patches' heads. The

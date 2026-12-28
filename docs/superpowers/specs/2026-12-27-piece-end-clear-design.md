@@ -95,7 +95,9 @@ A hand may work under its feature's own slug, as a brainstorm's hand does. Its
 bead then carries that slug as a label, and an unlanded branch and the scratch
 belong to the feature. They stay for the next phase and do not keep the bead
 open. The record the command writes on the bead names the repository, so the
-feature's end finds the branch.
+feature's end finds the branch. Work that is set down keeps its unlanded
+branches in the same way: they are what the word asks, and are not counted as
+left.
 
 ## How a folder says whose it is
 
@@ -154,11 +156,12 @@ these stops it, with every reason named, and the session goes on as it was:
 - the piece may not be cleared yet, by the table above.
 
 One change does not stop it. Gas City writes its hooks into
-`.claude/settings.json`, which some repositories track. Where only the key
-`hooks` of that file differs from its commit, the program copies the difference
-into its log, names it, and goes on. The log stands where the present program
-keeps its own, in the city's directory for this pack's files. It need not judge
-whose the change is, and nothing is lost if it was the hand's.
+`.claude/settings.json`, which some repositories track. Where that file is the
+only change, the program copies its difference from the commit into its log,
+names it, and goes on, whatever the difference is. The log stands where the
+present program keeps its own, in the city's directory for this pack's files.
+The program need not judge whose the change is, and nothing is lost if it was the
+hand's.
 
 ### Then it goes on alone, where its own session is to end
 
@@ -166,8 +169,10 @@ The caller's session cannot see the end of a program that closes it. So the
 command starts the same program in a systemd unit of the account and returns
 when that runs. Until then nothing has changed. The unit is named
 `weforge-clear-<bead or alias>`, outlives the session, runs from the city, and
-is given the city and the scratch directory by path and none of the session's
-names. Anyone else's clear runs in front of them. Tried on 27 December: a unit
+is given the city and the scratch directory by path. It gets none of the
+session's names in its environment, so that it is not taken for the session; the
+alias comes to it as a word, to be written down as whose word this was. Anyone
+else's clear runs in front of them. Tried on 27 December: a unit
 with only `PATH` and the city set reads the forge and the store.
 
 Either way the program takes the lock that also guards a hand's start, and holds
@@ -278,12 +283,14 @@ settled in it could be lost.
 A build's tasks are proved through the delivery. Publish records the commit it
 took as the source and the tested commit it made from it. Once that tested
 commit has itself landed, by the rules above, a task's commit has landed when
-the source contains it and no commit between the first task's base and the
-source is a merge, since publish's rebase drops what was settled in one. A
-commit added later has not. If the proposal was rewritten after publish made it,
-the tested commit has not landed, and the tasks stay and are named. An attempt
-that a retry replaced is asked the same question as any other work. If it did
-not land, its ref stays and is named, and the Mayor looks.
+the source contains it and publish's rebase carried it over: none of its commits
+that the tested commit lacks is a merge, since the rebase drops what was settled
+in one, and each has one there by the same author at the same second. A commit
+added later has not, also where publish stopped after recording a newer source
+and before testing it. If the proposal was rewritten after publish made it, the
+tested commit has not landed, and the tasks stay and are named. An attempt that a retry replaced is asked the same question
+as any other work. If it did not land, its ref stays and is named, and the Mayor
+looks.
 
 **Where nothing proves it, the branch stays.** It is pushed, named on the bead
 and told to the Mayor. Someone looks. If the work did land in another shape,
@@ -405,27 +412,26 @@ word afterwards.
 
 ## Size
 
-Lines with comments, without tests. These are limits and not forecasts.
+Lines with comments, without tests, as built. The limit set here before was 710.
+It did not hold because a hand, a build and a feature each own their things
+differently, and the need is real; the Mayor set no number in its place, and the
+program grows from here only to mend a fault.
 
-| Part of `src/clear.rs` | Lines | Why it is there |
+| File | Lines | What it holds |
 | --- | --- | --- |
-| Command and words | 65 | |
-| Finding the piece | 100 | The one place where the three kinds differ |
-| Finding its folders and branches | 50 | Name, lock, inner worktrees |
-| The looks | 100 | Every reason that would lose work or stop someone |
-| Landed | 65 | The three proofs. The first two exist in `src/merged.rs` |
-| The record | 30 | A clearing that was cut off can be finished |
-| The unit and the lock | 40 | The program outlives its session |
-| Session and wait | 60 | |
-| Forge, folders, branches | 75 | |
-| Scratch and convoy | 45 | |
-| The bead and the letter | 80 | Close it, or name what is left |
-| **Together** | **710** | |
+| `src/clear.rs` | 573 | The command and its words, finding the piece, the order of a clear, the unit |
+| `src/clear/find.rs` | 347 | Its folders and branches: name, lock, inner worktrees |
+| `src/clear/looks.rs` | 321 | Every reason that would lose work or stop someone |
+| `src/clear/remove.rs` | 293 | The forge, folders, branches, scratch and convoy |
+| `src/clear/record.rs` | 177 | A clearing that was cut off can be finished; the bead and what is left |
+| `src/clear/session.rs` | 98 | The session's end and the wait |
+| `src/clear/landed.rs` | 105 | The three proofs. The first two exist in `src/merged.rs` |
+| **Together** | **1,914** | |
 
 What goes: 5,069 lines of the close, of which about 200 are the shared helpers
 that move, 8,073 lines of its tests, and the `left-behind` check with its own.
-The hand command grows by about 40 lines. Tests of the new program are held to
-900 lines.
+The hand command grows by about 40 lines. Tests of the new program come to 1,133
+lines, past the 900 first set, since each fault the reviews found has one.
 
 The tests run on real Git repositories in a temporary directory, with a false
 `gc`, `weforge-forge` and `systemd-run`. Each sentence of the charge's list has

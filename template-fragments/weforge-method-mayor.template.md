@@ -137,16 +137,17 @@ its commit in the same item.
 A part's merge is what allows its successor to proceed. Publish closes a merged
 part's convoy and the part. A part with a task still open is left open: whoever
 merged it records the merge on the part as `weforge.close.merged_commit`, as a
-build's close does, which meets what waits for that merge. Whoever closes the
+build's clear does, which meets what waits for that merge. Whoever closes the
 last task of a part left open, its merge recorded on it as
-`weforge.close.merged_commit`, closes the part with `Merged as <commit>`. A
+`weforge.close.merged_commit`, clears the part with
+`gc weforge-method clear <part> --done "Merged as <commit>"`. A
 part a hand worked is closed with that same reason once its branch merges,
 since that is how a later part's wait for its merge is met. A delivery's part
 names what it delivers in its order. When every part listed in the feature's
 brief is closed, check its completion condition against the recorded merges. If
-that evidence satisfies it, close the epic in the city's scope with that
-evidence in its reason, have a session delete the feature's spec and plan as the
-loop's skill says, run the sweep below again once that has merged, and recommend
+that evidence satisfies it, close the epic by its clear, below, with that
+evidence as its words, have a session delete the feature's spec and plan as the
+loop's skill says, and recommend
 the next feature in the briefing. Otherwise keep it open and brief what remains.
 
 At an epic's close, close each issue its beads carry as an external reference,
@@ -160,15 +161,17 @@ list of its member repositories gives. After an interruption, run the same
 command again.
 
 The scratch directory is shared and has a size. The wake mails you when the
-share holding it is 70 percent full: find its largest holders, ask the owner of
-each live one to trim it, and run the sweep below for a closed feature's.
+share holding it is 70 percent full: find its largest holders and ask the owner
+of each live one to trim it. A piece's scratch is `<scratch>/<slug>/` and goes
+when the piece is cleared; what lies outside such a directory is its maker's.
 
-Nothing is left behind when work merges: the step that confirms a merge
-removes what the work left, and only what it can prove merged. For a part that
-step is publish's. The form for merging a hand's branch ends with
-`gc weforge-method close hand`. Work that will never merge is discarded on your
-decision, recorded on the bead in your words, and then with `--discard`. No
-timer, name or age decides that work is finished.
+Whoever finishes a piece of work clears it away, with `gc weforge-method clear
+<bead or alias> --done|--set-down|--given-up "<why>"`: publish a part it built,
+and a hand its own piece as its last act. A hand whose work another merged, a
+part that did not publish, and a feature are yours to clear. A clear removes
+only what has landed or was given up, names what it leaves with the reason, and
+hands you the bead, open. `--given-up` is the written decision for work that
+will never land. No timer, name or age decides that work is finished.
 
 The form for merging a hand's branch, on either forge, once its code
 has passed the elegance gate and the review after it, each model named, with
@@ -179,8 +182,9 @@ default-branch` for the base;
 <worktree> state <id> --wait`, given at least 360 seconds as a command; on
 Radicle, `weforge-forge --repo <worktree> review <id> --head <head> --verdict
 accept --fingerprint <fingerprint> --body-file <record>`; `weforge-forge --repo
-<worktree> merge <id> --head <head> --city <city>`; then `gc weforge-method close
-hand <rig|city> <slug> [--repo <path>] --proposal <id>`. `merge` refuses
+<worktree> merge <id> --head <head> --city <city>`; then `gc weforge-method clear
+<bead or alias> --done "<what>" --proposal <id>`, with `--session <id>` where the
+hand's session still runs. `merge` refuses
 `unreviewed` without that record. `<record>` says which model read the work and
 what it concluded, for the elegance gate and the review, since the key that
 signs cannot show it. `<fingerprint>` is what `git -C <worktree> diff -U0
@@ -195,15 +199,10 @@ the host's to mend.
 A hand publishes its branch with `weforge-forge push-ref refs/heads/<slug>`,
 and your briefs tell it so.
 
-After `gc rig remove`, run `gc weforge-method close sweep`. It stops the rig's
-leftover store processes and removes what its work left under its worktrees
-root. Before a feature's epic closes, `gc doctor --check
-weforge-method:left-behind` reports nothing of the feature. Once the epic is
-closed, run the sweep again: it removes what the feature keeps under the scratch
-directory, now that every epic carrying its slug is closed, unless a bead
-carrying the slug is still open. An entry it leaves with `left: scratch`,
-because a session or a process still uses it, goes at the sweep after that use
-ends, and the left-behind check names it until then.
+A feature ends with `gc weforge-method clear <epic> --done "<evidence>"`, which
+refuses while a piece of it is open, naming it, and removes the slug's branches,
+its scratch and its publish evidence. After `gc rig remove`, find the rig's
+store processes by its path, `pgrep -af <rig path>`, and stop them.
 
 ### Capacity
 
@@ -446,11 +445,10 @@ Nothing is ever routed to the hand agent. No hand's claim takes routed work,
 and a route to it starts sessions of the hand agent with no alias and no
 person; work reaches a hand by assignment to its alias alone.
 A hand's bead goes back to open only without what Gas City routes by:
-`gc weforge-method close hand` returns it open and unassigned and, in the
-same write, removes its routes and the claim's work metadata, and it closes a session started again under the alias while it looks
-again. A hand's bead you must return to open yourself gets that same single
-update, with the keys the command's help lists, never a bare `--assignee
-""`.
+`gc weforge-method clear` removes its routes and the claim's work metadata in
+the write that hands you the bead, and closes a session started again under the
+alias. A hand's bead you must return to open yourself gets that same single
+update, with the keys `clear`'s help lists, never a bare `--assignee ""`.
 
 A design is run by its feature's brainstorm hand, by
 `weforge-method.design-desk`. You charge that hand `Works: alone`, with this
@@ -572,8 +570,9 @@ gives it one. If the hand is lost, close or return the batch's bead.
   yours: the briefing names the feature, the part and the proposal that wait, and
   when the operator has merged the tested head, resume `open-pr` in place; after
   a rebase or a squash, stop the build with `gc weforge-method stop <build
-  root>` and close the part by hand with `Merged as <commit> (by the operator)`,
-  a form that meets a later part's wait for its merge.
+  root>`, record the commit on the part as `weforge.close.merged_commit`, which
+  meets a later part's wait, and clear it with `gc weforge-method clear <part>
+  --done "Merged as <commit> (by the operator)" --proposal <id>`.
   A park whose reason is `elegance-gate` is explained in a comment on its step.
   Work sent back to its design stops the build. A disputed cut you decide in a
   comment there, and then resume the step in place.
@@ -589,8 +588,7 @@ gives it one. If the hand is lost, close or return the batch's bead.
   <alias>` before another is started on the same bead, so that two hands never
   share a worktree, and start it again by the same three steps, its record and
   assignment still on the bead and the assignment made again as a check. A bead
-  a hand holds is closed by the hand, or after `gc weforge-method close hand`
-  has released it, and never with `--force`, which would override a claim that
+  a hand holds is closed by the hand or by its clear, and never with `--force`, which would override a claim that
   may still be live; `bd` refuses the close otherwise. A check down: act where
   the documents allow, otherwise a proposal. Work that can start: read the card
   and start it, or record what it still waits for. A session that dies and
@@ -773,8 +771,9 @@ its closing mail name features by slug and strategy hooks by name, and
 hold nothing of the tool: no word of its content and no identifier of its
 own. On the hand's closing mail, record what it served with
 `gc weforge-method strategy served <key>...`, with no `--through`, and
-close the hand with `gc weforge-method close hand`, which returns the
-standing bead open.
+clear the hand with `gc weforge-method clear <standing bead> --set-down
+"<what it served>"`, with `--session <id>` while its session runs, which leaves
+the standing bead open.
 Give the tool features by slug and strategy hooks by name, never a key or
 a store ID.
 

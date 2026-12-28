@@ -268,12 +268,12 @@ fresh each time:
    date, which a rebase keeps. None of them is a merge.
 
 The third is new. Of 87 local branches that the first does not prove, it
-proves 43. The change alone would not do. `git cherry` leaves out white space and takes
-`one two` for `onetwo`, and every form of it leaves out where in the file the
-change stands. With the author and the second at which it was written, two
-different pieces of work do not pass for one another, and the same 43 are still
-proved. A merge commit is not accepted, because what was settled in it could be
-lost.
+proves 43. The change alone would not do. `git cherry` leaves out white space
+and takes `one two` for `onetwo`, and every form of it leaves out where in
+the file the change stands. With the author and the second at which it was
+written, two different pieces of work do not pass for one another, and the
+same 43 are still proved. A merge commit is not accepted, because what was
+settled in it could be lost.
 
 A build's tasks are proved through the delivery. Publish records the commit it
 took as the source and the tested commit it made from it. Once that tested

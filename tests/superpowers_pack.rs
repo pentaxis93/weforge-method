@@ -846,8 +846,16 @@ fn upstreams_artifact_gate_accepts_a_sound_document() {
     let gc = dir.path().join("gc");
     fs::write(&gc, "#!/bin/sh\ncat \"$(dirname \"$0\")/step.json\"\n").unwrap();
     fs::set_permissions(&gc, fs::Permissions::from_mode(0o755)).unwrap();
+    // Gas City executes the script itself. The check's sandbox has no
+    // `/usr/bin/env` for its first line, so bash runs it here.
+    let script = Path::new(&packs).join("gascity/assets/scripts/checks/build-artifact-valid.sh");
+    assert!(
+        fs::metadata(&script).unwrap().permissions().mode() & 0o111 != 0,
+        "{} is not executable",
+        script.display()
+    );
     let output = Command::new("bash")
-        .arg(Path::new(&packs).join("gascity/assets/scripts/checks/build-artifact-valid.sh"))
+        .arg(&script)
         .env(
             "PATH",
             format!(
@@ -861,8 +869,10 @@ fn upstreams_artifact_gate_accepts_a_sound_document() {
         .output()
         .unwrap();
     assert!(
-        output.status.success(),
-        "{}",
+        output.status.success()
+            && String::from_utf8_lossy(&output.stdout).contains("build artifact valid"),
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
     );
 }

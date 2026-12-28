@@ -249,8 +249,9 @@ struct Record {
     /// The commits a given-up word covers.
     given: Vec<String>,
     proposal: Option<String>,
-    /// The proposal that was given up, and the head it stood at then.
-    offered: Option<(String, String)>,
+    /// The proposal that was given up: repository, ID and the head it stood
+    /// at then.
+    offered: Option<(PathBuf, String, String)>,
     /// The proposal that was withdrawn.
     withdrawn: Option<String>,
 }
@@ -283,8 +284,8 @@ struct Found {
     proposal: Option<(PathBuf, String, Value)>,
     merge: Option<Merged>,
     deliveries: Vec<Delivery>,
-    /// A build's open tasks and convoys.
-    tasks: Vec<String>,
+    /// A build's open tasks, each with who holds it, and its convoys.
+    tasks: Vec<(String, String)>,
     convoys: Vec<String>,
     /// Why the piece may not be cleared yet.
     early: Vec<String>,
@@ -561,8 +562,8 @@ impl Run<'_> {
             args.extend(argv!["--scratch", scratch]);
         }
         call(self.env, &self.city, "systemd-run", &args, &[])?;
-        // The unit is given the piece's name, and logs under it.
-        let log = self.log_of(name);
+        // The unit logs under the piece its words name.
+        let log = self.log_of(self.args.piece.as_deref().unwrap_or(name));
         self.say(&format!(
             "handed on: unit weforge-clear-{name}; log {}",
             log.display()

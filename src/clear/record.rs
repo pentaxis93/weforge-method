@@ -57,14 +57,13 @@ impl Run<'_> {
                 let branches = found.branches.iter();
                 let branches = branches.flat_map(|b| [b.local.clone(), b.forge.clone()]);
                 let parked = found.parked.iter().map(|parked| parked.2.clone());
-                record.offered = found
-                    .proposal
-                    .as_ref()
-                    .and_then(|(_, id, state)| Some((id.clone(), text(state, "head")?.into())));
+                record.offered = found.proposal.as_ref().and_then(|(repo, id, state)| {
+                    Some((repo.clone(), id.clone(), text(state, "head")?.into()))
+                });
                 record.given = folders
                     .chain(branches.flatten())
                     .chain(parked)
-                    .chain(record.offered.iter().map(|offered| offered.1.clone()))
+                    .chain(record.offered.iter().map(|offered| offered.2.clone()))
                     .collect();
             }
         }

@@ -168,7 +168,8 @@ impl Run<'_> {
                 continue;
             }
             if task["status"] != "closed" {
-                found.tasks.push(id.to_string());
+                let holder = text(&task, "assignee").unwrap_or_default();
+                found.tasks.push((id.to_string(), holder.to_string()));
             }
             owners.push(id.to_string());
             names.push(worktrees.join(id));
@@ -292,7 +293,11 @@ impl Run<'_> {
         for branch in earlier.chain(&found.recorded) {
             if branch.repo.is_dir() {
                 want(&branch.repo, &branch.name, true)?;
-            } else {
+            } else if !found
+                .unseen
+                .iter()
+                .any(|(seen, _)| seen.repo == branch.repo && seen.name == branch.name)
+            {
                 found
                     .unseen
                     .push((branch.clone(), "the repository is gone"));

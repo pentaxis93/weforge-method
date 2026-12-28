@@ -419,18 +419,18 @@ program grows from here only to mend a fault.
 
 | File | Lines | What it holds |
 | --- | --- | --- |
-| `src/clear.rs` | 572 | The command and its words, finding the piece, the order of a clear, the unit |
-| `src/clear/find.rs` | 335 | Its folders and branches: name, lock, inner worktrees |
-| `src/clear/looks.rs` | 321 | Every reason that would lose work or stop someone |
-| `src/clear/remove.rs` | 292 | The forge, folders, branches, scratch and convoy |
-| `src/clear/record.rs` | 178 | A clearing that was cut off can be finished; the bead and what is left |
+| `src/clear.rs` | 573 | The command and its words, finding the piece, the order of a clear, the unit |
+| `src/clear/find.rs` | 340 | Its folders and branches: name, lock, inner worktrees |
+| `src/clear/looks.rs` | 322 | Every reason that would lose work or stop someone |
+| `src/clear/remove.rs` | 294 | The forge, folders, branches, scratch and convoy |
+| `src/clear/record.rs` | 177 | A clearing that was cut off can be finished; the bead and what is left |
 | `src/clear/session.rs` | 98 | The session's end and the wait |
 | `src/clear/landed.rs` | 105 | The three proofs. The first two exist in `src/merged.rs` |
-| **Together** | **1,901** | |
+| **Together** | **1,909** | |
 
 What goes: 5,069 lines of the close, of which about 200 are the shared helpers
 that move, 8,073 lines of its tests, and the `left-behind` check with its own.
-The hand command grows by about 40 lines. Tests of the new program come to 1,116
+The hand command grows by about 40 lines. Tests of the new program come to 1,134
 lines, past the 900 first set, since each fault the reviews found has one.
 
 The tests run on real Git repositories in a temporary directory, with a false

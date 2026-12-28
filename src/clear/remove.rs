@@ -113,11 +113,12 @@ impl Run<'_> {
             });
         }
         let rig = piece.rig.as_deref();
-        for id in found.tasks.iter().filter(|_| piece.kind == Kind::Build) {
+        let open = found.tasks.iter().filter(|_| piece.kind == Kind::Build);
+        for (id, holder) in open {
             left.step(format!("task {id}"), || {
                 let reason = format!("Given up: {}", record.why);
-                // A worker may still be named on it; the word closes it.
-                self.bd(rig, &["close", id, "--reason", &reason, "--force"])?;
+                // As its holder, a worker perhaps, whom the word overrides.
+                self.bd(rig, &["close", id, "--reason", &reason, "--actor", holder])?;
                 self.say(&format!("closed: task {id}"));
                 Ok(None)
             });
@@ -150,8 +151,9 @@ impl Run<'_> {
 
     fn withdraw(&self, record: &Record, repo: &Path, id: &str) -> Result<Option<String>, Stop> {
         let state = forge(self.env, repo, &["state", id])?;
-        let offered = record.offered.as_ref().map(|(of, at)| (&**of, &**at));
-        if offered != text(&state, "head").map(|head| (id, head)) {
+        let offered = record.offered.as_ref();
+        let offered = offered.map(|(in_repo, of, at)| (&**in_repo, &**of, &**at));
+        if offered != text(&state, "head").map(|head| (repo, id, head)) {
             return Ok(Some(
                 "its head has moved, or the word was of another".into(),
             ));

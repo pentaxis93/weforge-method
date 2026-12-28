@@ -276,7 +276,8 @@ impl Run<'_> {
             ));
         }
         if record.word != Some(Word::GivenUp) && !found.tasks.is_empty() {
-            against.push(format!("its tasks {} are open", found.tasks.join(", ")));
+            let open: Vec<&str> = found.tasks.iter().map(|task| &*task.0).collect();
+            against.push(format!("its tasks {} are open", open.join(", ")));
         }
         if let Some(alias) = &piece.alias {
             let rig = alias.split_once('/').map(|(rig, _)| rig);

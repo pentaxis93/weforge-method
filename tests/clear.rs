@@ -50,7 +50,8 @@ case "$1 $2" in
 "bd comments") id=$4; bead --arg c "$5" "$B.comments += [\$c]";;
 "bd close") id=$3
   have=$(jq -r --arg id "$id" "$B.assignee" "$S")
-  case " $* " in *" --force "*|*" --actor $have "*) ;; *) [ -z "$have" ] || exit 1;; esac
+  case " $* " in *" --actor $have "*) ;; *) [ -z "$have" ] || exit 1;; esac
+  [ -z "$(jq -r --arg id "$id" '.beads[]|select(.parent==$id and .status!="closed").id' "$S")" ] || exit 1
   bead --arg r "$5" "$B |= (.status=\"closed\" | .reason=\$r)";;
 "bd update")
   id=$3; shift 3
@@ -391,7 +392,15 @@ fn work_set_down_keeps_what_has_not_landed_and_sends_no_letter() {
     let folder = city.hand();
     city.commit(&folder, "new", "x\n");
 
-    let said = city.own(&["--set-down", "later"]);
+    // The alias given in so many words.
+    let me = [("GC_ALIAS", ALIAS), ("GC_SESSION_ID", "s1")];
+    let (code, said) = city.run(&me, &[ALIAS, "--set-down", "later"]);
+
+    assert_eq!(code, 0, "{said}");
+    let log = "city/.gc/runtime/packs/weforge-method/clear-r-weforge-method.s.log";
+    assert!(said.contains(&city.at(log).display().to_string()), "{said}");
+    assert!(city.read(log).contains("removed:"), "{said}");
+    let said = city.read("unit");
 
     assert!(!folder.exists(), "{said}");
     assert_eq!(city.branch("s"), (true, true), "{said}");
@@ -963,18 +972,25 @@ fn a_build_lands_through_its_delivery_and_names_what_did_not() {
 }
 
 #[test]
-fn a_given_up_build_closes_the_task_a_worker_still_holds() {
-    let city = City::new();
-    build(&city, |city, task| city.commit(task, "one", "1\n"));
-    city.edit(|state| {
-        state["beads"][1]["status"] = json!("in_progress");
-        state["beads"][1]["assignee"] = json!("r/worker");
-    });
+fn a_given_up_build_closes_the_task_a_worker_holds_and_not_over_an_open_child() {
+    for child in [false, true] {
+        let city = City::new();
+        build(&city, |city, task| city.commit(task, "one", "1\n"));
+        city.edit(|state| {
+            state["beads"][1]["status"] = json!("in_progress");
+            state["beads"][1]["assignee"] = json!("r/worker");
+        });
+        if child {
+            let under = json!({"parent": "wm-6"});
+            city.add("beads", bead("wm-7", "r", "open", "", under));
+        }
 
-    let (code, said) = city.run(&[], &["wm-5", "--given-up", "no"]);
+        let (code, said) = city.run(&[], &["wm-5", "--given-up", "no"]);
 
-    assert_eq!(code, 0, "{said}");
-    assert_eq!(city.found("beads", "wm-6")["status"], "closed", "{said}");
+        assert_eq!(code, i32::from(child), "{said}");
+        let closed = city.found("beads", "wm-6")["status"] == "closed";
+        assert_eq!(closed, !child, "{said}");
+    }
 }
 
 #[test]
@@ -1110,7 +1126,9 @@ fn a_feature_finds_the_branch_a_hand_left_where_no_rig_is() {
         let listed = city.git(&home, &["branch", "--list", branch]);
         assert!(listed.is_empty(), "{branch}: {said}");
     }
+    // Run again, it still names the one that is gone, and once.
+    city.run(&[], &["wf-1"]);
     let record = city.found("beads", "wf-1")["metadata"]["weforge.clear"].to_string();
     let gone = city.at("gone").display().to_string();
-    assert!(record.contains(&gone), "{record}");
+    assert_eq!(record.matches(&gone).count(), 1, "{record}");
 }

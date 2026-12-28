@@ -6,11 +6,11 @@ Slug: piece-end-clear
 
 Home: weforge-method
 
-Status: derived in the city by the hand piece-end-clear, on Claude Opus 5.6
-(`claude-opus-5-6`), from the operator's decision of 2026-12-27 15:02Z and the
-Mayor's charge of the same day. Read twice by Codex on GPT-6.2 Sol
-(`gpt-6.2-sol`), which found it not ready each time. Its findings are answered
-at the end, and the last answers have not been read again.
+Status: approved by the Mayor, 2026-12-28. Derived in the city by the hand
+piece-end-clear, on Claude Opus 5.6 (`claude-opus-5-6`), from the operator's
+decision of 2026-12-27 15:02Z and the Mayor's charge of the same day. Read three
+times by Codex on GPT-6.2 Sol (`gpt-6.2-sol`); its findings are answered at the
+end.
 
 Sources: weforge-method at `90f68e1c`; Gas City at `v1.5.1`; the 489 logs that
 closes of hands wrote from 18 November to 27 December; the city's stores and
@@ -105,13 +105,12 @@ Nobody guesses from what a folder looks like. It says so in one of two ways:
    the task's ID, and a build's files are `weforge-build.<slug>.<part number>`,
    which the part's bead records too.
 2. **Git's own lock**, for every other worktree:
-   `git worktree add --lock --reason "piece <bead or alias>"`.
-   The hand command does this for the hand's folder, and locks one that it finds
-   and reuses. Publish does it for the
-   delivery folder, whose name is that of a helper which is later deleted. The
-   hand's instructions give the same line for a second folder, in another
-   repository for example. Of today's 256 folders 52 are such second folders
-   that nothing ties to a piece.
+   `git worktree add --lock --reason "piece <bead or alias>"`. The hand command
+   does this for the hand's folder, and locks one that it finds and reuses.
+   Publish does it for the delivery folder, whose name is that of a helper which
+   is later deleted. The hand's instructions give the same line for a second
+   folder, in another repository for example. Of today's 256 folders 52 are such
+   second folders that nothing ties to a piece.
 
 So `git worktree list -v` says whose a folder is, and `gc bd show <bead>`
 whether the piece is open. The hand's instructions and the reference say this in
@@ -142,7 +141,11 @@ these stops it, with every reason named, and the session goes on as it was:
   removing the folder would lose it. `--given-up` answers this one;
 - the hand holds another bead that is not closed, by its alias or its session's
   ID, in either store;
-- a session of another piece, or a process, works in one of the folders;
+- a session of another piece, or a process, works in one of the folders or in
+  the scratch;
+- a Git checkout in the scratch holds a change that no commit has, or a commit
+  that none of its remotes has. One without a remote is a trial, and goes with
+  the scratch;
 - the session under the alias started after this bead was closed. That is a new
   hand under an old name;
 - a session runs under the alias, and it is neither the caller's own nor the one
@@ -190,19 +193,21 @@ Running the command again with the bead reads that record and goes on.
 
 1. **The session** is closed by the ID in the record, and the program waits
    until Gas City has let go of it, as below.
-2. **The folders are looked at once more**, since the session could still write
-   until it closed.
-3. **The forge.** Where the piece is given up and its proposal is open, the
+2. **The forge.** Where the piece is given up and its proposal is open, the
    proposal is withdrawn, if its head is still the one in the record. A branch
    that landed or was given up is deleted there, on condition that it still
    stands at the recorded commit. Any other is pushed to the repository's own
    forge, and counts as kept there only when the forge shows that commit.
-4. **The folders** are removed, an inner one before the one around it. Then the
-   local branches and the refs that parked a task's earlier attempts, each only
-   if it landed or was given up and still stands at the recorded commit.
-5. **The scratch** is removed, unless an unclosed bead or an open session of
-   another alias carries the slug. 16 of 527 slugs have been used under two
-   aliases.
+3. **The folders** are removed, an inner one before the one around it. Directly
+   before each removal the folder is looked at once more, since the session
+   could still write until it closed: no change, the recorded commit, nobody
+   working in it.
+4. **The local branches** go, and the refs that parked a task's earlier
+   attempts, each only if it landed or was given up, still stands at the
+   recorded commit, and no other folder stands on it.
+5. **The scratch** is looked at once more in the same way and removed, unless an
+   unclosed bead or an open session of another alias carries the slug. 16 of 527
+   slugs have been used under two aliases.
 6. **For a build**, its convoy is closed by name.
 7. **The hand's record of its kind** goes, and **the bead** is settled, last.
 
@@ -262,10 +267,10 @@ fresh each time:
    change by `git patch-id --verbatim`, the same author, and the same author's
    date, which a rebase keeps. None of them is a merge.
 
-The third is new. Of 87 local branches that the first does not prove, it proves
-43. The change alone would not do. `git cherry` leaves out white space and
-takes `one two` for `onetwo`, and every form of it leaves out where in the file
-the change stands. With the author and the second at which it was written, two
+The third is new. Of 87 local branches that the first does not prove, it
+proves 43. The change alone would not do. `git cherry` leaves out white space and takes
+`one two` for `onetwo`, and every form of it leaves out where in the file the
+change stands. With the author and the second at which it was written, two
 different pieces of work do not pass for one another, and the same 43 are still
 proved. A merge commit is not accepted, because what was settled in it could be
 lost.
@@ -273,11 +278,12 @@ lost.
 A build's tasks are proved through the delivery. Publish records the commit it
 took as the source and the tested commit it made from it. Once that tested
 commit has itself landed, by the rules above, a task's commit has landed when
-the source contains it. A commit added later has not. If the proposal was
-rewritten after publish made it, the tested commit has not landed, and the tasks
-stay and are named. An attempt that a retry replaced is asked the same question
-as any other work. If it did not land, its ref stays and is named, and the Mayor
-looks.
+the source contains it and no commit between the first task's base and the
+source is a merge, since publish's rebase drops what was settled in one. A
+commit added later has not. If the proposal was rewritten after publish made it,
+the tested commit has not landed, and the tasks stay and are named. An attempt
+that a retry replaced is asked the same question as any other work. If it did
+not land, its ref stays and is named, and the Mayor looks.
 
 **Where nothing proves it, the branch stays.** It is pushed, named on the bead
 and told to the Mayor. Someone looks. If the work did land in another shape,
@@ -412,9 +418,9 @@ Lines with comments, without tests. These are limits and not forecasts.
 | The unit and the lock | 40 | The program outlives its session |
 | Session and wait | 60 | |
 | Forge, folders, branches | 75 | |
-| Scratch and convoy | 35 | |
+| Scratch and convoy | 45 | |
 | The bead and the letter | 80 | Close it, or name what is left |
-| **Together** | **700** | |
+| **Together** | **710** | |
 
 What goes: 5,069 lines of the close, of which about 200 are the shared helpers
 that move, 8,073 lines of its tests, and the `left-behind` check with its own.
@@ -427,16 +433,20 @@ one, and so has each thing the reviews found: a change of white space only, the
 same change at another place in the file, a branch that moved after it was
 proved, a new hand under a dead one's alias, a commit added after publish took
 its source, a parked attempt that did not land, a slug under two aliases, a
-session that comes back. What rests on Gas City itself, the wait and the giving
-up of a closed session's work, only the drill can prove.
+checkout with unsaved work in the scratch, a branch on which another folder
+stands, a merge among a build's tasks, a session that comes back. What rests on
+Gas City itself, the wait and the giving up of a closed session's work, only the
+drill can prove.
 
 ## Changing over
 
 1. **Beside the old one.** The new command and the lock come in together with
    the texts that name the command, and the check `left-behind` goes, since it
-   runs the sweep. From then on nobody runs the old sweep. A hand that started
-   before has no lock, and the new command finds its folder by its name, as it
-   finds an older delivery folder by its helper's record.
+   runs the sweep. From then on nobody runs the old sweep, and the old command
+   no longer deletes the refs of a task's parked attempts, which it does today
+   without asking whether they landed. That is one call taken out. A hand that
+   started before has no lock, and the new command finds its folder by its name,
+   as it finds an older delivery folder by its helper's record.
 2. **A drill in a throwaway city**: a hand that ends itself, one whose session
    was killed, one with a change not committed, a build whose merge renumbered
    its commits, a build with a replaced attempt, a unit killed half way, a new
@@ -451,8 +461,8 @@ up of a closed session's work, only the drill can prove.
    slung before step 1 has ended, because its steps still name the old command.
 
 **The way back**, until step 5, is the old command, still installed, after
-`git worktree unlock <folder>`. The texts go back by reverting one commit, once no
-clear holds a lock. After step 5 it is a revert of the removal.
+`git worktree unlock <folder>`. The texts go back by reverting one commit, once
+no clear holds a lock. After step 5 it is a revert of the removal.
 
 ## Choices
 
@@ -493,8 +503,9 @@ after the Mayor has confirmed Babbie's restart of 28 December.
 
 Codex read the first version (`36d601b0`) and the second (`b08fe09a`), with
 `gpt-6.2-sol` at high effort by the runs' own records, beside the charge, the
-code and Gas City's source. It judged each not ready. The third version, this
-one, it has not read.
+code and Gas City's source. It judged each not ready. It read the third
+(`1422b600`) for one question alone: can work that has not landed leave both the
+machine and the forge, or can something in use be removed?
 
 **The first reading, 26 findings.** Taken: a wait on a real signal in place of
 150 seconds; an exact comparison of commits; tasks and replaced attempts proved
@@ -515,8 +526,25 @@ tasks; the proposal withdrawn only at the recorded head; the merge written down
 before anything goes. The main checkout is moved by delivery and no longer by
 this program.
 
+**The third reading, nine paths.** Closed: unsaved work in a Git checkout that
+lies in the scratch; scratch that another process uses; a merge among a build's
+tasks, which publish's rebase drops; parked attempts that the old command
+deletes while both stand side by side; the time between the last look at a
+folder and its removal, now as short as it can be; and a branch on which another
+folder stands.
+
 **Not taken:**
 
+- *The author makes the same commit again, with the same date, at another place
+  in the same file, and only that one lands.* That is the author's own second
+  version of the commit, and where it belongs was decided in making it.
+- *A commit that no branch and no folder stands on, and only Git's record of
+  past positions still knows.* Every amended or rebased commit looks the same,
+  so each clear would stop for them. Whoever leaves such a commit without a
+  branch has left it, as Git itself warns.
+- *A session that uses a landed branch by name, or a file in the main checkout
+  that a merge removes.* The commits are on the default branch. Every merge that
+  `ship` makes does the second already.
 - *Keep every folder until Gas City confirms that nothing of the session can
   still start.* Gas City gives no such word, so every folder would stay. The
   section on the wait says what can come back, and that it holds no work.

@@ -12,15 +12,10 @@ repository holds the workflows, agent instructions, and programs we use to
 carry that work from one session to the next.
 
 The factory is built on Gas City, which runs coding agents and coordinates
-their work across Git repositories. It has one definition, the Nix flake in
-this repository: Gas City, its tools and the coding agents at exact versions,
-and our packs and their programs. We run it in one place, our own city, which
-takes the packs by a pin and the programs with its machine's configuration.
-
-The install script at `weforge.build/install.sh` installs the
-[WeForge Hub](https://weforge.build/nodes/seed.weforge.build/rad:zyT4ocmuv2yx1aT2B9CQVwtVoFzr)'s
-`weforge` command. It adds a project to WeForge. It does not install the
-factory.
+their work across Git repositories. The Nix flake in this repository builds
+Gas City, its tools and the coding agents at exact versions, and our packs'
+programs. We run it in one place, our own city, which takes the packs by a pin
+and the programs with its machine's configuration.
 
 ## How a feature goes through
 
@@ -136,47 +131,21 @@ A project names its forge in its committed `.weforge/config.toml`, and is on
 Radicle where it names none. For Radicle you need an identity and a node of
 your own; for GitHub, see [Working on GitHub](#working-on-github).
 
-## A machine that declares a city
+## The flake's `gc`
 
-The flake's `factory` package is one Nix profile of an account, holding the
-tools, the packs and the programs, and `nixosModules.default` gives it to a
-machine's accounts. Its `weforge.factory.city` declares the machine's one city,
-makes its account and gives it the factory; `weforge.factory.accounts` gives the
-factory to accounts a machine already has (a machine sets one of the two;
-[ADR 0057](docs/adr/0057-the-machine-module-declares-a-machine-s-one-city-and-writes-in-its-account-only-what-is-absent.md);
-weforge-commons' ADR 58: WeForge is its operator's one private city and hosts no
-factory for anyone else). The city itself is made in that account, and this
-repository holds no steps or template for making one.
-
-The factory's `gc` and its supervisor set `GC_DISABLE_USAGE_METRICS=1`,
+The `gc` of the flake's `gc` package sets `GC_DISABLE_USAGE_METRICS=1`,
 `DO_NOT_TRACK=1` and `DOLT_DISABLE_EVENT_FLUSH=1` where you have not set them,
 so `gc`, and the `bd` and Dolt it starts, send no usage metrics. To turn on Gas
 City's and Beads', set `GC_DISABLE_USAGE_METRICS=0` and `DO_NOT_TRACK=0` in
-your login shell's startup file, which the supervisor and every session run
-through, and run `gc metrics on`. Dolt sends nothing while its variable is set
-to anything at all, and `gc` sets it for everything it starts. The `bd` and
-Dolt you run from your own shell are not covered: set `DO_NOT_TRACK=1` and
+your login shell's startup file, which every session runs through, and run
+`gc metrics on`. Dolt sends nothing while its variable is set to anything at
+all, and `gc` sets it for everything it starts. The `bd` and Dolt you run from
+your own shell are not covered: set `DO_NOT_TRACK=1` and
 `DOLT_DISABLE_EVENT_FLUSH=1` there if you want them quiet.
 
-## Stopping a city
-
-On such a machine the supervisor is the user unit `weforge-factory.service`.
-Stopping that unit leaves the city's sessions, stores, and tmux server running,
-so that restarting the supervisor does not end work in flight. To stop everything
-of a city's, run this as the city's account:
-
-```sh
-~/.local/state/nix/profiles/weforge-factory/libexec/weforge-factory-stop
-```
-
-It interrupts the supervisor, which ends every registered city's work, keeps
-the unit from starting it again, and says what it stopped. It kills nothing
-else: where a program of the account's still works in a city or a rig, it
-names it and exits with an error. To start everything again, run
-`systemctl --user start weforge-factory.service`.
-
-[`factory/manifest.toml`](factory/manifest.toml) lists everything the factory
-places in an account outside the Nix store, and what removes each.
+Where `GC_HOME` is the account's own, that `gc` also hands the supervisor to the
+user unit `weforge-factory.service`, which the machine declares; this
+repository ships no unit.
 
 ## A person's own pack
 
@@ -266,22 +235,11 @@ It begins the record of what your tool has been served with
   `gc prime --strict weforge-method.hand-codex` for the city's hands, and the
   same names after `<rig>/` for a rig's. Read each command's standard error.
 
-The template names, the place each is rendered and the strategy hooks' names
-and meanings are the factory's public interface: a released name keeps its
-meaning, a new strategy hook is a minor version, and renaming or removing a
-name is a major version
+A person's pack is written against the template names, the place each is
+rendered and the strategy hooks' names and meanings, so each keeps its meaning
 ([ADR 0028](docs/adr/0028-a-person-s-own-pack-is-served-at-named-templates-and-strategy-hooks-and-the-factory-interprets-none-of-it.md)).
 Anything else your pack carries, such as agents, formulas or orders, is yours
 to keep working as the factory moves.
-
-## Planned
-
-We have yet to cut a release. We plan to move the `weforge` command into this
-repository and, in a separate change, rename the repository to `weforge`. The
-design of the factory's definition, at commit `166727d2` in
-`docs/superpowers/specs/2026-11-13-factory-definition-design.md`, gives its
-reasons, and we keep a
-[record of the versions we build together](docs/evidence/2026-11-factory-definition.md).
 
 ## Next
 

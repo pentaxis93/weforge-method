@@ -71,10 +71,8 @@ the forge and delivers it.
 
 The pack's root holds `pack.toml`, which imports nothing, `agents/`,
 `formulas/`, `orders/`, `commands/` and `assets/`, and its skills are in
-`skills/`. A city with a `factory` link to the factory's profile imports the
-pack by path through it, with no version and no entry in `packs.lock`. A city
-that follows the pack by a pin instead, as WeForge's own does, imports a
-committed checkout through its `pack.toml`:
+`skills/`. A city follows the pack by a pin: it imports a committed checkout
+through its `pack.toml`:
 
 ```toml
 [imports.weforge-method]
@@ -277,7 +275,7 @@ A city pinned through `packs.lock` has its pin follow the pack by itself
 ([ADR
 0031](adr/0031-the-city-s-pin-follows-the-pack-by-an-order-and-never-names-a-pack-whose-programs-are-not-installed.md)).
 The pack ships no order, command or check of it: such a city runs `weforge-pin`
-from an order of its own, and the factory's profile leaves the program out.
+from an order of its own.
 When the programs installed on its machine are the default branch's head's, it
 moves the pin in `packs.lock` to the head, in a scratch copy of the city that
 installs, lints and checks the new pin before the move is proposed and merged
@@ -824,11 +822,8 @@ result, and the act says what to send back where the city cannot.
 
 ## Install
 
-The factory is this repository's flake: one environment holding Gas City, `bd`,
-Dolt, the harnesses, their tools, the packs and the programs at one revision.
-The flake's `nixosModules.default` gives it to an account
-([README](../README.md#a-machine-that-declares-a-city)).
-
-The [delivery procedure](delivery.md) covers how a merge reaches WeForge's city,
+This repository's flake pins Gas City, `bd`, Dolt, the harnesses and their
+tools and builds the packs' programs. The
+[delivery procedure](delivery.md) covers how a merge reaches WeForge's city,
 which takes the pack by its pin. The
 [roadmap](roadmap.md) describes where the project is heading.

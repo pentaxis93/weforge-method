@@ -4,7 +4,7 @@ Date: 2026-12-23
 
 ## Status
 
-Proposed
+Superseded 2026-12-28 by [ADR 73](0073-no-release-is-planned-for-others-so-the-definition-builds-no-environment-to-install.md).
 
 Amends ADR [19](0019-the-weforge-pack-is-the-method-in-the-city.md).
 

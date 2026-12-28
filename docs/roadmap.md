@@ -13,9 +13,6 @@ merge and delivery.
   check. The adapter below is proven on a real repository before support ships.
 - **Decision framing:** a WeForge skill for presenting a decision: the decision,
   each option with its trade-offs, and the recommended option with its reason.
-- **First release:** `v0.1.0`, versioned as [ADR 0002](adr/0002-release-with-semantic-versioning.md)
-  describes, with its public API declared: the pack's import name, commands,
-  programs' contracts and skills' names.
 - **The workspace configuration:** deciding whether the pack should use the
   `worktrees` setting in `~/.config/weforge/workspace.toml`. The pack accepts
   that setting but leaves it unused. The close's sweep and the wake's doctor
@@ -33,13 +30,8 @@ merge and delivery.
 ## Current capabilities
 
 - The factory's one definition: the flake pins Gas City, `bd`, Dolt, the
-  harnesses and their tools, ships the packs and their programs, and builds them
-  into one environment that an account installs as a profile of its own, with
-  its supervisor's unit and a manifest of everything it places outside the Nix
-  store. A NixOS module gives a named account that profile. It is built and
-  checked on x86-64 Linux alone
-  ([README](../README.md#a-machine-that-declares-a-city),
-  [ADR 0060](adr/0060-the-weforge-pack-is-installed-with-the-factory-it-runs-on-and-a-city-imports-it-by-path.md)).
+  harnesses and their tools and builds the packs' programs. It is built and
+  checked on x86-64 Linux alone.
 - The city's settings file, `weforge.toml`: its integrations, each off without
   a file, and its autonomy, each setting off without its line and held by the
   program that performs the act, so that a city merges nothing, publishes no
@@ -61,7 +53,7 @@ merge and delivery.
   hand's work and work a project's issues by one text on either forge, and a
   test fails on any command that reaches a forge past `weforge-forge`.
 - The WeForge pack, which imports nothing and which a city imports as
-  `weforge-method`, by path through a `factory` link or by a pin in
+  `weforge-method`, by a pin in
   `packs.lock`: a `publish` formula, a `bridge` order,
   a merge gate and the `formulas-win` doctor check, which carry work through
   the forge and the planning store and check that the pack's formulas win in

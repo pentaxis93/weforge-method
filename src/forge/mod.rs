@@ -384,7 +384,7 @@ pub fn owner(explicit: Option<&str>) -> Result<Box<dyn Owner>> {
 
 /// The environment an adapter's children start from: the process's own, with
 /// `HOME` and `PATH` restored. `home_bins` are the directories under `HOME`
-/// the adapter's tools may be in, searched after the factory's own profile.
+/// the adapter's tools may be in, searched before the account's Nix profiles.
 pub(crate) fn children_env(
     entry: Option<(String, String)>,
     home_bins: &[&str],
@@ -411,8 +411,7 @@ pub(crate) fn children_env(
         Some(profiles) => profiles,
         None => {
             let user = Path::new(&pw_dir);
-            let mut fallback = vec![home.join(".local/state/nix/profiles/weforge-factory/bin")];
-            fallback.extend(home_bins.iter().map(|bin| home.join(bin)));
+            let mut fallback: Vec<PathBuf> = home_bins.iter().map(|bin| home.join(bin)).collect();
             fallback.extend([
                 user.join(".nix-profile/bin"),
                 user.join(".local/state/nix/profiles/profile/bin"),

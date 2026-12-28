@@ -11,6 +11,11 @@ Amends ADRs [20](0020-the-bridge-mirrors-a-scope-s-hub-to-its-forge.md) and
 
 It carries out, for this repository, weforge-commons (`rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`), its ADR 0031.
 
+Amended 2026-12-28 by [ADR 73](0073-no-release-is-planned-for-others-so-the-definition-builds-no-environment-to-install.md):
+no factory is released to others. The settings, their defaults and the programs
+that hold them stand for WeForge's own city, and the example of the file is
+this repository's `factory/weforge.example.toml`, reached through no link.
+
 ## Context
 
 The factory did what its first owner had chosen, in every city. A build merged

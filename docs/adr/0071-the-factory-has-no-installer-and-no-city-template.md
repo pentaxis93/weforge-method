@@ -16,6 +16,9 @@ and [67](0067-a-move-of-the-pack-leads-the-new-routes-in-ahead-of-it.md).
 It carries out, for this repository, weforge-commons
 (`rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`), its ADR 0058.
 
+Amended 2026-12-28 by [ADR 73](0073-no-release-is-planned-for-others-so-the-definition-builds-no-environment-to-install.md):
+the factory's package and the machine module do not stay.
+
 ## Context
 
 [ADR 60](0060-the-weforge-pack-is-installed-with-the-factory-it-runs-on-and-a-city-imports-it-by-path.md)

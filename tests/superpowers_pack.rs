@@ -684,8 +684,8 @@ fn the_worker_role_lets_a_step_write_the_beads_its_contract_names() {
     assert!(
         text.contains(
             "One exception, to this and to using no bead id but the claim's: where the claimed \
-             bead's description or result contract tells you to update or close another bead, \
-             such as the workflow root or the source anchor, update or close that bead by the id \
+             bead's description or result contract tells you to read, update or close another bead, \
+             such as the workflow root or the source anchor, read, update or close that bead by the id \
              the contract gives or tells you how to find, and close no bead but the claimed one \
              and those the contract tells you to close."
         ),

@@ -99,9 +99,9 @@ pack ships.
   the bead. The pack copies the fragment,
   `template-fragments/gc-role-worker.template.md`, with both rules kept and one
   exception added after the second, naming both: where the claimed bead's
-  description or result contract tells the worker to update or close another
-  bead, such as the workflow root or the source anchor, it updates or closes
-  that bead by the id the contract gives or tells it how to find, and closes no
+  description or result contract tells the worker to read, update or close
+  another bead, such as the workflow root or the source anchor, it does so by
+  the id the contract gives or tells it how to find, and closes no
   bead but the claimed one and those the contract tells it to close. After it
   the copy names the one case that closes nothing, since the parking paragraph
   and `prepare-review`'s hold close nothing and write no `gc.outcome` while the

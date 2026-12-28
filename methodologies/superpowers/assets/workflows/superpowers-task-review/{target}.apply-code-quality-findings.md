@@ -6,8 +6,8 @@ The bead of a step named here is the one that
 is the one holding the file that `gc.superpowers.task_review_context_path` names
 on the workflow root, your claim's `root_bead_id`. The task's worktree is
 `work_dir` on the source anchor, which the root names as `gc.source_anchor_id`.
-Where a step's bead, or a report it names, is not there, park as this prompt's
-end says, with `missing-input` in place of its six classes.
+Where a step's bead, the key on it or the report it names is not there, park as
+this prompt's end says, with `missing-input` in place of its six classes.
 
 Use implementation target {{implementation_target}} for any code changes. Read
 the spec compliance report at `code_review.spec_report_path` on this round's

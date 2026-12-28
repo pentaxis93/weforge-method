@@ -23,17 +23,14 @@ const STANDINS: [(&str, &str); 4] = [
     ),
     (
         "tmux",
-        r#"name=$(echo "$*" | sed -n 's/.*-t =\([a-z]*\).*/\1/p')
-case $3 in
-list-panes) cat "$S/panes-$name" 2>/dev/null || exit 1 ;;
-list-clients) [ -e "$S/panes-$name" ] || [ -e "$S/.claude/sessions/$name.json" ] || exit 1; cat "$S/clients-$name" 2>/dev/null; true ;;
-esac"#,
+        r#"[ ! -e "$S/no-tmux" ] || exit 1
+cat "$S/${3#list-}" 2>/dev/null; true"#,
     ),
     ("pgrep", r#"[ -e "$S/harness" ]"#),
     (
         "curl",
         r#"case " $* " in
-*" --config "*) read -r config; echo "ping $config $8" >>"$S/calls" ;;
+*" --config "*) read -r config; echo "ping $config $*" >>"$S/calls" ;;
 *) cat "$S/pending" 2>/dev/null || echo '{"supported":true}' ;;
 esac"#,
     ),
@@ -64,7 +61,7 @@ impl Ran {
     }
 
     fn quiet(&self) -> bool {
-        self.success && !self.has("gc ") && !self.rang()
+        self.success && !self.has("gc ") && self.has("ping ") && !self.rang()
     }
 }
 
@@ -330,6 +327,14 @@ fn what_cannot_be_read_is_not_read_as_empty() {
     assert!(city.run(0).has("it finds no event in the event log"));
     city.set("weforge/.gc/events.jsonl", "not an event\n");
     assert!(city.run(1).has("it cannot read a line of the event log"));
+    // One bad line among good ones fails the run, though a restart is due.
+    let city = untaken();
+    city.run(2);
+    let log = fs::read_to_string(city.path("weforge/.gc/events.jsonl")).unwrap();
+    city.set("weforge/.gc/events.jsonl", &format!("{log}not an event\n"));
+    city.event(3, "order.completed", "controller", "o", "");
+    let run = city.run(15);
+    assert!(run.rang() && !run.has("gc "), "{}", run.calls);
     // A line still being written waits for its end.
     let city = City::new();
     city.session("mayor", "idle", -5);
@@ -376,10 +381,10 @@ fn a_command_that_ends_is_no_turn() {
 }
 
 #[test]
-fn a_restart_that_does_not_return_rings() {
+fn a_gone_mayor_restarted_once_that_does_not_come_back_rings() {
     let city = City::new();
     city.session("liaison", "idle", -5);
-    city.set("panes-mayor", "7\n");
+    city.set("panes", "mayor 7\n");
     assert!(city.run(0).quiet(), "gone is told after 15 minutes");
     let gone = city.run(15);
     assert!(gone.has("gc mail send liaison"), "{}", gone.calls);
@@ -397,8 +402,8 @@ fn a_restart_that_does_not_return_rings() {
 fn a_gone_mayor_is_left_while_someone_types_there() {
     let city = City::new();
     city.session("liaison", "idle", -5);
-    city.set("panes-mayor", "7\n");
-    city.set("clients-mayor", &(T0 + 14 * 60).to_string());
+    city.set("panes", "mayor 7\n");
+    city.set("clients", &format!("mayor {}\n", T0 + 14 * 60));
     city.run(0);
     assert!(!city.run(15).has("reset"));
     assert!(city.run(29).has("reset mayor"));
@@ -410,6 +415,20 @@ fn a_mayor_with_its_terminal_gone_is_restarted() {
     city.session("liaison", "idle", -5);
     city.run(0);
     assert!(city.run(15).has("reset mayor"));
+}
+
+#[test]
+fn a_tmux_that_cannot_be_asked_restarts_nothing() {
+    let city = City::new();
+    city.session("liaison", "idle", -5);
+    city.set("no-tmux", "");
+    city.run(0);
+    assert!(city.run(60).quiet(), "no terminal is known to be gone");
+    let city = untaken();
+    city.set("no-tmux", "");
+    city.run(2);
+    let told = city.run(15);
+    assert!(told.has("mail send liaison") && !told.has("reset"));
 }
 
 #[test]
@@ -441,7 +460,7 @@ fn an_unknown_state_restarts_nothing() {
 fn a_harness_with_no_file_is_unknown_and_not_gone() {
     let city = City::new();
     city.session("liaison", "idle", -5);
-    city.set("panes-mayor", "7\n");
+    city.set("panes", "mayor 7\n");
     city.set("harness", "");
     city.run(0);
     assert!(city.run(60).quiet());
@@ -464,19 +483,16 @@ fn both_stuck_rings_at_once() {
     city.mail(0, "l1", "controller", "liaison");
     city.run(2);
     let told = city.run(15);
-    assert!(told.has("The mayor is stuck") && told.has("The liaison is stuck"));
+    assert!(told.rang() && told.has("The mayor is stuck"));
+    assert!(told.has("The liaison is stuck"));
 }
 
 #[test]
-fn a_nudge_that_fails_rings_and_is_made_again() {
+fn a_nudge_that_fails_pings_nothing_and_is_made_again() {
     let city = untaken();
     city.set("fail-nudge", "");
     let failed = city.run(2);
-    assert!(
-        failed.has("could not do one of its acts") && failed.rang(),
-        "{}",
-        failed.calls
-    );
+    assert!(!failed.success && !failed.has("ping "), "{}", failed.calls);
     fs::remove_file(city.path("fail-nudge")).unwrap();
     assert!(city.run(4).has("nudge mayor"));
 }
@@ -502,6 +518,7 @@ fn a_watcher_that_has_stopped_rings_with_its_reason() {
     city.watched = Some(0);
     assert!(city.run(19).quiet());
     let rung = city.run(20);
+    assert!(rung.rang(), "{}", rung.calls);
     assert!(rung.has("no useful run for 20 minutes. the session list failed"));
 }
 
@@ -514,8 +531,8 @@ fn a_silent_run_writes_what_it_would_do_and_does_none_of_it() {
     assert!(first.quiet() && first.has(SECRET), "{}", first.calls);
     let told = city.run(15);
     assert!(told.quiet(), "{}", told.calls);
-    city.run(17);
-    city.run(45);
+    assert!(city.run(17).quiet());
+    assert!(city.run(45).quiet(), "it rings nobody");
     let noted = city.noted();
     for words in [
         "would nudge the mayor",
@@ -531,6 +548,16 @@ fn a_silent_run_writes_what_it_would_do_and_does_none_of_it() {
         city.run(46).has("gc session nudge mayor"),
         "the live alarm starts with no mark of the silent one"
     );
+}
+
+#[test]
+fn a_session_that_acted_and_then_went_is_not_rung_as_hung() {
+    let city = untaken();
+    city.session("mayor", "busy", -1);
+    city.run(45);
+    city.event(73, "bead.updated", "mayor", "wm-1", "");
+    fs::remove_file(city.path(".claude/sessions/mayor.json")).unwrap();
+    assert!(!city.run(75).rang());
 }
 
 #[test]
@@ -557,4 +584,6 @@ fn the_ping_url_goes_to_curl_on_standard_input() {
     let run = city.run(0);
     let sent = format!("ping url = \"{SECRET}\"");
     assert!(run.success && run.calls.starts_with(&sent), "{}", run.calls);
+    // Only there: not among its arguments.
+    assert_eq!(run.calls.matches(SECRET).count(), 1, "{}", run.calls);
 }

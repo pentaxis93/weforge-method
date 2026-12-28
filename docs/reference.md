@@ -827,8 +827,10 @@ Mayor that takes no mail or is gone it also restarts, once: never in a turn,
 nor while someone has typed at its terminal in the last 15 minutes or, for a
 living one, while a prompt waits or the supervisor cannot say. The phone rings
 when the case still stands 30 minutes later, at once when the mail or restart
-failed or both are stuck, when an act could not be made, and when the watcher
-has had no useful run for 20 minutes or is 20 minutes behind the event log.
+failed or both are stuck, and when the watcher has had no useful run for 20
+minutes or is 20 minutes behind the event log. A run that could not nudge, and
+has nothing else to ring for, pings nothing: one failed nudge wakes nobody, and
+one that goes on failing is paged by the outside check's grace.
 What it cannot read, its state, the watcher's record or a whole line of the
 event log, rings too and is never read as empty.
 

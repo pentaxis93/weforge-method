@@ -63,8 +63,10 @@ watcher cannot: the Mayor, the liaison and the watcher.
 The alarm imports nothing from the rest of the crate, so that a fault in a
 shared reader cannot blind both. To judge, it needs neither the store, the
 supervisor nor the controller. It does need `gc` to nudge, mail and restart.
-Where `gc` fails it or does not answer in time, it rings the phone, which needs
-only `curl`.
+Where a mail or a restart fails or does not answer in time, it rings the phone,
+which needs only `curl`. One failed nudge does not ring, since a loaded host can
+cost a nudge its 20 seconds: that run pings nothing, so a nudge that goes on
+failing is paged by the outside check's grace.
 
 What the two still share is the machine, the event log's file and the harness's
 state files. The outside check covers the machine: it pages when no ping comes.

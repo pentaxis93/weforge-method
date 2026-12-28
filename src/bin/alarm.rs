@@ -115,15 +115,16 @@ type Due = Option<(&'static str, Option<String>)>;
 /// that one whose reading the log never shows does not stay.
 fn judge(session: &mut Session, look: Look, now: u64) -> (bool, Due) {
     let old = |at: u64, minutes: u64| now.saturating_sub(at) >= minutes * 60;
+    // It has not acted since its case was told.
+    let quiet = session.case.as_ref().is_some_and(|c| session.act <= c.told);
     match look {
         Look::Gone => {
             let long = session.gone_since.is_some_and(|at| old(at, 15));
-            (true, long.then_some((GONE, None)))
+            (long || quiet, long.then_some((GONE, None)))
         }
         Look::Unknown => {
             let unread = session.letters.values().any(|letter| old(letter.at, 45));
             let stuck = unread && old(session.act, 45);
-            let quiet = session.case.as_ref().is_some_and(|c| session.act <= c.told);
             let why = "its state cannot be read and its mail lies unread";
             (quiet, stuck.then_some((why, None)))
         }
@@ -282,17 +283,20 @@ impl Run {
                 _ => Look::Unknown,
             });
         }
-        let target = format!("={name}");
+        // Only a listing that was made says a terminal is gone: tmux answers an
+        // error of its own as it does an absent session.
+        let (Some(0), panes) =
+            self.tmux(&["list-panes", "-a", "-F", "#{session_name} #{pane_pid}"])
+        else {
+            return Ok(Look::Unknown);
+        };
+        let panes: Vec<&str> = values_of(&panes, name).collect();
+        if panes.is_empty() {
+            return Ok(Look::Gone);
+        }
         Ok(
-            match self.tmux(&["list-panes", "-s", "-t", &target, "-F", "#{pane_pid}"]) {
-                (Some(0), panes) => {
-                    let panes = panes.split_whitespace().collect::<Vec<_>>().join(",");
-                    match call("pgrep", 5, &["-s", &panes, "claude"]).0 {
-                        Some(1) => Look::Gone,
-                        _ => Look::Unknown,
-                    }
-                }
-                (Some(1), _) => Look::Gone,
+            match call("pgrep", 5, &["-s", &panes.join(","), "claude"]).0 {
+                Some(1) => Look::Gone,
                 _ => Look::Unknown,
             },
         )
@@ -311,19 +315,17 @@ impl Run {
                 .parse()
                 .map_or(true, |at: u64| self.now < at + 15 * 60)
         };
-        let target = format!("={name}");
-        let typing = match self.tmux(&["list-clients", "-t", &target, "-F", "#{client_activity}"]) {
-            (Some(0), inputs) => inputs.lines().any(recent),
-            (code, _) => code != Some(1),
-        };
+        let (code, clients) =
+            self.tmux(&["list-clients", "-F", "#{client_session} #{client_activity}"]);
+        let typing = code != Some(0) || values_of(&clients, name).any(recent);
         if typing || matches!(look, Look::Gone) {
             return typing;
         }
         let city = self.city_name();
         let url = format!("http://127.0.0.1:8372/v0/city/{city}/session/{name}/pending");
-        let (_, body) = call("curl", 5, &["--silent", "--fail", &url]);
+        let (code, body) = call("curl", 5, &["--silent", "--fail", &url]);
         let answer: Value = serde_json::from_str(&body).unwrap_or_default();
-        answer["supported"] != true || !answer["pending"].is_null()
+        code != Some(0) || answer["supported"] != true || !answer["pending"].is_null()
     }
 
     /// Whether the run has `seconds` left for an act: the last 15 of its 100 are
@@ -411,16 +413,17 @@ impl Run {
         if name != NAMES[0] || ![UNTAKEN, GONE].contains(&why) || case(memory, name).restarted {
             return Ok(());
         }
+        if self.held(name, look) {
+            return Ok(());
+        }
         // Looked at again, straight before the restart.
         self.read_log(memory)?;
         let look = self.look(name)?;
-        let again = judge(session(memory, name), look, now).1;
-        if again != Some((why, letter.clone())) || self.held(name, look) {
+        if judge(session(memory, name), look, now).1 != Some((why, letter.clone())) {
             return Ok(());
         }
         if !self.room(60) {
-            // Left for the next run, and the phone does not wait for it.
-            case(memory, name).failed = true;
+            // Left for the next run, which has no mail to send first.
             self.done = false;
             return Ok(());
         }
@@ -473,7 +476,9 @@ impl Run {
             memory.sessions.entry(name.into()).or_default();
         }
         let last = self.read_log(&mut memory)?;
-        for name in NAMES {
+        // The Mayor last: only its restart takes long, and after it comes little
+        // but the ping.
+        for name in NAMES.iter().rev() {
             self.attend(name, &mut memory)?;
         }
         let both = memory.sessions.values().all(|s| s.case.is_some());
@@ -486,10 +491,7 @@ impl Run {
             }
         }
         reasons.extend(self.watcher(last));
-        let mut reasons = self.hush(reasons, &mut memory);
-        if !self.done {
-            reasons.push("The alarm could not do one of its acts.".into());
-        }
+        let reasons = self.hush(reasons, &mut memory);
         self.save(&memory)?;
         Ok(reasons)
     }
@@ -548,6 +550,12 @@ fn alive(state: &Value) -> bool {
     })
 }
 
+/// What stands against the session `name` in lines of `session value`.
+fn values_of<'a>(lines: &'a str, name: &str) -> impl Iterator<Item = &'a str> {
+    let pairs = lines.lines().filter_map(|line| line.split_once(' '));
+    pairs.filter_map(move |(session, value)| (session == name).then_some(value))
+}
+
 /// Run `program` for at most `seconds`: its exit status and what it printed.
 fn call(program: &str, seconds: u64, args: &[&str]) -> (Option<i32>, String) {
     let output = Command::new("timeout")
@@ -582,7 +590,8 @@ fn ping(file: &PathBuf, reasons: &[String]) -> bool {
     };
     let fail = if reasons.is_empty() { "" } else { "/fail" };
     let child = Command::new("curl")
-        .args(["--silent", "--fail", "--max-time", "12", "--config", "-"])
+        .args(["--disable", "--silent", "--fail", "--max-time", "12"])
+        .args(["--config", "-"])
         .args(["--data-raw", &reasons.join("\n")])
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
@@ -611,7 +620,10 @@ fn main() -> ExitCode {
     let reasons = run
         .run()
         .unwrap_or_else(|why| vec![format!("The alarm could not do its run: {why}.")]);
-    if !ping(&run.args.ping, &reasons) {
+    // A run that could not act pings no success, so that one failed nudge wakes
+    // nobody and one that goes on failing is paged by the outside check's grace.
+    // A mail or a restart that fails is rung for at once.
+    if (reasons.is_empty() && !run.done) || !ping(&run.args.ping, &reasons) {
         return ExitCode::FAILURE;
     }
     ExitCode::SUCCESS

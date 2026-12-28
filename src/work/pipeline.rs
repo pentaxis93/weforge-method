@@ -30,19 +30,7 @@ pub fn read(city: &Path, env: &Env) -> (Stores, Vec<String>) {
         return (stores, unreadable);
     }
     let json = |args: &[&str]| -> Option<Value> {
-        let mut full = vec![OsString::from("--city"), city.as_os_str().to_owned()];
-        full.extend(args.iter().map(OsString::from));
-        let output = process::run_bounded(
-            "gc".as_ref(),
-            &full,
-            city,
-            env,
-            &[],
-            None,
-            Duration::from_secs(20),
-        )
-        .ok()?;
-        serde_json::from_str(&output.stdout).ok()
+        serde_json::from_str(&gc(city, env, args).ok()?.stdout).ok()
     };
     match json(&["bd", "list", "--all", "--json", "-n", "0"]).and_then(listing) {
         Some(rows) => stores.city = rows,
@@ -74,6 +62,25 @@ pub fn read(city: &Path, env: &Env) -> (Stores, Vec<String>) {
         }
     }
     (stores, unreadable)
+}
+
+/// Ask `gc` about the city.
+pub(super) fn gc(
+    city: &Path,
+    env: &Env,
+    args: &[&str],
+) -> Result<process::Output, process::CommandError> {
+    let mut full = vec![OsString::from("--city"), city.as_os_str().to_owned()];
+    full.extend(args.iter().map(OsString::from));
+    process::run_bounded(
+        "gc".as_ref(),
+        &full,
+        city,
+        env,
+        &[],
+        None,
+        Duration::from_secs(20),
+    )
 }
 
 /// Each scope of the rigs `known`, read by `bd` in its own directory.

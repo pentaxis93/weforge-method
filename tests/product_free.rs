@@ -49,6 +49,8 @@ const ALLOWED: &[(&[Kind], &str, &str)] = &[
     // Reads each provider's own files, or names each provider's models.
     (PROVIDER, "src/capacity/", ""),
     (PROVIDER, "commands/capacity/help.md", ""),
+    (PROVIDER, "src/harness/", ""),
+    (PROVIDER, "commands/models/help.md", ""),
     (PROVIDER, "doctor/models-current/help.md", ""),
     (PROVIDER, "src/policy/", ""),
     (PROVIDER, "commands/policy/help.md", ""),

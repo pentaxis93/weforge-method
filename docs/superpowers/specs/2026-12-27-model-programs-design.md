@@ -139,7 +139,7 @@ which writes nothing.
 Claude   week       62%   Thu 14:00Z, in 3 d       −4       free
          5 hours    80%   01:00Z, in 1 h
 Codex    week        0%   Tue 00:00Z, in 1 d        0       WOULD BE PAID   held: 9 roles
-Gemini   NO READING NOW: agy is not signed in
+Gemini   NO READING NOW: is not signed in
          week       71%   Fri 09:00Z, in 4 d       −1       read 2 h 31 min ago
 
 for now  plan → claude until 2 Jan, since 27 Dec: Codex has no room
@@ -165,9 +165,11 @@ Next …   (the work that can start, the stages and what runs, as today)
   `one-watcher`, reads this or the newest line of the readings file, which has
   the same form.
 
-*Room* means one thing throughout: the least that is left over all of an
-account's live windows, above its floor. An account not read within the hour has
-no known room.
+*Room* means one thing throughout: the least that is left over an account's
+live windows that limit the run in question, above its floor. A window that the
+account itself scopes to a model is shown with that model's name and counts for
+a run on that model alone. agy's second group, for models the city does not run
+there, is not read. An account not read within the hour has no known room.
 
 Each reading is a line of `.gc/weforge-models/readings.jsonl`, kept for eight
 weeks. The part of the page from `Next` down, with the rule for ready work, is

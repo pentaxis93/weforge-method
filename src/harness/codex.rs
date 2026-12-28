@@ -12,7 +12,6 @@ use crate::process::{Ended, Env, run_lines};
 pub(super) const HARNESS: Harness = Harness {
     name: "codex",
     title: "Codex",
-    command: "codex",
     read,
     provider_section: true,
     effort_in_model: false,

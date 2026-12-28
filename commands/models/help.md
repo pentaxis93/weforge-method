@@ -14,17 +14,9 @@ Where Gas City itself does not load, run `weforge-models` in its place.
 
 ## The accounts
 
-```text
-23:41Z                 left   until                  last 3 h   a run there
-Claude   week           62%   Thu 14:00Z, in 3 d       −4       free
-         5 hours        80%   01:00Z, in 1 h
-Codex    week            0%   Tue 00:00Z, in 1 d        0       WOULD BE PAID
-Gemini   NO READING NOW: agy is not signed in
-         week           71%   Fri 09:00Z, in 4 d                read 2 h 31 min ago
-```
-
-- Each window an account reports is a line. A window of one model, as
-  `week, Fable`, limits that model alone.
+- Each window an account reports is a line; agy's second group, of other
+  makers' models, is not read. A window of one model, as `week, Fable`, limits
+  that model alone.
 - `last 3 h` is what a window gained or lost since the reading nearest to three
   hours ago, within an hour of it. It is blank where there is none.
 - `a run there` is `free`, or, once the account is used up, `stops` where
@@ -34,7 +26,8 @@ Gemini   NO READING NOW: agy is not signed in
   taken as paid. Gemini says only how many credits it holds: with none a run
   stops.
 - An account that could not be read says why, and shows the last figures on
-  record with their age. A window that has renewed since shows no figure.
+  record with their age. A window that has renewed since shows no figure. Each
+  account is signed in through its own program, `agy` for Gemini.
 
 ## JSON output
 

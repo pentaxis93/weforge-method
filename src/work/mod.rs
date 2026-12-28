@@ -2,13 +2,12 @@
 //! runs, as the Mayor reads them.
 
 use std::collections::BTreeSet;
-use std::ffi::OsString;
 use std::path::Path;
 use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use crate::process::{self, Env};
+use crate::process::Env;
 use crate::workflow::{self, StoreRead};
 use pipeline::{Pipeline, Reason, Running, Stage, Stores};
 use queue::Queue;
@@ -131,9 +130,9 @@ fn progress(line: &pipeline::Line) -> String {
     result.join(" · ")
 }
 
-/// The queue, at the head of the page below the accounts: the pieces that can start, the first of
-/// them first, then each open feature that nobody works on and what it waits
-/// for. The page is read on the host, so it names each bead.
+/// The queue: the pieces that can start, the first of them first, then each
+/// open feature that nobody works on and what it waits for. It is read on the
+/// host, so it names each bead.
 pub fn queue_text(queue: &Queue) -> String {
     let mut out = String::new();
     let mut line = |head: &str, first: bool, text: String| {
@@ -214,7 +213,7 @@ pub fn stages_text(pipeline: &Pipeline) -> String {
 /// What runs, as text.
 pub fn running_text(running: &Running) -> String {
     // The builds running and their rigs, with no count to hold them against:
-    // the machine's line beneath them is what the Mayor judges the host by.
+    // the machine's line is what the Mayor judges the host by.
     let mut builds = format!("builds {}", running.builds);
     if !running.rigs.is_empty() {
         builds.push_str(&format!(": {}", running.rigs.join(", ")));
@@ -251,18 +250,8 @@ impl StoreRead for Store<'_> {
         {
             return answer.map_err(|_| "cannot read workflow relationship".to_owned());
         }
-        let mut full = vec![OsString::from("--city"), self.city.as_os_str().to_owned()];
-        full.extend(args.iter().map(OsString::from));
-        let output = process::run_bounded(
-            "gc".as_ref(),
-            &full,
-            self.city,
-            self.env,
-            &[],
-            None,
-            Duration::from_secs(20),
-        )
-        .map_err(|_| "cannot read workflow relationship".to_owned())?;
+        let output = pipeline::gc(self.city, self.env, args)
+            .map_err(|_| "cannot read workflow relationship".to_owned())?;
         serde_json::from_str(&output.stdout).map_err(|_| "invalid workflow relationship".to_owned())
     }
 

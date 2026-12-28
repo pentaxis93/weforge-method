@@ -250,7 +250,7 @@ fn a_failed_read_shows_the_old_figures_with_their_age_and_no_room() {
     has(
         &page,
         &[
-            "Claude NO READING NOW: claude answered http 500",
+            "Claude NO READING NOW: answered http 500",
             "week 62% Thu 14:00Z, in 3 d read 2 h 31 min ago",
             "5 hours renewed 01:00Z, not read since",
         ],
@@ -258,7 +258,7 @@ fn a_failed_read_shows_the_old_figures_with_their_age_and_no_room() {
     has(
         &page,
         &[
-            "Gemini NO READING NOW: agy is not signed in",
+            "Gemini NO READING NOW: is not signed in",
             "week 71% Fri 09:00Z, in 4 d read 2 h 31 min ago",
         ],
     );

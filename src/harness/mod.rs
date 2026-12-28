@@ -20,8 +20,6 @@ pub struct Harness {
     pub name: &'static str,
     /// What the Mayor calls its account.
     pub title: &'static str,
-    /// Its own program.
-    pub command: &'static str,
     /// Whether the city's lines declare its provider: not Antigravity's,
     /// which the city's own file declares.
     pub provider_section: bool,

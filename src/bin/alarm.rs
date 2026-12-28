@@ -5,9 +5,10 @@
 //! it: its outside check then hears only of its own health.
 
 use std::collections::BTreeMap;
+use std::ffi::OsStr;
 use std::fs;
 use std::io::{ErrorKind, Read, Seek, SeekFrom, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::sync::LazyLock;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
@@ -262,10 +263,21 @@ impl Run {
         let files = fs::read_dir(home.join(".claude/sessions"))
             .map_err(|_| "it cannot read the harness's state files")?;
         let terminal = format!("{name}:");
-        let state = files
-            .flatten()
-            .filter(|file| file.path().extension().is_some_and(|e| e == "json"))
-            .filter_map(|file| serde_json::from_slice::<Value>(&fs::read(file.path()).ok()?).ok())
+        let mut states = Vec::new();
+        for path in files.flatten().map(|file| file.path()) {
+            if path.extension().is_none_or(|e| e != "json") {
+                continue;
+            }
+            let state = fs::read(&path).ok();
+            match state.and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok()) {
+                Some(state) => states.push(state),
+                // Named by its process: a living one's may be the youngest.
+                None if path.file_stem().is_some_and(living) => return Ok(Look::Unknown),
+                None => {}
+            }
+        }
+        let state = states
+            .into_iter()
             .filter(|s| s["tmux"].as_str().is_some_and(|t| t.starts_with(&terminal)))
             .filter(alive)
             .max_by_key(|s| s["startedAt"].as_u64());
@@ -310,6 +322,15 @@ impl Run {
     /// pressed at the terminal in the last 15 minutes, or in a living session a
     /// prompt that waits or cannot be asked about.
     fn held(&self, name: &str, look: Look) -> bool {
+        if !matches!(look, Look::Gone) {
+            let city = self.city_name();
+            let url = format!("http://127.0.0.1:8372/v0/city/{city}/session/{name}/pending");
+            let (code, body) = call("curl", 5, &["--disable", "--silent", "--fail", &url]);
+            let answer: Value = serde_json::from_str(&body).unwrap_or_default();
+            if code != Some(0) || answer["supported"] != true || !answer["pending"].is_null() {
+                return true;
+            }
+        }
         let recent = |input: &str| {
             input
                 .parse()
@@ -317,15 +338,7 @@ impl Run {
         };
         let (code, clients) =
             self.tmux(&["list-clients", "-F", "#{client_session} #{client_activity}"]);
-        let typing = code != Some(0) || values_of(&clients, name).any(recent);
-        if typing || matches!(look, Look::Gone) {
-            return typing;
-        }
-        let city = self.city_name();
-        let url = format!("http://127.0.0.1:8372/v0/city/{city}/session/{name}/pending");
-        let (code, body) = call("curl", 5, &["--silent", "--fail", &url]);
-        let answer: Value = serde_json::from_str(&body).unwrap_or_default();
-        code != Some(0) || answer["supported"] != true || !answer["pending"].is_null()
+        code != Some(0) || values_of(&clients, name).any(recent)
     }
 
     /// Whether the run has `seconds` left for an act: the last 15 of its 100 are
@@ -361,10 +374,13 @@ impl Run {
         self.save(memory)?;
         let words = "You have unread mail. Read it with gc mail inbox.";
         let gc = ["session", "nudge", name, words];
+        // When it is sent, which other acts may have put off: a turn that ended
+        // before this is no answer to it.
+        let sent = now + self.start.elapsed().as_secs();
         if self.act(20, &format!("nudge the {name}"), &gc) {
             let letters = session(memory, name).letters.values_mut();
             for letter in letters.filter(|l| due(l)) {
-                letter.nudge = Some((now, process, shell));
+                letter.nudge = Some((sent, process, shell));
             }
         }
         Ok(())
@@ -413,16 +429,21 @@ impl Run {
         if name != NAMES[0] || ![UNTAKEN, GONE].contains(&why) || case(memory, name).restarted {
             return Ok(());
         }
+        self.read_log(memory)?;
         if self.held(name, look) {
             return Ok(());
         }
         // Looked at again, straight before the restart.
-        self.read_log(memory)?;
         let look = self.look(name)?;
-        if judge(session(memory, name), look, now).1 != Some((why, letter.clone())) {
+        let (stands, due) = judge(session(memory, name), look, now);
+        if due != Some((why, letter.clone())) {
+            if !stands && due.is_none() {
+                session(memory, name).case = None;
+            }
             return Ok(());
         }
-        if !self.room(60) {
+        // The restart's 60 seconds, and a little for saving its mark.
+        if !self.room(65) {
             // Left for the next run, which has no mail to send first.
             self.done = false;
             return Ok(());
@@ -513,10 +534,10 @@ impl Run {
         if self.args.live {
             return reasons;
         }
-        if !reasons.is_empty() && reasons != memory.rung {
-            self.note(&format!("ring: {}", reasons.join(" ")));
+        let new = !reasons.is_empty() && reasons != memory.rung;
+        if !new || self.note(&format!("ring: {}", reasons.join(" "))) {
+            memory.rung = reasons;
         }
-        memory.rung = reasons;
         Vec::new()
     }
 
@@ -548,6 +569,10 @@ fn alive(state: &Value) -> bool {
         let after = stat.rsplit(')').next().unwrap_or_default();
         after.split_whitespace().nth(19) == state["procStart"].as_str()
     })
+}
+
+fn living(pid: &OsStr) -> bool {
+    Path::new("/proc").join(pid).exists()
 }
 
 /// What stands against the session `name` in lines of `session value`.

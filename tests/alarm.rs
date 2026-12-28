@@ -31,7 +31,8 @@ cat "$S/${3#list-}" 2>/dev/null; true"#,
         "curl",
         r#"case " $* " in
 *" --config "*) read -r config; echo "ping $config $*" >>"$S/calls" ;;
-*) cat "$S/pending" 2>/dev/null || echo '{"supported":true}' ;;
+*) [ ! -e "$S/on-ask" ] || . "$S/on-ask"
+   cat "$S/pending" 2>/dev/null || echo '{"supported":true}' ;;
 esac"#,
     ),
 ];
@@ -442,6 +443,33 @@ fn a_living_mayor_is_left_while_a_prompt_waits_or_cannot_be_asked_about() {
             told.has("mail send liaison") && !told.has("reset"),
             "{answer}"
         );
+    }
+}
+
+#[test]
+fn a_turn_that_begins_during_the_checks_stops_the_restart() {
+    let city = untaken();
+    city.run(2);
+    city.session("mayor", "busy", 14);
+    fs::rename(city.path(".claude/sessions/mayor.json"), city.path("turn")).unwrap();
+    city.session("mayor", "idle", -5);
+    city.set(
+        "on-ask",
+        "cp \"$S/turn\" \"$S/.claude/sessions/mayor.json\"\n",
+    );
+    assert!(!city.run(15).has("reset"));
+}
+
+#[test]
+fn an_unreadable_file_of_a_living_process_restarts_nothing() {
+    for (pid, restarts) in [
+        (std::os::unix::process::parent_id(), false),
+        (999_999_999, true),
+    ] {
+        let city = untaken();
+        city.run(2);
+        city.set(&format!(".claude/sessions/{pid}.json"), "{");
+        assert_eq!(city.run(15).has("reset mayor"), restarts, "{pid}");
     }
 }
 

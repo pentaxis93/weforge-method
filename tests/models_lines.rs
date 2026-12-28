@@ -61,7 +61,7 @@ fn a_table_that_breaks_a_rule_is_refused() {
         (
             "middleweight = \"sonnet\"",
             "",
-            "names no Middleweight model",
+            "names no middleweight model",
         ),
         (
             "tier = \"middleweight\"\non = \"claude\"",

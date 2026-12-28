@@ -122,7 +122,10 @@ impl Table {
             .models
             .get(harness)
             .and_then(|models| models.get(&tier))
-            .ok_or_else(|| format!("[models.{harness}] names no {tier:?} model"))?;
+            .ok_or_else(|| {
+                let tier = format!("{tier:?}").to_lowercase();
+                format!("[models.{harness}] names no {tier} model")
+            })?;
         let in_model = harness::named(harness).is_some_and(|harness| harness.effort_in_model);
         Ok(Runs {
             provider: provider.to_owned(),

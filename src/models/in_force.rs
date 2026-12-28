@@ -52,15 +52,16 @@ pub fn refresh(city: &Path, env: &Env, options: &Options) -> Result<(), String> 
     let file = path(city);
     let dir = file.parent().expect("the file is in a directory");
     let _lock = (!options.check).then(|| lock(dir)).transpose()?;
-    let table_path = options.table.clone();
-    let table = Table::read(&table_path.unwrap_or_else(|| city.join("models.toml")))?;
+    let table = options.table.clone();
+    let table = Table::read(&table.unwrap_or_else(|| city.join("models.toml")))?;
 
     // The agents are asked for with the provider lines alone in force, so that
     // a city that a line now stops from loading can still be mended.
     let providers = providers(&table)?;
-    let mut bare = load(city, env, Some(&render(&providers, Vec::new())?))?;
+    let alone = render(&providers, Vec::new())?;
+    let mut bare = load(city, env, Some(&alone))?;
     if let Some(next) = &options.next {
-        let next = load(next, env, Some(&render(&providers, Vec::new())?))?;
+        let next = load(next, env, Some(&alone))?;
         let kept: BTreeSet<_> = next
             .listed
             .iter()
@@ -71,6 +72,7 @@ pub fn refresh(city: &Path, env: &Env, options: &Options) -> Result<(), String> 
     }
 
     let mut choices = Vec::new();
+    let mut expected = Agents::new();
     for agent in &bare.listed {
         // The control dispatcher runs no model, and Gas City keeps it alive
         // only while it names no provider.
@@ -79,15 +81,11 @@ pub fn refresh(city: &Path, env: &Env, options: &Options) -> Result<(), String> 
         }
         let own = bare.config.provider_of(&agent.provider);
         let runs = table.agent(agent.role(), own, bare.config.harness(own))?;
+        expected.entry(agent.key()).or_default().push(runs.clone());
         choices.push((agent, runs));
     }
-    let text = render(&providers, patches(&choices))?;
-
-    let mut expected = Agents::new();
-    for (agent, runs) in &choices {
-        expected.entry(agent.key()).or_default().push(runs.clone());
-    }
     expected.values_mut().for_each(|runs| runs.sort());
+    let text = render(&providers, patches(&choices))?;
     let loaded = load(city, env, Some(&text))?;
     let wrong = loaded.wrong(&table, providers.keys(), &expected)?;
     if !wrong.is_empty() {

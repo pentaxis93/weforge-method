@@ -5,7 +5,7 @@ mod support;
 use serde_json::{Map, Value, json};
 use std::fs;
 use support::Harness;
-use weforge_method::capacity::pipeline::{Pipeline, Reason, Stage, Stores, pipeline, read};
+use weforge_method::work::pipeline::{Pipeline, Reason, Stage, Stores, pipeline, read};
 
 #[test]
 fn the_first_phase_bead_not_closed_is_the_stage() {

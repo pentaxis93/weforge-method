@@ -140,6 +140,17 @@ impl Utc {
         )
     }
 
+    /// The weekday and the time of day, `Tue 19:50Z`.
+    pub fn weekday_time(self) -> String {
+        let brief = self.brief();
+        format!("{} {}", &brief[..3], &brief[brief.len() - 6..])
+    }
+
+    /// The time of day alone, `19:50Z`.
+    pub fn time_of_day(self) -> String {
+        format!("{}Z", &self.to_string()[11..16])
+    }
+
     /// This instant `secs` seconds later.
     pub fn plus(self, secs: u64) -> Utc {
         Utc(self.0.saturating_add(secs))
@@ -149,6 +160,19 @@ impl Utc {
     pub fn since(self, other: Utc) -> i64 {
         // Both are far below i64::MAX for any time that parses.
         self.0 as i64 - other.0 as i64
+    }
+}
+
+impl serde::Serialize for Utc {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_str(self)
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for Utc {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        Utc::parse(&text).map_err(serde::de::Error::custom)
     }
 }
 

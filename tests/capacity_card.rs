@@ -269,9 +269,18 @@ impl CardCity {
 
     /// The card, with these variables set beside the test's own.
     fn card_with(&self, args: &[&str], vars: &[(&str, &str)]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_weforge-capacity"))
+        self.program(env!("CARGO_BIN_EXE_weforge-capacity"))
             .arg("card")
             .args(args)
+            .envs(vars.iter().copied())
+            .output()
+            .unwrap()
+    }
+
+    /// `program` in the city, with the card's environment.
+    fn program(&self, program: &str) -> Command {
+        let mut command = Command::new(program);
+        command
             .current_dir(&self.city)
             .env_clear()
             .envs(self.h.env())
@@ -282,10 +291,8 @@ impl CardCity {
             .env("WEFORGE_NOW", NOW)
             .env("WEFORGE_PROC", &self.proc)
             .env("STUB_FIXTURE", &self.answers)
-            .env("STUB_LOG", &self.h.log)
-            .envs(vars.iter().copied())
-            .output()
-            .unwrap()
+            .env("STUB_LOG", &self.h.log);
+        command
     }
 
     fn answer(&self, args: &[&str], answer: Value) {
@@ -310,6 +317,37 @@ impl CardCity {
             .filter(|call| call["tool"] == "gc")
             .collect()
     }
+}
+
+#[test]
+fn what_replaces_the_card_shows_its_page_from_next_down() {
+    let city = CardCity::new();
+    let text = |output: Output| String::from_utf8(output.stdout).unwrap();
+    // The stand-ins give each answer once, so both programs get them anew.
+    let answers = fs::read(&city.answers).unwrap();
+    let card = text(city.card(&[]));
+    fs::write(&city.answers, answers).unwrap();
+    // Its meters and routes give way to the accounts, and the machine's line
+    // stands with them above.
+    let mut meters = false;
+    let expected: Vec<_> = card
+        .lines()
+        .filter(|line| {
+            meters = (meters || line.starts_with("Burn")) && !line.starts_with("Running");
+            !meters && !line.starts_with("Machine")
+        })
+        .collect();
+    let page = text(
+        city.program(env!("CARGO_BIN_EXE_weforge-models"))
+            .output()
+            .unwrap(),
+    );
+    let from_next: Vec<_> = page
+        .lines()
+        .skip_while(|line| !line.starts_with("Next"))
+        .collect();
+    assert!(expected.len() > 5, "{card}");
+    assert_eq!(from_next, expected);
 }
 
 #[test]

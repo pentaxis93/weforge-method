@@ -2,9 +2,9 @@
 
 use super::state::State;
 use crate::{
-    capacity::pipeline::{Stores, change_epic_slug, labels, parent, text},
     clock::Utc,
     digest,
+    work::pipeline::{Stores, change_epic_slug, labels, parent, text},
 };
 use serde::Serialize;
 use serde_json::Value;

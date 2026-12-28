@@ -361,7 +361,7 @@ const PHASES: [(&str, &str); 3] = [
 
 /// Which phase a child of a feature's epic is, by its label, or by its title
 /// where it has no label that names a phase or a part.
-pub(crate) fn phase(bead: &Value) -> Option<usize> {
+fn phase(bead: &Value) -> Option<usize> {
     PHASES.iter().position(|(label, opening)| {
         has_label(bead, label)
             || text(bead, "title").is_some_and(|title| title.starts_with(opening))

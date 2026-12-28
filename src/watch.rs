@@ -117,14 +117,13 @@ struct State {
     /// The cases that could not be judged.
     unjudged: BTreeMap<String, Blind>,
     /// The letters still to send, by their reader.
-    pending: BTreeMap<String, letters::Letter>,
+    pending: letters::Lines,
     /// The closes read from the log that are still to be judged.
     closed: Vec<work::Closed>,
     orders: BTreeMap<String, guards::Streak>,
     /// When the controller last started.
     started: u64,
     charges: HashMap<String, Recorded>,
-    messages: due::Messages,
     /// The supervisor's count of its restarts.
     restarts: Option<u64>,
     // What the standing list shows beside what was told.
@@ -266,12 +265,11 @@ type Case = fn(&City<'_>, &Reads, &mut State, &mut Out) -> Result<(), Miss>;
 
 /// The cases, whose names open the keys of what they find. Their order is the
 /// order of a letter's lines, and for a stop, which of them tells it.
-const CASES: [(&str, Case); 21] = [
+const CASES: [(&str, Case); 20] = [
     ("cannot", sessions::cannot_start),
     ("lost", sessions::lost_piece),
     ("prompt", sessions::prompts),
     ("stopped", sessions::stopped),
-    ("stranded", sessions::stranded),
     ("hand", sessions::hands),
     ("build", work::ended),
     ("blocked", work::blocked),
@@ -320,7 +318,7 @@ fn order(city: &Path, env: &Env) -> Result<(), String> {
         deadline: start + RUN,
         ..judge
     };
-    letters::post(&send, &mut state, new)?;
+    letters::post(&send, &mut state, new);
     // Saved before anything is sent: a run that stops here sends at the next.
     save(&path, &state)?;
     let sent = letters::deliver(&send, &mut state, &path);

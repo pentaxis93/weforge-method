@@ -1,9 +1,8 @@
 //! What has a date that came, and what another project wrote.
 
-use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
 use super::{LIAISON, MAYOR, Miss, Out, Reads, State, need};
 use crate::capacity::pipeline::{change_slug, labels, text};
@@ -13,9 +12,8 @@ use crate::packet::config::sha256_hex;
 use crate::standing;
 use crate::workflow::rig_of;
 
-/// The messages of the operator's other projects are looked at this often, and
-/// one still unread this long after it was told is told once more.
-const LOOK: u64 = 15 * 60;
+/// A message of the operator's other projects still unread this long after it
+/// was first found is told once more.
 const STILL_UNREAD: u64 = 6 * 60 * 60;
 const MESSAGES_BOUND: Duration = Duration::from_secs(20);
 
@@ -85,20 +83,6 @@ pub(super) fn items(
     Ok(())
 }
 
-/// What the watcher keeps of the other projects' messages: a digest of each
-/// identity told and when, dropped once the message is read.
-#[derive(Default, Serialize, Deserialize)]
-pub(super) struct Messages {
-    told: BTreeMap<String, Told>,
-    looked: u64,
-}
-
-#[derive(Serialize, Deserialize)]
-struct Told {
-    at: u64,
-    again: bool,
-}
-
 /// One message, as the liaison's program gives it on a line of JSON.
 #[derive(Deserialize)]
 struct Message {
@@ -108,24 +92,17 @@ struct Message {
 }
 
 /// Another project wrote: told to the liaison, in words that hold no name,
-/// place or word of a message, and no more do the program's errors.
+/// place or word of a message, and no more do the keys or the program's errors.
 pub(super) fn messages(
     city: &City<'_>,
     reads: &Reads,
-    state: &mut State,
+    _: &mut State,
     out: &mut Out,
 ) -> Result<(), Miss> {
     let settings = crate::settings::load_or_report(city.city).watch;
     let Some(program) = settings.messages else {
         return Ok(());
     };
-    let now = reads.now.0;
-    let kept = &mut state.messages;
-    let calls = state.told.keys().filter(|key| key.starts_with("other:"));
-    if now.saturating_sub(kept.looked) < LOOK {
-        calls.for_each(|key| out.keep(key));
-        return Ok(());
-    }
     let unread = "the other projects' messages could not be read".to_owned();
     let answer = city
         .call(&program.display().to_string(), &[], None, MESSAGES_BOUND)
@@ -136,49 +113,17 @@ pub(super) fn messages(
         .map(serde_json::from_str)
         .collect::<Result<Vec<Message>, _>>()
         .map_err(|_| unread)?;
-    kept.looked = now;
-    let waiting: BTreeMap<String, bool> = messages
+    for message in messages
         .iter()
-        .filter(|message| !message.read)
-        .map(|message| {
-            let digest = sha256_hex(message.id.as_bytes())[..16].to_owned();
-            (digest, message.mine)
-        })
-        .collect();
-    kept.told.retain(|digest, _| waiting.contains_key(digest));
-    let (mut new, mut still) = (0, 0);
-    for (digest, mine) in waiting {
-        match kept.told.get_mut(&digest) {
-            None if !mine => {
-                new += 1;
-                kept.told.insert(
-                    digest,
-                    Told {
-                        at: now,
-                        again: false,
-                    },
-                );
-            }
-            Some(told) if !told.again && now - told.at >= STILL_UNREAD => {
-                still += 1;
-                told.again = true;
-            }
-            _ => {}
+        .filter(|message| !message.read && !message.mine)
+    {
+        let key = format!("other:{}", &sha256_hex(message.id.as_bytes())[..16]);
+        if reads.now.0.saturating_sub(out.since(&key)) >= STILL_UNREAD {
+            let line = "A message from another project is still unread after 6 hours.";
+            out.tell(format!("{key}:still"), LIAISON, line.into());
         }
-    }
-    if !kept.told.is_empty() {
-        calls.for_each(|key| out.keep(key));
-    }
-    // Several at once make one call.
-    if new > 0 {
         let line = "Another project wrote, and its message is unread.";
-        out.tell(format!("other:new:{now}"), LIAISON, line.into())
-            .held();
-    }
-    if still > 0 {
-        let line = "A message from another project is still unread after 6 hours.";
-        out.tell(format!("other:still:{now}"), LIAISON, line.into())
-            .held();
+        out.tell(key, LIAISON, line.into());
     }
     Ok(())
 }

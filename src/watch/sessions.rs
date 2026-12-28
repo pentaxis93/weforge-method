@@ -1,6 +1,6 @@
 //! The sessions that need someone: one that cannot start, a piece that lost
-//! its session, a session that stopped, stranded pool work, a prompt that
-//! waits and a hand that cannot be read or waits long on the liaison.
+//! its session, a session that stopped, a prompt that waits and a hand that
+//! cannot be read or waits long on the liaison.
 
 use std::collections::{BTreeMap, HashSet};
 
@@ -245,7 +245,8 @@ pub(super) fn cannot_start(
 
 /// A piece whose session is closed, not in the list or dead at two runs, told
 /// once with what it waits for; and one whose session was suspended, when
-/// nothing is left to wait for.
+/// nothing is left to wait for. Gas City brings a pool worker back by itself,
+/// so its piece is told of only once its claim's lease has run out too.
 pub(super) fn lost_piece(
     city: &City<'_>,
     reads: &Reads,
@@ -276,6 +277,19 @@ pub(super) fn lost_piece(
         if session.is_some_and(|session| standing_name(session).is_some()) {
             continue;
         }
+        let leased = held.iter().any(|(_, bead)| {
+            text(bead, "lease_expires_at")
+                .and_then(|at| Utc::parse(at).ok())
+                .is_some_and(|at| at > reads.now)
+        });
+        // With no session on record, only a workflow's step is surely a pool's:
+        // a person may have claimed any other bead.
+        let step = held
+            .iter()
+            .any(|(_, bead)| text(&bead["metadata"], "gc.root_bead_id").is_some());
+        if !hand && (leased || session.is_none() && !step) {
+            continue;
+        }
         let kept = session.map(|session| text(session, "state"));
         let dead = session
             .and_then(|session| harness?.get(text(session, "session_name")?))
@@ -298,7 +312,7 @@ pub(super) fn lost_piece(
             false if waits.is_none() => format!("lost:{assignee}:woken"),
             false => continue,
         };
-        if gone && !out.again(&key) && !state.told.contains_key(&key) {
+        if (gone || !hand) && !out.again(&key) && !state.told.contains_key(&key) {
             continue;
         }
         let who = holder(
@@ -460,65 +474,6 @@ pub(super) fn stopped(
             found.bead(text(bead, "id").unwrap_or_default());
         }
         out.stopped.extend(names(session));
-    }
-    Ok(())
-}
-
-/// Pool work with no running worker and a run-out lease, at two runs.
-pub(super) fn stranded(
-    city: &City<'_>,
-    reads: &Reads,
-    state: &mut State,
-    out: &mut Out,
-) -> Result<(), Miss> {
-    let (sessions, beads, rigs) = (
-        need(&reads.sessions)?,
-        need(&reads.beads)?,
-        need(&reads.rigs)?,
-    );
-    for (assignee, held) in holdings(beads) {
-        if is_hand_alias(assignee) || out.stopped.contains(assignee) {
-            continue;
-        }
-        let session = sessions.iter().find(|session| {
-            session["closed"] == false && held.iter().any(|(_, bead)| assigned_to(session, bead))
-        });
-        let runs = session.is_some_and(|session| {
-            let state = text(session, "state");
-            standing_name(session).is_some()
-                || session_phase(state) != Phase::Stopped && state != Some("asleep")
-        });
-        if runs {
-            continue;
-        }
-        let stranded = held.iter().find(|(_, bead)| {
-            let leased = text(bead, "lease_expires_at")
-                .and_then(|at| Utc::parse(at).ok())
-                .is_some_and(|at| at > reads.now);
-            // With no open session, only a step of a workflow is stranded work.
-            !leased
-                && matches!(text(bead, "status"), Some("open" | "in_progress"))
-                && (session.is_some()
-                    || bead["status"] == "in_progress"
-                        && text(&bead["metadata"], "gc.root_bead_id").is_some())
-        });
-        let Some(&(rig, bead)) = stranded else {
-            continue;
-        };
-        let key = format!("stranded:{assignee}");
-        if !out.again(&key) && !state.told.contains_key(&key) {
-            continue;
-        }
-        let who = holder(
-            city,
-            rigs,
-            assignee,
-            session.and_then(|s| text(s, "alias")),
-            &[(rig, bead)],
-        )?;
-        let line = format!("{who} does not run, and its claim's lease has run out.");
-        out.tell(key, MAYOR, line)
-            .bead(text(bead, "id").unwrap_or_default());
     }
     Ok(())
 }

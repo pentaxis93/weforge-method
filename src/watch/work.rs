@@ -1,7 +1,6 @@
 //! What ended, what can start, what waits on nobody and what no list shows.
 
 use std::collections::HashSet;
-use std::fs;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -9,18 +8,14 @@ use serde_json::Value;
 use super::builds::{End, build_of, closed_of};
 use super::{MAYOR, Miss, Out, Reads, State, Told, need};
 use crate::capacity::pipeline::{change_slug, parent};
-use crate::capacity::queue::{Rows, is_part, phase};
-use crate::capacity::table::{self, Table};
+use crate::capacity::queue::{Rows, is_part};
 use crate::city::{Beads, City, text};
 use crate::clock::Utc;
 use crate::close::text_or_number;
-use crate::policy::resolve::{model_at, tier_of};
 use crate::workflow::{self, StoreRead, bd, rig_of};
 
-/// Startable work with room for it, and no session started for this long.
+/// Startable work, and no session started for this long.
 const NOTHING_STARTS: u64 = 3 * 60 * 60;
-/// An account's reading older than this is no reading of it.
-const OLD_READING: i64 = 30 * 60;
 
 /// A close that may end a build, until it is judged.
 #[derive(Serialize, Deserialize)]
@@ -272,96 +267,23 @@ pub(super) fn woke(state: &mut State, alias: &str) {
     }
 }
 
-/// Startable work with room for it for three hours, and no session started:
-/// told once, until one starts.
+/// Startable work for three hours, and no session started: told once, until
+/// one starts.
 pub(super) fn nothing_starts(
-    city: &City<'_>,
+    _: &City<'_>,
     reads: &Reads,
     _: &mut State,
     out: &mut Out,
 ) -> Result<(), Miss> {
-    let beads = need(&reads.beads)?;
+    let rows = Rows::new(need(&reads.beads)?.rows(), false, reads.now);
     out.keep("idle:");
-    let rows = Rows::new(beads.rows(), false, reads.now);
-    let pieces = rows.queue().pieces;
-    if pieces.is_empty() {
-        return Ok(());
-    }
-    let room = room(city, reads.now)?;
-    let table = table::load(city.city)?;
-    let mut any = false;
-    for piece in pieces {
-        let bead = beads
-            .all
-            .iter()
-            .find(|bead| text(bead, "id") == Some(piece.bead));
-        let kind = match bead.and_then(phase) {
-            Some(0) => "design",
-            Some(1) => "plan",
-            _ => "implement",
-        };
-        let may = may_run(&table, kind)?;
-        any |= room
-            .iter()
-            .any(|(account, room)| *room > 0 && may.contains(&account.as_str()));
-    }
-    if any && reads.now.0.saturating_sub(out.since("idle:")) >= NOTHING_STARTS {
-        let line = "Work could start for 3 hours, with room for it, and no session has started.";
+    if !rows.queue().pieces.is_empty()
+        && reads.now.0.saturating_sub(out.since("idle:")) >= NOTHING_STARTS
+    {
+        let line = "Work could start for 3 hours, and no session has started.";
         out.tell("idle:".into(), MAYOR, line.into()).held();
     }
     Ok(())
-}
-
-/// The accounts that may do work of `kind`: the one the city ties it to, or
-/// each with a model at its tier.
-fn may_run<'a>(table: &'a Table, kind: &str) -> Result<Vec<&'a str>, String> {
-    let (tier, ..) = tier_of(table, kind)?;
-    Ok(
-        match table
-            .kinds
-            .get(kind)
-            .and_then(|kind| kind.provider.as_deref())
-        {
-            Some(tie) => vec![tie],
-            None => table
-                .providers
-                .keys()
-                .map(String::as_str)
-                .filter(|provider| model_at(table, tier, provider).is_some())
-                .collect(),
-        },
-    )
-}
-
-/// Each account's room, from the newest line of the model programs' readings,
-/// for those read in the last half hour.
-fn room(city: &City<'_>, now: Utc) -> Result<Vec<(String, u64)>, String> {
-    let path = city.city.join(".gc/weforge-models/readings.jsonl");
-    let text_of = fs::read_to_string(&path)
-        .map_err(|error| format!("the accounts' readings cannot be read: {error}"))?;
-    let newest = text_of.lines().next_back().unwrap_or_default();
-    let line: Value = serde_json::from_str(newest)
-        .map_err(|_| "the newest line of the accounts' readings is not JSON")?;
-    let room: Vec<(String, u64)> = line["accounts"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|account| {
-            text(account, "read_at")
-                .and_then(|at| Utc::parse(at).ok())
-                .is_some_and(|at| now.since(at) <= OLD_READING)
-        })
-        .filter_map(|account| {
-            Some((
-                text(account, "account")?.to_owned(),
-                account["room"].as_u64()?,
-            ))
-        })
-        .collect();
-    match room.is_empty() {
-        true => Err("no account's room was read in the last 30 minutes".into()),
-        false => Ok(room),
-    }
 }
 
 /// Parts the queue ties to no open feature, features and parts set aside with

@@ -2,6 +2,8 @@
 //! letter it must give and one it must not; what it told stays told, and what
 //! it could not judge is neither told nor forgotten.
 
+// Shared with the other watchers' tests, which use more of it.
+#[allow(dead_code)]
 #[path = "support/wake.rs"]
 mod city;
 mod support;
@@ -69,7 +71,6 @@ struct City {
     beads: Vec<Value>,
     mail: Vec<Value>,
     episodes: Vec<Value>,
-    accounts: Vec<(&'static str, u64)>,
     comments: Vec<(String, Value)>,
     /// Answers that stand for the run's own, by the call of `gc`'s.
     instead: Vec<(Vec<String>, Value)>,
@@ -85,23 +86,8 @@ impl City {
         let t = WakeTest::new();
         let gc = t.city.join(".gc");
         fs::create_dir_all(gc.join("runtime/session-reconciler-trace/segments")).unwrap();
-        fs::create_dir_all(gc.join("weforge-models")).unwrap();
         fs::write(gc.join("events.jsonl"), "").unwrap();
         fs::create_dir_all(t.h.root.path().join("claude/sessions")).unwrap();
-        let table = concat!(
-            "dir = \"state\"\nstale_hours = 2\nmayor_provider = \"claude\"\n",
-            "brainstorm_cost = 2\n",
-            "[providers.claude]\nreader = \"claude-oauth-usage\"\n",
-            "[providers.codex]\nreader = \"codex-session-files\"\n",
-            "[classes.premium]\n",
-            "claude = { id = \"claude-fable-5-2\", name = \"Fable\", effort = \"high\" }\n",
-            "[classes.middleweight]\n",
-            "claude = { id = \"claude-sonnet-5-5\", name = \"Sonnet\", effort = \"high\" }\n",
-            "[policy]\nspeed = \"standard\"\nsecond = \"none\"\n",
-            "[kinds.design]\ntier = \"premium\"\nprovider = \"claude\"\nwhy = \"w\"\n",
-            "[kinds.implement]\ntier = \"middleweight\"\nprovider = \"claude\"\nwhy = \"w\"\n",
-        );
-        fs::write(t.city.join("capacity.toml"), table).unwrap();
         Self {
             t,
             minute: 360,
@@ -111,7 +97,6 @@ impl City {
             beads: vec![],
             mail: vec![],
             episodes: vec![],
-            accounts: vec![("claude", 0)],
             comments: vec![],
             instead: vec![],
             env: vec![],
@@ -133,12 +118,6 @@ impl City {
         let log = self.t.city.join(".gc/events.jsonl");
         let mut file = fs::OpenOptions::new().append(true).open(log).unwrap();
         writeln!(file, "{event}").unwrap();
-    }
-
-    /// The accounts' room, which the model programs read afresh before every
-    /// run.
-    fn room(&mut self, accounts: &[(&'static str, u64)]) {
-        self.accounts = accounts.to_vec();
     }
 
     fn session(&mut self, alias: &str, state: &str) {
@@ -201,16 +180,6 @@ impl City {
     }
 
     fn answers(&mut self) {
-        let accounts: Vec<Value> = self
-            .accounts
-            .iter()
-            .map(|(account, room)| {
-                json!({"account":account, "room":room, "read_at":at(self.minute)})
-            })
-            .collect();
-        let line = json!({"at":at(self.minute), "accounts":accounts});
-        let path = self.t.city.join(".gc/weforge-models/readings.jsonl");
-        fs::write(path, format!("{line}\n")).unwrap();
         self.t.answers.retain(|key, _| !key.starts_with("[\"gc\""));
         let t = &mut self.t;
         rigs(t);
@@ -463,7 +432,7 @@ fn a_lost_state_tells_what_stands_once_more_in_one_letter() {
 }
 
 #[test]
-fn a_live_watcher_sends_one_letter_and_not_again_once_the_log_holds_it() {
+fn a_live_watcher_sends_one_letter_and_keeps_it_until_it_has_gone() {
     let mut city = City::new();
     feature(&mut city, "demo");
     city.run();
@@ -473,33 +442,23 @@ fn a_live_watcher_sends_one_letter_and_not_again_once_the_log_holds_it() {
     city.minute += 5;
     let out = city.program(&[], &[]);
     assert!(String::from_utf8_lossy(&out.stderr).contains("cannot send the letter to mayor"));
-    let sent = city
-        .t
-        .calls()
-        .into_iter()
-        .rfind(|call| call.starts_with(&["mail".into()]));
-    let sent = sent.expect("a send");
-    let subject = sent[sent.iter().position(|arg| arg == "-s").unwrap() + 1].clone();
+    let sends = |city: &City| {
+        let calls = city.t.calls().into_iter();
+        calls.filter(|call| call[0] == "mail").collect::<Vec<_>>()
+    };
+    let sent = sends(&city).pop().expect("a send");
     assert!(
-        subject.starts_with("watch ") && subject.ends_with(": 1 thing needs you"),
-        "{subject}"
+        sent.contains(&"watch: 1 thing needs you".to_owned()),
+        "{sent:?}"
     );
-    // The send reached the log, and the mark was lost: it is not sent again,
-    // though the reader has archived it.
-    city.event(
-        "mail.sent",
-        "wf-mail",
-        json!({"message":{"to":"mayor", "subject":subject}}),
+    // It goes at the next run, once.
+    city.answer_instead(
+        &sent.iter().map(String::as_str).collect::<Vec<_>>(),
+        json!({"stdout":""}),
     );
-    let before = city.t.calls().len();
-    city.again().quiet();
-    assert!(
-        !city.t.calls()[before..]
-            .iter()
-            .any(|call| call[0] == "mail")
-    );
-    let state: Value = serde_json::from_slice(&fs::read(city.state()).unwrap()).unwrap();
-    assert_eq!(state["pending"], json!({}));
+    city.again();
+    city.again();
+    assert_eq!(sends(&city), [sent.clone(), sent]);
     // The start hook prints what is remembered, a day later too.
     city.minute += 24 * 60;
     let hook = city.program(&["session"], &[("GC_ALIAS", "mayor")]);
@@ -689,10 +648,9 @@ fn work_is_told_once_two_runs_find_it_startable_with_nobody_on_it() {
 }
 
 #[test]
-fn nothing_starting_for_three_hours_is_told_once_where_an_account_may_do_it() {
+fn nothing_starting_for_three_hours_is_told_once_until_one_starts() {
     let mut city = City::new();
     feature(&mut city, "demo");
-    city.room(&[("claude", 40)]);
     city.run();
     city.again();
     city.after(170).quiet();
@@ -702,13 +660,6 @@ fn nothing_starting_for_three_hours_is_told_once_where_an_account_may_do_it() {
     city.event("session.woke", "weforge-method/core.claude-1", json!({}));
     city.after(5).quiet();
     city.after(180).tells(&["no session has started"]);
-
-    let mut other = City::new();
-    feature(&mut other, "demo");
-    other.room(&[("claude", 0), ("codex", 80)]);
-    other.run();
-    other.again();
-    other.after(200).quiet();
 }
 
 #[test]
@@ -888,19 +839,21 @@ fn a_hand_on_an_unknown_harness_is_never_called_stopped() {
 }
 
 #[test]
-fn pool_work_with_no_running_worker_and_a_run_out_lease_is_stranded_at_two_runs() {
+fn a_pool_worker_s_lost_piece_is_told_once_its_lease_has_run_out_at_two_runs() {
     let mut city = City::new();
     city.session("weforge-method/core.x", "drained");
     city.beads.push(
-        json!({"id":"wm-work", "status":"open", "assignee":"s-weforge-method/core.x",
-        "labels":["demo"], "lease_expires_at":at(300), "metadata":{}}),
+        json!({"id":"wm-work", "status":"in_progress", "assignee":"s-weforge-method-core-x",
+        "labels":["demo"], "lease_expires_at":at(368), "metadata":{}}),
     );
+    // A person's claim, which no session holds.
+    city.beads
+        .push(json!({"id":"wm-mine", "status":"in_progress", "assignee":"someone"}));
     city.run().quiet();
-    city.again().tells(&[
-        "Pool worker weforge-method/core.x does not run",
-        "lease has run out",
-    ]);
-    city.bead("wm-work")["lease_expires_at"] = json!(at(2000));
+    city.again().quiet();
+    city.after(5).quiet();
+    city.again()
+        .tells(&["Pool worker weforge-method/core.x has lost its session, and names no wait."]);
     city.again().quiet();
 }
 
@@ -1108,19 +1061,18 @@ fn another_project_s_message_is_told_once_and_once_more_after_six_hours() {
     write(&[("own-1", true, false), ("old-1", false, true)]);
     city.run().quiet();
     write(&[("in-1", false, false), ("in-2", false, false)]);
-    city.after(10).quiet();
-    assert_eq!(city.after(5).to("liaison"), [called]);
+    assert_eq!(city.again().to("liaison"), [called]);
     // Reading one of two is no arrival.
     write(&[("in-1", false, true), ("in-2", false, false)]);
-    city.after(15).quiet();
+    city.again().quiet();
     // An arrival while one is unread is.
     write(&[("in-2", false, false), ("in-3", false, false)]);
-    assert_eq!(city.after(15).to("liaison"), [called]);
+    assert_eq!(city.again().to("liaison"), [called]);
     assert_eq!(
         city.after(6 * 60).to("liaison"),
         ["A message from another project is still unread after 6 hours."]
     );
-    city.after(15).quiet();
+    city.again().quiet();
     let state = fs::read_to_string(city.state()).unwrap();
     assert!(!state.contains("in-2"), "{state}");
 }

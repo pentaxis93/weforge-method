@@ -1,23 +1,20 @@
 //! The letters, the standing list and the start hook.
 //!
-//! A run saves its letters, each with a random ID, before it sends any. Before
-//! it sends one again it looks in the event log for a letter to that reader
-//! with that ID, which the log keeps even when the reader has archived it.
+//! A run saves its letters before it sends any, and marks each as sent. One
+//! that stops between the two sends that letter again.
 
 use std::collections::BTreeMap;
-use std::fs::{self, File, OpenOptions};
-use std::io::{Read, Write};
+use std::fs::OpenOptions;
+use std::io::Write;
 use std::path::Path;
 use std::time::Duration;
 
-use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::{Env, LIAISON, MAYOR, STATE, State};
 use crate::ORDER_MAIL_SENDER;
 use crate::city::City;
 use crate::clock::Utc;
-use crate::events::{self, Cursor};
 use crate::state::{self, load, save};
 use crate::wake::age_words;
 
@@ -26,58 +23,20 @@ const SEND_BOUND: Duration = Duration::from_secs(60);
 /// Where a silent watcher writes its letters.
 const SILENT: &str = "watch-letters.txt";
 
-/// New lines, by their reader.
+/// Lines to send, by their reader.
 pub(super) type Lines = BTreeMap<String, Vec<String>>;
 
-/// A letter still to send.
-#[derive(Serialize, Deserialize)]
-pub(super) struct Letter {
-    id: String,
-    lines: Vec<String>,
-    /// Where the log stood when the letter was first saved.
-    from: Option<Cursor>,
-}
-
-impl Letter {
-    fn subject(&self) -> String {
-        let things = match self.lines.len() {
-            1 => "1 thing needs".to_owned(),
-            n => format!("{n} things need"),
-        };
-        format!("watch {}: {things} you", self.id)
-    }
-
-    /// Whether the log holds the letter to `reader` as sent.
-    fn sent(&self, city: &City<'_>, reader: &str) -> Result<bool, String> {
-        let Some(from) = &self.from else {
-            return Ok(false);
-        };
-        let tail = events::read(&city.city.join(".gc"), Some(from), &["mail.sent"])?;
-        let mark = format!("watch {}:", self.id);
-        Ok(tail.events.iter().any(|event| {
-            let message = &event.payload["message"];
-            message["to"] == reader
-                && message["subject"]
-                    .as_str()
-                    .is_some_and(|subject| subject.starts_with(&mark))
-        }))
+fn subject(lines: &[String]) -> String {
+    match lines.len() {
+        1 => "watch: 1 thing needs you".to_owned(),
+        n => format!("watch: {n} things need you"),
     }
 }
 
 /// Put `new` into each reader's letter, one for each. The first run that sends
 /// puts all that stands into them, for what a silent run told was seen by no
 /// one it was meant for.
-pub(super) fn post(city: &City<'_>, state: &mut State, mut new: Lines) -> Result<(), String> {
-    // A letter that went out but was not marked is done with.
-    let mut sent = Vec::new();
-    for (reader, letter) in &state.pending {
-        // A log that cannot be read leaves the letter to be judged again.
-        if letter.sent(city, reader).unwrap_or(false) {
-            sent.push(reader.clone());
-        }
-    }
-    sent.iter()
-        .for_each(|reader| _ = state.pending.remove(reader));
+pub(super) fn post(city: &City<'_>, state: &mut State, mut new: Lines) {
     let live = crate::settings::load_or_report(city.city).watch.live;
     if live && !state.live {
         state.pending.clear();
@@ -90,19 +49,13 @@ pub(super) fn post(city: &City<'_>, state: &mut State, mut new: Lines) -> Result
     }
     state.live = live;
     for (reader, lines) in new {
-        let id = random_id()?;
-        let letter = state.pending.entry(reader).or_insert_with(|| Letter {
-            id,
-            lines: Vec::new(),
-            from: state.cursor.clone(),
-        });
+        let letter = state.pending.entry(reader).or_default();
         for line in lines {
-            if !letter.lines.contains(&line) {
-                letter.lines.push(line);
+            if !letter.contains(&line) {
+                letter.push(line);
             }
         }
     }
-    Ok(())
 }
 
 /// Send each letter, or write it to the file where the watcher is silent, and
@@ -111,11 +64,11 @@ pub(super) fn deliver(city: &City<'_>, state: &mut State, path: &Path) -> Result
     let mut failed = Ok(());
     let readers: Vec<String> = state.pending.keys().cloned().collect();
     for reader in readers {
-        let letter = &state.pending[&reader];
-        let subject = letter.subject();
+        let lines = &state.pending[&reader];
+        let subject = subject(lines);
         let body = format!(
             "{}\n\nRead gc --city {} weforge-method watch.",
-            letter.lines.join("\n"),
+            lines.join("\n"),
             city.city.display()
         );
         let sent = match state.live {
@@ -136,7 +89,7 @@ pub(super) fn deliver(city: &City<'_>, state: &mut State, path: &Path) -> Result
                     SEND_BOUND,
                 )
                 .map(drop),
-            false => write(city, &reader, &letter.id, &subject, &body),
+            false => write(city, &reader, &subject, &body),
         };
         match sent {
             Ok(()) => {
@@ -153,12 +106,9 @@ pub(super) fn deliver(city: &City<'_>, state: &mut State, path: &Path) -> Result
     failed
 }
 
-/// Append the letter to the silent watcher's file, once.
-fn write(city: &City<'_>, reader: &str, id: &str, subject: &str, body: &str) -> Result<(), String> {
+/// Append the letter to the silent watcher's file.
+fn write(city: &City<'_>, reader: &str, subject: &str, body: &str) -> Result<(), String> {
     let path = state::city_dir(city.city).join(SILENT);
-    if fs::read_to_string(&path).is_ok_and(|text| text.contains(&format!("watch {id}:"))) {
-        return Ok(());
-    }
     let letter = format!("{}  to {reader}  {subject}\n{body}\n\n", city.now()?);
     OpenOptions::new()
         .create(true)
@@ -166,20 +116,6 @@ fn write(city: &City<'_>, reader: &str, id: &str, subject: &str, body: &str) -> 
         .open(&path)
         .and_then(|mut file| file.write_all(letter.as_bytes()))
         .map_err(|error| format!("{}: {error}", path.display()))
-}
-
-/// Eight characters that no other letter has, though the state be lost and the
-/// clock set back.
-fn random_id() -> Result<String, String> {
-    const ALPHABET: &[u8; 32] = b"0123456789abcdefghjkmnpqrstvwxyz";
-    let mut bytes = [0; 8];
-    File::open("/dev/urandom")
-        .and_then(|mut random| random.read_exact(&mut bytes))
-        .map_err(|error| format!("cannot read /dev/urandom: {error}"))?;
-    Ok(bytes
-        .iter()
-        .map(|byte| ALPHABET[usize::from(byte % 32)] as char)
-        .collect())
 }
 
 /// What stands, as the last run left it.

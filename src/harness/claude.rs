@@ -22,6 +22,8 @@ const USAGE: &str = "https://api.anthropic.com/api/oauth/usage";
 fn read(env: &Env) -> Result<Account, Failure> {
     let config = format!("header = \"Authorization: Bearer {}\"\n", token(env)?);
     let args = arguments(&[
+        // First, so that no `.curlrc` can trace the token into a file.
+        "--disable",
         "--silent",
         "--config",
         "-",
@@ -74,11 +76,17 @@ fn account(data: &Value) -> Result<Account, Failure> {
         .iter()
         .map(window)
         .collect::<Result<_, _>>()?;
-    // The switch for extra usage, and whether credits can pay even so.
+    // The switch for extra usage, and whether credits can pay even so: a run
+    // stops only where the account says no to both.
     let extra = &data["extra_usage"];
-    let paid = extra["is_enabled"]
-        .as_bool()
-        .map(|on| on || extra["credits_can_pay"] == "yes");
+    let paid = match (
+        extra["is_enabled"].as_bool(),
+        extra["credits_can_pay"].as_str(),
+    ) {
+        (Some(true), _) | (_, Some("yes")) => Some(true),
+        (Some(false), Some("no")) => Some(false),
+        _ => None,
+    };
     Ok(Account {
         windows,
         paid,
@@ -99,8 +107,10 @@ fn window(limit: &Value) -> Result<Window, Failure> {
         // It names UTC as `+00:00`.
         Some(text) => Some(Utc::parse(&text.replace("+00:00", "Z")).map_err(|_| Failure::Shape)?),
     };
+    let name = model.map_or_else(|| name.to_owned(), |model| format!("{name}, {model}"));
     Ok(Window {
-        name: model.map_or_else(|| name.to_owned(), |model| format!("{name}, {model}")),
+        // It reaches a terminal, where a control character could hide a line.
+        name: name.replace(char::is_control, ""),
         left: Some(left(limit["percent"].as_u64().ok_or(Failure::Shape)?)),
         until,
         one_model: !limit["scope"].is_null(),

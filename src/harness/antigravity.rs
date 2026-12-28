@@ -106,12 +106,15 @@ fn window(bucket: &Value) -> Option<Window> {
         _ => return None,
     };
     let remaining = bucket["remaining_fraction"].as_f64()?;
-    let until = Utc::parse(bucket["reset_time"].as_str()?).ok()?;
+    // A reset that cannot be read costs the window its reset, not its figure.
+    let until = bucket["reset_time"]
+        .as_str()
+        .and_then(|text| Utc::parse(text).ok());
     Some(Window {
         name: name.to_owned(),
         left: Some((remaining * 100.0).round() as u32),
         // A window that has not begun is given the epoch.
-        until: (until.0 > 0).then_some(until),
+        until: until.filter(|at| at.0 > 0),
         ..Window::default()
     })
 }

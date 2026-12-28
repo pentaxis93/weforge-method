@@ -6,6 +6,7 @@ mod support;
 
 use serde_json::{Value, json};
 use std::fs;
+use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::{Command, Output};
 use support::{Harness, stand_in, stand_in_script};
@@ -56,7 +57,11 @@ impl Host {
     }
 
     fn answer(&self, name: &str, status: u16, body: &Value) {
-        self.program(name, &format!("cat <<'END'\n{body}\n{status}\nEND\n"));
+        // The real one is `curl`, which must read no settings file of its own.
+        self.program(
+            name,
+            &format!("[ \"$1\" = --disable ] || exit 2\ncat <<'END'\n{body}\n{status}\nEND\n"),
+        );
     }
 
     /// Claude's week is `used`, its five hours a fifth and one model's week all;
@@ -67,7 +72,8 @@ impl Host {
                 "resets_at": resets_at, "scope": null})
         };
         let mut scoped = window("weekly_scoped", "weekly", 100, CLAUDE_WEEK);
-        scoped["scope"] = json!({"model": {"display_name": "Fable"}});
+        // With a control character, which the page must not pass on.
+        scoped["scope"] = json!({"model": {"display_name": "Fab\u{1b}le"}});
         self.answer(
             "curl",
             200,
@@ -83,12 +89,12 @@ impl Host {
         );
     }
 
-    fn codex(&self, used: u32, allowed: bool) {
+    fn codex(&self, used: u32, allowed: impl Into<Value>) {
         let resets = weforge_method::clock::Utc::parse("2026-11-17T00:00:00Z")
             .unwrap()
             .0;
         let answer = json!({"id": 2, "result": {
-            "ordinaryUsageAllowed": allowed,
+            "ordinaryUsageAllowed": allowed.into(),
             "rateLimits": {
                 "primary": {"usedPercent": used, "windowDurationMins": 10080,
                     "resetsAt": resets},
@@ -101,17 +107,15 @@ impl Host {
 
     /// agy's Gemini week is `used`, and its account holds `credits`.
     fn gemini(&self, used: u32, credits: u64) {
-        let mut usage: Value =
-            serde_json::from_str(include_str!("fixtures/capacity/agy-usage.json")).unwrap();
-        for bucket in usage["command"]["data"]["groups"][0]["buckets"]
-            .as_array_mut()
-            .unwrap()
-        {
-            let week = bucket["id"] == "gemini-weekly";
-            bucket["remaining_fraction"] =
-                json!(1.0 - f64::from(if week { used } else { 5 }) / 100.0);
-            bucket["reset_time"] = json!(if week { AGY_WEEK } else { AGY_FIVE });
-        }
+        let bucket = |id: &str, used: u32, resets: &str| {
+            json!({"id": id, "remaining_fraction": 1.0 - f64::from(used) / 100.0,
+                "reset_time": resets})
+        };
+        let usage = json!({"status": "SUCCESS", "command": {"data": {"groups": [
+            {"buckets": [bucket("gemini-weekly", used, AGY_WEEK),
+                bucket("gemini-5h", 5, AGY_FIVE)]},
+            {"buckets": [bucket("3p-weekly", 100, AGY_WEEK)]},
+        ]}}});
         let credits = json!({"status": "SUCCESS",
             "command": {"data": {"remaining_credits": credits}}});
         self.program(
@@ -224,10 +228,23 @@ fn a_used_up_account_says_whether_a_run_would_be_paid() {
         &lines(&host.look(NOW)),
         &["Gemini week 0% Fri 09:00Z, in 4 d used up, credit not known"],
     );
+    // An account that does not say whether credits can pay is not said to stop.
+    host.answer(
+        "curl",
+        200,
+        &json!({"limits": [{"group": "weekly", "percent": 100,
+            "resets_at": CLAUDE_WEEK, "scope": null}],
+            "extra_usage": {"is_enabled": false}}),
+    );
+    assert_eq!(run("claude"), "unknown");
     // Codex says itself that ordinary use has ended, whatever its window says.
     host.codex(40, false);
     assert_eq!(run("codex"), "paid");
     assert_eq!(account(&host.json(NOW), "codex")["room"], 0);
+    // Where it cannot say, its windows' room is not taken for leave to run.
+    host.codex(40, Value::Null);
+    assert_eq!(account(&host.json(NOW), "codex")["room"], Value::Null);
+    assert_eq!(run("codex"), Value::Null);
 }
 
 #[test]
@@ -273,7 +290,10 @@ fn a_failed_read_shows_the_old_figures_with_their_age_and_no_room() {
 #[test]
 fn the_last_three_hours_are_a_difference_of_two_readings_kept_eight_weeks() {
     let host = Host::new();
-    fs::create_dir_all(host.readings().parent().unwrap()).unwrap();
+    host.look(NOW);
+    // The record's directory is the owner's alone.
+    let kept_in = fs::metadata(host.readings().parent().unwrap()).unwrap();
+    assert_eq!(kept_in.permissions().mode() & 0o777, 0o700);
     let old = json!({"at": "2026-09-01T00:00:00Z", "accounts": []});
     fs::write(host.readings(), format!("{old}\n")).unwrap();
     host.look(NOW);

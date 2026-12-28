@@ -252,7 +252,7 @@ impl Run<'_> {
                     found.proposal = Some((repo, id, state));
                 }
                 // The forge may no longer know one that was withdrawn.
-                Err(error) if record.is_some_and(|r| r.withdrawn) => {
+                Err(error) if record.is_some_and(|r| r.withdrawn.as_ref() == Some(&id)) => {
                     self.say(&format!("proposal {id}: {error}"));
                 }
                 Err(error) => return Err(error),
@@ -289,12 +289,13 @@ impl Run<'_> {
             want(repo, branch, true)?;
         }
         let earlier = record.into_iter().flat_map(|record| &record.branches);
+        let named = |b: &Branch| format!("branch {} of {}", b.name, b.repo.display());
         for branch in earlier.chain(&found.recorded) {
             if branch.repo.is_dir() {
                 want(&branch.repo, &branch.name, true)?;
             } else {
-                let (name, repo) = (&branch.name, branch.repo.display());
-                self.keep(format!("branch {name} of {repo}: the repository is gone"));
+                let gone = (named(branch), "the repository is gone".into());
+                found.unseen.push(gone);
             }
         }
         let mut forges: HashMap<PathBuf, Vec<(String, String)>> = HashMap::new();
@@ -307,7 +308,17 @@ impl Run<'_> {
             }
             let held = forges[&repo].iter().find(|(held, _)| *held == name);
             let forge = held.map(|(_, head)| head.clone());
-            if local.is_some() || forge.is_some() {
+            // A name that is not the slug's may have been taken for other work
+            // since a piece recorded it.
+            let mut was = found.recorded.iter();
+            let was = was.find(|b| b.repo == repo && b.name == name && name != piece.slug);
+            let moved = |now: &Option<String>, then: &Option<String>| now.is_some() && now != then;
+            if let Some(was) = was
+                && (moved(&local, &was.local) || moved(&forge, &was.forge))
+            {
+                let why = "has moved since it was recorded".into();
+                found.unseen.push((named(was), why));
+            } else if local.is_some() || forge.is_some() {
                 found.branches.push(Branch {
                     repo,
                     name,

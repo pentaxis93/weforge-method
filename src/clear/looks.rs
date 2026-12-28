@@ -50,11 +50,16 @@ impl Run<'_> {
         if let [only] = changes[..]
             && only.get(3..) == Some(SETTINGS)
         {
-            // Staged and not: either may be all there is of a change.
-            let staged = git(self.env, folder, &["diff", "--cached", "--", SETTINGS], &[])?;
-            let unstaged = git(self.env, folder, &["diff", "--", SETTINGS], &[])?;
+            // Staged and not: either may be all there is of a change. In full,
+            // whatever the repository says of showing it.
+            let mut diff = String::new();
+            for staged in [&["--cached"][..], &[]] {
+                let mut args = vec!["diff", "--binary", "--no-ext-diff", "--no-textconv"];
+                args.extend(staged);
+                args.extend(["--", SETTINGS]);
+                diff += &git(self.env, folder, &args, &[])?.stdout;
+            }
             let at = folder.display();
-            let diff = staged.stdout + &unstaged.stdout;
             let copy = format!("kept: the change of {SETTINGS} in {at}:\n{diff}");
             self.log(&copy).map_err(failed)?;
             say(&copy);
@@ -231,10 +236,10 @@ impl Run<'_> {
         if giving_up && self.caller().is_some_and(another) {
             against.push("another's piece is given up by the Mayor or a person alone".into());
         }
-        // What is withdrawn must be the piece's work; a Radicle patch names no
-        // branch to tell it by.
+        // What is withdrawn must be the piece's work, at the tip of it: a
+        // Radicle patch names no branch to tell it by.
         if giving_up
-            && let Some((repo, id, state)) = &found.proposal
+            && let Some((_, id, state)) = &found.proposal
             && state["status"] == "open"
             && let Some(head) = text(state, "head")
         {
@@ -243,9 +248,9 @@ impl Run<'_> {
             let branches = branches.flat_map(|b| [b.local.as_ref(), b.forge.as_ref()]);
             let delivered = found.deliveries.iter().map(|delivery| &delivery.tested);
             let mut commits = folders.chain(branches.flatten()).chain(delivered);
-            if !commits.any(|commit| merged::holds(self.env, repo, commit, head)) {
+            if !commits.any(|commit| commit == head) {
                 against.push(format!(
-                    "proposal {id} is at {head}, which is no commit of the piece's"
+                    "proposal {id} is at {head}, where nothing of the piece stands"
                 ));
             }
         }

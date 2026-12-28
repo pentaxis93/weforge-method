@@ -50,16 +50,18 @@ impl Run<'_> {
             (record.word, record.why) = (Some(word), why);
             record.by = by.to_string();
             record.given = Vec::new();
+            record.offered = None;
             if word == Word::GivenUp {
                 let folders = found.folders.iter().filter_map(|f| f.head.clone());
                 let branches = found.branches.iter();
                 let branches = branches.flat_map(|b| [b.local.clone(), b.forge.clone()]);
                 let parked = found.parked.iter().map(|parked| parked.2.clone());
-                let proposed = found.proposal.iter().filter_map(|p| text(&p.2, "head"));
+                let proposed = found.proposal.iter().find_map(|p| text(&p.2, "head"));
+                record.offered = proposed.map(String::from);
                 record.given = folders
                     .chain(branches.flatten())
                     .chain(parked)
-                    .chain(proposed.map(String::from))
+                    .chain(record.offered.clone())
                     .collect();
             }
         }

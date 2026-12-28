@@ -464,7 +464,11 @@ fn a_clearing_that_withdrew_the_proposal_and_stopped_can_be_run_again() {
     assert_eq!(code, 1, "{said}");
     assert!(!city.at("proposal-7.json").exists(), "{said}");
 
-    let (code, said) = city.run(&[], &["wm-1"]);
+    let (code, said) = city.run(&[], &["wm-1", "--proposal", "8"]);
+
+    assert_eq!(code, 2, "{said}");
+
+    let (code, said) = city.run(&[], &["wm-1", "--proposal", "7"]);
 
     assert_eq!(code, 1, "{said}");
     assert!(!folder.exists(), "{said}");
@@ -488,9 +492,9 @@ fn a_withdrawal_that_only_half_happened_is_not_taken_as_done() {
 #[test]
 fn a_proposal_that_is_not_the_pieces_work_is_not_withdrawn() {
     let city = City::new();
-    city.hand();
-    let theirs = city.commit(&city.rig, "theirs", "x\n");
-    city.git(&city.rig, &["reset", "-q", "--hard", "HEAD~1"]);
+    let folder = city.hand();
+    let theirs = city.commit(&folder, "theirs", "x\n");
+    city.commit(&folder, "mine", "x\n");
     // A Radicle patch names no branch.
     let patch = json!({"status": "open", "head": theirs});
     city.put("proposal-7.json", &patch.to_string());
@@ -498,7 +502,7 @@ fn a_proposal_that_is_not_the_pieces_work_is_not_withdrawn() {
     let (code, said) = city.other(&["--given-up", "no", "--proposal", "7"]);
 
     assert_eq!(code, 2, "{said}");
-    assert!(said.contains("which is no commit of the piece's"), "{said}");
+    assert!(said.contains("where nothing of the piece stands"), "{said}");
     assert!(city.at("proposal-7.json").exists());
 }
 
@@ -552,7 +556,15 @@ fn a_resumed_given_up_word_leaves_a_proposal_that_has_moved_on() {
     city.proposal(7, &head, "s");
     city.put("on-close", "rm \"$D/on-close\"; kill -9 $PPID");
     city.own(&["--given-up", "not wanted", "--proposal", "7"]);
-    city.proposal(7, "2222", "s");
+    // Where a parked attempt stood, which the word covers too.
+    let kept = "2222";
+    city.edit(|state| {
+        let record = &mut state["beads"][0]["metadata"]["weforge.clear"];
+        let mut said: Value = serde_json::from_str(record.as_str().unwrap()).unwrap();
+        said["given"].as_array_mut().unwrap().push(json!(kept));
+        *record = json!(said.to_string());
+    });
+    city.proposal(7, kept, "s");
 
     let (code, said) = city.run(&[], &["wm-1"]);
 
@@ -661,13 +673,14 @@ fn a_change_of_the_tracked_settings_alone_is_logged_and_passed_over() {
 
     let city = City::new();
     let folder = city.hooked();
+    city.put("rig/.git/info/attributes", ".claude/settings.json -diff\n");
     city.git(&folder, &["add", ".claude/settings.json"]);
     fs::write(folder.join(".claude/settings.json"), "{}\n").unwrap();
 
     let (code, said) = city.other(&["--done", "x"]);
 
     assert_eq!(code, 0, "{said}");
-    assert!(said.contains("+{\"hooks\":1}"), "{said}");
+    assert!(said.contains("GIT binary patch"), "{said}");
 }
 
 #[test]
@@ -1031,14 +1044,27 @@ fn a_feature_finds_the_branch_a_hand_left_where_no_rig_is() {
     let epic = json!({"issue_type": "epic", "labels": ["s"]});
     city.add("beads", bead("wf-1", "", "open", "", epic));
     let gone = json!({"repo": city.at("gone"), "name": "s"});
-    let record = json!({"branches": [{"repo": home, "name": "s"}, gone]}).to_string();
+    city.git(&home, &["branch", "review", "s"]);
+    let taken = json!({"repo": home, "name": "review", "local": "1111"});
+    let record = json!({"branches": [{"repo": home, "name": "s"}, gone, taken]}).to_string();
     let phase = json!({"labels": ["s"], "metadata": {"weforge.clear": record}});
     city.add("beads", bead("wm-1", "r", "closed", "", phase));
 
-    let (code, said) = city.run(&[], &["wf-1", "--done", "shipped"]);
+    let (code, said) = city.run(&[], &["wf-1", "--given-up", "dropped"]);
 
     assert_eq!(code, 1, "{said}");
-    assert!(said.contains("branch s of"), "{said}");
-    assert!(said.contains("the repository is gone"), "{said}");
-    assert!(!city.git(&home, &["branch", "--list", "s"]).is_empty());
+    for left in [
+        "gone: the repository is gone",
+        "has moved since it was recorded",
+    ] {
+        assert!(city.comment("wf-1").contains(left), "{left}: {said}");
+    }
+    assert!(
+        !city.git(&home, &["branch", "--list", "review"]).is_empty(),
+        "{said}"
+    );
+    assert!(
+        city.git(&home, &["branch", "--list", "s"]).is_empty(),
+        "{said}"
+    );
 }

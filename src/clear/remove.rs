@@ -51,13 +51,17 @@ impl Run<'_> {
                 let why = self.withdraw(record, repo, id)?;
                 // Said only once it is gone: a half done one is looked at again.
                 if why.is_none() {
-                    record.withdrawn = true;
+                    record.withdrawn = Some(id.clone());
                     self.write_again(piece, record)?;
                 }
                 Ok(why)
             });
         }
         let record = &*record;
+        for (what, why) in &found.unseen {
+            // Named, and no step that failed: the rest goes on.
+            left.things.push(format!("{what}: {why}"));
+        }
         for branch in &found.branches {
             let what = format!(
                 "the forge's branch {} of {}",
@@ -143,7 +147,7 @@ impl Run<'_> {
 
     fn withdraw(&self, record: &Record, repo: &Path, id: &str) -> Result<Option<String>, Stop> {
         let state = forge(self.env, repo, &["state", id])?;
-        if !text(&state, "head").is_some_and(|head| record.given.iter().any(|g| g == head)) {
+        if text(&state, "head") != record.offered.as_deref() {
             return Ok(Some("its head has moved".into()));
         }
         forge(self.env, repo, &["delete", id])?;

@@ -1596,11 +1596,11 @@ fn status_names_at_most_three_due_titles_and_counts_the_rest() {
         "workspace_name = 'town'\nworkspace_prefix = 'town'\nrig = []\n",
     )
     .unwrap();
-    let show = ["show", "town-101", "--json"];
+    let read = pointed_read("town-101");
     let pointed = json!([{ "id": "town-101", "due_at": "2026-12-14T17:00:00Z" }]);
     test.answer_bd(&[
         (&OPEN_ITEMS, json!({ "stdout": list.to_string() })),
-        (&show, json!({ "stdout": pointed.to_string() })),
+        (&read, json!({ "stdout": pointed.to_string() })),
     ]);
 
     let line = prompt_status(&test);
@@ -1610,7 +1610,10 @@ fn status_names_at_most_three_due_titles_and_counts_the_rest() {
     let tomorrow = due.find("check-battery 2026-12-15T15:00:00Z").unwrap();
     assert!(overdue < pointed && pointed < tomorrow, "{line}");
     assert!(due.contains("+1 more"), "{line}");
-    assert!(due.contains("deadlines unread for 1"), "{line}");
+    assert!(
+        due.contains("deadlines unread for lia-2 (the bead's store could not be identified)"),
+        "{line}"
+    );
     for other in ["check-clock", "check-lamp", "check-relay"] {
         assert!(!line.contains(other), "{line}");
     }
@@ -1618,8 +1621,35 @@ fn status_names_at_most_three_due_titles_and_counts_the_rest() {
     let calls = test.harness.calls();
     assert_eq!(calls.len(), 2, "{calls:?}");
     assert!(calls.iter().all(|call| call["tool"] == "bd"), "{calls:?}");
-    assert_eq!(calls[0]["argv"], json!(OPEN_ITEMS));
-    assert_eq!(calls[1]["argv"], json!(show));
+
+    // A store that does not answer is named with its reason, and the deadlines
+    // the items carry themselves still stand.
+    test.answer_bd(&[
+        (&OPEN_ITEMS, json!({ "stdout": list.to_string() })),
+        (&read, json!({ "sleep_secs": 8, "stdout": "[]" })),
+    ]);
+    let line = prompt_status(&test);
+    assert!(line.contains("check-scale 2026-12-14T15:59:00Z"), "{line}");
+    assert!(
+        line.contains("deadlines unread for lia-1 (bd list: "),
+        "{line}"
+    );
+    assert!(line.contains("timed out"), "{line}");
+}
+
+fn pointed_read(ids: &str) -> [&str; 10] {
+    [
+        "list",
+        "--all",
+        "-n",
+        "0",
+        "--include-infra",
+        "--include-gates",
+        "--include-templates",
+        "--id",
+        ids,
+        "--json",
+    ]
 }
 
 #[test]

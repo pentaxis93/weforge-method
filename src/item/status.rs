@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::Path;
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -9,7 +9,7 @@ use serde::Deserialize;
 
 use super::bead::{Item, Party, State};
 use super::load::{Load, UNREAD};
-use super::open::{self, BeadReads, Deadline, Reader};
+use super::open::{self, BeadReads, Reader};
 use super::{Env, list, store::Store};
 use crate::clock::Utc;
 
@@ -92,7 +92,8 @@ fn render(items: &[Item], pointed: &BeadReads, now: Option<Utc>) -> String {
     let mut waiting = 0;
     let mut held = Vec::new();
     let mut due = Vec::new();
-    let mut unread = 0;
+    // The items whose deadline could not be read, by why.
+    let mut unread = BTreeMap::<&str, Vec<&str>>::new();
     for item in items {
         match item.state {
             State::InHand => held.push(item),
@@ -100,13 +101,18 @@ fn render(items: &[Item], pointed: &BeadReads, now: Option<Utc>) -> String {
             State::Waiting => waiting += 1,
             State::Closed => continue,
         }
-        match (open::deadline(item, pointed), now) {
-            (Deadline::At(at), Some(now)) if at <= now.plus(list::ONE_DAY) => {
-                due.push((at, item));
+        let why = match (open::due(item, pointed), now) {
+            (Ok(Some(at)), Some(now)) => {
+                if at <= now.plus(list::ONE_DAY) {
+                    due.push((at, item));
+                }
+                continue;
             }
-            (Deadline::At(_), None) | (Deadline::Unread, _) => unread += 1,
-            _ => {}
-        }
+            (Ok(Some(_)), None) => "the time now could not be read",
+            (Ok(None), _) => continue,
+            (Err(why), _) => why,
+        };
+        unread.entry(why).or_default().push(&item.id);
     }
     held.sort_by_key(|item| (item.party != Party::Operator, item.id.as_str()));
     due.sort_by_key(|(at, item)| (*at, item.id.as_str()));
@@ -134,8 +140,8 @@ fn render(items: &[Item], pointed: &BeadReads, now: Option<Utc>) -> String {
     if due.len() > 3 {
         deadlines.push(format!("+{} more", due.len() - 3));
     }
-    if unread != 0 {
-        deadlines.push(format!("deadlines unread for {unread}"));
+    for (why, ids) in unread {
+        deadlines.push(format!("deadlines unread for {} ({why})", ids.join(" ")));
     }
     if deadlines.is_empty() {
         deadlines.push("none".into());

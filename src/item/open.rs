@@ -30,14 +30,26 @@ impl fmt::Display for Deadline {
 }
 
 pub fn deadline(item: &Item, opened: &BeadReads) -> Deadline {
+    match due(item, opened) {
+        Ok(Some(at)) => Deadline::At(at),
+        Ok(None) => Deadline::None,
+        Err(_) => Deadline::Unread,
+    }
+}
+
+/// The item's earliest deadline, its own or a pointed bead's, or why that could
+/// not be read.
+pub(super) fn due<'a>(item: &Item, opened: &'a BeadReads) -> Result<Option<Utc>, &'a str> {
     if let Some(at) = item.due {
-        return Deadline::At(at);
+        return Ok(Some(at));
     }
 
     let mut earliest = None;
     for id in bead_ids(item) {
-        let Some(Ok(bead)) = opened.get(id) else {
-            return Deadline::Unread;
+        let bead = match opened.get(id) {
+            Some(Ok(bead)) => bead,
+            Some(Err(why)) => return Err(why),
+            None => return Err("its beads were not read in time"),
         };
         for time in [
             &bead["due_at"],
@@ -47,12 +59,12 @@ pub fn deadline(item: &Item, opened: &BeadReads) -> Deadline {
                 continue;
             }
             let Some(at) = time.as_str().and_then(|text| Utc::parse(text).ok()) else {
-                return Deadline::Unread;
+                return Err("a pointed bead holds a time that is not one");
             };
             earliest = Some(earliest.map_or(at, |previous: Utc| previous.min(at)));
         }
     }
-    earliest.map_or(Deadline::None, Deadline::At)
+    Ok(earliest)
 }
 
 pub(super) fn bead_ids(item: &Item) -> impl Iterator<Item = &str> {
@@ -152,12 +164,22 @@ impl<'a> Reader<'a> {
 
         for (store, ids) in groups {
             let mut args = workflow::bd(store);
-            args.push("show");
-            args.extend(ids.iter().copied());
+            let listed = ids.join(",");
+            if self.direct_only {
+                // The prompt's hook has seconds, and `show` of a large store's
+                // beads takes most of them. `list` answers the same keys the
+                // deadlines are read from, with the kinds it hides asked for.
+                args.extend(["list", "--all", "-n", "0"]);
+                args.extend(["--include-infra", "--include-gates", "--include-templates"]);
+                args.extend(["--id", &listed]);
+            } else {
+                args.push("show");
+                args.extend(ids.iter().copied());
+            }
             args.push("--json");
             let answer = self.bd(&args).and_then(|json| match json {
                 Value::Array(rows) => Ok(rows),
-                _ => Err("bd show returned no bead array".into()),
+                _ => Err("bd returned no bead array".into()),
             });
             for id in ids {
                 stores.insert(id, store.map(str::to_owned));
@@ -165,7 +187,7 @@ impl<'a> Reader<'a> {
                     rows.iter()
                         .find(|row| row["id"].as_str() == Some(id))
                         .cloned()
-                        .ok_or_else(|| "bd show did not return this exact id".into())
+                        .ok_or_else(|| "bd did not return this exact id".into())
                 });
                 reads.insert(id.to_owned(), bead);
             }

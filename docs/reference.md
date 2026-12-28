@@ -93,8 +93,8 @@ The pack's programs are written in Rust, as weforge-commons' ADR 0014
 `rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`) decides: `weforge-forge`, `weforge-bridge`,
 `weforge-merged-check`, `weforge-hand`, `weforge-stop`,
 `weforge-close`, `weforge-channel`, `weforge-watchdog`, `weforge-wake`,
-`weforge-derive`, `weforge-evidence-check`, `weforge-capacity`, `weforge-pin`,
-`weforge-policy`, `weforge-launch`, `weforge-own-pack`, `weforge-wait`,
+`weforge-derive`, `weforge-evidence-check`, `weforge-capacity`, `weforge-models`,
+`weforge-pin`, `weforge-policy`, `weforge-launch`, `weforge-own-pack`, `weforge-wait`,
 `weforge-benchmark`, `weforge-packet`, `weforge-item`,
 `weforge-settings`, `weforge-github-token`, `weforge-identity`,
 `weforge-github-register` and `weforge-github-send`, all

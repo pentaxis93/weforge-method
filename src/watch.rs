@@ -462,10 +462,22 @@ impl Reads {
         let mut env = city.env.clone();
         env.insert("GC_NO_API".into(), "1".into());
         let local = City { env: &env, ..*city };
-        let sessions = local.sessions().and_then(|rows| {
+        let harness = harness::read(city.env);
+        let mut sessions = local.sessions().and_then(|rows| {
             believed(state, "sessions", rows.is_empty())?;
             Ok(rows)
         });
+        // Gas City calls every session asleep when it cannot reach tmux, so a
+        // process that runs overrules that word.
+        if let (Ok(rows), Ok(harness)) = (&mut sessions, &harness) {
+            for row in rows {
+                let name = row["session_name"].as_str();
+                let process = name.and_then(|name| harness.get(name));
+                if row["state"] == "asleep" && process.is_some_and(|process| process.alive) {
+                    row["state"] = "active".into();
+                }
+            }
+        }
         let records = city.session_records().and_then(|rows| {
             believed(state, "session records", rows.is_empty())?;
             Ok(rows)
@@ -497,7 +509,7 @@ impl Reads {
             rigs,
             beads,
             mail,
-            harness: harness::read(city.env),
+            harness,
             settings: crate::settings::load(city.city).map_err(|error| error.to_string()),
         }
     }

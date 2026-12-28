@@ -171,7 +171,8 @@ the change `piece-end-clear` clears it when the Mayor runs that with the bead.
 A session suspended on purpose is not gone. Its piece is told of when the last
 wait it names is met, or at once if it names none, and the words say that it can
 be woken. A list that calls a session asleep while its process runs is not
-believed: Gas City calls every session asleep when it cannot reach tmux.
+believed, here or in any case: Gas City calls every session asleep when it
+cannot reach tmux.
 
 **A pool worker's piece** is told of when no worker runs it and its claim's
 lease has also run out, at two runs. Gas City brings a dead worker back by

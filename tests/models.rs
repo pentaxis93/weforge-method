@@ -56,7 +56,11 @@ impl Host {
     }
 
     fn answer(&self, name: &str, status: u16, body: &Value) {
-        self.program(name, &format!("cat <<'END'\n{body}\n{status}\nEND\n"));
+        // The real one is `curl`, which must read no settings file of its own.
+        self.program(
+            name,
+            &format!("[ \"$1\" = --disable ] || exit 2\ncat <<'END'\n{body}\n{status}\nEND\n"),
+        );
     }
 
     /// Claude's week is `used`, its five hours a fifth and one model's week all;
@@ -101,17 +105,15 @@ impl Host {
 
     /// agy's Gemini week is `used`, and its account holds `credits`.
     fn gemini(&self, used: u32, credits: u64) {
-        let mut usage: Value =
-            serde_json::from_str(include_str!("fixtures/capacity/agy-usage.json")).unwrap();
-        for bucket in usage["command"]["data"]["groups"][0]["buckets"]
-            .as_array_mut()
-            .unwrap()
-        {
-            let week = bucket["id"] == "gemini-weekly";
-            bucket["remaining_fraction"] =
-                json!(1.0 - f64::from(if week { used } else { 5 }) / 100.0);
-            bucket["reset_time"] = json!(if week { AGY_WEEK } else { AGY_FIVE });
-        }
+        let bucket = |id: &str, used: u32, resets: &str| {
+            json!({"id": id, "remaining_fraction": 1.0 - f64::from(used) / 100.0,
+                "reset_time": resets})
+        };
+        let usage = json!({"status": "SUCCESS", "command": {"data": {"groups": [
+            {"buckets": [bucket("gemini-weekly", used, AGY_WEEK),
+                bucket("gemini-5h", 5, AGY_FIVE)]},
+            {"buckets": [bucket("3p-weekly", 100, AGY_WEEK)]},
+        ]}}});
         let credits = json!({"status": "SUCCESS",
             "command": {"data": {"remaining_credits": credits}}});
         self.program(
@@ -224,6 +226,15 @@ fn a_used_up_account_says_whether_a_run_would_be_paid() {
         &lines(&host.look(NOW)),
         &["Gemini week 0% Fri 09:00Z, in 4 d used up, credit not known"],
     );
+    // An account that does not say whether credits can pay is not said to stop.
+    host.answer(
+        "curl",
+        200,
+        &json!({"limits": [{"group": "weekly", "percent": 100,
+            "resets_at": CLAUDE_WEEK, "scope": null}],
+            "extra_usage": {"is_enabled": false}}),
+    );
+    assert_eq!(run("claude"), "unknown");
     // Codex says itself that ordinary use has ended, whatever its window says.
     host.codex(40, false);
     assert_eq!(run("codex"), "paid");

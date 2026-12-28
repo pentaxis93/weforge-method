@@ -60,6 +60,8 @@ const ALLOWED: &[(&[Kind], &str, &str)] = &[
     (PROVIDER, "src/hand.rs", ""),
     (PROVIDER, "src/launch.rs", ""),
     (PROVIDER, "commands/hand/help.md", ""),
+    // Looks for the process of the one harness whose state files it reads.
+    (PROVIDER, "src/bin/alarm.rs", "pgrep"),
     // Says which provider's paid runs it refuses.
     (PROVIDER, "commands/route/help.md", "Codex"),
     (PROVIDER, "agents/hand-codex/agent.toml", ""),

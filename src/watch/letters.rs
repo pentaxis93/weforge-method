@@ -105,7 +105,6 @@ pub(super) fn deliver(city: &City<'_>, state: &mut State, path: &Path) -> Result
     failed
 }
 
-/// Append the letter to the silent watcher's file.
 fn write(city: &City<'_>, reader: &str, subject: &str, body: &str) -> Result<(), String> {
     let path = state::city_dir(city.city).join(SILENT);
     let letter = format!("{}  to {reader}  {subject}\n{body}\n\n", city.now()?);

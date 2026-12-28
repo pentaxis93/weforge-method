@@ -183,7 +183,6 @@ pub(super) struct Unanswered {
     pub(super) age_seconds: u64,
 }
 
-/// Mail at an address no open session answers, each letter told once.
 pub(super) fn mail_no_session_will_take(
     _: &City<'_>,
     reads: &Reads,

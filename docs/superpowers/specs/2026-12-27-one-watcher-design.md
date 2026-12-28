@@ -110,7 +110,10 @@ A run is useful when reads 1 to 4 succeeded in every scope, its letters are sent
 and the proposals were attended to. A run that skips because the city is not
 ready, or that finds another run holding the lock, leaves the record as it was.
 Any other failed case that has stood for 15 minutes is told to the Mayor once,
-since the Mayor can mend it. The phone is not rung for it.
+since the Mayor can mend it. The phone is not rung for it. A letter that cannot
+be sent stands among these cases, so that the alarm can say why no useful run
+ends. It is not told by letter: that letter could only arrive once letters go
+again.
 
 A run has 150 seconds. The last 40 are kept for the letters and the record. Each
 call to another program has its own limit within that.

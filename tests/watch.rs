@@ -484,6 +484,10 @@ fn a_live_watcher_sends_one_letter_and_keeps_it_until_it_has_gone() {
     let path = city.t.city.to_str().unwrap();
     let body = sent.last().unwrap();
     assert!(!body.contains(path), "{body}");
+    // No letter can say that none goes out: the record does.
+    let blind = &city.record()["unjudged"][0];
+    assert_eq!(blind["case"], "letters");
+    assert_eq!(blind["why"], "the watcher's letters cannot be sent");
     // It goes at the next run, once.
     city.answer_instead(
         &sent.iter().map(String::as_str).collect::<Vec<_>>(),
@@ -492,6 +496,7 @@ fn a_live_watcher_sends_one_letter_and_keeps_it_until_it_has_gone() {
     city.again();
     city.again();
     assert_eq!(sends(&city), [sent.clone(), sent]);
+    assert_eq!(city.record()["unjudged"], json!([]));
     city.settings("[watch");
     city.minute += 5;
     city.program(&[], &[]);

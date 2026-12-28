@@ -186,8 +186,7 @@ A design whose designer needs material that may not go outside the host sends
 none of it to the Gemini app (the spec's scope and public-only boundary): it
 takes the in-city route, on which the hand derives it in the city by the
 derivation skill's method, reading the live checkouts, and cuts no packet. It
-is not a pinch: the operator's questions still go to the operator. The packet
-skill's `--allow-private` is never used for a change design's packet.
+is not a pinch: the operator's questions still go to the operator.
 
 ### The wait
 
@@ -333,8 +332,7 @@ neither blocks the other until Task 2.4.
 Repository weforge-method, `rad:z2LuffJQq988nTwt4xePkdaD8kpYE`, public,
 default branch `main`, rig `weforge-method` (prefix `wm`). Built by the
 dispatched path: one convoy over Tasks 1.1 to 1.6 in that order, slung once
-this plan is merged. It does not wait on packet-builder's part 2b or on
-derivation-desk: the skill cuts a packet by hand until part 2b lands. The
+this plan is merged. It does not wait on derivation-desk. The
 part adds the wait record's key for a hand's wait and the sweep's reading of
 it, the hand command's finding of a `blocked` charge, the skill a design's
 brainstorm hand works by and the Claude harness's file, the changes to the hand's,
@@ -499,8 +497,7 @@ and says only what is the hand's. Its sections render the spec's Design 2 to
    default; the pinch only on the Mayor's call, run as "The review's run"
    with `agy` on Neon, its answers labeled answered from silence.
 3. **The packet.** The brief to `<scratch>/<slug>/`; the cut by
-   `weforge-method.packet` once its design kinds work, with a public `--dest`
-   and never `--allow-private`, and by hand by the spec's rules until then;
+   `weforge-method.packet`, as for a public destination;
    Taildrop to the target named in weforge-internal's `operations/`, which
    the skill points to and does not name; the note on the bead;
    the wait on the owner.
@@ -525,8 +522,7 @@ and says only what is the hand's. Its sections render the spec's Design 2 to
    corrected and the design derived again, with a further session record; the
    spec revised with every change in its body; "The outside review";
    `Answered from silence`; a second review where the revision went beyond
-   the findings, excluding the hand's family too; `packet audit` and
-   `packet miss add` once the packet builder cut the packet.
+   the findings, excluding the hand's family too.
 8. **The operator's question.** This plan's Decisions "The operator's
    question", whole, with each transition back to the hand.
 9. **Approval and the close.** The two commits, the mail to the liaison, the
@@ -549,7 +545,7 @@ list of the pack's skills. `tests/skills.rs` gains
 names `design-desk`, and the skill names `weforge-method.derivation`,
 `weforge-method.packet`, `weforge-method.harnesses`, `gc weforge-method wait`,
 `--on owner`, `--on liaison`, `--status blocked`, `--status in_progress`,
-`--notify`, `GC_SESSION_ID`, `returned-spec-raw.txt`, `--allow-private` and
+`--notify`, `GC_SESSION_ID`, `returned-spec-raw.txt` and
 `Design session record`, and names no model ID (no `claude-`, `gpt-` or
 `gemini-` token); and the harnesses skill names `claude.md`.
 
@@ -609,10 +605,8 @@ person` stays for a hand where the operator shapes principles not yet
 settled.
 
 `skills/packet/SKILL.md`: its caller is the liaison or a change's brainstorm
-hand; the brainstorm hand cuts change-design packets, audits them and logs
-their misses; the daily circle's formulations stay the liaison's. A change
-design's packet goes to the Gemini app, so it is cut to a public `--dest`
-and never with `--allow-private`; a design on the in-city route is not cut at
+hand; the brainstorm hand cuts change-design packets; the daily circle's formulations stay the liaison's. A change
+design's packet goes to the Gemini app, so it is cut as for a public destination; a design on the in-city route is not cut at
 all (Decisions, "The hand").
 
 The prompt's rule that the outcome mail goes before the last bead's close

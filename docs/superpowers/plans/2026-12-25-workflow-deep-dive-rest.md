@@ -144,8 +144,8 @@ holds a `[groups]` table or a `gated` list (read 2026-12-25). Done on `main` wit
 **Files:** Modify `src/capacity/table.rs`, `src/capacity/routes.rs`,
 `src/capacity/card.rs`, `src/policy/fragment.rs`, `src/policy/program.rs`,
 `src/policy/check.rs`, `src/policy/admit.rs`, `src/policy/lead.rs`,
-`src/policy/resolve.rs`, `src/close/sweep.rs`, `src/hand.rs`,
-`src/packet/selector.rs`, and `[groups]` test fixtures.
+`src/policy/resolve.rs`, `src/close/sweep.rs`, `src/hand.rs`, and `[groups]`
+test fixtures.
 
 **Brief:** **Read first:** Global Constraints and Verdict on Part 7. Delete
 `Shape`, `Group`, `Table.groups`, `Table.gated`, `group_of_role`,

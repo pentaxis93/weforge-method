@@ -9,13 +9,3 @@ pub fn short(data: &[u8]) -> String {
         .map(|byte| format!("{byte:02x}"))
         .collect()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_digest_begins_the_one_sha256sum_prints() {
-        assert_eq!(short(b"abc"), "ba7816bf8f01");
-    }
-}

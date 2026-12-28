@@ -16,8 +16,6 @@ as the liaison's is not, give the cut to a subagent with this skill.
 
 ## What the reader must have
 
-The reader cannot respect what the packet leaves out. It needs:
-
 - the question, as a brief, and the operator's decisions on it, each with its
   date and reason;
 - for a design, the file of `weforge-method.derivation`, whole, and the sources
@@ -31,7 +29,6 @@ Give each file whole, from a commit and never from the working tree, under its
 repository, path, and commit:
 
 ```sh
-printf '\n=== %s:%s @ %s ===\n' "$name" "$path" "$commit"
 git -C "$repo" show "$commit:$path"
 ```
 
@@ -47,8 +44,7 @@ own words, and every list.
 
 - **A public destination** is one whose output lands in public text, as every
   design's does. Take files only from repositories you have seen to be public
-  on their forge (`rad inspect <rid> --visibility`, `gh repo view <repo> --json
-  visibility`). A private repository is named nowhere: not in a list of files
+  on their forge. A private repository is named nowhere: not in a list of files
   or repositories, a note of what was left out, a pattern you searched, a
   history, or a standing decision. Write `[private repository]` for the name,
   and `[store-id]` for a store ID. Then search the whole packet for the name
@@ -56,7 +52,7 @@ own words, and every list.
   you have not seen to be public:
 
   ```sh
-  grep -niwF -e <name> -e <name> <packet>
+  grep -niF -e <name> -e <name> <packet>
   ```
 
   Only a match in a public file's own text stays. Where readers of what the

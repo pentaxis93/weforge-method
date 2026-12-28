@@ -5,12 +5,19 @@
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
-use super::{Wake, mail_nudge, save};
+use crate::ORDER_MAIL_SENDER;
+use crate::city::{City, text};
 use crate::clock::Utc;
 use crate::standing::Activity;
+use crate::state::save;
+
+/// A send and its nudge took 27.8 s on Babbie's store on 2026-11-12.
+pub(crate) const MAIL_BOUND: Duration = Duration::from_secs(60);
 
 /// gc's words for a nudge whose keys reached the pane of a session that was
 /// never then seen to turn busy, which is what a stuck session does.
@@ -20,22 +27,22 @@ const UNCONFIRMED: &str = "delivered to tmux but not confirmed";
 const AGAIN: u64 = 6 * 60 * 60;
 
 /// Something that holds at this run.
-pub(super) struct Notice {
+pub(crate) struct Notice {
     /// `<case>:<what it concerns>`.
-    pub(super) key: String,
+    pub(crate) key: String,
     /// What to tell of it; none where it only keeps what was told.
-    pub(super) says: Option<Says>,
+    pub(crate) says: Option<Says>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
-pub(super) struct Says {
-    pub(super) to: String,
-    pub(super) subject: String,
+pub(crate) struct Says {
+    pub(crate) to: String,
+    pub(crate) subject: String,
     /// One sentence of the letter. Mail is public: it names no store ID and no
     /// text of a pane, and a title only of a dated check or an item.
-    pub(super) line: String,
+    pub(crate) line: String,
     /// The sentence that says where to look, or nothing.
-    pub(super) next: String,
+    pub(crate) next: String,
 }
 
 /// What was told of one thing, and when it was last named to its reader.
@@ -47,7 +54,7 @@ struct Told {
 }
 
 #[derive(Default, Serialize, Deserialize)]
-pub(super) struct Ledger {
+pub(crate) struct Ledger {
     /// Each thing that still holds and was told, by its key.
     #[serde(default)]
     told: BTreeMap<String, Told>,
@@ -69,7 +76,7 @@ struct Letter {
 }
 
 /// A state that keeps a ledger.
-pub(super) trait Kept: Serialize {
+pub(crate) trait Kept: Serialize {
     fn ledger(&mut self) -> &mut Ledger;
 }
 
@@ -80,26 +87,38 @@ impl Kept for Ledger {
 }
 
 impl Ledger {
-    pub(super) fn holds(&self, key: &str) -> bool {
+    pub(crate) fn holds(&self, key: &str) -> bool {
         self.told.contains_key(key)
     }
 
     /// The keys told of that open with `prefix`.
-    pub(super) fn told_under(&self, prefix: &str) -> Vec<String> {
+    pub(crate) fn told_under(&self, prefix: &str) -> Vec<String> {
         let keys = self.told.keys().filter(|key| key.starts_with(prefix));
         keys.cloned().collect()
     }
 
-    pub(super) fn activity(&mut self, name: &str) -> &mut Activity {
+    /// Keep of another state's ledger what it told of `case`, and nothing
+    /// else.
+    pub(crate) fn only(mut self, case: &str) -> Self {
+        let prefix = format!("{case}:");
+        self.told.retain(|key, _| key.starts_with(&prefix));
+        self.letters.clear();
+        self.activity.clear();
+        self
+    }
+
+    pub(crate) fn activity(&mut self, name: &str) -> &mut Activity {
         self.activity.entry(name.to_owned()).or_default()
     }
 
     /// Take what a run found: forget what no longer holds, among the cases that
     /// were judged whole, and write each reader its letter. `by` names the order
-    /// that runs, so that two orders' letters never share a key.
-    pub(super) fn take(
+    /// that runs, so that two orders' letters never share a key, and `heading`
+    /// opens the subject of a letter of more than one line.
+    pub(crate) fn take(
         &mut self,
         by: &str,
+        heading: &str,
         now: Utc,
         notices: Vec<Notice>,
         judged: impl Fn(&str) -> bool,
@@ -157,7 +176,7 @@ impl Ledger {
             }
             let subject = match &lines[..] {
                 [_] => says[0].subject.clone(),
-                _ => format!("wake: {} things need you", lines.len()),
+                _ => format!("{heading}: {} things need you", lines.len()),
             };
             let body = [lines, next].map(|part| part.join("\n")).join("\n\n");
             self.letters.push(Letter {
@@ -170,16 +189,60 @@ impl Ledger {
     }
 }
 
+impl City<'_> {
+    /// Mail `to` once under `dedup`, with gc's nudge where `notify`, and return
+    /// gc's reply.
+    pub(crate) fn post(
+        &self,
+        to: &str,
+        dedup: &str,
+        subject: &str,
+        body: &str,
+        notify: bool,
+    ) -> Result<Value, String> {
+        let mut args = vec!["mail", "send", to];
+        if notify {
+            args.push("--notify");
+        }
+        args.extend([
+            "--from",
+            ORDER_MAIL_SENDER,
+            "--dedup",
+            dedup,
+            "-s",
+            subject,
+            "-m",
+            body,
+            "--json",
+        ]);
+        let sent = self.mail_gc(&args)?;
+        let sent: Value =
+            serde_json::from_str(&sent).map_err(|_| "gc mail send did not return JSON")?;
+        text(&sent, "id").ok_or("gc mail send returned no message ID")?;
+        Ok(sent)
+    }
+
+    /// A gc call that sends mail or a nudge, under its own longer bound.
+    pub(crate) fn mail_gc(&self, args: &[&str]) -> Result<String, String> {
+        self.gc_within(args, MAIL_BOUND)
+    }
+}
+
+/// The words of a nudge that follows a mail of the pack's.
+pub(crate) fn mail_nudge() -> String {
+    format!("You have mail from {ORDER_MAIL_SENDER}")
+}
+
 /// Send each letter and nudge its reader. The state is saved before the first
 /// send and after each, so that a letter cut short is finished by a later run:
 /// gc suppresses a second copy under the letter's key, and the nudge is made
 /// then.
-pub(super) fn post(wake: &Wake<'_>, state: &mut impl Kept, path: &Path) -> Result<(), String> {
+pub(crate) fn post(city: &City<'_>, state: &mut impl Kept, path: &Path) -> Result<(), String> {
     save(path, state)?;
     let mut failed = Ok(());
     let mut at = 0;
     while let Some(letter) = state.ledger().letters.get(at).cloned() {
-        let sent = wake
+        let sent = city
             .post(
                 &letter.to,
                 &letter.key,
@@ -187,7 +250,7 @@ pub(super) fn post(wake: &Wake<'_>, state: &mut impl Kept, path: &Path) -> Resul
                 &letter.body,
                 false,
             )
-            .and_then(|_| nudge(wake, state, path, &letter.to, &mail_nudge()));
+            .and_then(|_| nudge(city, state, path, &letter.to, &mail_nudge()));
         match sent {
             Ok(()) => {
                 println!("mailed: {}: {}", letter.to, letter.subject);
@@ -206,19 +269,19 @@ pub(super) fn post(wake: &Wake<'_>, state: &mut impl Kept, path: &Path) -> Resul
 /// Nudge the standing session `to`, recording when, so that the echo of the
 /// keys is not read as a turn of its own ([`Activity`]). A nudge gc typed and
 /// never saw the session take is made.
-pub(super) fn nudge(
-    wake: &Wake<'_>,
+pub(crate) fn nudge(
+    city: &City<'_>,
     state: &mut impl Kept,
     path: &Path,
     to: &str,
     words: &str,
 ) -> Result<(), String> {
-    let from = wake.now()?;
-    let until = Utc(from.0 + super::MAIL_BOUND.as_secs());
+    let from = city.now()?;
+    let until = Utc(from.0 + MAIL_BOUND.as_secs());
     state.ledger().activity(to).nudging(from, until);
     save(path, state)?;
-    let made = wake.mail_gc(&["session", "nudge", to, words]);
-    let ended = wake.now()?;
+    let made = city.mail_gc(&["session", "nudge", to, words]);
+    let ended = city.now()?;
     state.ledger().activity(to).nudged(ended);
     match made {
         Err(reason) if !reason.contains(UNCONFIRMED) => Err(reason),

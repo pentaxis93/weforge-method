@@ -18,15 +18,14 @@ use serde_json::{Value, json};
 use super::sweep::quiet_limit;
 use super::turns::RESTART_AFTER;
 use super::{
-    BUDGET, Beads, Env, Fault, Wake, age_of, assigned_to, city_of, is_unread, last_active,
-    standing_name, text,
+    BUDGET, Beads, Env, Fault, Wake, age_of, assigned_to, city_of, is_unread, last_active, text,
 };
 use crate::capacity::pipeline::{change_slug, edges, labels};
 use crate::capacity::queue::Rows;
 use crate::channel;
 use crate::charge::{Phase, is_hand_alias, session_phase};
 use crate::clock::Utc;
-use crate::standing::GRACE;
+use crate::standing::{self, GRACE};
 use crate::wait;
 use crate::workflow::{StoreRead, rig_of};
 
@@ -191,7 +190,7 @@ pub(super) fn holders<'a>(
 ) -> Found<Holder<'a>> {
     let mut found = Found::new();
     for session in sessions.iter().filter(|row| row["closed"] == false) {
-        if standing_name(session).is_some() {
+        if standing::name_of(session).is_some() {
             continue;
         }
         // A mail addressed to a session is no work it holds.

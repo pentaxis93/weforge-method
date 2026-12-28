@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
@@ -17,6 +17,16 @@ use crate::workflow::{StoreRead, bd, rig_of};
 type Env = HashMap<OsString, OsString>;
 
 pub(crate) const CALL_BOUND: Duration = Duration::from_secs(30);
+
+/// The city `given` names, or else `GC_CITY`, as an absolute path; none where
+/// neither names one. The same path is passed to gc after changing into it.
+pub(crate) fn named(given: Option<PathBuf>, env: &Env) -> Option<PathBuf> {
+    given
+        .filter(|city| !city.as_os_str().is_empty())
+        .or_else(|| env.get(OsStr::new("GC_CITY")).map(PathBuf::from))
+        .filter(|city| !city.as_os_str().is_empty())
+        .and_then(|city| std::path::absolute(city).ok())
+}
 
 #[derive(Clone, Copy)]
 pub(crate) struct City<'a> {
@@ -59,8 +69,14 @@ impl City<'_> {
         }
     }
 
+    /// The sessions, read from the city's store: `gc` asks the supervisor where
+    /// the controller does not answer, whose rows have no `closed` and whose
+    /// word that a list is partial it drops.
     pub(crate) fn sessions(&self) -> Result<Vec<Value>, String> {
-        self.json(&["session", "list", "--json"])?["sessions"]
+        let mut env = self.env.clone();
+        env.insert("GC_NO_API".into(), "1".into());
+        let local = City { env: &env, ..*self };
+        local.json(&["session", "list", "--json"])?["sessions"]
             .as_array()
             .cloned()
             .ok_or_else(|| "gc session list did not return sessions".into())

@@ -2,28 +2,32 @@
 //! answer to one.
 //!
 //! No `gc` command lists or answers a prompt, so the command reaches the
-//! supervisor's API through `crate::supervisor_api`, as the sweep's case
-//! `prompts` does. The pending list names only each session and the prompt's
-//! request ID; the options come from the session's own pending interaction, and
-//! the command the prompt asks about from the pane, since the API gives only a
-//! line that describes it. The kind of each session is the one the sweep tells
-//! a prompt by ([`kind_of`]), so the two cannot disagree on who owns a prompt.
+//! supervisor's API through `crate::supervisor_api`. The pending list names only
+//! each session and the prompt's request ID; the options come from the session's
+//! own pending interaction, and the command the prompt asks about from the pane,
+//! since the API gives only a line that describes it. Whoever tells of a waiting
+//! prompt reads the list by [`pending`] and its owner by [`kind_of`], as this
+//! command does, so they cannot disagree on who owns a prompt.
 //!
-//! The command changes nothing of the wake: it takes no lock, reads and writes
-//! no state, and mails no one.
+//! The command takes no lock, reads and writes no state, and mails no one.
 
 use std::collections::HashMap;
+use std::ffi::OsString;
 use std::path::PathBuf;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-use super::{BUDGET, CALL_BOUND, Env, Fault, LIAISON, MAYOR, Wake, city_of, standing_name, text};
 use crate::charge::{Recorded, hand_session, is_hand_alias, recorded};
+use crate::city::{self, CALL_BOUND, City, text};
+use crate::standing::{self, LIAISON, MAYOR};
 use crate::supervisor_api::Api;
 
 /// The lines of a session's pane the list shows.
 const PANE_LINES: &str = "40";
+/// A run's time: a read of the sessions, one of the API for each waiting session
+/// and a peek at each pane.
+const BUDGET: Duration = Duration::from_secs(210);
 
 /// What a session that waits on a prompt is, which says whom the prompt is told
 /// to (Decision 18's table) and what `prompt list` calls it.
@@ -71,14 +75,14 @@ impl Kind {
 /// record that says a person works in the hand settles it, whatever another bead
 /// lacks, and a read that fails is the answer only where none does.
 pub(crate) fn kind_of(
-    wake: &Wake<'_>,
+    city: &City<'_>,
     session: &Value,
     sessions: &[Value],
     beads: &[Value],
     rigs: &Value,
     charges: &mut HashMap<String, Recorded>,
 ) -> Result<Kind, String> {
-    match standing_name(session) {
+    match standing::name_of(session) {
         Some(LIAISON) => return Ok(Kind::Liaison),
         Some(_) => return Ok(Kind::Mayor),
         None if !text(session, "alias").is_some_and(is_hand_alias) => return Ok(Kind::PoolWorker),
@@ -93,7 +97,7 @@ pub(crate) fn kind_of(
         if held.is_none() || held != text(session, "id") {
             continue;
         }
-        match recorded(wake, bead, assignee, rigs, charges) {
+        match recorded(city, bead, assignee, rigs, charges) {
             Ok(Some((true, _))) => alone = true,
             Ok(Some((false, _))) => return Ok(Kind::HandWithPerson),
             Ok(None) => uncharged = true,
@@ -107,14 +111,23 @@ pub(crate) fn kind_of(
     }
 }
 
-/// The sessions that wait on a prompt, as the supervisor lists them.
-pub(crate) fn pending(api: &Api, wake: &Wake<'_>) -> Result<Vec<Value>, String> {
-    Ok(pending_whole(api, wake)?.0)
+/// A prompt that waits: its session's ID and its request's.
+pub(crate) struct Wait {
+    pub(crate) session: String,
+    pub(crate) request: String,
 }
 
-/// [`pending`], and whether the supervisor could ask every session.
-pub(crate) fn pending_whole(api: &Api, wake: &Wake<'_>) -> Result<(Vec<Value>, bool), String> {
-    let left = wake.deadline.saturating_duration_since(Instant::now());
+/// The prompts that wait, as the supervisor lists them.
+pub(crate) struct Pending {
+    pub(crate) waits: Vec<Wait>,
+    /// Whether the supervisor could ask every session.
+    pub(crate) whole: bool,
+}
+
+/// Read the pending list. A wait that names no session or no request may be
+/// anyone's, so the list that holds one is as good as unread.
+pub(crate) fn pending(api: &Api, city: &City<'_>) -> Result<Pending, String> {
+    let left = city.deadline.saturating_duration_since(Instant::now());
     let (status, body) = api
         .get(
             &format!("/v0/city/{}/pending", api.city()),
@@ -125,11 +138,22 @@ pub(crate) fn pending_whole(api: &Api, wake: &Wake<'_>) -> Result<(Vec<Value>, b
         return Err(format!("the supervisor's pending list answered {status}"));
     }
     let list: Value = serde_json::from_str(&body).map_err(|_| "the pending list is not JSON")?;
-    let items = list["items"]
+    let waits = list["items"]
         .as_array()
-        .cloned()
-        .ok_or("the pending list holds no items")?;
-    Ok((items, list["partial"] != true))
+        .ok_or("the pending list holds no items")?
+        .iter()
+        .map(|item| {
+            Some(Wait {
+                session: text(item, "session_id")?.to_owned(),
+                request: text(item, "request_id")?.to_owned(),
+            })
+        })
+        .collect::<Option<_>>()
+        .ok_or("a waiting prompt names no session or no request")?;
+    Ok(Pending {
+        waits,
+        whole: list["partial"] != true,
+    })
 }
 
 /// What the command is asked.
@@ -144,37 +168,44 @@ pub enum Prompt {
     },
 }
 
+enum Fault {
+    Refused(String),
+    Failed(String),
+}
+
+impl From<String> for Fault {
+    fn from(message: String) -> Self {
+        Self::Failed(message)
+    }
+}
+
 /// Run the command: 0 done, 1 a failure or a refused answer, 2 invalid
 /// arguments.
-pub fn run(command: Prompt, city: Option<PathBuf>, env: &Env) -> i32 {
-    let outcome = city_of(city, env).and_then(|city| {
-        let wake = Wake {
-            city: &city,
-            env,
-            // A read of the sessions, one of the API for each waiting session
-            // and a peek at each pane.
-            deadline: Instant::now() + BUDGET,
-        };
-        match command {
-            Prompt::List { json } => list(&wake, json),
-            Prompt::Answer {
-                alias,
-                action,
-                request,
-            } => answer(&wake, &alias, &action, &request),
-        }
-    });
-    match outcome {
-        Ok(()) => 0,
-        Err(Fault::Refused(message)) => {
-            eprintln!("prompt: {message}");
-            2
-        }
-        Err(Fault::Failed(message)) => {
-            eprintln!("prompt: {message}");
-            1
-        }
-    }
+pub fn run(command: Prompt, city: Option<PathBuf>, env: &HashMap<OsString, OsString>) -> i32 {
+    let outcome = city::named(city, env)
+        .ok_or_else(|| Fault::Refused("set GC_CITY or pass --city".into()))
+        .and_then(|city| {
+            let city = City {
+                city: &city,
+                env,
+                deadline: Instant::now() + BUDGET,
+            };
+            match command {
+                Prompt::List { json } => list(&city, json),
+                Prompt::Answer {
+                    alias,
+                    action,
+                    request,
+                } => answer(&city, &alias, &action, &request),
+            }
+        });
+    let (message, code) = match outcome {
+        Ok(()) => return 0,
+        Err(Fault::Refused(message)) => (message, 2),
+        Err(Fault::Failed(message)) => (message, 1),
+    };
+    eprintln!("prompt: {message}");
+    code
 }
 
 /// What the list shows of one waiting session.
@@ -188,48 +219,49 @@ struct Waiting {
     pane: Option<String>,
 }
 
-fn list(wake: &Wake<'_>, json: bool) -> Result<(), Fault> {
-    let api = Api::for_city(wake.city, wake.env).map_err(|error| error.to_string())?;
-    let items = pending(&api, wake)?;
+fn list(city: &City<'_>, json: bool) -> Result<(), Fault> {
+    let api = Api::for_city(city.city, city.env).map_err(|error| error.to_string())?;
+    let Pending { waits, whole } = pending(&api, city)?;
     // The session list is read when a prompt waits; a city with none reads
     // nothing else.
-    let rows = match items.is_empty() {
+    let rows = match waits.is_empty() {
         true => Vec::new(),
-        false => wake.sessions()?,
+        false => city.sessions()?,
     };
     let mut charges = HashMap::new();
     // The rigs and their beads are read once, and only for a hand.
     let mut hands: Option<(Value, Vec<Value>)> = None;
     let null = Value::Null;
     let mut waiting = Vec::new();
-    for item in &items {
-        let (Some(id), Some(request)) = (text(item, "session_id"), text(item, "request_id")) else {
-            continue;
-        };
+    for Wait {
+        session: id,
+        request,
+    } in &waits
+    {
         let row = rows
             .iter()
-            .find(|row| row["closed"] == false && text(row, "id") == Some(id));
+            .find(|row| row["closed"] == false && text(row, "id") == Some(id.as_str()));
         let (alias, kind) = match row.and_then(|row| Some((row, text(row, "alias")?))) {
             Some((row, alias)) => {
-                if standing_name(row).is_none() && is_hand_alias(alias) && hands.is_none() {
-                    let rigs = wake.rigs()?;
-                    let beads = wake.open_beads(&rigs)?.all;
+                if standing::name_of(row).is_none() && is_hand_alias(alias) && hands.is_none() {
+                    let rigs = city.rigs()?;
+                    let beads = city.open_beads(&rigs)?.all;
                     hands = Some((rigs, beads));
                 }
                 let (rigs, beads) = hands
                     .as_ref()
                     .map_or((&null, &[][..]), |(rigs, beads)| (rigs, beads.as_slice()));
-                let kind = kind_of(wake, row, &rows, beads, rigs, &mut charges)?;
+                let kind = kind_of(city, row, &rows, beads, rigs, &mut charges)?;
                 (alias, kind.name())
             }
-            None => (id, "unknown"),
+            None => (id.as_str(), "unknown"),
         };
         waiting.push(Waiting {
             alias: alias.to_owned(),
             kind,
-            request: request.to_owned(),
+            request: request.clone(),
             options: options(&api, id),
-            pane: wake
+            pane: city
                 .gc(&["session", "peek", alias, "--lines", PANE_LINES])
                 .ok(),
         });
@@ -243,7 +275,7 @@ fn list(wake: &Wake<'_>, json: bool) -> Result<(), Fault> {
             })
             .collect();
         println!("{}", Value::Array(list));
-    } else if waiting.is_empty() {
+    } else if waiting.is_empty() && whole {
         println!("no session waits on a prompt");
     } else {
         for wait in &waiting {
@@ -259,7 +291,12 @@ fn list(wake: &Wake<'_>, json: bool) -> Result<(), Fault> {
             println!();
         }
     }
-    Ok(())
+    match whole {
+        true => Ok(()),
+        false => Err(Fault::Failed(
+            "the supervisor could not ask every session for a prompt".into(),
+        )),
+    }
 }
 
 /// The menu of a session's pending prompt, from the session's own pending
@@ -287,12 +324,12 @@ fn options(api: &Api, id: &str) -> Option<Vec<String>> {
 /// upstream's answer. The request ID keeps an answer to its own prompt: the
 /// API refuses it, with 409, when the session's present prompt has another.
 /// The command refuses nothing by itself.
-fn answer(wake: &Wake<'_>, alias: &str, action: &str, request: &str) -> Result<(), Fault> {
-    let sessions = wake.sessions()?;
+fn answer(city: &City<'_>, alias: &str, action: &str, request: &str) -> Result<(), Fault> {
+    let sessions = city.sessions()?;
     let id = hand_session(&sessions, alias)
         .and_then(|row| text(row, "id"))
         .ok_or_else(|| format!("no open session has the alias {alias}"))?;
-    let api = Api::for_city(wake.city, wake.env).map_err(|error| error.to_string())?;
+    let api = Api::for_city(city.city, city.env).map_err(|error| error.to_string())?;
     let (status, body) = api
         .post(
             &format!("/v0/city/{}/session/{id}/respond", api.city()),

@@ -18,8 +18,20 @@ use serde_json::Value;
 
 use crate::clock::Utc;
 
+pub(crate) const MAYOR: &str = "mayor";
+pub(crate) const LIAISON: &str = "liaison";
 /// The names of the standing sessions.
-pub const NAMES: [&str; 2] = ["mayor", "liaison"];
+pub const NAMES: [&str; 2] = [MAYOR, LIAISON];
+
+/// The standing session a row is, by its alias or its template's last
+/// dot-separated element, whatever its state.
+pub(crate) fn name_of(session: &Value) -> Option<&'static str> {
+    let text = |field: &str| session.get(field).and_then(Value::as_str);
+    NAMES.into_iter().find(|name| {
+        text("alias") == Some(name)
+            || text("template").and_then(|template| template.rsplit('.').next()) == Some(name)
+    })
+}
 
 /// The seconds a standing session must have been idle, and a mail unread,
 /// before the sweep opens the turn the mail is owed.

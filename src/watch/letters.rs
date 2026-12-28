@@ -11,11 +11,11 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use super::{Env, LIAISON, MAYOR, STATE, State, kept};
+use super::{Env, LIAISON, MAYOR, STATE, State};
 use crate::ORDER_MAIL_SENDER;
 use crate::city::City;
 use crate::clock::Utc;
-use crate::state::{self, save};
+use crate::state::{self, kept, save};
 use crate::wake::age_words;
 
 /// A send and its nudge took 27.8 s on Babbie's store on 2026-11-12.
@@ -116,7 +116,7 @@ fn write(city: &City<'_>, reader: &str, subject: &str, body: &str) -> Result<(),
 
 /// What stands, as the last run left it.
 pub(super) fn list(city: &Path, env: &Env, as_json: bool) -> Result<(), String> {
-    let state = kept(&state::city_dir(city).join(STATE))?;
+    let state: State = kept(&state::city_dir(city).join(STATE))?;
     let now = Utc::now(env).map_err(|_| "cannot read the current UTC time")?;
     if as_json {
         let told: Vec<Value> = state
@@ -185,7 +185,7 @@ pub(super) fn session(city: &Path, env: &Env) -> Result<(), String> {
     else {
         return Ok(());
     };
-    let state = kept(&state::city_dir(city).join(STATE))?;
+    let state: State = kept(&state::city_dir(city).join(STATE))?;
     let lines: Vec<&str> = state
         .told
         .values()

@@ -2,9 +2,8 @@ use std::time::Instant;
 
 use serde_json::Value;
 
-use super::super::sweep::State;
-use super::super::{Env, MAYOR};
 use super::*;
+use crate::city::City as Reach;
 
 const BLOB: &str = "db8334e41b0f12973d797a714a0d871aa6261e20";
 
@@ -77,7 +76,7 @@ fn sweep_names_the_kind_only_in_a_city_with_a_policy() {
     reminds_then_resumes(Some(POLICY_TABLE), true);
 }
 
-/// Run the sweep from a reminder to a started hand in a city whose
+/// Look, from a reminder to a started hand in a city whose
 /// `capacity.toml` is `table`, or which has none; `policy` is whether that
 /// gives the hand command a policy, and so whether it needs `--kind`.
 fn reminds_then_resumes(table: Option<&str>, policy: bool) {
@@ -204,33 +203,27 @@ esac
     env.insert(WORKINGS.into(), repo.as_os_str().into());
     env.insert(WHEEL.into(), repo.as_os_str().into());
     env.insert(INBOX.into(), inbox.as_os_str().into());
-    let wake = Wake {
+    let reach = Reach {
         city,
         env: &env,
         deadline: Instant::now() + CALL_BOUND,
     };
-    let mut reads = Reads {
-        now: Utc::parse("2026-12-17T09:30:00Z").unwrap(),
-        quiet: 900,
-        rigs: Ok(Value::Null),
-        sessions: Ok(Vec::new()),
-        beads: Err("unused".into()),
-        mail: Err("unused".into()),
-        records: Err("unused".into()),
-    };
-    let mut state = State::default();
-    // Whether a run of the case succeeds, and whom it would tell what.
-    let run = |reads: &Reads, state: &mut State| {
-        let mut out = Out::new(state);
-        let done = super::sweep(&wake, reads, &mut out, city).is_ok();
-        let told: Vec<(String, String)> = out
-            .notices
+    // Whether a look succeeds, and whom it would tell what.
+    let run = |sessions: &[Value]| {
+        let mut found = Vec::new();
+        let sessions = || Ok(sessions.to_vec());
+        let start = Start {
+            live: true,
+            sessions: &sessions,
+        };
+        let done = look(&reach, &start, &mut found).is_ok();
+        let told: Vec<(String, String)> = found
             .into_iter()
             .filter_map(|notice| notice.says.map(|says| (says.to, says.line)))
             .collect();
         (done, told)
     };
-    let (done, told) = run(&reads, &mut state);
+    let (done, told) = run(&[]);
     assert!(done);
     assert_eq!(told.len(), 1);
     assert_eq!(told[0].0, LIAISON);
@@ -248,13 +241,13 @@ esac
         .unwrap();
     assert!(blob.status.success());
     fs::write(working.join("field-notes.closed"), blob.stdout).unwrap();
-    let (done, told) = run(&reads, &mut state);
+    let (done, told) = run(&[]);
     assert!(done);
     assert_eq!(told.len(), 1);
     assert!(!city.join("created").exists());
 
     publish_record();
-    let (done, told) = run(&reads, &mut state);
+    let (done, told) = run(&[]);
     assert!(!done);
     let charge = fs::read_to_string(city.join("charge")).unwrap();
     assert!(charge.contains(archive.to_str().unwrap()));
@@ -274,16 +267,16 @@ esac
     publish_record();
     let bad_archive = inbox.join("sealing-20261217T102543Z-ffffffffffff.tar");
     fs::write(&bad_archive, "").unwrap();
-    let (done, told) = run(&reads, &mut state);
+    let (done, told) = run(&[]);
     assert!(!done);
     assert!(city.join("started").exists());
     assert_eq!(told[0].0, MAYOR);
     fs::remove_file(bad_archive).unwrap();
 
-    reads.sessions = Ok(vec![
+    let running = [
         serde_json::json!({"alias":"weforge-method.wheel-entry-trial","closed":false,"state":"active"}),
-    ]);
-    let (done, told) = run(&reads, &mut state);
+    ];
+    let (done, told) = run(&running);
     assert!(done && told.is_empty());
     assert_eq!(
         fs::read_to_string(city.join("attempts")).unwrap(),
@@ -292,7 +285,7 @@ esac
 
     let newer = inbox.join("sealing-20261217T102543Z-aaaaaaaaaaaa.tar");
     fs::write(&newer, "").unwrap();
-    let (done, told) = run(&reads, &mut state);
+    let (done, told) = run(&running);
     assert!(done);
     assert_eq!(told.len(), 1);
     assert_eq!(told[0].0, MAYOR);
@@ -318,7 +311,7 @@ fn a_titles_directory_drops_diacritics_and_writes_and() {
 struct City {
     temp: tempfile::TempDir,
     env: Env,
-    reads: Reads,
+    sessions: Vec<Value>,
 }
 
 const KEPT_BEADS: &str = r#"
@@ -387,15 +380,7 @@ impl City {
         let city = Self {
             temp,
             env,
-            reads: Reads {
-                now: Utc::parse("2026-12-17T09:30:00Z").unwrap(),
-                quiet: 900,
-                rigs: Ok(Value::Null),
-                sessions: Ok(Vec::new()),
-                beads: Err("unused".into()),
-                mail: Err("unused".into()),
-                records: Err("unused".into()),
-            },
+            sessions: Vec::new(),
         };
         city.git(&["init", "-q"]);
         city.git(&["config", "user.name", "Fixture"]);
@@ -442,17 +427,21 @@ impl City {
         self.write(&format!("workings/{casting}/field-notes.closed"), "none\n");
     }
 
-    /// One run of the case: its result, and whom it would tell what.
+    /// One look: its result, and whom it would tell what.
     fn run(&mut self) -> (Result<(), String>, Vec<Said>) {
-        let wake = Wake {
+        let reach = Reach {
             city: self.temp.path(),
             env: &self.env,
             deadline: Instant::now() + CALL_BOUND,
         };
-        let mut state = State::default();
-        let mut out = Out::new(&mut state);
-        let result = super::sweep(&wake, &self.reads, &mut out, self.temp.path());
-        let told = out.notices.into_iter().filter_map(|notice| {
+        let sessions = || Ok(self.sessions.clone());
+        let start = Start {
+            live: true,
+            sessions: &sessions,
+        };
+        let mut found = Vec::new();
+        let result = look(&reach, &start, &mut found);
+        let told = found.into_iter().filter_map(|notice| {
             let says = notice.says?;
             Some((notice.key, says.to, says.line))
         });
@@ -476,12 +465,12 @@ impl City {
     }
 
     fn running(&mut self, slugs: &[&str]) {
-        self.reads.sessions = Ok(slugs
+        self.sessions = slugs
             .iter()
             .map(|slug| {
                 serde_json::json!({"alias": format!("weforge-method.{slug}"), "closed": false, "state": "active"})
             })
-            .collect());
+            .collect();
     }
 }
 

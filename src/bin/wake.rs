@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use weforge_method::wake::{Args, Command, Prompt, run, run_lost, run_prompt};
+use weforge_method::wake::{Args, Command, run, run_lost};
 
 #[derive(Parser)]
 #[command(
@@ -33,37 +33,11 @@ enum Wake {
     /// Run `gc doctor`'s checks that bear on the watch, and the finished-build
     /// wake's cursor, and mail the Mayor for each that fails.
     Doctor,
-    /// The sessions that wait on a prompt, and the answer to one.
-    Prompt {
-        #[command(subcommand)]
-        command: Asked,
-    },
     /// List the mail no session will take and the waits that name nothing.
     Lost {
         /// Print JSON.
         #[arg(long)]
         json: bool,
-    },
-}
-
-#[derive(Subcommand)]
-enum Asked {
-    /// Show each session that waits on a prompt: its kind, the request, the
-    /// options and the last lines of its pane.
-    List {
-        /// Print JSON.
-        #[arg(long)]
-        json: bool,
-    },
-    /// Answer the prompt of a session, by the request's ID.
-    Answer {
-        /// The session's alias, as `list` prints it.
-        alias: String,
-        #[arg(value_parser = ["approve", "deny"])]
-        action: String,
-        /// The request ID of the prompt the answer is for.
-        #[arg(long, value_name = "ID")]
-        request: String,
     },
 }
 
@@ -75,21 +49,6 @@ fn main() -> ExitCode {
         Wake::Sweep => (Command::Sweep, false),
         Wake::Doctor => (Command::Doctor, false),
         Wake::Lost { json } => return ExitCode::from(run_lost(json, cli.city, &env) as u8),
-        Wake::Prompt { command } => {
-            let command = match command {
-                Asked::List { json } => Prompt::List { json },
-                Asked::Answer {
-                    alias,
-                    action,
-                    request,
-                } => Prompt::Answer {
-                    alias,
-                    action,
-                    request,
-                },
-            };
-            return ExitCode::from(run_prompt(command, cli.city, &env) as u8);
-        }
     };
     ExitCode::from(run(
         Args {

@@ -1,22 +1,31 @@
-//! Join a sealing to the pushed working record and charge the entry hand. A
-//! working that answers a face has no sealing: its two closes in the record
-//! start its hand.
+//! Start the hand of a Wheel entry when an entry is sealed or a close allows it.
+//! A sealing is joined to the pushed working record and its entry hand is
+//! charged. A working that answers a face has no sealing: its two closes in the
+//! record start its hand.
+//!
+//! The order `wheel-entry` runs it ([`run`]) and is silent until
+//! `WEFORGE_WHEEL_ENTRY_LIVE` is `true`: it reads the record and says what it
+//! would do, and starts no hand and mails nobody. Until then the wake's sweep
+//! runs it too, and is the one that acts.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
 use unicode_normalization::UnicodeNormalization;
 use unicode_normalization::char::is_combining_mark;
 
-use super::ledger::Says;
-use super::sweep::{Out, Reads};
-use super::{CALL_BOUND, LIAISON, MAIL_BOUND, Wake, text};
 use crate::charge::{self, hand_session};
+use crate::city::{self, CALL_BOUND, City, text};
 use crate::clock::Utc;
+use crate::ledger::{Ledger, MAIL_BOUND, Notice, Says, post};
+use crate::standing::{LIAISON, MAYOR};
+use crate::state::{self, kept, lock};
+use crate::supervisor_api::{Readiness, city_ready, skip_for_start};
 use crate::workflow::StoreRead;
 
 const ENTRY: &str = "wheel-entry";
@@ -24,35 +33,137 @@ const WORKINGS: &str = "WEFORGE_WAKE_WORKINGS_REPO";
 const WHEEL: &str = "WEFORGE_WAKE_WHEEL_REPO";
 const INBOX: &str = "WEFORGE_WAKE_SEALING_INBOX";
 const DEFAULT_INBOX: &str = "/var/lib/device-tasks/sealing/in";
+const LIVE: &str = "WEFORGE_WHEEL_ENTRY_LIVE";
+/// The order gives a run four minutes, which leaves this budget 30 seconds for
+/// saving and exit.
+const BUDGET: Duration = Duration::from_secs(210);
+/// What the order has told, in the pack's directory for the city.
+const STATE: &str = "wheel-entry.json";
+/// Where the sweep keeps what it told, of the Wheel among other things.
+const SWEEP_STATE: &str = "wake-sweep.json";
 
-/// The sweep's case of the Wheel's entries. A city that names neither checkout
-/// has none.
-pub(super) fn sweep(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> Result<(), String> {
+type Env = HashMap<OsString, OsString>;
+
+/// Run the order: 0 done or busy, 1 a failure, 2 no city named.
+pub fn run(city: Option<PathBuf>, env: &Env) -> i32 {
+    let Some(city) = city::named(city, env) else {
+        eprintln!("wheel-entry: set GC_CITY or pass --city");
+        return 2;
+    };
+    match order(&city, env) {
+        Ok(()) => 0,
+        Err(reason) => {
+            eprintln!("wheel-entry: {reason}");
+            1
+        }
+    }
+}
+
+/// One run: look, and where live, tell what is new.
+fn order(city: &Path, env: &Env) -> Result<(), String> {
+    if city_ready(city, env) == Readiness::NotYet {
+        return match skip_for_start("wheel-entry", env) {
+            0 => Ok(()),
+            _ => Err("cannot declare the skipped run".into()),
+        };
+    }
+    let live = match env.get(OsStr::new(LIVE)).map(|live| live.to_str()) {
+        None | Some(Some("false")) => false,
+        Some(Some("true")) => true,
+        _ => return Err(format!("{LIVE} must be true or false")),
+    };
+    let dir = state::city_dir(city);
+    fs::create_dir_all(&dir).map_err(|error| format!("{}: {error}", dir.display()))?;
+    let Some(_lock) = lock(&dir.join("wheel-entry.lock"), Duration::ZERO)? else {
+        println!("busy: another run holds the lock");
+        return Ok(());
+    };
+    let deadline = Instant::now() + BUDGET;
+    let send = City {
+        city,
+        env,
+        deadline,
+    };
+    // The look leaves the letters their time.
+    let judge = City {
+        deadline: deadline - MAIL_BOUND,
+        ..send
+    };
+    let now = send.now()?;
+    let mut found = Vec::new();
+    let sessions = || judge.sessions();
+    let start = Start {
+        live,
+        sessions: &sessions,
+    };
+    let looked = look(&judge, &start, &mut found);
+    if !live {
+        for says in found.iter().filter_map(|notice| notice.says.as_ref()) {
+            println!("silent: to {}: {}", says.to, says.line);
+        }
+        return looked;
+    }
+    let path = dir.join(STATE);
+    // Before it has a ledger of its own the order takes up what the sweep told
+    // of the Wheel, so that none of it is told as new.
+    let mut ledger = match path.try_exists() {
+        Ok(true) => kept(&path)?,
+        Ok(false) => kept::<Ledger>(&dir.join(SWEEP_STATE))?.only("wheel"),
+        Err(error) => return Err(format!("{}: {error}", path.display())),
+    };
+    ledger.take("wheel-entry", "Wheel entry", now, found, |_| looked.is_ok());
+    let posted = post(&send, &mut ledger, &path);
+    looked.and(posted)
+}
+
+/// What a look may do to start a hand.
+pub(crate) struct Start<'a> {
+    pub(crate) live: bool,
+    /// Read the sessions, which is asked only when a hand is due.
+    pub(crate) sessions: &'a dyn Fn() -> Result<Vec<Value>, String>,
+}
+
+/// Look through the Wheel's record and the sealing inbox, starting each hand
+/// that is due and adding to `found` what a person should know. A city that
+/// names neither checkout has none.
+pub(crate) fn look(
+    city: &City<'_>,
+    start: &Start<'_>,
+    found: &mut Vec<Notice>,
+) -> Result<(), String> {
     let (wheel, workings) = match (
-        wake.env.get(OsStr::new(WHEEL)),
-        wake.env.get(OsStr::new(WORKINGS)),
+        city.env.get(OsStr::new(WHEEL)),
+        city.env.get(OsStr::new(WORKINGS)),
     ) {
-        (None, None) => return Ok(()),
+        (None, None) => {
+            println!("wheel: this city names no checkout, so nothing was looked at");
+            return Ok(());
+        }
         (Some(wheel), Some(workings)) => (wheel, workings),
         _ => return Err("configure both the Wheel and circle checkouts".into()),
     };
     let wheel = absolute(wheel)?;
     let workings = absolute(workings)?;
     let inbox = absolute(
-        wake.env
+        city.env
             .get(OsStr::new(INBOX))
             .map_or(OsStr::new(DEFAULT_INBOX), OsString::as_os_str),
     )?;
     // Neither scan waits on the other: an exchange that cannot be read holds
     // no answering working back.
-    let answered = Record::read(wake, workings, "answers")
-        .and_then(|record| answers(wake, reads, out, wheel, &record));
-    let sealed = archives(inbox).and_then(|found| {
-        if found.is_empty() {
+    let answered = Record::read(city, workings, "answers", found).and_then(|record| {
+        println!(
+            "wheel: looked through the record: {} answering workings",
+            record.workings.len()
+        );
+        answers(city, start, found, wheel, &record).and(record.unread)
+    });
+    let sealed = archives(inbox).and_then(|archives| {
+        if archives.is_empty() {
             return Ok(());
         }
-        let record = Record::read(wake, workings, "face")?;
-        sealings(wake, reads, out, wheel, &record, found)
+        let record = Record::read(city, workings, "face", found)?;
+        sealings(city, start, found, wheel, &record, archives).and(record.unread)
     });
     answered.and(sealed)
 }
@@ -60,9 +171,9 @@ pub(super) fn sweep(wake: &Wake<'_>, reads: &Reads, out: &mut Out, _: &Path) -> 
 /// Start the entry hand of each working whose face a sealing in the inbox
 /// names and whose Field Notes are closed. The sealing itself ends the wear.
 fn sealings(
-    wake: &Wake<'_>,
-    reads: &Reads,
-    out: &mut Out,
+    city: &City<'_>,
+    start: &Start<'_>,
+    found: &mut Vec<Notice>,
     wheel: &Path,
     record: &Record<'_, '_>,
     archives: Vec<PathBuf>,
@@ -75,7 +186,7 @@ fn sealings(
             .and_then(OsStr::to_str)
             .expect("filtered archive name");
         let result = (|| {
-            let listing = wake.call(
+            let listing = city.call(
                 "tar",
                 &[
                     "--list".into(),
@@ -96,11 +207,11 @@ fn sealings(
                 (None, _) => {
                     let problem =
                         "The sealing does not identify a package and matching Wheel working.";
-                    sealing(out, name, problem);
+                    sealing(found, name, problem);
                     return Ok(());
                 }
                 (_, Some(_)) => {
-                    sealing(out, name, "More than one working matches the sealing.");
+                    sealing(found, name, "More than one working matches the sealing.");
                     return Ok(());
                 }
             };
@@ -109,12 +220,12 @@ fn sealings(
             }
             if working.published {
                 let problem = "The matching working is already recorded as published.";
-                sealing(out, name, problem);
+                sealing(found, name, problem);
                 return Ok(());
             }
             let notes = record.notes(working)?;
             if notes == Notes::Closed {
-                if let Some(stop) = commission(wake, reads, wheel, working, face, Some(&archive))? {
+                if let Some(stop) = commission(city, start, wheel, working, face, Some(&archive))? {
                     let problem = match stop {
                         Stop::Kept => "The Wheel already has an entry for this face.",
                         Stop::Closed => "The entry charge for this working is already closed.",
@@ -122,7 +233,7 @@ fn sealings(
                             "A different sealing is on the existing entry charge."
                         }
                     };
-                    sealing(out, name, problem);
+                    sealing(found, name, problem);
                 }
                 return Ok(());
             }
@@ -140,14 +251,14 @@ fn sealings(
                 working.folder,
                 sealing_day(name),
             );
-            waiting(out, format!("wheel:{case}:{}", working.casting), line);
+            waiting(found, format!("wheel:{case}:{}", working.casting), line);
             Ok::<(), String>(())
         })();
         if let Err(reason) = result {
             sealing(
-                out,
+                found,
                 name,
-                "The sweep could not handle this sealing. Read the skipped: wheel line of its run.",
+                "The run could not handle this sealing. Read the skipped: wheel line of its run.",
             );
             failed.get_or_insert(reason);
         }
@@ -159,9 +270,9 @@ fn sealings(
 /// closes. No sealing stands for such a working, so the record alone says it
 /// is due, and the close of its Field Notes is the word to publish.
 fn answers(
-    wake: &Wake<'_>,
-    reads: &Reads,
-    out: &mut Out,
+    city: &City<'_>,
+    start: &Start<'_>,
+    found: &mut Vec<Notice>,
     wheel: &Path,
     record: &Record<'_, '_>,
 ) -> Result<(), String> {
@@ -176,18 +287,18 @@ fn answers(
                 let line = format!(
                     "workings/{folder} answers a face and its Field Notes are closed. The 24-hour wear close is due."
                 );
-                waiting(out, format!("wheel:close:{}", working.casting), line);
+                waiting(found, format!("wheel:close:{}", working.casting), line);
                 return Ok(());
             }
             let Some(directory) = &working.name else {
                 let problem = "The answering working has no song title to name its entry by.";
-                unanswered(out, working, problem);
+                unanswered(found, working, problem);
                 return Ok(());
             };
             // A closed charge ends the matter: no archive is left over.
-            if let Some(Stop::Kept) = commission(wake, reads, wheel, working, directory, None)? {
+            if let Some(Stop::Kept) = commission(city, start, wheel, working, directory, None)? {
                 unanswered(
-                    out,
+                    found,
                     working,
                     "The Wheel already has an entry for this working.",
                 );
@@ -197,7 +308,7 @@ fn answers(
         if let Err(reason) = result {
             let problem =
                 "The sweep could not handle this working. Read the skipped: wheel line of its run.";
-            unanswered(out, working, problem);
+            unanswered(found, working, problem);
             failed = failed.and(Err(reason));
         }
     }
@@ -205,36 +316,34 @@ fn answers(
 }
 
 /// Tell the liaison of a close that an entry waits on.
-fn waiting(out: &mut Out, key: String, line: String) {
-    out.tell_to(
-        key,
-        Says {
-            to: LIAISON.into(),
-            subject: "Wheel entry is waiting".into(),
-            line,
-            next: String::new(),
-        },
-    );
+fn waiting(found: &mut Vec<Notice>, key: String, line: String) {
+    tell(found, key, LIAISON, "Wheel entry is waiting", line);
 }
 
 /// Tell the Mayor what is wrong with an answering working.
-fn unanswered(out: &mut Out, working: &Working, problem: &str) {
-    out.tell(
-        format!("wheel:answer:{}", working.casting),
-        "Wheel entry needs attention".into(),
-        format!("{problem} Check workings/{}.", working.folder),
-        String::new(),
-    );
+fn unanswered(found: &mut Vec<Notice>, working: &Working, problem: &str) {
+    let key = format!("wheel:answer:{}", working.casting);
+    let line = format!("{problem} Check workings/{}.", working.folder);
+    tell(found, key, MAYOR, "Wheel entry needs attention", line);
 }
 
 /// Tell the Mayor what is wrong with the sealing `name`.
-fn sealing(out: &mut Out, name: &str, problem: &str) {
-    out.tell(
-        format!("wheel:sealing:{name}"),
-        "Wheel sealing needs attention".into(),
-        format!("{problem} Check inward archive {name}."),
-        String::new(),
-    );
+fn sealing(found: &mut Vec<Notice>, name: &str, problem: &str) {
+    let key = format!("wheel:sealing:{name}");
+    let line = format!("{problem} Check inward archive {name}.");
+    tell(found, key, MAYOR, "Wheel sealing needs attention", line);
+}
+
+fn tell(found: &mut Vec<Notice>, key: String, to: &str, subject: &str, line: String) {
+    found.push(Notice {
+        key,
+        says: Some(Says {
+            to: to.into(),
+            subject: subject.into(),
+            line,
+            next: String::new(),
+        }),
+    });
 }
 
 fn absolute(path: &OsStr) -> Result<&Path, String> {
@@ -252,7 +361,10 @@ fn archives(inbox: &Path) -> Result<Vec<PathBuf>, String> {
     for entry in read {
         let entry = entry.map_err(|error| format!("cannot list the sealing inbox: {error}"))?;
         if entry.file_name().to_str().is_some_and(archive_name)
-            && entry.file_type().is_ok_and(|kind| kind.is_file())
+            && entry
+                .file_type()
+                .map_err(|error| format!("cannot list the sealing inbox: {error}"))?
+                .is_file()
         {
             found.push(entry.path());
         }
@@ -369,26 +481,35 @@ struct Working {
 }
 
 struct Record<'a, 'env> {
-    wake: &'a Wake<'env>,
+    city: &'a City<'env>,
     repo: &'a Path,
     commit: String,
     workings: Vec<Working>,
+    /// Why the first record that could not be read was not.
+    unread: Result<(), String>,
 }
 
 impl<'a, 'env> Record<'a, 'env> {
-    /// The workings whose metadata holds `key`: `face`, or `answers`.
-    fn read(wake: &'a Wake<'env>, repo: &'a Path, key: &str) -> Result<Self, String> {
+    /// The workings whose metadata holds `key`: `face`, or `answers`. One whose
+    /// record cannot be read holds no other back: the Mayor is told of it.
+    fn read(
+        city: &'a City<'env>,
+        repo: &'a Path,
+        key: &str,
+        found: &mut Vec<Notice>,
+    ) -> Result<Self, String> {
         let commit = git(
-            wake,
+            city,
             repo,
             &["rev-parse", "--verify", "refs/remotes/origin/main^{commit}"],
             &[],
         )?;
         let mut record = Self {
-            wake,
+            city,
             repo,
             commit: commit.trim().to_owned(),
             workings: Vec::new(),
+            unread: Ok(()),
         };
         let files = record.git(
             &[
@@ -414,12 +535,36 @@ impl<'a, 'env> Record<'a, 'env> {
                 continue;
             };
             let metadata = record.git(&["show", file], &[])?;
-            let Ok(metadata) = metadata.parse::<toml::Table>() else {
-                continue;
-            };
-            let text = |value: &toml::Value| value.as_str().map(str::to_owned);
-            let Some(held) = metadata.get(key).and_then(text) else {
-                continue;
+            // A parse error quotes the line it stumbled on: its first line says
+            // where, and holds nothing of the file.
+            let metadata = metadata.parse::<toml::Table>().map_err(|error| {
+                error
+                    .to_string()
+                    .lines()
+                    .next()
+                    .unwrap_or_default()
+                    .to_owned()
+            });
+            let held = metadata.and_then(|metadata| match metadata.get(key) {
+                None => Ok(None),
+                Some(value) => match value.as_str() {
+                    Some(held) => Ok(Some((held.to_owned(), metadata))),
+                    None => Err(format!("its {key} is not text")),
+                },
+            });
+            let (held, metadata) = match held {
+                Ok(Some(held)) => held,
+                Ok(None) => continue,
+                Err(why) => {
+                    let path = format!("workings/{folder}/working.toml");
+                    let line =
+                        format!("The record of one working could not be read. Check {path}.");
+                    let key = format!("wheel:record:{}", unnumbered(folder));
+                    tell(found, key, MAYOR, "Wheel entry needs attention", line);
+                    let reason = format!("cannot read {path}: {why}");
+                    record.unread = record.unread.and(Err(reason));
+                    continue;
+                }
             };
             let name = if key == "face" {
                 Some(face_slug(&held))
@@ -450,7 +595,7 @@ impl<'a, 'env> Record<'a, 'env> {
     }
 
     fn git(&self, args: &[&str], allowed: &[i32]) -> Result<String, String> {
-        git(self.wake, self.repo, args, allowed)
+        git(self.city, self.repo, args, allowed)
     }
 
     fn notes(&self, working: &Working) -> Result<Notes, String> {
@@ -502,10 +647,10 @@ enum Notes {
     Absent,
 }
 
-fn git(wake: &Wake<'_>, repo: &Path, args: &[&str], allowed: &[i32]) -> Result<String, String> {
+fn git(city: &City<'_>, repo: &Path, args: &[&str], allowed: &[i32]) -> Result<String, String> {
     let mut command = vec!["-C".into(), repo.as_os_str().to_owned()];
     command.extend(args.iter().map(OsString::from));
-    wake.output("git", &command, None, allowed, CALL_BOUND)
+    city.output("git", &command, None, allowed, CALL_BOUND)
         .map(|output| output.stdout)
         .map_err(|_| "cannot read the pushed working record".to_owned())
 }
@@ -527,15 +672,19 @@ enum Stop {
 /// Charge the entry hand of `casting`, whose entry's directory is named
 /// `directory`, with the sealing's `archive` where it has one.
 fn commission(
-    wake: &Wake<'_>,
-    reads: &Reads,
+    city: &City<'_>,
+    start: &Start<'_>,
     wheel: &Path,
     working: &Working,
     directory: &str,
     archive: Option<&Path>,
 ) -> Result<Option<Stop>, String> {
     let casting = &working.casting;
-    let rows = wake.json(&[
+    if !start.live {
+        println!("silent: would see to the entry hand of {casting}");
+        return Ok(None);
+    }
+    let rows = city.json(&[
         "bd", "list", "--label", ENTRY, "--all", "--limit", "0", "--json",
     ])?;
     // The bead labelled for the casting, under the name its folder had then.
@@ -560,7 +709,7 @@ fn commission(
     let (id, assignee) = match held.as_slice() {
         [] => {
             let entries = git(
-                wake,
+                city,
                 wheel,
                 &[
                     "ls-tree",
@@ -586,7 +735,7 @@ fn commission(
                 return Ok(Some(Stop::Kept));
             }
             let title = format!("Carry the Wheel entry for {casting}");
-            new_id = wake.gc(&[
+            new_id = city.gc(&[
                 "bd",
                 "create",
                 &title,
@@ -618,7 +767,7 @@ fn commission(
     if !assignee.is_empty() && assignee != alias {
         return Err(format!("{slug} is assigned outside its entry hand"));
     }
-    let comments = wake.json(&["bd", "comments", id, "--json"])?;
+    let comments = city.json(&["bd", "comments", id, "--json"])?;
     let comments = comments
         .as_array()
         .ok_or("Wheel entry comments did not return a list")?;
@@ -659,13 +808,13 @@ fn commission(
             working.folder,
             wheel.display(),
         );
-        wake.gc(&["bd", "comments", "add", id, &comment])?;
+        city.gc(&["bd", "comments", "add", id, &comment])?;
         false
     };
     if assignee.is_empty() {
-        wake.gc(&["bd", "update", id, "--assignee", &alias])?;
+        city.gc(&["bd", "update", id, "--assignee", &alias])?;
     }
-    if hand_session(reads.sessions()?, &alias).is_none() {
+    if hand_session(&(start.sessions)()?, &alias).is_none() {
         let mut hand = vec![
             "weforge-method",
             "hand",
@@ -677,11 +826,11 @@ fn commission(
         // The entry bead carries no phase, so a city with a model policy needs
         // the kind named; a city without one refuses it and starts the hand as
         // it always did.
-        if crate::hand::takes_kind(wake.city)? {
+        if crate::hand::takes_kind(city.city)? {
             hand.extend(["--kind", "implement"]);
         }
         hand.push("--no-attach");
-        wake.gc_within(&hand, MAIL_BOUND)?;
+        city.gc_within(&hand, MAIL_BOUND)?;
     }
     Ok(replacement.then_some(Stop::OtherSealing))
 }

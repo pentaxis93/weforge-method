@@ -15,9 +15,11 @@ use crate::charge::{Phase, hand_session, is_hand_alias, recorded, session_phase}
 use crate::city::{Beads, City};
 use crate::clock::Utc;
 use crate::policy;
+use crate::prompt::{Kind, Pending, kind_of, pending};
+use crate::standing;
 use crate::supervisor_api::Api;
 use crate::wait;
-use crate::wake::{Kind, assigned_to, kind_of, pending_whole, standing_name};
+use crate::wake::assigned_to;
 use crate::workflow::{self, bd};
 
 /// A start that has failed this many times in a row is a start that keeps
@@ -273,7 +275,7 @@ pub(super) fn a_piece_lost_its_session(
                 .iter()
                 .find(|session| held.iter().any(|(_, bead)| assigned_to(session, bead))),
         };
-        if session.is_some_and(|session| standing_name(session).is_some()) {
+        if session.is_some_and(|session| standing::name_of(session).is_some()) {
             continue;
         }
         let leased = held.iter().any(|(_, bead)| {
@@ -354,20 +356,13 @@ pub(super) fn a_prompt_waits(
         need(&reads.rigs)?,
     );
     let api = Api::for_city(city.city, city.env).map_err(|error| error.to_string())?;
-    let (waits, whole) = pending_whole(&api, city)?;
-    // A wait that names no session or no request may be anyone's: the list is
-    // then as good as unread.
-    let waits = waits
-        .iter()
-        .map(|wait| Some((text(wait, "session_id")?, text(wait, "request_id")?)))
-        .collect::<Option<Vec<_>>>()
-        .ok_or_else(|| "a waiting prompt names no session or no request".to_owned())?;
-    let ids = waits.iter().map(|(id, _)| (*id).to_owned());
+    let Pending { waits, whole } = pending(&api, city)?;
+    let ids = waits.iter().map(|wait| wait.session.clone());
     out.waiting = whole.then(|| ids.collect());
-    for (id, request) in waits {
+    for wait in waits {
         let listed = sessions
             .iter()
-            .find(|row| row["closed"] == false && text(row, "id") == Some(id));
+            .find(|row| row["closed"] == false && text(row, "id") == Some(&wait.session));
         let Some((session, alias)) = listed.and_then(|row| Some((row, text(row, "alias")?))) else {
             continue;
         };
@@ -384,7 +379,7 @@ pub(super) fn a_prompt_waits(
             _ => MAYOR,
         };
         let line = format!("A prompt waits in session {alias}.");
-        out.tell(format!("prompt:{alias}:{request}"), to, line);
+        out.tell(format!("prompt:{alias}:{}", wait.request), to, line);
     }
     match whole {
         true => Ok(()),
@@ -428,7 +423,7 @@ pub(super) fn a_session_stopped(
             .rows()
             .filter(|(_, bead)| assigned_to(session, bead))
             .collect();
-        if standing_name(session).is_some() || held.is_empty() || out.stopped.contains(alias) {
+        if standing::name_of(session).is_some() || held.is_empty() || out.stopped.contains(alias) {
             continue;
         }
         let long = format!("stopped:long:{alias}:");

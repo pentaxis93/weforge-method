@@ -5,9 +5,8 @@
 //! case that cannot be judged is skipped alone, and what it told stays told.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsString;
 use std::fs;
-use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -15,12 +14,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::charge::Recorded;
-use crate::city::{Beads, City};
+use crate::city::{self, Beads, City};
 use crate::clock::Utc;
 use crate::events::{self, Cursor};
 use crate::outcome::{self, Outcome};
 use crate::settings::Settings;
-use crate::state::{self, lock, save};
+use crate::standing::{LIAISON, MAYOR};
+use crate::state::{self, kept, lock, save};
 use crate::supervisor_api::{Readiness, city_ready, skip_for_start};
 
 pub(crate) mod builds;
@@ -33,8 +33,6 @@ pub(crate) mod work;
 
 type Env = HashMap<OsString, OsString>;
 
-const MAYOR: &str = "mayor";
-const LIAISON: &str = "liaison";
 const STATE: &str = "watch.json";
 /// The record the alarm reads.
 const RECORD: &str = "watch-record.json";
@@ -68,11 +66,7 @@ pub enum Command {
 
 /// Run the watcher: 0 done or busy, 1 a failure, 2 no city named.
 pub fn run(command: Command, city: Option<PathBuf>, env: &Env) -> i32 {
-    let city = city
-        .or_else(|| env.get(OsStr::new("GC_CITY")).map(PathBuf::from))
-        .filter(|city| !city.as_os_str().is_empty())
-        .and_then(|city| std::path::absolute(city).ok());
-    let Some(city) = city else {
+    let Some(city) = city::named(city, env) else {
         // A start hook outside a city has nothing to say.
         if matches!(command, Command::Session) {
             return 0;
@@ -147,17 +141,6 @@ struct Told {
     /// The piece a build that ended concerns: its change's slug.
     #[serde(default)]
     piece: Option<String>,
-}
-
-/// What was kept at `path`: a new state where none was, or where what is there
-/// is in no form this version reads, so that what stands is told once more. A
-/// file that cannot be read is no such thing, and is left alone.
-fn kept(path: &Path) -> Result<State, String> {
-    match fs::read(path) {
-        Ok(bytes) => Ok(serde_json::from_slice(&bytes).unwrap_or_default()),
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(State::default()),
-        Err(error) => Err(format!("{}: {error}", path.display())),
-    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -320,7 +303,7 @@ fn order(city: &Path, env: &Env) -> Result<(), String> {
     };
     let now = judge.now()?;
     let path = dir.join(STATE);
-    let mut state = kept(&path)?;
+    let mut state: State = kept(&path)?;
     let reads = Reads::take(&judge, now, &mut state);
     let (new, read_all) = judge_all(&judge, &reads, &mut state);
     let send = City {
@@ -445,13 +428,7 @@ impl Reads {
     /// one after another.
     fn take(city: &City<'_>, now: Utc, state: &mut State) -> Reads {
         let log = take_events(city, state);
-        // Read from the city's store: `gc` asks the supervisor where the
-        // controller does not answer, whose rows have no `closed` and whose
-        // word that a list is partial it drops.
-        let mut env = city.env.clone();
-        env.insert("GC_NO_API".into(), "1".into());
-        let local = City { env: &env, ..*city };
-        let sessions = local.sessions().and_then(|rows| {
+        let sessions = city.sessions().and_then(|rows| {
             believed(state, "sessions", rows.is_empty())?;
             Ok(rows)
         });

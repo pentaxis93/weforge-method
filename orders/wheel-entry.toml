@@ -1,0 +1,16 @@
+# Start the hand of a Wheel entry when an entry is sealed or a close allows it.
+# The city names the two checkouts in this order's env, and a run of a city that
+# names neither looks at nothing:
+#   WEFORGE_WAKE_WHEEL_REPO     the Wheel's checkout, where the hand works
+#   WEFORGE_WAKE_WORKINGS_REPO  the circle's checkout, the working record
+#   WEFORGE_WAKE_SEALING_INBOX  the sealing inbox, where not the default
+# The order is silent until WEFORGE_WHEEL_ENTRY_LIVE = "true" stands there: it
+# starts no hand and mails nobody, so that the wake's sweep alone acts until the
+# change-over. The timeout leaves a run room to start hands.
+[order]
+scope = "city"
+no_work_gate = true
+trigger = "cooldown"
+interval = "15m"
+timeout = "4m"
+exec = 'weforge-wheel-entry'

@@ -16,7 +16,6 @@ use crate::process::{Env, run_bounded};
 pub(super) const HARNESS: Harness = Harness {
     name: "antigravity",
     title: "Gemini",
-    command: "agy",
     read,
 };
 

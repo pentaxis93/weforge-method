@@ -20,8 +20,6 @@ pub struct Harness {
     pub name: &'static str,
     /// What the Mayor calls its account.
     pub title: &'static str,
-    /// Its own program.
-    pub command: &'static str,
     /// Ask its account what is left, at the moment of the call.
     pub read: fn(&Env) -> Result<Account, Failure>,
 }

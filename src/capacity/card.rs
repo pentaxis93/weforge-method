@@ -353,7 +353,7 @@ pub fn json(card: &Card) -> Value {
         "assignments": assignments,
         "warnings": warnings,
         "running": work::running_json(&card.pipeline.running),
-        "machine": card.machine.json()
+        "machine": card.machine
     })
 }
 

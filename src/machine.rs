@@ -5,7 +5,7 @@ use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use serde_json::{Value, json};
+use serde::Serialize;
 
 use crate::process::Env;
 
@@ -14,13 +14,15 @@ const PROC_VARIABLE: &str = "WEFORGE_PROC";
 
 /// What the host shows when it is read; a fact it would not give is
 /// `None`.
-#[derive(Debug, Default, Clone, PartialEq)]
+#[derive(Debug, Default, Clone, PartialEq, Serialize)]
 pub struct Machine {
     /// The one-minute load average.
     pub load: Option<f64>,
     pub cores: Option<usize>,
     /// Bytes, as the kernel's `MemAvailable` and `MemTotal` give them.
+    #[serde(rename = "memory_available")]
     pub available: Option<u64>,
+    #[serde(rename = "memory_total")]
     pub total: Option<u64>,
     pub nix_build: Option<bool>,
 }
@@ -32,16 +34,6 @@ impl Machine {
             && self.available.is_some()
             && self.total.is_some()
             && self.nix_build.is_some()
-    }
-
-    pub fn json(&self) -> Value {
-        json!({
-            "load": self.load,
-            "cores": self.cores,
-            "memory_available": self.available,
-            "memory_total": self.total,
-            "nix_build": self.nix_build
-        })
     }
 
     /// The host in one line.

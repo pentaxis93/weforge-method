@@ -2,13 +2,12 @@
 //! runs, as the Mayor reads them.
 
 use std::collections::BTreeSet;
-use std::ffi::OsString;
 use std::path::Path;
 use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use crate::process::{self, Env};
+use crate::process::Env;
 use crate::workflow::{self, StoreRead};
 use pipeline::{Pipeline, Reason, Running, Stage, Stores};
 use queue::Queue;
@@ -251,18 +250,8 @@ impl StoreRead for Store<'_> {
         {
             return answer.map_err(|_| "cannot read workflow relationship".to_owned());
         }
-        let mut full = vec![OsString::from("--city"), self.city.as_os_str().to_owned()];
-        full.extend(args.iter().map(OsString::from));
-        let output = process::run_bounded(
-            "gc".as_ref(),
-            &full,
-            self.city,
-            self.env,
-            &[],
-            None,
-            Duration::from_secs(20),
-        )
-        .map_err(|_| "cannot read workflow relationship".to_owned())?;
+        let output = pipeline::gc(self.city, self.env, args)
+            .map_err(|_| "cannot read workflow relationship".to_owned())?;
         serde_json::from_str(&output.stdout).map_err(|_| "invalid workflow relationship".to_owned())
     }
 

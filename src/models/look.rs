@@ -59,7 +59,7 @@ pub fn run(city: Option<&Path>, env: &Env, as_json: bool) -> i32 {
 
 fn page_json(snapshot: &Snapshot, machine: &Machine, work: Option<&(Stores, Pipeline)>) -> Value {
     let mut page = json!(snapshot);
-    page["machine"] = machine.json();
+    page["machine"] = json!(machine);
     if let Some((stores, pipeline)) = work {
         page["queue"] = json!(Rows::new(stores.rows(), true, snapshot.at).queue());
         page["queues"] = json!({"briefed": pipeline.queues.0, "queued": pipeline.queues.1});
@@ -101,10 +101,7 @@ fn account_text(harness: &Harness, reading: &Reading, now: Utc) -> String {
     // The last column is the account's: said once, on its first window.
     let mut aside = match (&reading.failure, reading.run, reading.read_at) {
         (Some(failure), _, read_at) => {
-            out.push_str(&format!(
-                "{title:<9}NO READING NOW: {} {failure}\n",
-                harness.command
-            ));
+            out.push_str(&format!("{title:<9}NO READING NOW: {failure}\n"));
             title = "";
             read_at.map(|at| format!("read {} ago", age(now.since(at))))
         }

@@ -18,4 +18,9 @@ if [ "${GC_HOME+x}" = x ] &&
     unset GC_SUPERVISOR_SYSTEMD_UNIT GC_SUPERVISOR_SYSTEMD_SCOPE
 fi
 
+# gc itself takes no `--version` flag.
+if [ "${1-}" = --version ]; then
+    shift
+    set -- version "$@"
+fi
 exec "@binary@" "$@"

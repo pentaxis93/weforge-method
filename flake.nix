@@ -151,6 +151,7 @@
           bd_version=$(${self.packages.${system}.bd}/bin/bd version)
           dolt_version=$(${self.packages.${system}.dolt}/bin/dolt version)
           [[ "$gc_version" == "${gascity.gc.version}" ]] || { echo "gc reports: $gc_version"; exit 1; }
+          [[ "$(${self.packages.${system}.gc}/bin/gc --version)" == "$gc_version" ]]
           [[ "$bd_version" == "bd version 1.3.2 "* ]] || { echo "bd reports: $bd_version"; exit 1; }
           [[ "$dolt_version" == "dolt version 2.6.2"* ]] || { echo "dolt reports: $dolt_version"; exit 1; }
           claude_version=$(${self.packages.${system}.claude}/bin/claude --version)

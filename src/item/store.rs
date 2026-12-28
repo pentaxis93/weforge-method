@@ -12,7 +12,7 @@ use serde_json::Value;
 use crate::item::ItemError;
 use crate::{process, rigs};
 
-pub const PREFIX: &str = "lia";
+const PREFIX: &str = "lia";
 const LOCK_WAIT: Duration = Duration::from_secs(5);
 
 type Env = HashMap<OsString, OsString>;

@@ -71,20 +71,11 @@ merge and delivery.
   `weforge-close`, `weforge-channel`, `weforge-watchdog`, `weforge-wake`,
   `weforge-derive`, `weforge-evidence-check`, `weforge-capacity`, `weforge-pin`,
   `weforge-policy`, `weforge-launch`, `weforge-own-pack`, `weforge-wait`,
-  `weforge-benchmark`, `weforge-packet`, `weforge-item`,
+  `weforge-benchmark`, `weforge-item`,
   `weforge-settings`, `weforge-github-token`, `weforge-identity` and
   `weforge-github-send`.
   The flake's `weforge-method` package installs them all, and
   `nix flake check` tests them. The pack calls them by name on `PATH`.
-- Packets: `gc weforge-method packet` (`weforge-packet`) cuts the packet a design
-  or a morning formulation starts from, outside the context of the session that
-  cuts it. It
-  scans the repositories a city's `packets.toml` names, pairs rules with their
-  enforcers, finds the readers of renamed names, gates every file by default-deny
-  and the output's destination, and has one read-only selector, on the model
-  `capacity.toml` gives the `research` kind, widen the selection from a staged
-  workspace. A packet is held to its reader's size and names what it leaves
-  out. Every cut is logged with its manifest.
 - The benchmark (`weforge-benchmark`): counts of a command's config loads and of
   the bd processes a hook and a tick start, the tick's figures over a span, and a
   watch that tells the Mayor when the tick's p95 passes 90 seconds, hooks time

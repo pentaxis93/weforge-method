@@ -1142,7 +1142,6 @@ fn the_design_desk_skill_is_present_under_its_name() {
         "--notify",
         "GC_SESSION_ID",
         "returned-spec-raw.txt",
-        "--allow-private",
         "Design session record",
     ] {
         assert!(text.contains(pointer), "design-desk must name {pointer}");

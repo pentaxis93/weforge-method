@@ -254,7 +254,7 @@ filed bear on it, and the spec follows them:
 1. **No new program, standing session or store.** Carry the whole design
    workflow on what the city has: the Mayor's brainstorm hand
    (`weforge-method.hand`), a new pack skill (`weforge-method.design-desk`),
-   the existing packet builder and Taildrop, the existing Google Drive
+   Taildrop, the existing Google Drive
    connector, a detached background run of the existing harnesses under the
    city's model policy with `gc mail send --notify` on exit, `gc mail send
    --notify` for approval, and a structured `Design session record` comment on
@@ -296,8 +296,7 @@ finds the Drive connector or the Taildrop target needs it) and in
 weforge-commons (`CONTRIBUTING.md`).
 
 Scope and the public-only boundary (requirement 8): design-desk handles change
-designs only; the daily circle's formulations stay with the liaison and
-packet-builder. Every packet sent to the Gemini app carries public tracked
+designs only; the daily circle's formulations stay with the liaison. Every packet sent to the Gemini app carries public tracked
 source only, and every spec derived through the app is public. A change whose
 design needs private source (such as weforge-infra or weforge-internal, whose
 specs stay private under weforge-commons ADR 0006) sends no private source to
@@ -436,15 +435,7 @@ stays [unverified].
   1) to a file in the scratch directory under the change's slug, as `gc
   weforge-method close --help` describes it (`/var/mnt/scratch/<slug>/`
   [unverified] as the exact layout).
-- Once packet-builder's part 2b lands, the hand runs `gc weforge-method packet
-  build --kind <kind> --dest <home> --slug <slug> --question <brief-file> …`.
-  Because `<home>` is declared `public = true` in `<city>/packets.toml`, the
-  packet builder enforces public-only files by default, redacts store IDs from
-  beads and standing decisions, embeds `skills/derivation/SKILL.md` whole with
-  its commit, and refuses `--allow-private` with exit 3.
-- Until part 2b lands (the pinned pack has no `packet` command, and the city
-  has no `packets.toml`), the hand assembles the plain-text packet by hand by
-  the same rules: public tracked files only, at pinned commits, each headed
+- The hand assembles the plain-text packet by hand: public tracked files only, at pinned commits, each headed
   with its repository, path and commit; the whole `skills/derivation/SKILL.md`
   with its commit; the whole standing-decisions record with store IDs
   redacted; no private material or personal details.
@@ -675,10 +666,6 @@ session).
 - If the revision changed the design beyond what the findings asked, the hand
   starts a second review in the background, excluding the author's family and
   its own.
-- Once packet-builder's part 2b is active and the packet was cut by the packet
-  builder, the hand runs `gc weforge-method packet audit <packet> --spec
-  <spec-path>` and logs confirmed recall or precision misses with `gc
-  weforge-method packet miss add`.
 
 **A question only the operator can answer** (requirement 7; the decision of
 2026-12-19 23:15Z). A question that arises outside the app session (at the
@@ -822,8 +809,8 @@ the repositories is [unverified]).
     `Charge: below`, keeping `Works: with a person` for an interactive shaping
     hand whose principles are not yet settled.
   - `skills/packet/SKILL.md`: the caller widens from the liaison alone to
-    brainstorm hands cutting change-design packets and auditing and logging
-    their misses; the daily circle's formulations stay the liaison's.
+    brainstorm hands cutting change-design packets; the daily circle's
+    formulations stay the liaison's.
   - `src/wait.rs`, `commands/wait/help.md`, `src/wake.rs` (the hands case,
     the boot report and `room_design`), their tests, and
     `docs/upstream/departures.md`.
@@ -960,8 +947,7 @@ invariants and pointers, and never freeze the prose of
      (unless the plan finds upstream's `gc session pin` or `gc session wait`
      carries the case natively), and the owed-turn rule for hands if
      `--notify` does not wake hands on its own.
-   - Waits on nothing: independent of packet-builder's part 2b and of
-     derivation-desk; until part 2b lands, the skill's hand-cut packet serves.
+   - Waits on nothing: independent of derivation-desk.
      Changing `src/` needs a deploy on the host, and changing `agents/` opens a
      route audit.
    - Closes on `cargo test`, `nix flake check` (under `flock
@@ -1148,14 +1134,9 @@ approval stamp (Design, 6) and the untouched export kept as
     Babbie.** Reason: reconciles requirement 8 with weforge-commons ADR 0006 and
     weforge-method ADR 0048 without exposing private repositories to the
     external app. Made by: the designer.
-12. **The brainstorm hand runs `packet audit` and `packet miss add` for
-    change-design packets once packet-builder's part 2b lands.** Reason: keeps
-    the packet's audit beside the session that cut it and triaged the review,
-    off the liaison's conversation. Made by: the designer.
 13. **Delivery in three ordered parts (weforge-method, weforge-city with the
-    deploy, weforge-commons), independent of packet-builder's part 2b and of
-    derivation-desk.** Reason: only a real dependency stops work; hand-cut
-    packets serve until part 2b lands. Made by: the designer.
+    deploy, weforge-commons), independent of derivation-desk.** Reason: only a
+    real dependency stops work. Made by: the designer.
 14. **The approval stamped in two commits (`<approved-sha>`, then
     `<final-sha>` carrying the approval line), with the hand writing the
     line.** Reason: no commit has to name its own hash, and the spec says who
@@ -1189,8 +1170,6 @@ approval stamp (Design, 6) and the untouched export kept as
 
 ## Non-goals
 
-- Redesigning packet-builder, which the brainstorm hand calls as designed once
-  its part 2b lands.
 - Writing or editing `skills/derivation/SKILL.md`, which the sibling change
   derivation-desk owns.
 - Moving the daily crafting circle's formulation packets or landings away from

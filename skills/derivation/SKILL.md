@@ -61,8 +61,7 @@ and a check of the finished text comes too late.
   technical reasons for them are what it carries), no book named from a
   private library, and in a repository no store ID.
 - **A designer outside the host** is sent only what public text may hold, the
-  brief and the decisions too, which a packet carries as written. A design's
-  packet is never cut with `--allow-private`.
+  brief and the decisions too, which a packet carries as written.
 - **A reviewer** the city's model policy routes to
   (`gc weforge-method policy show`) reads the city's private repositories on
   the host; a record whose home confines it more narrowly goes only where

@@ -718,9 +718,7 @@ file is refused by that provider's name; the present cases stand.
 **The names test**, in `tests/product_free.rs`, over what `shipped::files()`
 gives: for each file under `src/` but `src/harness/`, no `name` or `program` in
 `HARNESSES` stands in its printed text as a whole word, where a letter, a digit,
-`_`, `-`, `.` or `/` beside it makes it part of a longer one. It allows
-`src/packet/selector.rs`, which runs on the one harness whose confinement to
-reading is verified, and gives that reason. Where it finds a name, the code asks
+`_`, `-`, `.` or `/` beside it makes it part of a longer one. Where it finds a name, the code asks
 the harness; a help text says `<provider>`. An entry of `ALLOWED` that then allows
 nothing goes.
 

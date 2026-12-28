@@ -99,8 +99,7 @@ task's bead only the text under its heading (`src/derive.rs`).
   at the build (`git fetch` and `rad sync --fetch` first; 0050 at this
   plan), is Proposed until a release contains it (ADR 0001), and names no
   model or version (ADR 0007). Historical records under `docs/adr/`,
-  `docs/evidence/` and `docs/superpowers/` keep their words, apart from the
-  one-line amendment note Task 1.6 adds to ADR 0048.
+  `docs/evidence/` and `docs/superpowers/` keep their words.
 - **One chain.** A part's blockers form one chain: each task is blocked by
   the one before it alone. A task ends with one commit.
 
@@ -154,7 +153,7 @@ the plan"). Each was checked against the live system on 2026-12-19 and
 | 7. bd comments on a closed bead | Probed on 2026-12-20 (bd 1.3.2): a comment on a closed bead is taken. | A late Option D note goes on the closed `phase:brainstorm` bead, as the spec says. |
 | 8. The design kind's provider under the policy's final table | The table was withdrawn on 2026-12-18 for correction. Under a policy, `gc weforge-method hand` gives a `Works: alone` charge the kind's provider and only a `Works: with a person` charge Claude (`src/hand.rs`); Claude alone opens Remote Control. | A condition on the policy's taking effect (Left to the Mayor): no design's hand is started under the policy unless `policy resolve design` gives Claude, so the phone reaches it. |
 | 9. The wait key and the command | `src/wait.rs` owns `weforge.wait.*`; `gc weforge-method wait` writes the proposal's record. | The key is `weforge.wait.on`, its values `owner` and `liaison`. The command gains `gc weforge-method wait <bead> --on <owner\|liaison>` and `gc weforge-method wait <bead> --off` (Task 1.1). |
-| 10. The readers | Searched the pack, the city and weforge-commons for the liaison's design duties, `Works: with a person` for a brainstorm and the brainstorm's flow; the review searched the private checkouts. Found beside the spec's list: the city's `city.toml` comment that every brainstorm runs on Fable by the operator's hand; the city's `AGENTS.md` paragraph that the Mayor gives the hand's name through the liaison for the operator to open; the liaison's prompt, which answers a hand's permission prompt in an envoy brainstorm; and a private fragment for hands that sends a brainstorm hand to a reading step before it settles an approach. | The spec's list, plus `skills/README.md`, `docs/roadmap.md` (the desk among the pack's capabilities), ADR 0048's amendment note, the two city texts (Task 2.2) and the liaison's envoy rule (Task 1.5). The private fragment stands: a design's hand settles an approach only where it derives the design itself (the pinch, or private source), and there the step applies as written. |
+| 10. The readers | Searched the pack, the city and weforge-commons for the liaison's design duties, `Works: with a person` for a brainstorm and the brainstorm's flow; the review searched the private checkouts. Found beside the spec's list: the city's `city.toml` comment that every brainstorm runs on Fable by the operator's hand; the city's `AGENTS.md` paragraph that the Mayor gives the hand's name through the liaison for the operator to open; the liaison's prompt, which answers a hand's permission prompt in an envoy brainstorm; and a private fragment for hands that sends a brainstorm hand to a reading step before it settles an approach. | The spec's list, plus `skills/README.md`, `docs/roadmap.md` (the desk among the pack's capabilities), the two city texts (Task 2.2) and the liaison's envoy rule (Task 1.5). The private fragment stands: a design's hand settles an approach only where it derives the design itself (the pinch, or private source), and there the step applies as written. |
 
 ### The hand
 
@@ -186,8 +185,7 @@ A design whose designer needs material that may not go outside the host sends
 none of it to the Gemini app (the spec's scope and public-only boundary): it
 takes the in-city route, on which the hand derives it in the city by the
 derivation skill's method, reading the live checkouts, and cuts no packet. It
-is not a pinch: the operator's questions still go to the operator. The packet
-skill's `--allow-private` is never used for a change design's packet.
+is not a pinch: the operator's questions still go to the operator.
 
 ### The wait
 
@@ -304,10 +302,8 @@ the spec's Design 6, step 3 into line).
 ### The records
 
 ADR 0050, "Each change's brainstorm hand is its design's desk, and the liaison
-keeps the approval", Proposed, records the spec's "The records" item 1. ADR
-0048 gains one line under its status: amended by ADR 0050, which moves the
-cutting of a change design's packet from the liaison to the change's
-brainstorm hand. `docs/upstream/departures.md` gains the sweep's reading of
+keeps the approval", Proposed, records the spec's "The records" item 1.
+`docs/upstream/departures.md` gains the sweep's reading of
 `weforge.wait.on` and the boot report's line, with the reason and the
 upstream capability that would retire them (a session wait on an external
 party that the controller keeps across a start). `skills/README.md` and
@@ -333,8 +329,7 @@ neither blocks the other until Task 2.4.
 Repository weforge-method, `rad:z2LuffJQq988nTwt4xePkdaD8kpYE`, public,
 default branch `main`, rig `weforge-method` (prefix `wm`). Built by the
 dispatched path: one convoy over Tasks 1.1 to 1.6 in that order, slung once
-this plan is merged. It does not wait on packet-builder's part 2b or on
-derivation-desk: the skill cuts a packet by hand until part 2b lands. The
+this plan is merged. It does not wait on derivation-desk. The
 part adds the wait record's key for a hand's wait and the sweep's reading of
 it, the hand command's finding of a `blocked` charge, the skill a design's
 brainstorm hand works by and the Claude harness's file, the changes to the hand's,
@@ -360,7 +355,7 @@ done when the six tasks are on `main` and `nix flake check` passes there.
    holds; a design's brainstorm is charged `Works: alone` and the hand cuts
    its packets.
 5. The Mayor's fragment and the liaison's prompt carry the changed flow.
-6. The pack's record, its amendment of ADR 0048, the departures ledger, the
+6. The pack's record, the departures ledger, the
    skills' list and the roadmap describe the desk.
 
 #### Task 1.1: a hand's wait in the wait record
@@ -481,7 +476,7 @@ description that begins "Use in a change's brainstorm hand charged to derive
 its design", says how that hand does its work. It defers to
 `weforge-method.derivation` for the method (the brief, the spec's form, the
 review's brief and checks, how a finding is checked), to
-`weforge-method.packet` for the packet's cut and audit, and to
+`weforge-method.packet` for the packet's cut, and to
 `weforge-method.harnesses` for each harness's read-only form and run record,
 and says only what is the hand's. Its sections render the spec's Design 2 to
 7 and this plan's Decisions as instructions:
@@ -499,8 +494,7 @@ and says only what is the hand's. Its sections render the spec's Design 2 to
    default; the pinch only on the Mayor's call, run as "The review's run"
    with `agy` on Neon, its answers labeled answered from silence.
 3. **The packet.** The brief to `<scratch>/<slug>/`; the cut by
-   `weforge-method.packet` once its design kinds work, with a public `--dest`
-   and never `--allow-private`, and by hand by the spec's rules until then;
+   `weforge-method.packet`, as for a public destination;
    Taildrop to the target named in weforge-internal's `operations/`, which
    the skill points to and does not name; the note on the bead;
    the wait on the owner.
@@ -525,8 +519,7 @@ and says only what is the hand's. Its sections render the spec's Design 2 to
    corrected and the design derived again, with a further session record; the
    spec revised with every change in its body; "The outside review";
    `Answered from silence`; a second review where the revision went beyond
-   the findings, excluding the hand's family too; `packet audit` and
-   `packet miss add` once the packet builder cut the packet.
+   the findings, excluding the hand's family too.
 8. **The operator's question.** This plan's Decisions "The operator's
    question", whole, with each transition back to the hand.
 9. **Approval and the close.** The two commits, the mail to the liaison, the
@@ -549,7 +542,7 @@ list of the pack's skills. `tests/skills.rs` gains
 names `design-desk`, and the skill names `weforge-method.derivation`,
 `weforge-method.packet`, `weforge-method.harnesses`, `gc weforge-method wait`,
 `--on owner`, `--on liaison`, `--status blocked`, `--status in_progress`,
-`--notify`, `GC_SESSION_ID`, `returned-spec-raw.txt`, `--allow-private` and
+`--notify`, `GC_SESSION_ID`, `returned-spec-raw.txt` and
 `Design session record`, and names no model ID (no `claude-`, `gpt-` or
 `gemini-` token); and the harnesses skill names `claude.md`.
 
@@ -609,10 +602,8 @@ person` stays for a hand where the operator shapes principles not yet
 settled.
 
 `skills/packet/SKILL.md`: its caller is the liaison or a change's brainstorm
-hand; the brainstorm hand cuts change-design packets, audits them and logs
-their misses; the daily circle's formulations stay the liaison's. A change
-design's packet goes to the Gemini app, so it is cut to a public `--dest`
-and never with `--allow-private`; a design on the in-city route is not cut at
+hand; the brainstorm hand cuts change-design packets; the daily circle's formulations stay the liaison's. A change
+design's packet goes to the Gemini app, so it is cut as for a public destination; a design on the in-city route is not cut at
 all (Decisions, "The hand").
 
 The prompt's rule that the outcome mail goes before the last bead's close
@@ -711,8 +702,7 @@ Commit: `Teach the Mayor and the liaison a design run by its brainstorm hand`.
 **Files:**
 - Create: `docs/adr/0050-each-change-s-brainstorm-hand-is-its-design-s-desk-and-the-liaison-keeps-the-approval.md`
   (the number checked at the build)
-- Modify: `docs/adr/0048-the-liaison-cuts-a-packet-by-a-program-and-one-confined-selector.md`,
-  `docs/roadmap.md`
+- Modify: `docs/roadmap.md`
 
 **Brief:**
 
@@ -724,8 +714,7 @@ context (the liaison's one item at a time; the operator's decisions of
 2026-12-16 and 2026-12-19; less internal machinery), the alternatives
 declined with their reasons, and the consequences (the hand's skill, the wait
 key and the sweep's reading, the Mayor's and the liaison's changed duties).
-It names no model or version. ADR 0048 gains the one-line amendment note
-(Decisions, "The records"). `docs/roadmap.md` gains the desk among the pack's
+It names no model or version. `docs/roadmap.md` gains the desk among the pack's
 capabilities, in the roadmap's form.
 
 Verify: `cargo test --test links --test pack`, then `nix flake check` under
@@ -734,7 +723,7 @@ the lock (Global Constraints), then clippy and fmt.
 Commit: `Record that each change's brainstorm hand is its design's desk`.
 
 - [ ] **Step 1: the ADR.**
-- [ ] **Step 2: the amendment note and the roadmap.**
+- [ ] **Step 2: the roadmap.**
 - [ ] **Step 3: the checks**; expected: `nix flake check` passes.
 - [ ] **Step 4: commit.**
 

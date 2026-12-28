@@ -32,7 +32,6 @@ const PROGRAMS: [(&str, &str); 24] = [
         env!("CARGO_BIN_EXE_weforge-merged-check"),
     ),
     ("weforge-own-pack", env!("CARGO_BIN_EXE_weforge-own-pack")),
-    ("weforge-packet", env!("CARGO_BIN_EXE_weforge-packet")),
     ("weforge-pin", env!("CARGO_BIN_EXE_weforge-pin")),
     ("weforge-policy", env!("CARGO_BIN_EXE_weforge-policy")),
     ("weforge-settings", env!("CARGO_BIN_EXE_weforge-settings")),

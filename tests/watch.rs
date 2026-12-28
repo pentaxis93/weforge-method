@@ -1073,6 +1073,10 @@ fn a_prompt_is_told_to_whoever_owns_it() {
     );
     assert!(run.to("mayor").is_empty(), "{:?}", run.letters);
     part.again().quiet();
+    // The wait it did list counts: the first empty list after it is not yet
+    // believed.
+    part.t.supervisor.pending("city", &[], PROMPT_MARKER);
+    part.again().quiet();
 
     // Nor one that is empty the first time after it held a wait.
     let mut gone = City::new();

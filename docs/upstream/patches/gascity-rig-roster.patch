@@ -16,35 +16,42 @@ index feb9a3cf8..ba87a6c35 100644
  				return "rig:" + rig.Name
  			}
 diff --git a/cmd/gc/beads_scope_ownership_test.go b/cmd/gc/beads_scope_ownership_test.go
-index fbe56588e..62453f288 100644
+index fbe56588e..2fe670d84 100644
 --- a/cmd/gc/beads_scope_ownership_test.go
 +++ b/cmd/gc/beads_scope_ownership_test.go
-@@ -16,6 +16,31 @@ import (
+@@ -16,6 +16,38 @@ import (
  	"github.com/gastownhall/gascity/internal/fsys"
  )
  
 +// The composition counter is process-wide.
 +func TestProviderScopeOwnershipKeyUsesRigRoster(t *testing.T) {
 +	city := t.TempDir()
-+	toml := "include = [\"rigs.toml\"]\n\n[workspace]\nname = \"test\"\n"
++	toml := "include = [\"rigs.toml\"]\n\n[workspace]\nname = \"test\"\nincludes = [\"packs/absent\"]\n"
 +	if err := os.WriteFile(filepath.Join(city, "city.toml"), []byte(toml), 0o644); err != nil {
 +		t.Fatal(err)
 +	}
-+	rigs := "[[rigs]]\nname = \"repo\"\npath = \"rigs/repo\"\n"
-+	if err := os.WriteFile(filepath.Join(city, "rigs.toml"), []byte(rigs), 0o644); err != nil {
++	if err := os.WriteFile(filepath.Join(city, "rigs.toml"), []byte("[[rigs]]\nname = \"repo\"\n"), 0o644); err != nil {
++		t.Fatal(err)
++	}
++	rigDir := filepath.Join(city, "rigs", "repo")
++	if err := os.Mkdir(filepath.Join(city, ".gc"), 0o755); err != nil {
++		t.Fatal(err)
++	}
++	site := fmt.Sprintf("[[rig]]\nname = \"repo\"\npath = %q\n", rigDir)
++	if err := os.WriteFile(filepath.Join(city, ".gc", "site.toml"), []byte(site), 0o644); err != nil {
 +		t.Fatal(err)
 +	}
 +
-+	before := composedCityConfigLoads.Load()
-+	if got := providerScopeOwnershipKey(city, filepath.Join(city, "rigs", "repo")); got != "rig:repo" {
-+		t.Fatalf("providerScopeOwnershipKey = %q, want rig:repo", got)
++	before := config.ComposedLoadCount()
++	if got := providerScopeOwnershipKey(city, rigDir); got != "rig:repo" {
++		t.Errorf("providerScopeOwnershipKey = %q, want rig:repo", got)
 +	}
 +	other := filepath.Join(city, "elsewhere")
 +	if got, want := providerScopeOwnershipKey(city, other), "path:"+normalizePathForCompare(other); got != want {
-+		t.Fatalf("providerScopeOwnershipKey = %q, want %q", got, want)
++		t.Errorf("providerScopeOwnershipKey = %q, want %q", got, want)
 +	}
-+	if loads := composedCityConfigLoads.Load() - before; loads != 0 {
-+		t.Fatalf("composed the city %d times for two scope lookups", loads)
++	if loads := config.ComposedLoadCount() - before; loads != 0 {
++		t.Errorf("composed the city %d times for two scope lookups", loads)
 +	}
 +}
 +
@@ -78,3 +85,75 @@ index 2dbab6729..6281972e7 100644
  // mergeIncludeFragments merges includes, the include fragments of the city
  // whose city.toml is in cityRoot, into root in order, recording each in prov.
  // A remote include resolves through the repo cache (nonBlocking as
+diff --git a/internal/config/compose_test.go b/internal/config/compose_test.go
+index 1428d65d9..41a58ab00 100644
+--- a/internal/config/compose_test.go
++++ b/internal/config/compose_test.go
+@@ -11,6 +11,67 @@ import (
+ 	"github.com/gastownhall/gascity/internal/fsys"
+ )
+ 
++func TestLoadRigsAppliesRigPatchesAndSiteBindings(t *testing.T) {
++	fs := fsys.NewFake()
++	fs.Files["/city/city.toml"] = []byte("include = [\"rigs.toml\"]\n[workspace]\nname = \"test\"\nincludes = [\"packs/absent\"]\n")
++	fs.Files["/city/rigs.toml"] = []byte(`
++[[rigs]]
++name = "moved"
++path = "/old/moved"
++
++[[rigs]]
++name = "bound"
++path = "/old/bound"
++
++[[patches.rigs]]
++name = "moved"
++path = "/patch/moved"
++
++[[patches.rigs]]
++name = "bound"
++path = "/patch/bound"
++`)
++	fs.Files["/city/.gc/site.toml"] = []byte(`
++[[rig]]
++name = "bound"
++path = "/site/bound"
++`)
++	before := ComposedLoadCount()
++	rigs, err := LoadRigs(fs, "/city/city.toml")
++	if err != nil {
++		t.Fatal(err)
++	}
++	got := make(map[string]string, len(rigs))
++	for _, rig := range rigs {
++		got[rig.Name] = rig.Path
++	}
++	want := map[string]string{"moved": "/patch/moved", "bound": "/site/bound"}
++	if !reflect.DeepEqual(got, want) {
++		t.Errorf("rig paths = %v, want %v", got, want)
++	}
++	if loads := ComposedLoadCount() - before; loads != 0 {
++		t.Errorf("LoadRigs composed the city %d times", loads)
++	}
++}
++
++func TestLoadRigsRejectsInvalidRoster(t *testing.T) {
++	for _, tc := range []struct {
++		name, fragment, want string
++	}{
++		{"recursive include", "include = [\"other.toml\"]", "includes are not allowed in fragments"},
++		{"missing patch target", "[[patches.rigs]]\nname = \"absent\"\npath = \"/new/path\"", "applying rig patches"},
++	} {
++		t.Run(tc.name, func(t *testing.T) {
++			fs := fsys.NewFake()
++			fs.Files["/city/city.toml"] = []byte("include = [\"rigs.toml\"]\n")
++			fs.Files["/city/rigs.toml"] = []byte(tc.fragment)
++			if _, err := LoadRigs(fs, "/city/city.toml"); err == nil || !strings.Contains(err.Error(), tc.want) {
++				t.Fatalf("LoadRigs error = %v, want %q", err, tc.want)
++			}
++		})
++	}
++}
++
+ func TestLoadWithIncludes_NoIncludes(t *testing.T) {
+ 	fs := fsys.NewFake()
+ 	fs.Files["/city/city.toml"] = []byte(`

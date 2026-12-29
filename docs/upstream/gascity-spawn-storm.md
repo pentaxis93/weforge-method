@@ -13,8 +13,7 @@ sweep reported an invalid array. A separate run with a local `gc`
 stub reproduced the silent read failures in the counting and pruning
 loops. At that time, a 60,004-byte here-string passed on the mount and
 a 70,004-byte input failed. That threshold was specific to the tested
-Bash and mount. Babbie's live supervisor uses its local temporary
-directory.
+Bash and mount.
 
 The first regression test supplies a large valid array and caps the size
 of files the sweep can write at 32 KiB. It requires the sweep to finish

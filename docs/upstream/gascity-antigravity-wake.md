@@ -15,9 +15,9 @@ In the original terminal observation on agy 1.5.20, the idle CLI rewrote
 terminal modes about every 2.1 seconds without changing the displayed
 screen. The composer showed `? for shortcuts` with an empty input line,
 `esc to cancel` during a turn or menu, and no shortcuts hint over an
-unsent draft. The patch's tests exercise the delivery decision with
-recent terminal activity, a draft after the quiet window, and a backend
-without the tmux composer check.
+unsent draft. The patch tests the quiet check with recent terminal activity and with
+an unreadable composer after the quiet window. The tmux tests check the
+visible footer from idle, busy and draft screens.
 
 ## Issue text
 
@@ -34,7 +34,7 @@ without the tmux composer check.
 > `? for shortcuts` when the observed composer is empty and ready.
 > A draft, a running turn and an unreadable pane all hold delivery.
 > Join wrapped screen rows before checking the last nonblank line.
-> Other runtimes use their existing activity checks.
+> Other runtimes and unknown routes use their existing activity checks.
 >
 > The check is a snapshot. Input typed after it is read can race with
 > delivery. A different CLI footer can also make the check hold.

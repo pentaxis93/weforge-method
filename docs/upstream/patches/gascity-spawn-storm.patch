@@ -12,10 +12,10 @@ index 1541679ae..aba8a5bd2 100644
          "precompact_hook_test.go",
 diff --git a/examples/gastown/maintenance_scripts_idlist_linux_test.go b/examples/gastown/maintenance_scripts_idlist_linux_test.go
 new file mode 100644
-index 000000000..af8d29e22
+index 000000000..271819979
 --- /dev/null
 +++ b/examples/gastown/maintenance_scripts_idlist_linux_test.go
-@@ -0,0 +1,187 @@
+@@ -0,0 +1,197 @@
 +//go:build linux
 +
 +package gastown_test
@@ -153,6 +153,13 @@ index 000000000..af8d29e22
 +				if err := os.WriteFile(filepath.Join(stateDir, "spawn-storm-counts.json"), data, 0o644); err != nil {
 +					t.Fatal(err)
 +				}
++				state, err := json.Marshal(map[string]any{"starts": tc.ledger})
++				if err != nil {
++					t.Fatal(err)
++				}
++				if err := os.WriteFile(filepath.Join(stateDir, "spawn-storm-state.json"), state, 0o644); err != nil {
++					t.Fatal(err)
++				}
 +			}
 +
 +			// gc bd runs this bd; a read of any bead finds it closed.
@@ -185,6 +192,9 @@ index 000000000..af8d29e22
 +			if err != nil {
 +				t.Fatalf("spawn-storm-detect.sh failed: %v\n%s", err, out)
 +			}
++			if len(names) == 0 {
++				t.Fatal("inotify did not see the sweep create its diagnostic temp file")
++			}
 +			for _, name := range names {
 +				if strings.HasPrefix(name, "sh-") {
 +					t.Errorf("the sweep made %s in $TMPDIR, a here-string larger than a pipe, for an id list of %d bytes", name, idBytes)
@@ -204,10 +214,10 @@ index 000000000..af8d29e22
 +	}
 +}
 diff --git a/examples/gastown/maintenance_scripts_test.go b/examples/gastown/maintenance_scripts_test.go
-index 4e869b643..0504ad93d 100644
+index 4e869b643..da13ef2c2 100644
 --- a/examples/gastown/maintenance_scripts_test.go
 +++ b/examples/gastown/maintenance_scripts_test.go
-@@ -6740,6 +6740,60 @@ func readSpawnStormLedger(t *testing.T, path string) map[string]int {
+@@ -6740,6 +6740,61 @@ func readSpawnStormLedger(t *testing.T, path string) map[string]int {
  	return counts
  }
  
@@ -254,7 +264,8 @@ index 4e869b643..0504ad93d 100644
 +	// POSIX sh counts 512-byte blocks, so 64 sets a 32 KiB cap.
 +	script := coreScriptPath("spawn-storm-detect.sh")
 +	capped := filepath.Join(t.TempDir(), "capped-spawn-storm-detect.sh")
-+	writeExecutable(t, capped, "#!/bin/sh\ntrap '' XFSZ\nulimit -f 64 || exit 99\nexec "+script+"\n")
++	env["SPAWN_STORM_SCRIPT"] = script
++	writeExecutable(t, capped, "#!/bin/sh\ntrap '' XFSZ\nulimit -f 64 || exit 99\nexec \"$SPAWN_STORM_SCRIPT\"\n")
 +	if out, err := runScriptResult(t, capped, env); err != nil {
 +		t.Fatalf("%s failed on a pool of %d bytes with no room for a temp file: %v\n%s", filepath.Base(script), pool.Len(), err, out)
 +	}
@@ -268,6 +279,30 @@ index 4e869b643..0504ad93d 100644
  func TestSpawnStormDetectPersistsNewLedgerCounts(t *testing.T) {
  	cityDir := t.TempDir()
  	binDir := t.TempDir()
+@@ -6903,9 +6958,13 @@ exit 0
+ 	script := coreScriptPath("spawn-storm-detect.sh")
+ 	cmd := exec.Command(script)
+ 	cmd.Env = mergeTestEnv(env)
+-	if out, err := cmd.CombinedOutput(); err == nil {
++	out, err := cmd.CombinedOutput()
++	if err == nil {
+ 		t.Fatalf("%s succeeded with malformed bd JSON; output:\n%s", filepath.Base(script), out)
+ 	}
++	if !strings.Contains(string(out), "did not answer a JSON array (") || !strings.Contains(string(out), "parse error:") {
++		t.Fatalf("output omits jq's parser error:\n%s", out)
++	}
+ 
+ 	ledgerData, err := os.ReadFile(ledger)
+ 	if err != nil {
+@@ -7445,7 +7504,7 @@ func TestSpawnStormDetectFailsLoudWhenTheOpenBeadReadFails(t *testing.T) {
+ 		{
+ 			name: "answer is not an array",
+ 			env:  map[string]string{"SPAWN_STORM_READY_JSON": `{"error":"partial"}`},
+-			want: "did not answer a JSON array",
++			want: "did not answer a JSON array:",
+ 		},
+ 	} {
+ 		t.Run(tc.name, func(t *testing.T) {
 diff --git a/internal/bootstrap/packs/core/assets/scripts/spawn-storm-detect.sh b/internal/bootstrap/packs/core/assets/scripts/spawn-storm-detect.sh
 index 9623177bf..79a79a191 100755
 --- a/internal/bootstrap/packs/core/assets/scripts/spawn-storm-detect.sh

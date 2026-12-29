@@ -1,5 +1,5 @@
 diff --git a/cmd/gc/cmd_nudge.go b/cmd/gc/cmd_nudge.go
-index 686acccfd..370d434bc 100644
+index 686acccfd..126503c1c 100644
 --- a/cmd/gc/cmd_nudge.go
 +++ b/cmd/gc/cmd_nudge.go
 @@ -2963,6 +2963,13 @@ func pollerSessionQuietEnough(target nudgeTarget, sp runtime.Provider, quiescenc
@@ -9,18 +9,26 @@ index 686acccfd..370d434bc 100644
 +	// An idle Antigravity terminal can keep the activity clock fresh.
 +	if target.sessionName != "" && target.sessionTransport() != config.SessionTransportACP && target.providerFamily() == "antigravity" {
 +		leaf, _, known := runtime.ResolveBackend(sp, target.sessionName)
-+		if composer, ok := leaf.(interface{ AntigravityInputReady(string) bool }); ok {
-+			return known && composer.AntigravityInputReady(target.sessionName)
++		if composer, ok := leaf.(interface{ AntigravityInputReady(string) bool }); known && ok {
++			return composer.AntigravityInputReady(target.sessionName)
 +		}
 +	}
  	if obs.LastActivity != nil && !obs.LastActivity.IsZero() {
  		return time.Since(*obs.LastActivity) >= quiescence
  	}
 diff --git a/cmd/gc/cmd_nudge_test.go b/cmd/gc/cmd_nudge_test.go
-index dd35b913f..cc2cd1739 100644
+index dd35b913f..c9e960714 100644
 --- a/cmd/gc/cmd_nudge_test.go
 +++ b/cmd/gc/cmd_nudge_test.go
-@@ -1483,6 +1483,70 @@ func TestPollerSessionIdleEnoughUsesSuppliedLastActivity(t *testing.T) {
+@@ -24,6 +24,7 @@ import (
+ 	"github.com/gastownhall/gascity/internal/pidutil"
+ 	"github.com/gastownhall/gascity/internal/reconcilekey"
+ 	"github.com/gastownhall/gascity/internal/runtime"
++	"github.com/gastownhall/gascity/internal/runtime/auto"
+ 	"github.com/gastownhall/gascity/internal/runtime/tmux"
+ 	"github.com/gastownhall/gascity/internal/session"
+ 	"github.com/gastownhall/gascity/internal/supervisor"
+@@ -1483,6 +1484,83 @@ func TestPollerSessionIdleEnoughUsesSuppliedLastActivity(t *testing.T) {
  	}
  }
  
@@ -33,6 +41,9 @@ index dd35b913f..cc2cd1739 100644
 +
 +func TestPollerSessionIdleEnoughUsesAntigravityComposer(t *testing.T) {
 +	fake := runtime.NewFake()
++	seeded := auto.New(antigravityComposerProvider{Fake: fake, ready: true}, fake)
++	seeded.SeedRoutes(nil)
++	unseeded := auto.New(antigravityComposerProvider{Fake: fake}, fake)
 +	for _, tc := range []struct {
 +		name      string
 +		resolved  config.ResolvedProvider
@@ -58,6 +69,16 @@ index dd35b913f..cc2cd1739 100644
 +			resolved: config.ResolvedProvider{Name: "antigravity"},
 +			provider: antigravityComposerProvider{Fake: fake},
 +			quiet:    time.Minute,
++		},
++		{
++			name:     "known terminal route uses the composer",
++			resolved: config.ResolvedProvider{Name: "antigravity"},
++			provider: seeded, quiet: time.Second, want: true,
++		},
++		{
++			name:     "unknown route uses activity",
++			resolved: config.ResolvedProvider{Name: "antigravity"},
++			provider: unseeded, quiet: time.Minute, want: true,
 +		},
 +		{
 +			name:     "non-terminal backend uses activity",
@@ -92,7 +113,7 @@ index dd35b913f..cc2cd1739 100644
  	fake := runtime.NewFake()
  	if err := fake.Start(context.Background(), "sess-worker", runtime.Config{}); err != nil {
 diff --git a/internal/runtime/tmux/adapter.go b/internal/runtime/tmux/adapter.go
-index efe94d608..c3b24511c 100644
+index efe94d608..8c4f4bc81 100644
 --- a/internal/runtime/tmux/adapter.go
 +++ b/internal/runtime/tmux/adapter.go
 @@ -1212,6 +1212,19 @@ func (p *Provider) RemoveMeta(name, key string) error {
@@ -103,7 +124,7 @@ index efe94d608..c3b24511c 100644
 +// composer. Capture only the screen and join wrapped rows so scrollback
 +// cannot supply a stale hint and a narrow pane cannot split the footer.
 +func (p *Provider) AntigravityInputReady(name string) bool {
-+	pane, err := p.tm.CapturePaneJoined(name, 0)
++	pane, err := p.tm.CaptureVisiblePaneJoined(name)
 +	if err != nil {
 +		return false
 +	}
@@ -116,32 +137,44 @@ index efe94d608..c3b24511c 100644
  // If lines <= 0, captures all available scrollback.
  func (p *Provider) Peek(name string, lines int) (string, error) {
 diff --git a/internal/runtime/tmux/adapter_unit_test.go b/internal/runtime/tmux/adapter_unit_test.go
-index 512d93f37..4eaf28fab 100644
+index 512d93f37..e47573fc1 100644
 --- a/internal/runtime/tmux/adapter_unit_test.go
 +++ b/internal/runtime/tmux/adapter_unit_test.go
-@@ -61,6 +61,29 @@ func TestBuildLaunchCommandColorWrapsLongPromptCommand(t *testing.T) {
+@@ -61,6 +61,41 @@ func TestBuildLaunchCommandColorWrapsLongPromptCommand(t *testing.T) {
  	}
  }
  
 +func TestAntigravityInputReadyReadsVisibleComposerFooter(t *testing.T) {
 +	for _, tc := range []struct {
 +		name, screen string
++		readErr      error
 +		want         bool
 +	}{
 +		{name: "empty composer", screen: "output\n>\n? for shortcuts   Model\n\n", want: true},
 +		{name: "working", screen: "? for shortcuts\n>\nesc to cancel   Model\n"},
 +		{name: "draft", screen: "output\n> half a line\n   Model\n"},
 +		{name: "no footer"},
++		{name: "cannot read pane", readErr: errors.New("capture failed")},
 +	} {
 +		t.Run(tc.name, func(t *testing.T) {
-+			fake := &scriptedTargetExecutor{capture: tc.screen}
++			fake := &scriptedTargetExecutor{capture: tc.screen, captureErr: tc.readErr}
 +			p := NewProviderWithConfig(Config{SocketName: "x"})
 +			p.tm.exec = fake
 +			p.tm.namedSocketLstat = stableNamedSocketLstat(t)
 +			if got := p.AntigravityInputReady("worker-1"); got != tc.want {
 +				t.Fatalf("AntigravityInputReady = %v, want %v", got, tc.want)
 +			}
-+			requireExactTargets(t, fake.calls, "worker-1", "capture-pane")
++			for _, call := range fake.calls {
++				if tmuxSubcommand(call) != "capture-pane" {
++					continue
++				}
++				target, _ := tmuxTargetArg(call)
++				if !isFencedAgentPane(target, "worker-1") || !slices.Contains(call, "-J") || slices.Contains(call, "-S") {
++					t.Fatalf("want visible, joined agent pane capture, got %v", call)
++				}
++				return
++			}
++			t.Fatal("composer readiness did not capture the agent pane")
 +		})
 +	}
 +}
@@ -149,3 +182,68 @@ index 512d93f37..4eaf28fab 100644
  func TestProviderAttachRefusesDeadPane(t *testing.T) {
  	fe := &fakeExecutor{
  		outs: []string{"41", "", "pane\t1"},
+diff --git a/internal/runtime/tmux/exact_target_test.go b/internal/runtime/tmux/exact_target_test.go
+index 4466156a0..01bc82676 100644
+--- a/internal/runtime/tmux/exact_target_test.go
++++ b/internal/runtime/tmux/exact_target_test.go
+@@ -28,11 +28,12 @@ var (
+ // display; listPanes, when set, answers every list-panes by its format), and
+ // everything else with "".
+ type scriptedTargetExecutor struct {
+-	calls     [][]string
+-	captures  []string
+-	capture   string
+-	display   string
+-	listPanes func(format string) string
++	calls      [][]string
++	captures   []string
++	capture    string
++	captureErr error
++	display    string
++	listPanes  func(format string) string
+ }
+ 
+ func (s *scriptedTargetExecutor) execute(args []string) (string, error) {
+@@ -44,7 +45,7 @@ func (s *scriptedTargetExecutor) execute(args []string) (string, error) {
+ 			s.captures = s.captures[1:]
+ 			return out, nil
+ 		}
+-		return s.capture, nil
++		return s.capture, s.captureErr
+ 	case slices.Contains(args, "display-message"):
+ 		return s.display, nil
+ 	case slices.Contains(args, "list-panes"):
+@@ -344,6 +345,12 @@ func TestInputOpsTargetExactPane(t *testing.T) {
+ 			func(tm *Tmux) { _, _ = tm.CaptureVisiblePane("worker-1") },
+ 			[]string{"capture-pane"},
+ 		},
++		{
++			"CaptureVisiblePaneJoined",
++			scriptedTargetExecutor{},
++			func(tm *Tmux) { _, _ = tm.CaptureVisiblePaneJoined("worker-1") },
++			[]string{"capture-pane", "list-panes"},
++		},
+ 		{
+ 			"CapturePaneJoined",
+ 			scriptedTargetExecutor{},
+diff --git a/internal/runtime/tmux/tmux.go b/internal/runtime/tmux/tmux.go
+index cd07585a0..5b5d97988 100644
+--- a/internal/runtime/tmux/tmux.go
++++ b/internal/runtime/tmux/tmux.go
+@@ -5137,6 +5137,16 @@ func (t *Tmux) CaptureVisiblePane(session string) (string, error) {
+ 	return t.run("capture-pane", "-p", "-t", target)
+ }
+ 
++// CaptureVisiblePaneJoined captures the visible screen with wrapped lines
++// rejoined. It does not read scrollback.
++func (t *Tmux) CaptureVisiblePaneJoined(session string) (string, error) {
++	target, err := t.agentPaneTarget(session)
++	if err != nil {
++		return "", err
++	}
++	return t.run("capture-pane", "-p", "-J", "-t", target)
++}
++
+ // CapturePaneJoined captures the visible content of a pane with wrapped lines
+ // rejoined (-J).
+ //

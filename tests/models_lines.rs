@@ -819,9 +819,14 @@ fn the_mayor_hears_when_a_scoped_hold_expands_and_eases() {
 fn a_retired_tier_does_not_strand_an_expired_move_during_a_build() {
     let mut city = City::new();
     let table = city.path().join("models.toml");
+    // The retired slot was used only by the temporary implement move.
+    let without_retired = TABLE.replace("middleweight = \"terra\"\n", "").replace(
+        "[kinds.research]\ntier = \"middleweight\"",
+        "[kinds.research]\ntier = \"heavyweight\"",
+    );
     fs::write(
         &table,
-        TABLE.replace("[models.codex]", "[models.codex]\nmiddleweight = \"swift\""),
+        without_retired.replace("[models.codex]", "[models.codex]\nmiddleweight = \"swift\""),
     )
     .unwrap();
     let mut moved = agents();
@@ -851,7 +856,7 @@ fn a_retired_tier_does_not_strand_an_expired_move_during_a_build() {
         String::from_utf8_lossy(&output.stderr)
     );
 
-    fs::write(table, TABLE).unwrap();
+    fs::write(table, without_retired).unwrap();
     city.env
         .insert("WEFORGE_NOW".into(), "2026-11-16T00:00:00Z".into());
     city.answers(&agents(), &agents());

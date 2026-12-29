@@ -5,16 +5,19 @@
 
 The legacy reconciler still reads stores serially for the demand snapshot's
 reuse fingerprint and the default scale demand. Each `BdStore.Ready` can
-look up the same closed blockers again. Cities whose session and graph
-stores use the `work` binding still default to the legacy reconciler.
+look up the same closed blockers again. Default v2 selection requires both
+session and graph stores to use SQLite bindings and is subject to config and
+startup checks. Explicit selection has different admission rules. Cities
+with the legacy reconciler, including cities that fall back during startup,
+still use the legacy snapshot.
 
-Where the v2 reconciler is admissible and selected, it skips the legacy
-session phases, including the demand snapshot. Its external reads lane
-starts the source reads concurrently, away from the tick. It records
-`ReadyAll` once per demand source in a lane pass, and the allocator uses that
-recording or an exact local cache for demand. The old proposal would optimize
-the fallback path. We have no isolated measurement on current `main` to
-justify carrying a second implementation for that path.
+The v2 allocator skips that snapshot. Its external reads lane reads sources
+concurrently off the tick. Its repair step can read the same stores again.
+When either read goes through a bd work store, it can still look up closed
+blockers. The store fan-out in the old patch helps only the legacy snapshot.
+A blocker memo could also help v2, but the release patch does not fit its
+reads. We have no isolated measurement on current `main` to justify a new
+memo or the legacy port.
 
 ## Pack copy
 
@@ -26,7 +29,7 @@ the original order for hashing and totals. One snapshot load shares the
 outcomes of blockers found closed and satisfying their dependents. It
 rereads blockers that are open, missing, or closed with outcome `blocked`.
 Changing a satisfied blocker's outcome during the load can therefore keep
-one dependent ready until the next load.
+its dependents ready until the next load.
 
 The release controller gives each load a fresh session snapshot and replaces
 that snapshot before refreshing desired state. The memo stays with that

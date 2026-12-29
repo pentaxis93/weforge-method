@@ -1,0 +1,151 @@
+diff --git a/cmd/gc/cmd_nudge.go b/cmd/gc/cmd_nudge.go
+index 686acccfd..370d434bc 100644
+--- a/cmd/gc/cmd_nudge.go
++++ b/cmd/gc/cmd_nudge.go
+@@ -2963,6 +2963,13 @@ func pollerSessionQuietEnough(target nudgeTarget, sp runtime.Provider, quiescenc
+ 	if quiescence <= 0 {
+ 		return true
+ 	}
++	// An idle Antigravity terminal can keep the activity clock fresh.
++	if target.sessionName != "" && target.sessionTransport() != config.SessionTransportACP && target.providerFamily() == "antigravity" {
++		leaf, _, known := runtime.ResolveBackend(sp, target.sessionName)
++		if composer, ok := leaf.(interface{ AntigravityInputReady(string) bool }); ok {
++			return known && composer.AntigravityInputReady(target.sessionName)
++		}
++	}
+ 	if obs.LastActivity != nil && !obs.LastActivity.IsZero() {
+ 		return time.Since(*obs.LastActivity) >= quiescence
+ 	}
+diff --git a/cmd/gc/cmd_nudge_test.go b/cmd/gc/cmd_nudge_test.go
+index dd35b913f..cc2cd1739 100644
+--- a/cmd/gc/cmd_nudge_test.go
++++ b/cmd/gc/cmd_nudge_test.go
+@@ -1483,6 +1483,70 @@ func TestPollerSessionIdleEnoughUsesSuppliedLastActivity(t *testing.T) {
+ 	}
+ }
+ 
++type antigravityComposerProvider struct {
++	*runtime.Fake
++	ready bool
++}
++
++func (p antigravityComposerProvider) AntigravityInputReady(string) bool { return p.ready }
++
++func TestPollerSessionIdleEnoughUsesAntigravityComposer(t *testing.T) {
++	fake := runtime.NewFake()
++	for _, tc := range []struct {
++		name      string
++		resolved  config.ResolvedProvider
++		transport string
++		provider  runtime.Provider
++		quiet     time.Duration
++		want      bool
++	}{
++		{
++			name:     "wrapped provider with empty composer",
++			resolved: config.ResolvedProvider{Name: "my-agy", BuiltinAncestor: "antigravity"},
++			provider: antigravityComposerProvider{Fake: fake, ready: true},
++			quiet:    time.Second, want: true,
++		},
++		{
++			name:     "direct provider with empty composer",
++			resolved: config.ResolvedProvider{Name: "antigravity"},
++			provider: antigravityComposerProvider{Fake: fake, ready: true},
++			quiet:    time.Second, want: true,
++		},
++		{
++			name:     "draft or unreadable composer",
++			resolved: config.ResolvedProvider{Name: "antigravity"},
++			provider: antigravityComposerProvider{Fake: fake},
++			quiet:    time.Minute,
++		},
++		{
++			name:     "non-terminal backend uses activity",
++			resolved: config.ResolvedProvider{Name: "antigravity"},
++			provider: fake, quiet: time.Minute, want: true,
++		},
++		{
++			name:      "ACP transport uses activity",
++			resolved:  config.ResolvedProvider{Name: "antigravity"},
++			provider:  antigravityComposerProvider{Fake: fake},
++			transport: config.SessionTransportACP, quiet: time.Minute, want: true,
++		},
++		{
++			name:     "another provider family uses activity",
++			resolved: config.ResolvedProvider{Name: "codex"},
++			provider: antigravityComposerProvider{Fake: fake},
++			quiet:    time.Minute, want: true,
++		},
++	} {
++		t.Run(tc.name, func(t *testing.T) {
++			target := nudgeTarget{sessionName: "sess-worker", transport: tc.transport, resolved: &tc.resolved}
++			last := time.Now().Add(-tc.quiet)
++			obs := worker.LiveObservation{LastActivity: &last}
++			if got := pollerSessionIdleEnough(target, tc.provider, 3*time.Second, obs); got != tc.want {
++				t.Fatalf("pollerSessionIdleEnough = %v, want %v", got, tc.want)
++			}
++		})
++	}
++}
++
+ func TestPollerSessionIdleEnoughFallsBackToIdleWaitWhenActivityUnavailable(t *testing.T) {
+ 	fake := runtime.NewFake()
+ 	if err := fake.Start(context.Background(), "sess-worker", runtime.Config{}); err != nil {
+diff --git a/internal/runtime/tmux/adapter.go b/internal/runtime/tmux/adapter.go
+index efe94d608..c3b24511c 100644
+--- a/internal/runtime/tmux/adapter.go
++++ b/internal/runtime/tmux/adapter.go
+@@ -1212,6 +1212,19 @@ func (p *Provider) RemoveMeta(name, key string) error {
+ 	return err
+ }
+ 
++// AntigravityInputReady recognizes the visible footer of an empty Antigravity
++// composer. Capture only the screen and join wrapped rows so scrollback
++// cannot supply a stale hint and a narrow pane cannot split the footer.
++func (p *Provider) AntigravityInputReady(name string) bool {
++	pane, err := p.tm.CapturePaneJoined(name, 0)
++	if err != nil {
++		return false
++	}
++	pane = strings.TrimSpace(pane)
++	footer := pane[strings.LastIndexByte(pane, '\n')+1:]
++	return strings.HasPrefix(strings.TrimSpace(footer), "? for shortcuts")
++}
++
+ // Peek captures the last N lines of output from the named session.
+ // If lines <= 0, captures all available scrollback.
+ func (p *Provider) Peek(name string, lines int) (string, error) {
+diff --git a/internal/runtime/tmux/adapter_unit_test.go b/internal/runtime/tmux/adapter_unit_test.go
+index 512d93f37..4eaf28fab 100644
+--- a/internal/runtime/tmux/adapter_unit_test.go
++++ b/internal/runtime/tmux/adapter_unit_test.go
+@@ -61,6 +61,29 @@ func TestBuildLaunchCommandColorWrapsLongPromptCommand(t *testing.T) {
+ 	}
+ }
+ 
++func TestAntigravityInputReadyReadsVisibleComposerFooter(t *testing.T) {
++	for _, tc := range []struct {
++		name, screen string
++		want         bool
++	}{
++		{name: "empty composer", screen: "output\n>\n? for shortcuts   Model\n\n", want: true},
++		{name: "working", screen: "? for shortcuts\n>\nesc to cancel   Model\n"},
++		{name: "draft", screen: "output\n> half a line\n   Model\n"},
++		{name: "no footer"},
++	} {
++		t.Run(tc.name, func(t *testing.T) {
++			fake := &scriptedTargetExecutor{capture: tc.screen}
++			p := NewProviderWithConfig(Config{SocketName: "x"})
++			p.tm.exec = fake
++			p.tm.namedSocketLstat = stableNamedSocketLstat(t)
++			if got := p.AntigravityInputReady("worker-1"); got != tc.want {
++				t.Fatalf("AntigravityInputReady = %v, want %v", got, tc.want)
++			}
++			requireExactTargets(t, fake.calls, "worker-1", "capture-pane")
++		})
++	}
++}
++
+ func TestProviderAttachRefusesDeadPane(t *testing.T) {
+ 	fe := &fakeExecutor{
+ 		outs: []string{"41", "", "pane\t1"},

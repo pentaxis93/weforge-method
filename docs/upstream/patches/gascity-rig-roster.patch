@@ -16,7 +16,7 @@ index feb9a3cf8..ba87a6c35 100644
  				return "rig:" + rig.Name
  			}
 diff --git a/cmd/gc/beads_scope_ownership_test.go b/cmd/gc/beads_scope_ownership_test.go
-index fbe56588e..2fe670d84 100644
+index fbe56588e..15c78528f 100644
 --- a/cmd/gc/beads_scope_ownership_test.go
 +++ b/cmd/gc/beads_scope_ownership_test.go
 @@ -16,6 +16,38 @@ import (
@@ -26,11 +26,11 @@ index fbe56588e..2fe670d84 100644
 +// The composition counter is process-wide.
 +func TestProviderScopeOwnershipKeyUsesRigRoster(t *testing.T) {
 +	city := t.TempDir()
-+	toml := "include = [\"rigs.toml\"]\n\n[workspace]\nname = \"test\"\nincludes = [\"packs/absent\"]\n"
++	toml := "include = [\"rigs.toml\"]\n\n[workspace]\nname = \"test\"\n"
 +	if err := os.WriteFile(filepath.Join(city, "city.toml"), []byte(toml), 0o644); err != nil {
 +		t.Fatal(err)
 +	}
-+	if err := os.WriteFile(filepath.Join(city, "rigs.toml"), []byte("[[rigs]]\nname = \"repo\"\n"), 0o644); err != nil {
++	if err := os.WriteFile(filepath.Join(city, "rigs.toml"), []byte("[[rigs]]\nname = \"repo\"\nincludes = [\"packs/absent\"]\n"), 0o644); err != nil {
 +		t.Fatal(err)
 +	}
 +	rigDir := filepath.Join(city, "rigs", "repo")
@@ -86,20 +86,21 @@ index 2dbab6729..6281972e7 100644
  // whose city.toml is in cityRoot, into root in order, recording each in prov.
  // A remote include resolves through the repo cache (nonBlocking as
 diff --git a/internal/config/compose_test.go b/internal/config/compose_test.go
-index 1428d65d9..41a58ab00 100644
+index 1428d65d9..064915f6a 100644
 --- a/internal/config/compose_test.go
 +++ b/internal/config/compose_test.go
-@@ -11,6 +11,67 @@ import (
+@@ -11,6 +11,71 @@ import (
  	"github.com/gastownhall/gascity/internal/fsys"
  )
  
 +func TestLoadRigsAppliesRigPatchesAndSiteBindings(t *testing.T) {
 +	fs := fsys.NewFake()
-+	fs.Files["/city/city.toml"] = []byte("include = [\"rigs.toml\"]\n[workspace]\nname = \"test\"\nincludes = [\"packs/absent\"]\n")
++	fs.Files["/city/city.toml"] = []byte("include = [\"rigs.toml\"]\n[workspace]\nname = \"test\"\n")
 +	fs.Files["/city/rigs.toml"] = []byte(`
 +[[rigs]]
 +name = "moved"
 +path = "/old/moved"
++includes = ["packs/absent"]
 +
 +[[rigs]]
 +name = "bound"
@@ -118,6 +119,9 @@ index 1428d65d9..41a58ab00 100644
 +name = "bound"
 +path = "/site/bound"
 +`)
++	if _, _, err := LoadWithIncludes(fs, "/city/city.toml"); err == nil || !strings.Contains(err.Error(), "packs/absent") {
++		t.Fatalf("full load must refuse the missing rig pack, got %v", err)
++	}
 +	before := ComposedLoadCount()
 +	rigs, err := LoadRigs(fs, "/city/city.toml")
 +	if err != nil {

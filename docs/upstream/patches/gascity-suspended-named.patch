@@ -113,8 +113,24 @@ index c36ece849..1c448e0a8 100644
 +		})
 +	}
 +}
+diff --git a/cmd/gc/api_state_wake_refusal.go b/cmd/gc/api_state_wake_refusal.go
+index ce7351e5b..a38c8bf48 100644
+--- a/cmd/gc/api_state_wake_refusal.go
++++ b/cmd/gc/api_state_wake_refusal.go
+@@ -48,9 +48,9 @@ func wakeWillNotStart(info sessionpkg.Info, d wakeVerdictDeps, now time.Time) (w
+ 	if d.cfg == nil {
+ 		return "", true
+ 	}
+-	agent := sessionWakeResolveAgentInfo(info, d.cfg)
++	agent, template := sessionWakeAgentAndTemplate(info, d.cfg)
+ 	if agent == nil {
+-		return fmt.Sprintf("no configured agent runs its template %q", info.Template), true
++		return fmt.Sprintf("no configured agent runs its template %q", template), true
+ 	}
+ 	pinned := strings.TrimSpace(info.PinAwake) != ""
+ 	controllerPool := (info.PoolManaged || strings.TrimSpace(info.PoolSlot) != "") &&
 diff --git a/cmd/gc/cmd_session_wake.go b/cmd/gc/cmd_session_wake.go
-index 7d2de66fa..2ce1f6def 100644
+index 7d2de66fa..fc4e709f9 100644
 --- a/cmd/gc/cmd_session_wake.go
 +++ b/cmd/gc/cmd_session_wake.go
 @@ -407,6 +407,20 @@ func sessionWakeHasRunnableTemplateInfo(info session.Info, cfg *config.City) boo
@@ -138,17 +154,32 @@ index 7d2de66fa..2ce1f6def 100644
  // sessionWakeResolveAgentInfo resolves the config.Agent that owns this
  // session's template the way the controller built the session, the same
  // lookup sessionWakeHasRunnableTemplateInfo uses to decide runnability:
-@@ -420,6 +434,10 @@ func sessionWakeResolveAgentInfo(info session.Info, cfg *config.City) *config.Ag
+@@ -417,14 +431,23 @@ func sessionWakeHasRunnableTemplateInfo(info session.Info, cfg *config.City) boo
+ // template" should treat a nil cfg as runnable themselves, since this
+ // helper can't distinguish "no cfg" from "no match" on its own.
+ func sessionWakeResolveAgentInfo(info session.Info, cfg *config.City) *config.Agent {
++	agent, _ := sessionWakeAgentAndTemplate(info, cfg)
++	return agent
++}
++
++func sessionWakeAgentAndTemplate(info session.Info, cfg *config.City) (*config.Agent, string) {
  	if cfg == nil {
- 		return nil
- 	}
+-		return nil
++		return nil, info.Template
++	}
 +	named := awakeNamedSessions(cfg, config.EffectiveCityName(cfg, ""))
 +	if template, ok := configuredNamedWakeTemplateInfo(info, cfg, named); ok {
-+		return config.FindAgent(cfg, template)
-+	}
++		return config.FindAgent(cfg, template), template
+ 	}
  	template := normalizedSessionTemplateInfo(info, cfg)
  	if template == "" {
  		template = info.Template
+ 	}
+-	return findSessionAgentByTemplate(cfg, template)
++	return findSessionAgentByTemplate(cfg, template), template
+ }
+ 
+ func sessionWakeRequestedCreateInfo(info session.Info) bool {
 diff --git a/cmd/gc/compute_awake_bridge.go b/cmd/gc/compute_awake_bridge.go
 index 45db6343c..360547527 100644
 --- a/cmd/gc/compute_awake_bridge.go
@@ -233,10 +264,18 @@ index 45db6343c..360547527 100644
  	if !alive {
  		return false
 diff --git a/cmd/gc/compute_awake_bridge_test.go b/cmd/gc/compute_awake_bridge_test.go
-index 355a48717..43050f338 100644
+index 355a48717..4abafdb09 100644
 --- a/cmd/gc/compute_awake_bridge_test.go
 +++ b/cmd/gc/compute_awake_bridge_test.go
-@@ -1437,3 +1437,66 @@ func TestAwakeWorkflowRoot(t *testing.T) {
+@@ -3,6 +3,7 @@ package main
+ import (
+ 	"errors"
+ 	"fmt"
++	"strings"
+ 	"testing"
+ 	"time"
+ 
+@@ -1437,3 +1438,87 @@ func TestAwakeWorkflowRoot(t *testing.T) {
  		t.Fatalf("standalone root = %q, want empty", got)
  	}
  }
@@ -250,6 +289,7 @@ index 355a48717..43050f338 100644
 +		otherRigSuspended bool
 +		missingIdentity   bool
 +		missingFlag       bool
++		missingAgent      bool
 +		explicit          bool
 +		readyWait         bool
 +		wantWake          bool
@@ -262,6 +302,7 @@ index 355a48717..43050f338 100644
 +		{name: "another rig's same-named agent cannot suspend a live rig", mode: "always", otherRigSuspended: true, wantWake: true},
 +		{name: "pre-identity row can explicitly wake a live rig", mode: "on_demand", missingIdentity: true, explicit: true, wantWake: true},
 +		{name: "identity alone is enough to recognize suspension", mode: "on_demand", missingFlag: true, rigSuspended: true, explicit: true},
++		{name: "missing configured template is named in the refusal", mode: "on_demand", missingAgent: true, explicit: true},
 +	} {
 +		t.Run(tc.name, func(t *testing.T) {
 +			cfg := &config.City{
@@ -273,6 +314,9 @@ index 355a48717..43050f338 100644
 +					{Name: "former", Suspended: !tc.rigSuspended},
 +				},
 +				NamedSessions: []config.NamedSession{{Name: "desk", Template: "worker", Mode: tc.mode, Scope: "rig", Dir: "rig-a"}},
++			}
++			if tc.missingAgent {
++				cfg.Agents[0].Name = "removed"
 +			}
 +			const identity = "rig-a/desk"
 +			const id = "mc-session-1"
@@ -292,10 +336,26 @@ index 355a48717..43050f338 100644
 +				metadata["wake_request"] = "explicit"
 +			}
 +			info := sessiontest.SeedBead(t, beads.Bead{ID: id, Status: "open", Type: "session", Metadata: metadata})
-+			if agent := sessionWakeResolveAgentInfo(info, cfg); agent == nil || agent.QualifiedName() != "rig-a/worker" {
-+				t.Fatalf("explicit wake agent = %+v, want rig-a/worker", agent)
++			cityPath := t.TempDir()
++			if tc.explicit {
++				cs := &controllerState{cityPath: cityPath, cfg: cfg, cityBeadStore: beads.NewMemStore(), sp: runtime.NewFake()}
++				refusal, _ := cs.WakeStartRefusal(info)
++				switch {
++				case tc.missingAgent:
++					if !strings.Contains(refusal, `no configured agent runs its template "rig-a/worker"`) {
++						t.Fatalf("explicit wake refusal = %q, want the missing configured template", refusal)
++					}
++				case tc.rigSuspended:
++					if !strings.Contains(refusal, `rig "rig-a" is suspended`) {
++						t.Fatalf("explicit wake refusal = %q, want suspended rig", refusal)
++					}
++				default:
++					if refusal != "" {
++						t.Fatalf("explicit wake refusal = %q, want no refusal", refusal)
++					}
++				}
 +			}
-+			input := buildAwakeInputFromReconciler(cfg, t.TempDir(), []session.Info{info},
++			input := buildAwakeInputFromReconciler(cfg, cityPath, []session.Info{info},
 +				nil, nil, nil, nil, map[string]bool{id: tc.readyWait}, nil, nil, nil, runtime.NewFake(), time.Now().UTC())
 +			if got := ComputeAwakeSet(input)[name]; got.ShouldWake != tc.wantWake {
 +				t.Fatalf("decision = %+v, want wake %t", got, tc.wantWake)

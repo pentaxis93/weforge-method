@@ -851,10 +851,16 @@ fn session_list(city: &Path, here: &Path, env: &Env) -> Result<Value, Stop> {
     )
 }
 
-/// Let the reconciler deliver the first prompt before attaching. Attaching
-/// to a still-pending session can start the harness outside that path.
-fn wait_for_start(city: &Path, id: &str, here: &Path, env: &Env) -> Result<(), Stop> {
-    // Match the default wait of `gc session new` with attachment.
+/// The create API accepts a request before the session is stored. To attach,
+/// also let the reconciler deliver the first prompt, as attaching to a
+/// still-pending record can start the harness outside that path.
+fn wait_for_start(
+    city: &Path,
+    name: &str,
+    active: bool,
+    here: &Path,
+    env: &Env,
+) -> Result<String, Stop> {
     let deadline = Instant::now() + Duration::from_secs(120);
     loop {
         let listing = session_list(city, here, env)?;
@@ -862,17 +868,20 @@ fn wait_for_start(city: &Path, id: &str, here: &Path, env: &Env) -> Result<(), S
             .as_array()
             .into_iter()
             .flatten()
-            .find(|row| row["id"].as_str() == Some(id));
-        match row {
-            Some(row) if row["closed"] == true || row["state"] == "failed-create" => {
-                return Err(Stop::Failed(format!("session {id} failed to start")));
+            .find(|row| row["id"] == name || (row["alias"] == name && row["closed"] == false));
+        if let Some(row) = row {
+            if row["closed"] == true || row["state"] == "failed-create" {
+                return Err(Stop::Failed(format!("session {name} failed to start")));
             }
-            Some(row) if row["state"] == "active" => return Ok(()),
-            _ => (),
+            if (!active || row["state"] == "active")
+                && let Some(id) = row["id"].as_str().filter(|id| !id.is_empty())
+            {
+                return Ok(id.to_owned());
+            }
         }
         if Instant::now() >= deadline {
             return Err(Stop::Failed(format!(
-                "session {id} did not start within 2 minutes"
+                "session {name} did not start within 2 minutes"
             )));
         }
         std::thread::sleep(Duration::from_secs(1));
@@ -910,10 +919,11 @@ fn start_or_attach(
             Ok("attached".into())
         }
         Launch::New(hand) => {
-            let id = hand.create(args, city, target, &inner)?;
+            hand.create(args, city, target, &inner)?;
+            let id = wait_for_start(city, &target.alias, false, here, &inner)?;
             drop(start_lock);
             if !args.no_attach {
-                wait_for_start(city, &id, here, &inner)?;
+                wait_for_start(city, &id, true, here, &inner)?;
                 attach(city, &id, here, &inner)?;
             }
             Ok("started".into())
@@ -940,7 +950,7 @@ fn start_or_attach(
                     .filter(|id| !id.is_empty())
                     .ok_or_else(|| Stop::Failed("gc session new returned no session ID".into()))?;
                 if session["deferred_start"] == true {
-                    wait_for_start(city, id, here, &inner)?;
+                    wait_for_start(city, id, true, here, &inner)?;
                 }
                 attach(city, id, here, &inner)?;
             }

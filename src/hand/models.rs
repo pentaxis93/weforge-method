@@ -130,7 +130,7 @@ impl NewHand {
         city: &Path,
         target: &Target,
         env: &Env,
-    ) -> Result<String, Stop> {
+    ) -> Result<(), Stop> {
         let run = &self.choice.run;
         let mut options = serde_json::Map::new();
         if let Some(model) = &run.model {
@@ -170,10 +170,11 @@ impl NewHand {
                 "Gas City did not create the hand (HTTP {status}): {why}"
             )));
         }
-        answer["id"]
-            .as_str()
-            .filter(|id| !id.is_empty())
-            .map(str::to_owned)
-            .ok_or_else(|| Stop::Failed("Gas City returned no new hand session ID".into()))
+        if answer["status"] != "accepted" {
+            return Err(Stop::Failed(
+                "Gas City returned no acceptance for the hand".into(),
+            ));
+        }
+        Ok(())
     }
 }

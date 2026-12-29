@@ -1556,3 +1556,120 @@ fn a_hand_whose_identity_cannot_be_written_does_not_start() {
     assert!(stderr(&output).contains("docs/delivery.md"));
     assert_eq!(f.worktrees(), 1);
 }
+
+#[test]
+fn the_new_hand_waits_for_the_session_after_the_api_accepts_the_request() {
+    let mut f = Fixture::new();
+    f.rigs();
+    f.sessions(json!([]));
+    f.beads(json!([]));
+    f.forge_head();
+    f.codex_allows(false);
+    let home = f.h.root.path().join("home");
+    fs::create_dir_all(home.join(".claude")).unwrap();
+    fs::write(
+        home.join(".claude/.credentials.json"),
+        r#"{"claudeAiOauth":{"accessToken":"fake"}}"#,
+    )
+    .unwrap();
+    f.extra.push(("HOME", home.display().to_string()));
+    f.extra.push(("WEFORGE_NOW", "2026-12-29T20:00:00Z".into()));
+    let file = f.city.join(".gc/weforge-models/in-force.toml");
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    fs::write(
+        &file,
+        "# weforge-models refresh writes this file; city.toml includes it.\n",
+    )
+    .unwrap();
+    fs::write(
+        f.city.join("city.toml"),
+        r#"include = [".gc/weforge-models/in-force.toml"]"#,
+    )
+    .unwrap();
+    fs::write(
+        f.city.join("models.toml"),
+        r#"
+effort = "high"
+[start]
+tier = "heavyweight"
+on = "claude"
+[models.claude]
+heavyweight = "claude-opus-test"
+[models.codex]
+heavyweight = "gpt-test"
+[kinds.implement]
+tier = "heavyweight"
+on = "codex"
+why = "Build the approved design."
+[kinds.review]
+tier = "heavyweight"
+on = "claude"
+why = "Review as another maker."
+"#,
+    )
+    .unwrap();
+    f.h.link("curl");
+    let usage = json!({"limits": [{
+        "kind":"weekly_all", "group":"weekly", "percent":25, "resets_at":"2027-01-02T00:00:00+00:00"
+    }]});
+    f.expect(
+        "curl",
+        &[
+            "--disable",
+            "--silent",
+            "--config",
+            "-",
+            "--header",
+            "anthropic-beta: oauth-2025-04-20",
+            "--header",
+            "anthropic-version: 2023-06-01",
+            "--write-out",
+            "\\n%{http_code}",
+            "https://api.anthropic.com/api/oauth/usage",
+        ]
+        .map(str::to_owned),
+        &format!("{usage}\n200"),
+        0,
+    );
+    let body = json!({
+        "kind":"agent","name":"rig/weforge-method.hand-on-claude","alias":SLUG,"title":SLUG,
+        "options":{"model":"claude-opus-test","effort":"high","name":"x · rig"}
+    });
+    f.expect(
+        "curl",
+        &[
+            "--silent",
+            "--show-error",
+            "--max-time",
+            "30",
+            "--write-out",
+            "\n%{http_code}",
+            "--request",
+            "POST",
+            "--header",
+            "X-GC-Request: true",
+            "--header",
+            "Content-Type: application/json",
+            "--data-raw",
+            &body.to_string(),
+            "http://127.0.0.1:8372/v0/city/city/sessions",
+        ]
+        .map(str::to_owned),
+        "{\"status\":\"accepted\",\"request_id\":\"req-test\",\"event_cursor\":\"42\"}\n202",
+        0,
+    );
+    f.sessions(json!([]));
+    let mut created = f.session("rig/weforge-method.x", "wf-wisp-new", false);
+    created["template"] = "rig/weforge-method.hand-on-claude".into();
+    created["state"] = "creating".into();
+    f.sessions(json!([created]));
+
+    let output = f.run(&["rig", SLUG, "--kind", "implement", "--no-attach"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        stdout(&output)
+            .iter()
+            .any(|line| line == "session: rig/weforge-method.x started")
+    );
+}

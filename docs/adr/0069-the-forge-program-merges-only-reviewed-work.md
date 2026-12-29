@@ -48,13 +48,13 @@ work and what it concluded.
 
 ## Consequences
 
-Every road to a default branch through `merge` records its review first. A
-proposal open when this arrives is refused until its review is recorded. An
-owner's merge by hand does not pass the program and is not held.
+Every road to a Radicle default branch through `merge` records its review
+first. A proposal open when this arrives is refused until its review is
+recorded. An owner's merge by hand is outside the program's gate.
 
 The program holds that a review is on record, not who read: a city's sessions
 sign with one key, so it cannot tell that a model of another family looked. The
 record's text is where a later reader sees it.
 
-GitHub's adapter has neither `review` nor `reviews`, so its `merge` asks for no
-review until it has them.
+On GitHub, publish records the factory's review as a comment through the same
+forge contract. The merge gate described here applies to Radicle.

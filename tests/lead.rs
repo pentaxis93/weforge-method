@@ -116,6 +116,7 @@ while [ "$p" -gt 1 ] && [ -z "$mover" ]; do
     read -r _ _ _ p _ </proc/$p/stat
 done
 [ -e $at.err ] || '{gc}' --city city config show --json >$at.json 2>$at.err || rm $at.json
+if [ "$at" = reload ] && [ -f dirty-on-reload ]; then mv dirty-on-reload city/models.toml; fi
 if [ -n "$mover" ] && [ "$(cat kill 2>/dev/null)" = $at ]; then rm kill; kill -9 $mover; fi
 "#
             ),
@@ -335,9 +336,7 @@ fn pin(city: &City) -> Output {
     city.run(env!("CARGO_BIN_EXE_weforge-pin"), &["--city", &at])
 }
 
-#[test]
-fn a_pin_with_models_in_force_can_retire_a_role_and_refresh_the_next_pack() {
-    let Some(gc) = real_gc() else { return };
+fn pinned_models(gc: PathBuf) -> City {
     let city = pinned(gc);
     let fragment = city.path.join(".gc/weforge-models/in-force.toml");
     write(&fragment, "");
@@ -392,7 +391,20 @@ why = "Review by another maker."
         &city.root.join("installed"),
         &format!("echo 'weforge-forge {head}'\n"),
     );
-    let output = pin(&city);
+    city
+}
+
+#[test]
+fn a_pin_with_models_in_force_can_retire_a_role_and_refresh_the_next_pack() {
+    let Some(gc) = real_gc() else { return };
+    let city = pinned_models(gc);
+    let fragment = city.path.join(".gc/weforge-models/in-force.toml");
+    let head = city.git("pack", &["rev-parse", "HEAD"]);
+    std::os::unix::fs::symlink(&city.path, city.root.join("linked-city")).unwrap();
+    let output = city.run(
+        env!("CARGO_BIN_EXE_weforge-pin"),
+        &["--city", "linked-city"],
+    );
 
     assert!(
         output.status.success() && said(&output).contains("moved: pin"),
@@ -425,6 +437,40 @@ why = "Review by another maker."
             .unwrap()
             .contains("worker")
     );
+}
+
+#[test]
+fn a_model_pin_restores_last_good_lines_on_failure_and_can_resume_after_pruning() {
+    let Some(gc) = real_gc() else { return };
+    let city = pinned_models(gc);
+    let fragment = city.path.join(".gc/weforge-models/in-force.toml");
+    let before = fs::read_to_string(&fragment).unwrap();
+    let original = fs::read_to_string(city.path.join("models.toml")).unwrap();
+    let old = city.git("city", &["rev-parse", "HEAD"]);
+    write(&city.root.join("dirty-on-reload"), "effort =");
+
+    let output = pin(&city);
+    assert_eq!(output.status.code(), Some(1), "{}", said(&output));
+    assert!(
+        said(&output).contains("cannot move to"),
+        "{}",
+        said(&output)
+    );
+    assert_eq!(city.git("city", &["rev-parse", "HEAD"]), old);
+    assert_eq!(fs::read_to_string(&fragment).unwrap(), before);
+
+    write(&city.path.join("models.toml"), &original);
+    let _ = fs::remove_dir_all(city.supervisor.home.join("cache"));
+    let output = pin(&city);
+    assert!(output.status.success(), "{}", said(&output));
+    assert!(
+        said(&output).contains("moved: resumed"),
+        "{}",
+        said(&output)
+    );
+    let after = fs::read_to_string(&fragment).unwrap();
+    assert!(!after.contains("weforge-method.liaison"));
+    assert!(after.contains("weforge-method.worker"));
 }
 
 #[test]

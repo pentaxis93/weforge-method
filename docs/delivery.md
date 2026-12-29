@@ -300,14 +300,16 @@ the manual check and the move, so the set of agents matters even if a
 particular agent has no patch in the fragment you checked.
 
 Use the candidate pack in a scratch copy of the city with the same rig names
-bound to empty directories. Run `gc import install`, `gc lint .` and the pin's
-two `formulas-win` doctor checks there against the current fragment. Read
+bound to empty directories. Copy the running model fragment and any move
+record into the scratch copy's `.gc/weforge-models/` and point the scratch
+include there for the checks. Run `gc import install`, `gc lint .` and the pin's
+two `formulas-win` doctor checks against that fragment. Read
 `gc agent list --json` for both configurations and compare the agent keys
 `[.dir // "", .qualified_name]` for every entry in `.agents`. Every current
-key must still appear. Copy the running model moves and fragment into the
-scratch copy's `.gc/weforge-models/` and run `weforge-models refresh --check
---city <scratch-city>` to verify the candidate table. After the patch lands
-and the running checkout takes it, run `weforge-models refresh --city <city>`.
+key must still appear. Run `weforge-models refresh --check --city <scratch-city>`
+to verify the candidate table. Commit the pin with the running city's include
+path. After the patch lands and the running checkout takes it, run
+`weforge-models refresh --city <city>`.
 
 A retired, renamed or relocated agent needs the automatic pin's locked
 transition. Deliver a matching build and let the pin make that move.

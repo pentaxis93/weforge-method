@@ -76,6 +76,14 @@ pub fn refresh(city: &Path, env: &Env, options: &Options) -> Result<(), String> 
 /// Give the pin's scratch city the lines of the next pack for its checks.
 /// The caller restores the returned city.toml before committing the new pin.
 pub(crate) fn stage_next(city: &Path, next: &Path, env: &Env) -> Result<String, String> {
+    let original = install_next(city, next, env)?;
+    let plan = next_plan(city, next, env)?;
+    fs::write(path(next), plan.candidate).map_err(|error| error.to_string())?;
+    Ok(original)
+}
+
+/// Get the candidate imports into the scratch copy, even on a cold cache.
+pub(crate) fn install_next(city: &Path, next: &Path, env: &Env) -> Result<String, String> {
     let config_file = next.join("city.toml");
     let original = fs::read_to_string(&config_file).map_err(|error| error.to_string())?;
     let mut config: toml::Table = original
@@ -97,8 +105,6 @@ pub(crate) fn stage_next(city: &Path, next: &Path, env: &Env) -> Result<String, 
         .map_err(|error| error.to_string())?;
     fs::write(&config_file, contents).map_err(|error| error.to_string())?;
     ask_gc(next, env, &["import", "install"], Duration::from_secs(300))?;
-    let plan = next_plan(city, next, env)?;
-    fs::write(&candidate, plan.candidate).map_err(|error| error.to_string())?;
     Ok(original)
 }
 
@@ -114,7 +120,16 @@ pub(crate) fn move_to(
     let _lock = lock(file.parent().unwrap())?;
     let plan = next_plan(city, next, env)?;
     write_transition(city, env, &file, &plan)?;
-    Ok(move_checkout())
+    let moved = move_checkout();
+    if let Err(crate::hand::Stop::Failed(reason) | crate::hand::Stop::Refused(reason)) = &moved
+        && plan.transition != plan.previous
+    {
+        // A checkout failure may leave an uncommitted table that refresh
+        // cannot read. Reload the exact prior fragment under the same lock.
+        write_lines(city, env, &file, Some(&plan.transition), &plan.previous)
+            .map_err(|error| format!("{reason}; could not restore the model lines: {error}"))?;
+    }
+    Ok(moved)
 }
 
 struct Next {

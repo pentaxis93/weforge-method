@@ -229,6 +229,9 @@ impl Ctx<'_> {
 
 fn pin(args: &Args, env: &Env) -> Result<i32, Stop> {
     let city = crate::calls::find_city(args.city.clone(), env)?;
+    let city = city
+        .canonicalize()
+        .map_err(|error| Stop::Refused(format!("{}: {error}", city.display())))?;
     if !args.check && city_ready(&city, env) == Readiness::NotYet {
         return Ok(skip_for_start("pin", env));
     }
@@ -1043,19 +1046,16 @@ fn move_running(ctx: &Ctx, progress: &Progress, copy: Option<&Path>) -> Result<(
             in_force::move_to(&ctx.city, next, ctx.env, || {
                 bring_level(ctx, &progress.branch, &progress.merged_commit)
             })
-            .map_err(models_failed)
+            .map_err(models_failed)?
         };
-        let moved = match copy {
+        return match copy {
             Some(copy) => take(copy),
             None => with_copy(ctx, &progress.merged_commit, &progress.head, |copy| {
                 write_site(&ctx.city, copy, "weforge-pin-rigs").map_err(failed)?;
+                in_force::install_next(&ctx.city, copy, ctx.env).map_err(models_failed)?;
                 take(copy)
             }),
-        }?;
-        if moved.is_err() {
-            refresh_models(ctx)?;
-        }
-        return moved;
+        };
     }
     let policy = |error: String| Stop::Failed(format!("policy: {error}"));
     // Routes that a run stopped short led in are put right first, so that a

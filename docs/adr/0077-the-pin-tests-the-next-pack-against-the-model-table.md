@@ -34,7 +34,7 @@ leaves retired roles out of the fragment. Gas City validates the transition
 with both packs. The pin holds the lock through the checkout move so an
 ordinary refresh cannot put the retired roles back in the gap. After the
 move the pin refreshes on the resulting pack. If the checkout cannot move,
-the pin refreshes on the pack still running.
+the pin restores and reloads the previous fragment under the lock.
 
 During coexistence, Claude's old admission hook lets its judgement agent
 definition bind the model and effort once the model fragment is in force.

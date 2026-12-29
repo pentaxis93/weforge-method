@@ -206,7 +206,7 @@ the next start. No reply is needed.
 
 ## Secrets and names
 
-A hand never puts a secret in a bead, a comment, a mail, a patch or a report.
-A store can be published with its whole history. Never paste the full output of
-a credentialed command. In beads, comments, mail and public text, name the
-feature by slug, never by store ID.
+A hand never puts a secret where it would become text. That includes beads,
+comments, mail, patches and reports. A store can be published with its whole
+history. Never paste the full output of a credentialed command. In beads,
+comments, mail and public text, name the feature by its slug, never by store ID.

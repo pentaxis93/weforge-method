@@ -296,9 +296,21 @@ fn silence_never_passes_a_proposal_on_the_four() {
     holds(
         &mayor(),
         &[
-            "A proposal that touches the operator's money, their accounts, a public commitment, or what cannot be undone is sent with `waits`",
+            r#"{{ template "weforge-method-kinds" . }}"#,
+            "Use `waits` for a hand act and for every word that waits under the kinds above.",
         ],
         "the Mayor's fragment",
+    );
+    holds(
+        &squash(include_str!(
+            "../template-fragments/weforge-method-kinds.template.md"
+        )),
+        &[
+            "Silence passes its default at the deadline",
+            "it touches none of their money, their accounts, a public commitment, or what cannot be undone",
+            "otherwise it waits",
+        ],
+        "the shared proposal kinds",
     );
 }
 

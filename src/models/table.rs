@@ -139,6 +139,13 @@ impl Table {
             .flat_map(|tiers| tiers.values().map(String::as_str))
     }
 
+    /// If this harness has no model at the research tier, use its table
+    /// start. An unnamed subagent still has a binding from the table.
+    pub(crate) fn subagent_default(&self, harness: &str) -> Result<Runs, String> {
+        self.kind("research", harness, Some(harness), None)
+            .or_else(|_| self.start(harness))
+    }
+
     pub(crate) fn kinds(&self) -> impl Iterator<Item = (&str, &str)> {
         self.kinds
             .iter()

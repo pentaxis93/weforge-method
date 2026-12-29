@@ -1662,6 +1662,7 @@ why = "Review as another maker."
     let mut created = f.session("rig/weforge-method.x", "wf-wisp-new", false);
     created["template"] = "rig/weforge-method.hand-on-claude".into();
     created["state"] = "creating".into();
+    created.as_object_mut().unwrap().remove("closed");
     f.sessions(json!([created]));
 
     let output = f.run(&["rig", SLUG, "--kind", "implement", "--no-attach"]);

@@ -95,7 +95,6 @@ pub fn choose(
     });
     let preferred = account.or(own.map(|h| h.name));
     let tier = change.tier.or(active_tier);
-    let reason = explicit.or(moves.reason(kind, rig)).map(str::to_owned);
     let runs = |name| table.kind(kind, name, Some(name), tier);
     if let Some(on) = change.on.as_deref() {
         if Some(on) == not_by {
@@ -150,6 +149,9 @@ pub fn choose(
         });
     if let Some(index) = selected {
         let (run, _, _) = available.swap_remove(index);
+        let reason = explicit
+            .or_else(|| moves.reason_for(kind, rig, &run.harness))
+            .map(str::to_owned);
         return Ok((Choice { run, reason }, table));
     }
     let options = available

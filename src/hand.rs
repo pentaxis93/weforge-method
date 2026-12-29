@@ -836,10 +836,15 @@ pub fn find_session(
     )
 }
 
+fn session_closed(row: &Value) -> bool {
+    row["closed"] == true || row["state"] == "closed"
+}
+
 fn open_session<'a>(listing: &'a Value, alias: &str) -> Option<&'a Value> {
-    listing["sessions"].as_array()?.iter().find(|session| {
-        session["alias"].as_str() == Some(alias) && session["closed"].as_bool() == Some(false)
-    })
+    listing["sessions"]
+        .as_array()?
+        .iter()
+        .find(|session| session["alias"] == alias && !session_closed(session))
 }
 
 fn session_list(city: &Path, here: &Path, env: &Env) -> Result<Value, Stop> {
@@ -868,9 +873,9 @@ fn wait_for_start(
             .as_array()
             .into_iter()
             .flatten()
-            .find(|row| row["id"] == name || (row["alias"] == name && row["closed"] == false));
+            .find(|row| row["id"] == name || (row["alias"] == name && !session_closed(row)));
         if let Some(row) = row {
-            if row["closed"] == true || row["state"] == "failed-create" {
+            if session_closed(row) || row["state"] == "failed-create" {
                 return Err(Stop::Failed(format!("session {name} failed to start")));
             }
             if (!active || row["state"] == "active")

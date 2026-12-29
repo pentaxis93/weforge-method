@@ -220,7 +220,7 @@ pub fn guard_print() -> Result<(), String> {
             match program.as_str() {
                 "codex" => args
                     .into_iter()
-                    .any(|arg| matches!(arg.as_str(), "exec" | "e")),
+                    .any(|arg| matches!(arg.as_str(), "exec" | "e" | "review")),
                 "claude" | "agy" => args.any(|arg| {
                     let flag = arg.split('=').next().unwrap_or(arg);
                     matches!(flag, "-p" | "--print")

@@ -819,11 +819,7 @@ fn the_mayor_hears_when_a_scoped_hold_expands_and_eases() {
 fn a_retired_tier_does_not_strand_an_expired_move_during_a_build() {
     let mut city = City::new();
     let table = city.path().join("models.toml");
-    // The retired slot was used only by the temporary implement move.
-    let without_retired = TABLE.replace("middleweight = \"terra\"\n", "").replace(
-        "[kinds.research]\ntier = \"middleweight\"",
-        "[kinds.research]\ntier = \"heavyweight\"",
-    );
+    let without_retired = TABLE.replace("middleweight = \"terra\"\n", "");
     fs::write(
         &table,
         without_retired.replace("[models.codex]", "[models.codex]\nmiddleweight = \"swift\""),

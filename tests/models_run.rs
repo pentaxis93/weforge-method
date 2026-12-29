@@ -34,6 +34,10 @@ fn print_guard_answers_each_shell_tools_protocol() {
             json!({"hookSpecificOutput":{"permissionDecision":"deny"}}),
         ),
         (
+            json!({"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"codex review --uncommitted"}}),
+            json!({"hookSpecificOutput":{"permissionDecision":"deny"}}),
+        ),
+        (
             json!({"hookEventName":"PreToolUse","toolCall":{"name":"run_command","args":{"CommandLine":"agy --print='Read this'"}}}),
             json!({"decision":"deny"}),
         ),

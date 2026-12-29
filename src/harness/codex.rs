@@ -195,7 +195,7 @@ fn print_record(env: &Env, output: &str) -> Option<super::Proof> {
 }
 
 fn session(table: &crate::models::table::Table) -> Result<super::SessionSettings, String> {
-    let research = table.kind("research", "codex", Some("codex"), None)?;
+    let research = table.subagent_default("codex")?;
     let string = |value: String| toml::Value::String(value).to_string();
     // Keep the existing admission hook until the change-over updates the
     // sessions' instructions for direct print runs.

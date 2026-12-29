@@ -172,8 +172,10 @@ impl Moves {
             })
     }
 
-    pub fn reason(&self, kind: &str, rig: &str) -> Option<&str> {
-        self.selected(kind, rig).map(|entry| entry.reason.as_str())
+    pub fn reason_for(&self, kind: &str, rig: &str, harness: &str) -> Option<&str> {
+        self.selected(kind, rig)
+            .filter(|entry| entry.tier.is_some() || entry.on.as_deref() == Some(harness))
+            .map(|entry| entry.reason.as_str())
     }
 
     pub fn shift(&self, kind: &str, rig: &str) -> Option<Shift> {

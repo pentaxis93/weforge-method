@@ -216,7 +216,9 @@ fn session(table: &crate::models::table::Table) -> Result<super::SessionSettings
     let mut settings = super::SessionSettings::default();
     let mut agents = serde_json::Map::new();
     for (name, why) in table.kinds() {
-        let run = table.kind(name, "claude", Some("claude"), None)?;
+        let Ok(run) = table.kind(name, "claude", Some("claude"), None) else {
+            continue;
+        };
         agents.insert(
             format!("weforge-method-{name}"),
             json!({
@@ -227,7 +229,7 @@ fn session(table: &crate::models::table::Table) -> Result<super::SessionSettings
     settings
         .args
         .extend(["--agents".into(), Value::Object(agents).to_string()]);
-    let research = table.kind("research", "claude", Some("claude"), None)?;
+    let research = table.subagent_default("claude")?;
     settings.env.extend([
         ("CLAUDE_CODE_SUBAGENT_MODEL", research.model.unwrap()),
         ("CLAUDE_CODE_SUBAGENT_EFFORT", research.effort.unwrap()),

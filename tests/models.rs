@@ -353,6 +353,20 @@ why = "w"
 "#,
     )
     .unwrap();
+    let moves = host.city.join(".gc/weforge-models/for-now.toml");
+    fs::create_dir_all(moves.parent().unwrap()).unwrap();
+    fs::write(
+        &moves,
+        r#"
+[[move]]
+kind = "review"
+on = "claude"
+since = "2026-11-15T00:00:00Z"
+until = "2026-11-16T00:00:00Z"
+reason = "Use Claude before its reset."
+"#,
+    )
+    .unwrap();
     let agy = host.h.bin.join("agy");
     let usage = fs::read_to_string(stand_in_script(&agy)).unwrap();
     host.program(
@@ -393,6 +407,7 @@ esac
         assert_eq!(output.status.success(), expected, "{stderr}");
         assert_eq!(stdout.contains("the answer"), expected, "{stdout}");
         if expected {
+            assert!(!stderr.contains("Use Claude before its reset."), "{stderr}");
             assert!(
                 stderr.contains("gemini-neon-high (session review-id)"),
                 "{stderr}"

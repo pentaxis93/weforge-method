@@ -47,7 +47,7 @@ pub(super) fn plan(
                 .any(|h| h.phone_reachable && template.ends_with(h.hand_template));
         if !remote && works == Some(Works::WithPerson) {
             return Err(Stop::Refused(format!(
-                "{alias} needs Claude Remote Control for its charge. Run `gc session close {alias}` and start it again"
+                "{alias} needs phone access for its charge. Run `gc session close {alias}` and start it again"
             )));
         }
         return Ok(None);

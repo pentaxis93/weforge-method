@@ -70,6 +70,9 @@ const ALLOWED: &[(&[Kind], &str, &str)] = &[
     // Says which provider's paid runs it refuses.
     (PROVIDER, "commands/route/help.md", "Codex"),
     (PROVIDER, "agents/hand-codex/agent.toml", ""),
+    // New hands bind their template to Gas City's provider of that harness.
+    (PROVIDER, "agents/hand-on-claude/agent.toml", "provider = "),
+    (PROVIDER, "agents/hand-on-codex/agent.toml", "provider = "),
     // A harness's own setting.
     (
         PROVIDER,

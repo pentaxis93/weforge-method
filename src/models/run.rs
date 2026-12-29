@@ -13,7 +13,7 @@ pub struct Request {
     kind: String,
     #[command(flatten)]
     change: Change,
-    /// The maker of the work being reviewed: claude, codex or antigravity.
+    /// The maker of the work being reviewed.
     #[arg(long)]
     not_by: Option<String>,
     /// Print options for the selected harness, followed by one quoted prompt.
@@ -32,7 +32,7 @@ impl Request {
             && maker != "gemini"
         {
             return Err(format!(
-                "{maker} is no maker; name claude, codex or antigravity"
+                "{maker} is no maker; name an account shown by gc weforge-method models"
             ));
         }
         Ok(())

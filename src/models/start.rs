@@ -29,7 +29,7 @@ impl Change {
             && harness::named(on).is_none()
         {
             return Err(format!(
-                "{on} is no account; use claude, codex or antigravity"
+                "{on} is no account; choose one shown by gc weforge-method models"
             ));
         }
         match (

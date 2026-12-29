@@ -101,8 +101,8 @@ finish. The Mayor, liaison and hands remain eligible to start.
 
 Fresh room or renewal lifts the subscription hold. An unreadable account
 keeps its existing hold until a known renewal. Gas City's manual suspensions
-remain in force. The Mayor gets mail when a subscription hold begins or ends,
-and when a previously read catalogue offers a new model.
+remain in force. The Mayor gets mail when a subscription hold begins, expands,
+eases, or ends, and when a previously read catalogue offers a new model.
 
 The pack's `models-refresh` order has a manual trigger until the change-over.
 A city using the model lines sets its trigger to `cooldown` to refresh every

@@ -1,6 +1,6 @@
 //! Reports of applied holds and newly offered models.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
@@ -13,15 +13,42 @@ use crate::capacity::routes::atomic;
 use crate::harness::{self, Catalogue, Failure};
 use crate::process::Env;
 
-pub(super) type Held = BTreeMap<String, Vec<String>>;
+type Roles = BTreeMap<String, String>;
+pub(super) type Held = BTreeMap<String, Roles>;
 type Offers = BTreeMap<String, Catalogue>;
 
 #[derive(Default, Deserialize, Serialize)]
-struct Sent {
-    #[serde(default)]
+struct Notices {
     next_mail: u64,
     holds: Held,
     offered: Offers,
+    pending: VecDeque<Notice>,
+}
+
+#[derive(Deserialize, Serialize)]
+struct Notice {
+    id: u64,
+    subject: String,
+    body: String,
+}
+
+impl Notices {
+    fn queue(&mut self, subject: String, body: String) {
+        self.pending.push_back(Notice {
+            id: self.next_mail,
+            subject,
+            body,
+        });
+        self.next_mail += 1;
+    }
+}
+
+fn difference(left: Option<&Roles>, right: Option<&Roles>) -> Vec<String> {
+    left.into_iter()
+        .flatten()
+        .filter(|(role, _)| right.is_none_or(|right| !right.contains_key(*role)))
+        .map(|(role, window)| format!("{role} ({window})"))
+        .collect()
 }
 
 pub(super) fn offers(env: &Env) -> Offers {
@@ -66,21 +93,15 @@ pub(super) fn send(
     mut mail: impl FnMut(&str, &str, &str) -> Result<(), String>,
 ) -> Result<(), String> {
     let path = dir.join("notices.json");
-    let mut sent: Sent = match fs::read(&path) {
+    let mut notices: Notices = match fs::read(&path) {
         Ok(bytes) => serde_json::from_slice(&bytes)
             .map_err(|error| format!("{}: {error}", path.display()))?,
-        Err(error) if error.kind() == ErrorKind::NotFound => Sent::default(),
+        Err(error) if error.kind() == ErrorKind::NotFound => Notices::default(),
         Err(error) => return Err(format!("{}: {error}", path.display())),
     };
-    let save = |state: &Sent| {
+    let save = |state: &Notices| {
         let bytes = serde_json::to_vec(state).map_err(|error| error.to_string())?;
         atomic(&path, &bytes)
-    };
-    // A send may reach the mailbox before its caller loses the answer.
-    let mut tell = |next_mail: &mut u64, subject: &str, body: &str| {
-        mail(&format!("models-refresh:{next_mail}"), subject, body)?;
-        *next_mail += 1;
-        Ok::<(), String>(())
     };
     let room: Vec<_> = snapshot
         .accounts
@@ -99,51 +120,61 @@ pub(super) fn send(
     } else {
         room.join(", ")
     };
+    let changed = notices.holds != held
+        || offered
+            .iter()
+            .any(|(account, models)| notices.offered.get(account) != Some(models));
     for harness in harness::ALL {
         let (account, title) = (harness.name, harness.title);
-        let before = sent.holds.get(account);
+        let before = notices.holds.get(account);
         let after = held.get(account);
-        if before != after {
-            match (before, after) {
-                (None, Some(roles)) => tell(
-                    &mut sent.next_mail,
-                    &format!("{title} pool hold began"),
-                    &format!("Held {}. Accounts with room: {room}.", roles.join(", ")),
-                )?,
-                (Some(roles), None) => tell(
-                    &mut sent.next_mail,
-                    &format!("{title} pool hold ended"),
-                    &format!(
-                        "Lifted the subscription hold on {}. Accounts with room: {room}.",
-                        roles.join(", ")
-                    ),
-                )?,
-                _ => {}
-            }
-            if let Some(roles) = after {
-                sent.holds.insert(account.into(), roles.clone());
+        let added = difference(after, before);
+        let lifted = difference(before, after);
+        let (start, end) = (
+            if before.is_none() {
+                "began"
             } else {
-                sent.holds.remove(account);
-            }
-            save(&sent)?;
+                "expanded"
+            },
+            if after.is_none() { "ended" } else { "eased" },
+        );
+        if !added.is_empty() {
+            notices.queue(
+                format!("{title} pool hold {start}"),
+                format!("Held {}. Accounts with room: {room}.", added.join(", ")),
+            );
         }
-        if let Some(models) = offered
-            .get(account)
-            .filter(|models| sent.offered.get(account) != Some(*models))
+        if !lifted.is_empty() {
+            notices.queue(
+                format!("{title} pool hold {end}"),
+                format!(
+                    "Lifted the subscription hold on {}. Accounts with room: {room}.",
+                    lifted.join(", ")
+                ),
+            );
+        }
+        if let Some(models) = offered.get(account)
+            && let Some(old) = notices.offered.get(account)
         {
-            if let Some(old) = sent.offered.get(account) {
-                let added: Vec<_> = models.difference(old).map(String::as_str).collect();
-                if !added.is_empty() {
-                    tell(
-                        &mut sent.next_mail,
-                        &format!("{title} offers new models"),
-                        &added.join(", "),
-                    )?;
-                }
+            let added: Vec<_> = models.difference(old).map(String::as_str).collect();
+            if !added.is_empty() {
+                notices.queue(format!("{title} offers new models"), added.join(", "));
             }
-            sent.offered.insert(account.into(), models.clone());
-            save(&sent)?;
         }
+    }
+
+    // Save the event and its key before asking the mailbox to write it. The
+    // same event remains owed if the mailbox stores it but the reply is lost.
+    if changed {
+        notices.holds = held;
+        notices.offered.extend(offered);
+        save(&notices)?;
+    }
+    while let Some(notice) = notices.pending.front() {
+        let key = format!("models-refresh:{}", notice.id);
+        mail(&key, &notice.subject, &notice.body)?;
+        notices.pending.pop_front();
+        save(&notices)?;
     }
     Ok(())
 }

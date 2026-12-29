@@ -137,7 +137,6 @@ fn change(
     hold::update(&mut holds, &answers, now);
     if let Some(request) = request {
         let (kind, scope) = request.scope();
-        let fallback: Vec<_> = table.harnesses().collect();
         let applies = |rig: &&str| {
             scope.map_or_else(
                 || {
@@ -150,36 +149,38 @@ fn change(
             )
         };
         for rig in rigs.iter().filter(|rig| applies(rig)) {
-            for own in &fallback {
-                let was = before.kind(&table, kind, rig, own)?;
-                let will = moves.kind(&table, kind, rig, own)?;
-                if (!request.ending() || will != was)
-                    && let Some(reason) = hold::blocked(&holds, &will)
-                {
-                    let free: Vec<_> = answers
-                        .iter()
-                        .filter_map(|(harness, answer)| {
-                            let run = table.start(harness.name).ok()?;
-                            answer
-                                .as_ref()
-                                .ok()
-                                .and_then(|account| {
-                                    hold::room(harness.name, account, run.model.as_deref(), now)
-                                })
-                                .is_some_and(|room| room > 0)
-                                .then_some(harness.name)
-                        })
-                        .collect();
-                    return Err(format!(
-                        "{} is held ({reason}). Accounts with room: {}",
-                        will.harness,
-                        if free.is_empty() {
-                            "none confirmed".into()
-                        } else {
-                            free.join(", ")
-                        }
-                    ));
-                }
+            let Some(account) = moves.account(&table, kind, rig)? else {
+                continue;
+            };
+            let will = moves.kind(&table, kind, rig, account)?;
+            if request.ending()
+                && before.kind(&table, kind, rig, account).ok().as_ref() == Some(&will)
+            {
+                continue;
+            }
+            if let Some(reason) = hold::blocked(&holds, &will) {
+                let free: Vec<_> = answers
+                    .iter()
+                    .filter_map(|(harness, answer)| {
+                        let shift = moves.shift(kind, rig);
+                        let run = table
+                            .kind(kind, harness.name, Some(harness.name), shift)
+                            .ok()?;
+                        let account = answer.as_ref().ok()?;
+                        hold::room(harness.name, account, run.model.as_deref(), now)
+                            .is_some_and(|room| room > 0)
+                            .then_some(harness.name)
+                    })
+                    .collect();
+                let free = if free.is_empty() {
+                    "none confirmed".into()
+                } else {
+                    free.join(", ")
+                };
+                return Err(format!(
+                    "{} is held ({reason}). Accounts with room: {free}",
+                    will.harness
+                ));
             }
         }
     }
@@ -189,17 +190,13 @@ fn change(
             || request.is_some_and(|request| matches!(request.scope().0, "implement" | "review")))
     {
         for rig in rigs.iter().filter(|rig| !rig.is_empty()) {
-            let changed = ["implement", "review"].iter().any(|kind| {
-                before.kind(&table, kind, rig, "").ok() != moves.kind(&table, kind, rig, "").ok()
-            });
-            if changed {
+            let [old_implement, old_review] = before.makers(&table, rig)?;
+            let [implement, review] = moves.makers(&table, rig)?;
+            if old_implement != implement || old_review != review {
                 let rows = build_rows(city, env, rig)?;
-                let edited = request.is_some_and(|request| {
-                    let (kind, scope) = request.scope();
-                    matches!(kind, "implement" | "review")
-                        && scope.is_none_or(|scope| scope == *rig)
-                });
-                moves.check_build(&before, &table, rig, &rows, edited)?;
+                let both_expired =
+                    request.is_none() && old_implement != implement && old_review != review;
+                moves.check_build(&before, &table, rig, &rows, both_expired)?;
             }
         }
     }
@@ -237,7 +234,7 @@ fn change(
             if !agent.suspended {
                 held.entry(runs.harness.clone())
                     .or_default()
-                    .push(format!("{} ({reason})", agent.qualified_name));
+                    .insert(agent.qualified_name.clone(), reason.to_owned());
             }
         }
         choices.push(Choice {
@@ -300,7 +297,17 @@ fn change(
         &snapshot,
         |key, subject, body| {
             let args = [
-                "mail", "send", "mayor", "--dedup", key, "-s", subject, "-m", body,
+                "mail",
+                "send",
+                "mayor",
+                "--dedup",
+                key,
+                "--from",
+                crate::ORDER_MAIL_SENDER,
+                "-s",
+                subject,
+                "-m",
+                body,
             ];
             ask_gc(city, env, &args, Duration::from_secs(30)).map(|_| ())
         },

@@ -64,7 +64,7 @@ impl Moves {
         table: &Table,
         rig: &str,
         rows: &[serde_json::Value],
-        edited: bool,
+        both_expired: bool,
     ) -> Result<(), String> {
         let Some(build) = rows
             .iter()
@@ -76,9 +76,10 @@ impl Moves {
         let workflow = build["id"]
             .as_str()
             .ok_or("a running build has no workflow ID")?;
-        let prior = before.kind(table, "implement", rig, "")?.harness;
-        let implement = self.kind(table, "implement", rig, "")?.harness;
-        let review = self.kind(table, "review", rig, "")?.harness;
+        let [prior, _] = before.makers(table, rig)?;
+        let [implement, review] = self.makers(table, rig)?;
+        let implement = implement.to_owned();
+        let review = review.to_owned();
         let mut makers = self
             .builders
             .remove(rig)
@@ -87,8 +88,8 @@ impl Moves {
                 workflow: workflow.into(),
                 makers: BTreeSet::new(),
             });
-        makers.makers.insert(prior.clone());
-        if makers.makers.contains(&review) && edited {
+        makers.makers.insert(prior.to_owned());
+        if makers.makers.contains(&review) && !both_expired {
             return Err(format!(
                 "{rig}: a running build has implementation from {review}; it needs another maker to review"
             ));
@@ -160,21 +161,47 @@ impl Moves {
         Ok(())
     }
 
-    pub fn kind(&self, table: &Table, kind: &str, rig: &str, own: &str) -> Result<Runs, String> {
-        let found = self
-            .entries
+    fn selected(&self, kind: &str, rig: &str) -> Option<&Move> {
+        self.entries
             .iter()
             .find(|entry| entry.kind == kind && entry.rig.as_deref() == Some(rig))
             .or_else(|| {
                 self.entries
                     .iter()
                     .find(|entry| entry.kind == kind && entry.rig.is_none())
-            });
+            })
+    }
+
+    pub fn shift(&self, kind: &str, rig: &str) -> Option<Shift> {
+        self.selected(kind, rig).and_then(|entry| entry.tier)
+    }
+
+    pub fn account<'a>(
+        &'a self,
+        table: &'a Table,
+        kind: &str,
+        rig: &str,
+    ) -> Result<Option<&'a str>, String> {
+        Ok(self
+            .selected(kind, rig)
+            .and_then(|entry| entry.on.as_deref())
+            .or(table.kind_account(kind)?))
+    }
+
+    pub fn makers<'a>(&'a self, table: &'a Table, rig: &str) -> Result<[&'a str; 2], String> {
+        let required = |kind| {
+            self.account(table, kind, rig)?
+                .ok_or_else(|| format!("{kind} needs an account"))
+        };
+        Ok([required("implement")?, required("review")?])
+    }
+
+    pub fn kind(&self, table: &Table, kind: &str, rig: &str, own: &str) -> Result<Runs, String> {
         table.kind(
             kind,
             own,
-            found.and_then(|entry| entry.on.as_deref()),
-            found.and_then(|entry| entry.tier),
+            self.account(table, kind, rig)?,
+            self.shift(kind, rig),
         )
     }
 
@@ -195,10 +222,14 @@ impl Moves {
                 table.kind(&entry.kind, on, Some(on), entry.tier)?;
             } else if let Some(own) = table.kind_account(&entry.kind)? {
                 table.kind(&entry.kind, own, None, entry.tier)?;
-            } else {
-                for own in table.harnesses() {
-                    table.kind(&entry.kind, own, None, entry.tier)?;
-                }
+            } else if !table
+                .harnesses()
+                .any(|own| table.kind(&entry.kind, own, None, entry.tier).is_ok())
+            {
+                return Err(format!(
+                    "no account offers {} at the moved tier",
+                    entry.kind
+                ));
             }
         }
         for rig in rigs {

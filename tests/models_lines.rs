@@ -37,6 +37,9 @@ tier = "heavyweight"
 on = "antigravity"
 roles = ["gc.judge"]
 why = "w"
+[kinds.research]
+tier = "middleweight"
+why = "Follows the caller's account"
 "#;
 
 fn read(text: &str) -> Result<Table, String> {
@@ -273,6 +276,30 @@ esac
             listing.to_string(),
         )
         .unwrap();
+    }
+
+    fn claude_windows(&mut self, used: u32, scoped: u32) {
+        let home = self.dir.path().join("home");
+        fs::create_dir_all(home.join(".claude")).unwrap();
+        fs::write(
+            home.join(".claude/.credentials.json"),
+            r#"{"claudeAiOauth":{"accessToken":"fixture"}}"#,
+        )
+        .unwrap();
+        self.env.insert("HOME".into(), home.into_os_string());
+        let reply = json!({"limits": [
+            {"group": "weekly", "percent": used, "scope": null},
+            {"group": "weekly", "percent": scoped, "scope": {"model": {"id": "sonnet", "display_name": "Sonnet"}}}
+        ]});
+        self.harness(
+            "curl",
+            &format!(
+                r#"
+cat >/dev/null
+case "$*" in *api/oauth/usage*) printf '%s\n200\n' '{reply}' ;; *) exit 1 ;; esac
+"#
+            ),
+        );
     }
 
     fn codex_catalogue(&self, models: &[&str]) {
@@ -573,7 +600,7 @@ fn a_rig_move_is_counted_from_the_table_and_expires() {
 
 #[test]
 fn the_catalogue_warns_on_check_and_mails_once_for_a_new_offer() {
-    let city = City::new();
+    let mut city = City::new();
     city.codex_catalogue(&["sol"]);
     city.refresh(Options::default()).unwrap();
     assert!(!city.dir.path().join("mail").exists());
@@ -589,11 +616,18 @@ fn the_catalogue_warns_on_check_and_mails_once_for_a_new_offer() {
     fs::write(city.dir.path().join("lose-mail-answer"), "").unwrap();
     city.refresh(Options::default())
         .expect_err("mail reached the mailbox but lost its answer");
+    city.claude_windows(100, 0);
+    city.held_listing(&["gc.planner", "r/gc.publisher"]);
     city.refresh(Options::default()).unwrap();
     city.refresh(Options::default()).unwrap();
     let mail = fs::read_to_string(city.dir.path().join("mail")).unwrap();
-    assert!(mail.contains("Codex offers new models -m astra"), "{mail}");
-    assert_eq!(mail.lines().count(), 1);
+    assert_eq!(
+        mail.matches("Codex offers new models -m astra").count(),
+        1,
+        "{mail}"
+    );
+    assert_eq!(mail.matches("Claude pool hold began").count(), 1, "{mail}");
+    assert_eq!(mail.lines().count(), 2);
 }
 
 #[test]
@@ -695,4 +729,135 @@ fn removing_a_rig_takes_out_its_move_and_leaves_refresh_working() {
     city.refresh(Options::default()).unwrap();
     let moves = fs::read_to_string(city.path().join(".gc/weforge-models/for-now.toml")).unwrap();
     assert!(!moves.contains("trial"), "{moves}");
+}
+
+#[test]
+fn a_kind_that_follows_its_caller_can_move_without_routing_every_account() {
+    let city = City::new();
+    city.harness("codex", r#"read -r _; read -r _; read -r _
+echo '{"id":2,"result":{"ordinaryUsageAllowed":false,"rateLimits":{"primary":{"usedPercent":100,"windowDurationMins":10080}}}}'"#);
+    city.held_listing(&["r/codex"]);
+
+    for args in [
+        vec![
+            "research",
+            "--on",
+            "claude",
+            "--until",
+            "2026-11-16",
+            "--reason",
+            "trial",
+        ],
+        vec![
+            "research",
+            "--tier",
+            "up",
+            "--until",
+            "2026-11-16",
+            "--reason",
+            "trial",
+        ],
+        vec!["research", "--end"],
+    ] {
+        let output = city.move_kind(&args);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+}
+
+#[test]
+fn the_hold_refusal_looks_for_room_on_the_requested_kinds_model() {
+    let mut city = City::new();
+    city.claude_windows(0, 100);
+    let output = city.move_kind(&[
+        "implement",
+        "--on",
+        "claude",
+        "--until",
+        "2026-11-16",
+        "--reason",
+        "trial",
+    ]);
+    assert!(!output.status.success());
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(error.contains("claude is held (week, Sonnet)"), "{error}");
+    assert!(
+        error.contains("Accounts with room: none confirmed"),
+        "{error}"
+    );
+}
+
+#[test]
+fn the_mayor_hears_when_a_scoped_hold_expands_and_eases() {
+    let mut city = City::new();
+    city.claude_windows(0, 100);
+    city.held_listing(&["r/gc.publisher"]);
+    city.refresh(Options::default()).unwrap();
+
+    city.claude_windows(100, 100);
+    city.held_listing(&["gc.planner", "r/gc.publisher"]);
+    city.refresh(Options::default()).unwrap();
+
+    city.claude_windows(0, 100);
+    city.held_listing(&["r/gc.publisher"]);
+    city.refresh(Options::default()).unwrap();
+
+    let mail = fs::read_to_string(city.dir.path().join("mail")).unwrap();
+    assert_eq!(mail.lines().count(), 3, "{mail}");
+    assert!(
+        mail.contains("--from controller -s Claude pool hold expanded -m Held gc.planner"),
+        "{mail}"
+    );
+    assert!(mail.contains("--from controller -s Claude pool hold eased -m Lifted the subscription hold on gc.planner"), "{mail}");
+}
+
+#[test]
+fn a_retired_tier_does_not_strand_an_expired_move_during_a_build() {
+    let mut city = City::new();
+    let table = city.path().join("models.toml");
+    fs::write(
+        &table,
+        TABLE.replace("[models.codex]", "[models.codex]\nmiddleweight = \"swift\""),
+    )
+    .unwrap();
+    let mut moved = agents();
+    moved[0].4 = json!(["codex", {"model": "swift", "effort": "high"}]);
+    city.answers(&agents(), &moved);
+    fs::write(
+        city.dir.path().join("builds.json"),
+        json!([{"id": "sample-build", "status": "in_progress",
+        "metadata": {"gc.kind": "workflow", "gc.input_convoy_id": "sample-convoy"}}])
+        .to_string(),
+    )
+    .unwrap();
+    let output = city.move_kind(&[
+        "implement",
+        "--rig",
+        "r",
+        "--on",
+        "codex",
+        "--until",
+        "2026-11-16",
+        "--reason",
+        "trial",
+    ]);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    fs::write(table, TABLE).unwrap();
+    city.env
+        .insert("WEFORGE_NOW".into(), "2026-11-16T00:00:00Z".into());
+    city.answers(&agents(), &agents());
+    city.refresh(Options::default()).unwrap();
+    assert!(
+        lines(&city.file())
+            .iter()
+            .any(|line| line.ends_with("gc.publisher claude sonnet high"))
+    );
 }

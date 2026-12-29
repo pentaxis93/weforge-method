@@ -62,8 +62,12 @@ pack ships.
 - **The earlier-step shadow.** Upstream's task review names what an earlier step
   recorded and not the bead that holds it. The pack's copies of the two apply
   prompts, the code-quality review and the final step `{target}.md` say which
-  bead, and the three lanes park a missing input rather than fail the round,
-  which would run again on the same commit.
+  bead, and give the command that finds it: among the beads under the claim's
+  workflow root, those of the claimed step's own round, or the task's loop. A
+  dependency tree will not do, since each task is blocked by the one before and
+  its tree holds that task's steps of the same names. The three lanes park a
+  missing input rather than fail the round, which would run again on the same
+  commit.
 - **The reviewer-prompt shadow.** The same two lanes tell the reviewer to use
   "the installed" `subagent-driven-development/spec-reviewer-prompt.md` and
   `code-quality-reviewer-prompt.md`, with no path, and Claude workers searched
@@ -109,8 +113,10 @@ pack ships.
   refuses a step whose prompt and role disagree: where the claimed bead's
   description tells the worker to park or hold it, it makes the update and
   sends the mail given, closes no bead, writes no `gc.outcome`, claims nothing
-  more, and runs `gc runtime drain-ack` and exits. The copy also tells the
-  worker, at the end of its Claim section, to keep its turn while a command
+  more, and runs `gc runtime drain-ack` and exits. Where upstream's role closes
+  a bead whose required input is missing, the copy has the worker first do what
+  the bead's description says for one, so that a prompt that parks is not
+  answered by a role that closes. The copy also tells the worker, at the end of its Claim section, to keep its turn while a command
   runs: Gas City's execution backstop reads a claimed pool session whose
   terminal has been quiet for 90 seconds as one that stopped, reports the step
   stalled, and drains the session, which ends the command. A worker that runs

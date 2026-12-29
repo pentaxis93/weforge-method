@@ -1,8 +1,22 @@
 Review the Superpowers task for code quality.
 
-The bead of a step named here is the one that
-`gc bd dep tree "$CLAIMED_BEAD_ID" --json` lists whose `gc.step_id` ends in
-`.<step>` and whose `gc.kind` is not `scope-check`. The task artifact directory
+The bead of a step named here is the one whose `gc.step_id` ends in `.<step>`
+among those this command prints: your own task's, under your claim's
+`root_bead_id`, in your own round, which your bead's `gc.scope_ref` names.
+Take a step's keys and reports from nowhere else, since earlier tasks and earlier
+rounds have steps of the same names. Where your shell has not kept the claim's
+ids, the command stops and says so: write their values in.
+
+```bash
+gc bd list --all --limit 0 --metadata-field "gc.root_bead_id=${CLAIMED_ROOT_BEAD_ID:?}" --json |
+  jq --arg me "${CLAIMED_BEAD_ID:?}" '
+    (.[] | select(.id == $me) | .metadata["gc.scope_ref"] | values) as $round
+    | .[].metadata
+    | select(.["gc.scope_ref"] == $round and .["gc.kind"] != "scope-check")
+    | with_entries(select(.key == "gc.step_id" or (.key | startswith("code_review."))))'
+```
+
+The task artifact directory
 is the one holding the file that `gc.superpowers.task_review_context_path` names
 on the workflow root, your claim's `root_bead_id`. The task's worktree is
 `work_dir` on the source anchor, which the root names as `gc.source_anchor_id`.

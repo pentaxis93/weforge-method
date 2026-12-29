@@ -720,6 +720,15 @@ fn the_worker_role_lets_a_step_park() {
         ),
         "{ROLE} does not admit a step's park"
     );
+    // Nor does its claim close a step whose prompt parks a missing input.
+    assert!(
+        text.contains(
+            "If required task input is missing, do not idle: do what the claimed bead's \
+             description says for a missing input, such as to park, and only where it says \
+             nothing of one, record the bead's failure contract and close it."
+        ),
+        "{ROLE} closes a step its prompt parks"
+    );
 }
 
 #[test]
@@ -875,4 +884,158 @@ fn upstreams_artifact_gate_accepts_a_sound_document() {
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
     );
+}
+
+/// The beads of two tasks of one build, each reviewed in two rounds, as Gas
+/// City records them: the steps of both tasks, and of both rounds, go by the
+/// same names. Each recorded path ends in its bead's task and round.
+fn two_tasks_of_two_rounds() -> Vec<serde_json::Value> {
+    let lanes = [
+        ("spec-compliance-review", "code_review.spec_report_path"),
+        (
+            "apply-spec-compliance-findings",
+            "code_review.spec_apply_path",
+        ),
+        ("code-quality-review", "code_review.quality_report_path"),
+        ("apply-code-quality-findings", "code_review.report_path"),
+    ];
+    let loop_step = "task-review.superpowers-task-review-loop";
+    let bead = |id: String, root: &str, step: &str, kind: &str, scope: &str, path: (&str, &str)| {
+        let mut metadata = serde_json::json!({
+            "gc.root_bead_id": root, "gc.step_id": step, "gc.kind": kind,
+        });
+        if !scope.is_empty() {
+            metadata["gc.scope_ref"] = scope.into();
+        }
+        metadata[path.0] = path.1.into();
+        serde_json::json!({"id": id, "metadata": metadata})
+    };
+    let mut beads = Vec::new();
+    for root in ["task1", "task2"] {
+        for round in ["1", "2"] {
+            let scope = format!("{loop_step}.iteration.{round}");
+            let at = format!("{root}.{round}");
+            for (lane, key) in lanes {
+                let step = format!("task-review.{lane}");
+                let id = format!("{at}.{lane}");
+                beads.push(bead(id, root, &step, "task", &scope, (key, &at)));
+                let id = format!("{at}.{lane}.check");
+                beads.push(bead(id, root, &step, "scope-check", &scope, (key, "no")));
+            }
+            // The round's own bead repeats its lanes' keys.
+            let id = format!("{at}.iteration");
+            let path = ("code_review.report_path", at.as_str());
+            beads.push(bead(id, root, loop_step, "scope", "", path));
+        }
+        for (step, path) in [(loop_step, format!("{root}.2")), ("implement", "no".into())] {
+            let id = format!("{root}.{step}");
+            let path = ("code_review.report_path", path.as_str());
+            beads.push(bead(id, root, step, "ralph", "", path));
+        }
+    }
+    beads
+}
+
+/// Runs the one command block of a task-review prompt that lists beads, as the
+/// prompt gives it, for a claim of `id` under `root`, over those beads. The
+/// stand-in `gc` narrows them by each `--metadata-field`, as `bd list` does.
+fn looks_up(prompt: &str, root: &str, id: &str) -> Vec<serde_json::Value> {
+    let path = format!("assets/workflows/superpowers-task-review/{prompt}.md");
+    let text = fs::read_to_string(pack_dir().join(&path)).unwrap();
+    let blocks: Vec<&str> = text
+        .split("```bash\n")
+        .skip(1)
+        .map(|rest| rest.split("```").next().unwrap())
+        .filter(|block| block.starts_with("gc bd list --all --limit 0 "))
+        .collect();
+    assert_eq!(blocks.len(), 1, "{path}");
+    let dir = tempfile::tempdir().unwrap();
+    let store = serde_json::Value::from(two_tasks_of_two_rounds());
+    fs::write(dir.path().join("beads.json"), store.to_string()).unwrap();
+    let gc = dir.path().join("gc");
+    fs::write(
+        &gc,
+        "#!/bin/sh\n\
+         beads=$(cat \"$(dirname \"$0\")/beads.json\")\n\
+         while [ $# -gt 0 ]; do\n\
+         if [ \"$1\" = --metadata-field ]; then\n\
+         beads=$(printf %s \"$beads\" | jq --arg k \"${2%%=*}\" --arg v \"${2#*=}\" \
+         '[.[] | select(.metadata[$k] == $v)]')\n\
+         fi\n\
+         shift\n\
+         done\n\
+         printf %s \"$beads\"\n",
+    )
+    .unwrap();
+    fs::set_permissions(&gc, fs::Permissions::from_mode(0o755)).unwrap();
+    let output = Command::new("bash")
+        .args(["-c", blocks[0]])
+        .env(
+            "PATH",
+            format!(
+                "{}:{}",
+                dir.path().display(),
+                std::env::var("PATH").unwrap()
+            ),
+        )
+        .env("CLAIMED_ROOT_BEAD_ID", root)
+        .env("CLAIMED_BEAD_ID", id)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{path}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    serde_json::Deserializer::from_slice(&output.stdout)
+        .into_iter()
+        .map(Result::unwrap)
+        .collect()
+}
+
+#[test]
+fn the_task_reviews_lanes_find_their_own_tasks_round() {
+    for prompt in [
+        "{target}.apply-spec-compliance-findings",
+        "{target}.code-quality-review",
+        "{target}.apply-code-quality-findings",
+    ] {
+        for (root, round) in [("task1", "1"), ("task2", "1"), ("task2", "2")] {
+            let at = format!("{root}.{round}");
+            let found = looks_up(prompt, root, &format!("{at}.code-quality-review"));
+            let mut steps: Vec<&str> = Vec::new();
+            for bead in &found {
+                for (key, value) in bead.as_object().unwrap() {
+                    if key == "gc.step_id" {
+                        steps.push(value.as_str().unwrap());
+                    } else {
+                        assert_eq!(value.as_str(), Some(at.as_str()), "{prompt}: {key}");
+                    }
+                }
+            }
+            steps.sort();
+            assert_eq!(
+                steps,
+                [
+                    "task-review.apply-code-quality-findings",
+                    "task-review.apply-spec-compliance-findings",
+                    "task-review.code-quality-review",
+                    "task-review.spec-compliance-review",
+                ],
+                "{prompt} at {at}"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_task_reviews_final_step_finds_its_own_tasks_loop() {
+    for root in ["task1", "task2"] {
+        let found = looks_up("{target}", root, "the-expansion-target");
+        let latest = format!("{root}.2");
+        assert_eq!(
+            found,
+            [serde_json::json!({"code_review.report_path": latest})]
+        );
+    }
 }

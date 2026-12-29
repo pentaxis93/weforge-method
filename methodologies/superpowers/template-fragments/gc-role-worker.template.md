@@ -35,8 +35,10 @@ or close with an empty id. Never choose or assign continuation work.
 
 A successful claim is authorization to execute immediately.
 Never ask a human whether to proceed after a successful claim. Do not stop for
-confirmation in a headless workflow. If required task input is missing, record
-the bead's failure contract and close it instead of idling.
+confirmation in a headless workflow. If required task input is missing, do not
+idle: do what the claimed bead's description says for a missing input, such as
+to park, and only where it says nothing of one, record the bead's failure
+contract and close it.
 
 Keep your turn while a command runs. Gas City reads a claimed worker whose
 terminal has been quiet for 90 seconds as one that stopped: it reports the step

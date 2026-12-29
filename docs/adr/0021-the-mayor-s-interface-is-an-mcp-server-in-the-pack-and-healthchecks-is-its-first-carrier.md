@@ -12,6 +12,8 @@ Amended 2026-12-23 by [ADR 0061](0061-a-city-s-integrations-and-its-autonomy-are
 
 Amended 2026-12-23 by [ADR 0066](0066-proposals-carry-their-needs-render-for-a-phone-and-support-one-read-only-report.md): a proposal carries what it needs of the operator, is rendered for a phone and is counted by one read-only report; the programs follow in a later change.
 
+Amended 2026-12-28 by [ADR 0076](0076-the-liaison-is-the-operator-s-envoy-and-silence-never-gives-what-cannot-be-taken-back.md): a proposal that touches the operator's money, their accounts, a public commitment, or what cannot be undone is sent to wait, and silence does not pass it.
+
 ## Context
 
 Every escalation the pack and Gas City made went to `human`, an inbox no

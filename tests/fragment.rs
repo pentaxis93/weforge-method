@@ -871,7 +871,7 @@ fn the_fragment_has_the_liaison_s_section() {
     let liaison = section(&text, "The liaison");
     for phrase in [
         "standing session, `liaison`",
-        "positive pole",
+        "The operator's envoy in the city",
         "The *how* stays yours",
         "do not comply in silence",
         "Mail it no progress",
@@ -879,13 +879,13 @@ fn the_fragment_has_the_liaison_s_section() {
         "reaches the liaison first",
         "answered by whoever can see the truth of it best",
         "one that a decision on record settles, from that decision",
-        "one that turns on what the system shows, by its own judgment",
+        "one that turns on what the system shows, by its own judgment where the step is easy to undo",
         "what is theirs and no decision of theirs yet settles",
         "says whose answer it is, the operator's or the liaison's own",
         "you act on either",
         "rests on something the live system contradicts, say so by mail before you act on it",
         "each comment saying whether the decision is the operator's or the liaison's own",
-        "the operator's intent, as the liaison carries it",
+        "what it adds of its own it marks as its own",
         "The bead of the operator's standing decisions",
         "A decision the operator gives you directly is still theirs, under Record first",
         "Where no liaison runs, a proposal reaches the operator as before",
@@ -1671,7 +1671,7 @@ fn what_waits_for_the_operator_is_the_city_s_lines() {
     let text = squash(&read_fragment());
     assert!(!text.contains("No step waits for the operator"));
     assert!(text.contains(
-        "What waits for the operator, and what does not, is what the city's `[autonomy]` lines say, and nothing else waits for the operator"
+        "What waits for the operator, and what does not, is what the city's `[autonomy]` lines say, beside a proposal sent with `waits` (see Escalation), and nothing else waits for the operator"
     ));
 }
 

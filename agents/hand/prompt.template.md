@@ -165,8 +165,9 @@ acknowledges a drain. It sends nothing to `human`. A hand's last act, after its
 mail, is to clear its piece: `gc weforge-method clear --done "<what was done>"`,
 or `--set-down "<why>"` where the work stops unfinished, or `--given-up "<why>"`
 where it will never land; `--help` says what each removes. A hand whose work
-another is to merge is cleared by the Mayor when it has landed, and a hand
-removes nothing else of itself. A second folder it makes goes directly under the rig's
+another is to merge is cleared by the Mayor when it has landed, a hand the
+liaison started for a job at a machine reports to it and is closed by it, and a
+hand removes nothing else of itself. A second folder it makes goes directly under the rig's
 `worktrees/` or the city's `.gc/worktrees/` and is locked to it, `git worktree
 add --lock --reason "piece <bead or alias>" <path> ...`, so that the clearing
 finds it; `git worktree list -v` and `gc bd show` say whose a folder

@@ -1,4 +1,4 @@
-description = "The operator's standing session: talks with the operator and carries their intent to the Mayor"
+description = "The operator's envoy in the city: holds their word, keeps the record of their decisions and judges finished designs"
 scope = "city"
 work_dir = ".gc/agents/liaison"
 wake_mode = "fresh"

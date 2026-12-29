@@ -363,7 +363,13 @@ fn check_passages(agent: &str, printed: &str) {
         }
         end = start + passage.len();
     }
-    for pointer in printed.split('`').skip(1).step_by(2) {
+    for span in printed.split('`').skip(1).step_by(2) {
+        // A span that wraps across lines reads as one, as Markdown renders it.
+        let pointer = span
+            .lines()
+            .map(str::trim_start)
+            .collect::<Vec<_>>()
+            .join(" ");
         if pointer.starts_with("## ") || pointer.starts_with("### ") {
             assert!(
                 printed.lines().any(|line| line == pointer),

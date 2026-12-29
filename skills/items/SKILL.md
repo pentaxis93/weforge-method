@@ -80,7 +80,8 @@ line, an arrival's text, on whom it waits and the close reason. Use bare
 waiting. A key is allowed because only its digest is stored. Give an item
 a due time only where the time itself discloses nothing. Take-up prints
 the handle and state and directs you to the operator's own record. If you
-cannot reach it, tell the operator and take the item up from them.
+cannot reach it, take a fresh start at your next boundary. Where that does not
+mend it, tell the project and take the item up from their answer.
 
 ## Exit status
 
@@ -93,5 +94,5 @@ cannot reach it, tell the operator and take the item up from them.
   reason on standard error and correct the condition before repeating the
   act.
 
-Tell the operator when the store cannot be reached, since the items are
-what a later liaison takes up.
+Tell the Mayor and the project when the store cannot be reached, as your prompt
+says, since the items are what a later liaison takes up.

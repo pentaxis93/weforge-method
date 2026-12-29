@@ -58,7 +58,7 @@ fn the_liaison_is_city_scoped_in_its_own_directory() {
     assert_eq!(
         agent["description"].as_str(),
         Some(
-            "The operator's standing session: talks with the operator and carries their intent to the Mayor"
+            "The operator's envoy in the city: holds their word, keeps the record of their decisions and judges finished designs"
         )
     );
     assert_eq!(agent["scope"].as_str(), Some("city"));
@@ -111,9 +111,8 @@ fn the_strategy_passage_renders_only_with_the_entry() {
     let passage = squash(&text[at + open.len()..]);
     assert!(passage.contains("{{ $tool }}"));
     for phrase in [
-        "where the operator shapes",
-        "your conversation itself",
-        "the tool's own instructions",
+        "what the operator has decided and keeps privately",
+        "where they ask you to",
         "serving strategy hooks is for the Mayor",
         "you serve none",
         "cannot reach the tool",
@@ -128,7 +127,7 @@ fn the_prompt_says_what_is_not_the_liaison_s() {
     let text = squash(&section("What is not yours"));
     holds(
         &text,
-        &["sling", "file", "close", "strategy hook", "`escalate`"],
+        &["sling", "file", "close", "strategy hook"],
         "`## What is not yours`",
     );
 }
@@ -158,11 +157,6 @@ fn only_two_rules_are_absolute_and_each_says_why() {
             .iter()
             .any(|i| holds(i, &["the operator's own record", "public"])),
         "no rule holds the operator's own record and why"
-    );
-    assert_eq!(
-        prompt().matches("exception").count(),
-        1,
-        "only `## What you never do` says that a rule holds without exception"
     );
     assert!(
         squash(&never).contains(
@@ -219,7 +213,7 @@ fn a_standing_decision_says_whose_it_is() {
             "with a description saying that it holds the city's standing decisions",
             "whose it is, the operator's or the liaison's",
             "so that they can correct it",
-            "on one of your own at the next natural point of the conversation",
+            "on one of your own when you next write to the project",
             "then whose withdrawal it is and why",
             "the operator's on their say, and your own by you or by the operator's correction",
             "recorded as the operator's only on their say",
@@ -256,33 +250,21 @@ fn a_question_is_answered_by_whoever_sees_it_best() {
 
 #[test]
 fn what_comes_to_the_operator_is_what_is_theirs() {
-    let answer = section("What you answer and what you bring");
+    let answer = squash(&section("What you answer and what you bring"));
     let theirs = answer
         .split_once("What comes to the operator is what is theirs")
         .expect("`## What you answer and what you bring` says what comes to the operator")
         .1;
-    let items: Vec<String> = theirs
-        .split("\n\n")
-        .nth(1)
-        .unwrap_or_default()
-        .split("\n- ")
-        .map(squash)
-        .filter(|item| !item.is_empty())
-        .collect();
-    assert_eq!(items.len(), 5, "five things are the operator's: {items:?}");
-    for (item, phrase) in items.iter().zip([
-        "a real trade-off of values",
-        "what the project is",
-        "their money",
-        "a public commitment in their name",
-        "an act only their hand can do",
-    ]) {
-        assert!(item.contains(phrase), "{item:?} lacks {phrase:?}");
-    }
     holds(
-        &squash(theirs),
+        theirs,
         &[
-            "An answer that would change what the operator has asked for",
+            "what the city makes and why",
+            "what comes first",
+            "any change to what they asked for",
+            "a real trade-off of values",
+            "their name or their money, and their accounts",
+            "what cannot be undone",
+            "an act only their hand can do",
             "a fact that only they hold",
         ],
         "`## What you answer and what you bring`",
@@ -290,17 +272,34 @@ fn what_comes_to_the_operator_is_what_is_theirs() {
 }
 
 #[test]
-fn the_prompt_defines_the_three_doors() {
-    let doors = [
-        "a real trade-off the spec did not settle",
-        "costly to undo",
-        "the plan did not foresee",
-        "an act only a hand outside the city can do",
-        "cannot clear after doing what the documents allow",
-    ];
-    let answer = squash(&section("What you answer and what you bring"));
-    holds(&answer, &doors, "`## What you answer and what you bring`");
-    holds(&mayor(), &doors, "the Mayor's fragment");
+fn the_mayor_defines_the_three_doors() {
+    holds(
+        &mayor(),
+        &[
+            "a real trade-off the spec did not settle",
+            "costly to undo",
+            "the plan did not foresee",
+            "an act only a hand outside the city can do",
+            "cannot clear after doing what the documents allow",
+        ],
+        "the Mayor's fragment",
+    );
+}
+
+#[test]
+fn silence_never_passes_a_proposal_on_the_four() {
+    holds(
+        &squash(&section("When a proposal reaches you")),
+        &["A proposal that touches one of the four always waits, and silence never passes it"],
+        "`## When a proposal reaches you`",
+    );
+    holds(
+        &mayor(),
+        &[
+            "A proposal that touches the operator's money, their accounts, a public commitment, or what cannot be undone is sent with `waits`",
+        ],
+        "the Mayor's fragment",
+    );
 }
 
 #[test]
@@ -470,8 +469,8 @@ fn the_prompt_has_a_section_on_a_prompt_it_is_told_of() {
 fn the_prompt_says_what_gives_the_liaison_a_turn_and_keeps_no_clock() {
     let text = prompt().split_whitespace().collect::<Vec<_>>().join(" ");
     for phrase in [
-        "You take a turn when the operator speaks, when mail arrives, or when a wake you set for yourself comes due",
-        "The city's watching, of its builds, its deadlines and its stuck sessions, is the Mayor's and the watchdog's, and you keep no clock over the city's work.",
+        "You take a turn when mail arrives, a message from a door among it, when the operator writes, or when a wake you set for yourself comes due",
+        "You keep no clock over the city's builds and deadlines, which are the Mayor's and the watchdog's.",
     ] {
         assert!(text.contains(phrase), "the prompt must say: {phrase}");
     }

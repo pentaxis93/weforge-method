@@ -54,8 +54,8 @@ separate parts.
 
 ## Intent: the feature is opened
 
-A feature arrives as a slug from the operator's conversation with the liaison
-or the Mayor, from an issue, or as work a session notices. The Mayor makes its
+A feature arrives as a slug from the operator, by way of the liaison or in
+conversation with the Mayor, from an issue, or as work a session notices. The Mayor makes its
 epic and phase beads when its handover brief is written:
 
 ```sh
@@ -82,7 +82,7 @@ the plan's by their hand's claim, the build's by the Mayor at the first part's
 sling or its first hand's charge.
 
 **Brainstorm.** A fresh session starts from the handover brief, which the
-session that had the conversation wrote. It ends at the approved spec on the
+liaison or the Mayor wrote. It ends at the approved spec on the
 slug's branch in the home, with the epic's brief rewritten to match. A spec is
 approved once it has passed [the elegance gate](#the-elegance-gate), a model of
 another family than its author's has reviewed it and each finding is triaged.
@@ -212,8 +212,8 @@ its `--help` says what each setting does.
 
 A proposal reaches the liaison first where one runs. A question is answered by
 whoever can see its truth best: the liaison answers from a decision on record,
-or by its own judgment on what the system shows, and records whose answer it
-is. What only the operator can decide goes to them.
+or by its own judgment on what the system shows where the step is easy to undo,
+and records whose answer it is. What only the operator can decide goes to them.
 
 ## Finding, claiming and filing work
 

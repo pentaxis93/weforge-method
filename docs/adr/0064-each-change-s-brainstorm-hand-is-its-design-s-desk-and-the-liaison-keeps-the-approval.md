@@ -6,6 +6,8 @@ Date: 2026-12-23
 
 Proposed
 
+Amended 2026-12-28 by [ADR 0076](0076-the-liaison-is-the-operator-s-envoy-and-silence-never-gives-what-cannot-be-taken-back.md): a pinch never answers a question that touches the operator's money, their accounts, a public commitment, or what cannot be undone.
+
 ## Context
 
 The liaison serves one item at a time so that its conversation stays clear for

@@ -47,9 +47,12 @@ none.
 - `--deadline-minutes` is below the tool's 24-hour floor and is used only by
   the operator's decision. It needs `--deadline-reason` and is refused with
   `--deadline-hours` or `--waits`.
-- `--waits` is for an act only a hand outside the city can do. The proposal has
-  no deadline and never passes by silence; options and a reason are optional,
-  and a deadline is refused.
+- `--waits` is for a proposal that touches the operator's money, their
+  accounts, a public commitment, or what cannot be undone, for a word that a
+  decision of theirs says silence never passes, and for an act only a hand
+  outside the city can do. The proposal has no deadline and never passes by
+  silence; options and a reason are optional, and a deadline is refused. One
+  that asks only their answer takes `--needs word`.
 - `--needs word|hand` is what it needs of the operator. A hand requires
   `--waits`. Without it, a hand where it waits, else a word.
 - `--takes-minutes <n>` is about how many minutes of theirs it takes.

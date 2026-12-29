@@ -17,6 +17,7 @@ the factory offers a person's own pack a third template, and renders the
 strategy tool's entry in a second prompt.
 
 Amended 2026-12-23 by [ADR 0066](0066-proposals-carry-their-needs-render-for-a-phone-and-support-one-read-only-report.md): a proposal carries what it needs of the operator, is rendered for a phone and is counted by one read-only report; the programs follow in a later change.
+Amended 2026-12-28 by [ADR 0076](0076-the-liaison-is-the-operator-s-envoy-and-silence-never-gives-what-cannot-be-taken-back.md): the liaison is the operator's envoy, not the session they think with, and silence never passes a proposal on their money, their accounts, a public commitment, or what cannot be undone.
 
 ## Context
 

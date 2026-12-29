@@ -9,8 +9,10 @@ does:
 - an **account**: the city decided or acted within its work, and says what it
   did and how to put it back. Nothing waits on it.
 - a **word**: a decision that is theirs. Silence passes its default at the
-  deadline, where the city's `proposal_deadline` lets silence pass a proposal
-  and no decision of theirs says this kind never passes; otherwise it waits.
+  deadline, where the city's `proposal_deadline` lets silence pass a proposal,
+  it touches none of their money, their accounts, a public commitment, or what
+  cannot be undone, and no decision of theirs says this kind never passes;
+  otherwise it waits.
 - a **hand**: an act no session of the city can do. It never passes.
 - a **sitting**: their time in a session. It never passes. The session is made
   ready for them to start, and the city never calls for one.

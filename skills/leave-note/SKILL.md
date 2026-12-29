@@ -6,7 +6,7 @@ description: Use when the operator calls /weforge-method.leave-note, in the liai
 # Leave a note
 
 `/weforge-method.leave-note` is the operator's command for making the liaison's
-conversation ready to be left after heavy planning or a longer goodbye. An
+conversation ready to be left after heavy work or a longer goodbye. An
 end nobody called gives no warning, so put what matters where a later
 liaison can read it. Make the records still owed, run the notebook's pass,
 and capture what is still in motion.
@@ -33,8 +33,8 @@ prompt says it belongs:
 - The operator's intent goes in a mail to the Mayor.
 
 The conversation itself is neither carried nor recorded. An idea the operator is
-still shaping is not yet a decision, and its place is their own record, so leave
-it there.
+still shaping is not yet a decision, and its place is their project or their
+own record, so leave it there.
 
 ## 2. Write into the notebook what a trigger missed
 

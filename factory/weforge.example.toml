@@ -5,8 +5,8 @@
 # [autonomy]
 # The factory merges its own reviewed proposal; without this, you merge each.
 # merge = "factory"
-# A proposal you do not answer within this long passes (24h or more); without
-# this, every proposal waits for you.
+# A proposal that does not wait passes if you do not answer within this long
+# (24h or more); without this, every proposal waits for you.
 # proposal_deadline = "72h"
 # These scopes' stores are published to their forge; without this, none is.
 # This publishes the whole of each named scope, every bead and every comment in

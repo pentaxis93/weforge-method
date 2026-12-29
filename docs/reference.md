@@ -276,18 +276,22 @@ prompt, a check, the worker role or a program a step or gate runs opens a
 is where it is. The [delivery
 procedure](delivery.md) says what the Mayor does when the pin waits.
 
-The operator's conversation with the city runs through the liaison, a standing
-session that talks with the operator and carries their intent to the Mayor, so
-that the Mayor works without conversation and the operator speaks at their own
-pace. It serves the operator, not the work: it dispatches nothing and files no
-work. A proposal the Mayor sends reaches the liaison first. The liaison answers
-one that a decision on record settles, from that decision, and one that turns on
-what the system shows, by its own judgment. It carries to the operator, with a
-line of its own, what is theirs and no decision of theirs yet settles: a
-trade-off of values, what the project is, their money, a public commitment in
-their name, or an act only their hand can do. The pack declares the agent
-`weforge-method.liaison` for the city alone, and the agent starts nothing by
-itself. A city declares the session beside the Mayor's:
+The liaison is the operator's envoy in the city, a standing session that holds
+their word there and answers for it when they are not. It keeps the record of
+what they decided, sees orders that collide before the Mayor builds them, and
+judges finished designs against what they meant. The operator may think things
+through in a project of their own outside the city, whose messages reach the
+liaison by mail, or in their conversation with it. It serves the operator, not
+the work: it dispatches nothing and files no work, and starts only a hand for a
+job at a machine. A proposal the Mayor sends reaches the liaison first. The
+liaison answers one that a decision on record settles, from that decision, and
+one that turns on what the system shows, by its own judgment where the step is
+easy to undo. It carries to the operator, with a line of its own, what is
+theirs and no decision of theirs yet settles: a trade-off of values, what the
+project is, their money, their accounts, a public commitment in their name,
+what cannot be undone, or an act only their hand can do. The pack declares the
+agent `weforge-method.liaison` for the city alone, and the agent starts nothing
+by itself. A city declares the session beside the Mayor's:
 
 ```toml
 [[named_session]]
@@ -308,8 +312,8 @@ escalation_ping = "/path/to/a/ping/file"
 
 A person's own pack may define a template named `liaison-charter`. When a pack
 the city imports defines it, the liaison's prompt opens with it, so that the
-charter holds what is the operator's own; otherwise the prompt renders without
-one.
+charter holds what is the operator's own, such as which door reaches their
+project and what may pass it; otherwise the prompt renders without one.
 
 An owner turns the liaison off with a patch of the agent that sets
 `suspended = true`. Nothing of the factory's rewrites a patch in the city's own
@@ -334,7 +338,7 @@ design whose principles are settled is derived, reviewed and approved
 and its one text: whatever carries a design to its designer is to carry the
 skill's file whole. The liaison's tool `alert`, its button, rings the operator with
 a line of its own, and with an escalation bead's ID delivers that proposal once
-or records that it was put to the operator in conversation; where the
+or records that it is on its way to the operator without a ring; where the
 proposal's text promises a silence that its incomplete record cannot keep, it
 sends the line alone and records nothing. `weforge-channel serve` offers it to
 the liaison alone.
@@ -617,29 +621,34 @@ running `policy apply`, with no new proof
 [ADR 0070](adr/0070-a-model-line-takes-its-newest-release-and-keeps-its-proof.md)).
 
 Agents, orders and builds in a WeForge city write to the Mayor, never to
-`human`, and the Mayor resolves nearly everything. When a decision does need the
-operator, the Mayor sends one escalation: a proposal that says what it intends,
-the options with their trade-offs and why the first is its default. Where the
-city's `weforge.toml` sets `[autonomy] proposal_deadline`, it passes by lazy
-consensus: the watchdog judges its deadline on a run after it, and holds the
-proposal while an answer of the operator's awaits the Mayor. Without that line
-it waits for the operator's answer, and silence passes nothing. The pack
-supplies the channel that carries it. `weforge-channel serve` is the Mayor's MCP
-server, and offers the tool `escalate` to the Mayor's session alone (the
-liaison's session is offered `alert` instead). `escalate` records the proposal
-as a bead labelled `escalation` in the city's store, then delivers it through
-the carrier, which is currently a Healthchecks check, `mayor-escalation`: the
-check is pinged up and then down with the proposal as the body, so the
-operator's phone alerts. Where a liaison runs, the proposal reaches it first:
-`escalate` mails the liaison the proposal and delivers nothing itself, and the
-liaison answers it or rings the operator with `alert`. Where none
-runs, or the mail fails, `escalate` delivers through the carrier as above. `gc
-weforge-method escalate` sends the same proposal from a caller that is not a
-session, for the lifecycle's drill; a hand sends nothing to the operator. A ping
-URL is a secret, read from the file that `WEFORGE_CHANNEL_ESCALATION_PING`, or
-else `[channel] escalation_ping` in `weforge.toml`, names, and never printed.
-With neither, the proposal is recorded and nothing is pinged. The Mayor's fragment says when to escalate and how the
-lifecycle runs, and [ADR
+`human`, and the Mayor resolves nearly everything. When a decision does need
+the operator, the Mayor sends one escalation: a proposal that says what it
+intends, the options with their trade-offs and why the first is its default.
+Where the city's `weforge.toml` sets `[autonomy] proposal_deadline`, one not
+sent to wait passes by lazy consensus: the watchdog judges its deadline on a
+run after it, and holds the proposal while an answer of the operator's awaits
+the Mayor. Without that line it waits for the operator's answer, and silence
+passes nothing. A proposal that touches their money, their accounts, a public
+commitment, or what cannot be undone is sent to wait in every city, and so are
+a word that a decision of theirs says silence never passes and an act of their
+hand. The pack supplies the channel that carries it. `weforge-channel serve` is
+the Mayor's MCP server, and offers the tool `escalate` to the Mayor's session
+alone (the liaison's session is offered `alert` instead). `escalate` records
+the proposal as a bead labelled `escalation` in the city's store, then delivers
+it through the carrier, which is currently a Healthchecks check,
+`mayor-escalation`: the check is pinged up and then down with the proposal as
+the body, so the operator's phone alerts. Where a liaison runs, the proposal
+reaches it first: `escalate` mails the liaison the proposal and delivers
+nothing itself, and the liaison answers it, passes it on without a ring, or
+rings the operator with `alert`.
+Where none runs, or the mail fails, `escalate` delivers through the carrier as
+above. `gc weforge-method escalate` sends the same proposal from a caller that
+is not a session, for the lifecycle's drill; a hand sends nothing to the
+operator. A ping URL is a secret, read from the file that
+`WEFORGE_CHANNEL_ESCALATION_PING`, or else `[channel] escalation_ping` in
+`weforge.toml`, names, and never printed. With neither, the proposal is
+recorded and nothing is pinged. The Mayor's fragment says when to escalate and
+how the lifecycle runs, and [ADR
 0021](adr/0021-the-mayor-s-interface-is-an-mcp-server-in-the-pack-and-healthchecks-is-its-first-carrier.md)
 records the design.
 
@@ -724,11 +733,11 @@ duration of the watchdog order's environment in `<n>s`, `<n>m` or `<n>h`, `15m`
 when unset. It applies only while a liaison runs: the watchdog delivers a
 proposal that no one has delivered or answered once it is as old as the bound,
 and at once when no liaison runs. A proposal the liaison answered, delivered or
-put to the operator in conversation is never delivered again. A bound under ten
-minutes, the longest the wake's sweep takes to open an idle liaison's turn,
-alerts the operator before the liaison could act, and a value the watchdog
-cannot read fails its third condition by naming the variable, with the bound
-then `15m`.
+recorded as on its way to them without a ring is never delivered again. A bound
+under ten minutes, the longest the wake's sweep takes to open an idle liaison's
+turn, alerts the operator before the liaison could act, and a value the
+watchdog cannot read fails its third condition by naming the variable, with the
+bound then `15m`.
 
 `gc weforge-method autonomy` prints what the city's `weforge.toml` lets the
 factory do without its owner: the merge, the passing of a proposal at silence
@@ -840,8 +849,11 @@ It runs `gc`, `tmux`, `pgrep`, `curl` and `timeout` from its `PATH`, needs the
 ### Answering a proposal
 
 A word is answered in a few words: yes, an option's number, no, or later. A no
-holds without its reason. The liaison is the first address, in its
-conversation. Where no liaison runs, the same words go to the Mayor, whose
+holds without its reason. The liaison is the first address, through your own
+project or in its conversation. A proposal that touches your money, your
+accounts, a public commitment, or what cannot be undone takes your word to the
+liaison directly, or your own hand, and no relayed message. Where no liaison
+runs, the same words go to the Mayor, whose
 session `gc --city <city> session attach mayor` opens on the city's host. Where
 neither answers, the store is the way in: find the proposal by the label
 `escalation` and its change's slug, then comment on it with the same words, or

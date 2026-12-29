@@ -8,7 +8,7 @@ description: Use in a feature's brainstorm hand charged to derive its design, to
 A feature's brainstorm hand is its design's desk: it prepares the design, has
 the spec derived, has it reviewed, triages the review, and brings the spec to
 the liaison for approval. The operator works with it when they have a window,
-and the design does not wait on the liaison's conversation in the meantime.
+and the design does not wait on the liaison's session in the meantime.
 
 The method is `weforge-method.derivation`: the brief, the spec's form, the
 review's brief and checks, how a finding is checked, and what the approver
@@ -81,8 +81,18 @@ by mail to a hand that waits. Run it as section 6 gives the review's run, with
 `agy` on Neon, under a bound of 180 minutes and with `--print-timeout` set to
 the same bound, following the derivation skill's "With no one in the chair".
 Answers to questions that were the operator's are labeled answered from
-silence; an unsettled principle still waits. Its spec goes on to the same
-review, triage, session record, and approval.
+silence; an unsettled principle still waits. So does a question that touches
+their money, their accounts, a public commitment, or what cannot be undone: the
+pinch derives what does not hang on it and leaves it open. Put it to them as
+section 8 says as soon as it is clear, since other work stands behind the
+design, and let the spec go on to the same review and triage meanwhile. While a
+run holds `<bead>`, the run's wait is the one recorded, and an answer that
+arrives then leaves it in place; record the wait on the operator once only their
+answer is left. Where the review changes the question itself, tell `liaison` by
+mail with `--notify`, which puts it right with them. Write the answer into the
+spec when it comes, and have it reviewed again where the answer changed the
+design beyond the question. Ask for approval once the answer is in and the
+review is triaged.
 
 ## 3. The packet
 
@@ -246,7 +256,8 @@ to them (section 8).
 A question that is the operator's, and that no decision on record settles, is
 never answered by your guess, and never put through escalate, since silence
 must not decide it. Only this design waits. The one exception is a pinch the
-Mayor has called (section 2).
+Mayor has called (section 2), and it never reaches a question that touches their
+money, their accounts, a public commitment, or what cannot be undone.
 
 Where the operator is in your session, put it there: its background, what the
 design is for and where the question arose, then the question, why it is
@@ -256,8 +267,8 @@ the answer and its reason on `<bead>` and go on.
 Otherwise, write it in that form on `<bead>`, record the wait on the operator
 (section 5), and mail `liaison` with `--notify`, subject
 `operator question: <slug>`, naming your Remote Control name and the bead's
-note, and carrying no spec and no review. The liaison brings it at the
-operator's next exchange. The note and the mail hold only what public text may;
+note, and carrying no spec and no review. The liaison puts it to the operator.
+The note and the mail hold only what public text may;
 where the question cannot be put so, stop and ask the Mayor.
 
 Every way back to you is mail with `--notify` that opens your turn, or the
@@ -284,7 +295,8 @@ operator's own message:
 
 ## 9. Approval and the close
 
-1. When the triage and revision are done, commit the revised spec
+1. When the triage and revision are done and no question of the operator's is
+   still open under `## For the operator`, commit the revised spec
    (`<approved-sha>`) and write the session record (section 10).
 2. Mail `liaison` with `--notify`, subject `approve spec: <slug>`. The body
    names the slug, the home, the branch, the spec's path, `<approved-sha>`, the

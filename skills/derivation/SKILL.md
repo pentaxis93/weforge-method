@@ -23,10 +23,10 @@ the work.
 In the city, each design has a desk: the hand, a session with one charge,
 that the city starts for the feature's brainstorm. The desk prepares the
 design, briefs its review, triages it, and ends the brainstorm on the
-approved spec, so that each design moves on its own and the liaison's
-conversation stays free for the operator. The liaison, the session through
-which the operator talks with the city, approves the finished spec, since a
-spec binds the city. How the desk carries out its part in the city is the
+approved spec, so that each design moves on its own. The liaison, the
+operator's envoy in the city, approves the finished spec, since a spec binds
+the city and whoever builds a thing is badly placed to judge whether it is what
+the operator meant. How the desk carries out its part in the city is the
 skill `weforge-method.design-desk`. Read all of this text whatever your part,
 since each part is shaped by the others: the designer writes knowing what the
 review will check, and the reviewer checks what the derivation promised.
@@ -105,7 +105,10 @@ takes. Outside the designer's session it is put to them in the desk's own
 session where they are in it, and through the liaison otherwise. Nobody
 answers it by a guess, and their silence does not answer it, since an answer given in their name is
 built on as their intent. Only that design waits. The one exception is a
-pinch the Mayor has called (below), where an unsettled principle still waits.
+pinch the Mayor has called (below). An unsettled principle still waits there,
+and so does a question that touches their money, their accounts, a public
+commitment, or what cannot be undone, since what goes on without them stays
+within what they can still correct.
 
 **The brief names the design's route.** A whole design comes to the operator
 only where their thinking changes its result, which is where the brief already
@@ -124,7 +127,9 @@ routes:
 - **With no one in the chair, in a pinch**, when the design holds up work
   that waits on it and the operator's time will not come first. A session of
   the city derives the design and asks no one ([With no one in the
-  chair](#with-no-one-in-the-chair)). Only the Mayor calls a pinch, since it
+  chair](#with-no-one-in-the-chair)). A question that touches their money,
+  their accounts, a public commitment, or what cannot be undone is left open
+  there, and the design waits for it. Only the Mayor calls a pinch, since it
   dispatches the city's work and sees what waits behind the design.
 
 Whatever the route, the design goes to its designer with a brief and its
@@ -293,9 +298,13 @@ intent.
 
 ### With no one in the chair
 
-When you derive in a pinch (part 1), you ask no one. Answer any question that
-would have been the operator's with your recommendation and its reason, and
-list it under `Answered from silence` marked as one the operator would have
+When you derive in a pinch (part 1), you ask no one. A question that touches the
+operator's money, their accounts, a public commitment, or what cannot be undone
+you do not answer, in a pinch too, since what goes on without them stays within
+what they can still correct: put it under `For the operator` as still open, with
+its options and your recommendation, and derive what does not hang on its
+answer. Answer any other question that would have been the operator's with your
+recommendation and its reason, and list it under `Answered from silence` marked as one the operator would have
 answered, so that they can read it and correct it later. Whoever approves the
 spec may answer it differently, and the spec then records that answer as the
 approver's. Say in `For the operator` which of these were theirs, so that
@@ -414,7 +423,9 @@ is not the review, and you run it again or ask the Mayor.
    has since changed, is a finding.
 6. **Answered from silence.** A choice that rests on no decision and is
    missing from the list, or a question that was the operator's answered
-   without them and not marked as such, is a finding.
+   without them and not marked as such, is a finding. So is one that touches
+   their money, their accounts, a public commitment, or what cannot be undone
+   answered without them at all, in a pinch too.
 7. **Buildability.** Could a plan be written from the spec without guessing?
    A part with no completion, a test that would freeze prose, or a step that
    names no owner, is a finding.
@@ -463,7 +474,9 @@ The operator's part after the session is to read `Answered from silence` and
 `For the operator` when they can, and to correct what they would have
 answered otherwise. The approval does not wait for that reading: a correction
 that comes later is made in the spec, or in the work the spec has reached by
-then.
+then. A question of theirs still open under `For the operator`, as one touching
+their money, their accounts, a public commitment, or what cannot be undone is
+after a pinch, does hold the approval until they have answered it.
 
 The approver gives the approval to whoever prepared the design, naming the
 commit it read. That session, in the city the desk, records the approval in

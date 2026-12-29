@@ -116,7 +116,7 @@ to connect the factory to your phone, copy
 | Line under `[autonomy]` | With it | Without it, the default |
 | --- | --- | --- |
 | `merge = "factory"` | The factory merges its own reviewed proposal | You merge each proposal |
-| `proposal_deadline = "72h"` | A proposal you do not answer in that time passes; 24h or more | Every proposal waits for you |
+| `proposal_deadline = "72h"` | A proposal that does not wait passes if you do not answer in that time; 24h or more | Every proposal waits for you |
 | `publish_stores = ["<scope>"]` | The named scopes' issue stores are published to their forge | No store is published |
 
 Publishing a store publishes every bead and comment in it, where others can
@@ -159,7 +159,7 @@ each renders nothing where no pack defines it. A city with no such pack is whole
 | --- | --- | --- |
 | `mayor-charter` | Your own words to the Mayor | First in the Mayor's prompt |
 | `strategy-tool` | What your strategy tool is, how it is reached and where its instructions are | In the Mayor's section on your tool, and in the liaison's prompt |
-| `liaison-charter` | Your own words to the liaison, the session you talk with | First in the liaison's prompt |
+| `liaison-charter` | Your own words to the liaison, your envoy in the city | First in the liaison's prompt |
 | `hand-design-research` | What a hand, a session for one piece of work, consults when it designs | At the end of every hand's charge |
 
 ### The strategy hooks

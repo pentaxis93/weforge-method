@@ -110,16 +110,17 @@ merge and delivery.
   Mayor's fragment gives the Mayor its instructions, and every sender of the
   pack mails the Mayor.
 - The liaison: the city-scoped agent `weforge-method.liaison`, the operator's
-  standing session, which talks with the operator and carries their intent to
-  the Mayor. A city declares its named session beside the Mayor's and turns it
-  off with a patch of the agent that sets `suspended = true`. Its channel offers
-  the tool `alert`. The liaison keeps work in motion in its own store and
-  takes one item up from its record with `gc weforge-method item`.
-  `/weforge-method.leave-note` prepares the conversation to be left by
-  capturing work that still needs an item. The liaison chooses when to take
-  `/weforge-method.fresh-start` at a boundary with no item in hand. The
-  operator may also call it. The skill `weforge-method.notebook` keeps the
-  liaison's notebook, its one memory, `weforge-method.handover` says what
+  envoy, a standing session that holds their word in the city, keeps the record
+  of their decisions and judges finished designs. A city declares its named
+  session beside the Mayor's and turns it off with a patch of the agent that
+  sets `suspended = true`. Its channel offers the tool `alert`. The liaison
+  keeps work in motion in its own store and takes one item up from its record
+  with `gc weforge-method item`. `/weforge-method.leave-note` prepares the
+  conversation to be left by capturing work that still needs an item. The
+  liaison chooses when to take `/weforge-method.fresh-start` at a boundary with
+  no item in hand. The operator may also call it. The skill
+  `weforge-method.notebook` keeps the liaison's notebook, its one memory,
+  `weforge-method.handover` says what
   a feature's handover holds, and `weforge-method.derivation` is the method by
   which a design whose principles are settled is derived, reviewed and
   approved, and the one text of that method, which whatever carries a design to
@@ -236,7 +237,7 @@ merge and delivery.
   it in the city or takes its packet to the operator and its spec back, has the
   spec reviewed by a model of another family, triages the review and brings the
   spec to the liaison for approval, so that a design waits on no one else's
-  conversation
+  session
   ([ADR 0064](adr/0064-each-change-s-brainstorm-hand-is-its-design-s-desk-and-the-liaison-keeps-the-approval.md)).
   `gc weforge-method wait --on` records its wait on the operator or the
   liaison.

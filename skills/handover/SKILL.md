@@ -13,8 +13,8 @@ prompt, the liaison's and the Mayor's alike. A handover is held to both: the cut
 to each line, and the silence to the whole. The handover gives the receiving
 session what it needs to begin, and what must be true when it is done.
 
-The liaison writes a handover for a feature that begins in the operator's
-conversation. The Mayor writes one for a feature that begins in its own session.
+The liaison writes a handover for a feature the operator brings, through their
+own project or to it directly. The Mayor writes one for a feature that begins in its own session.
 
 ## What a handover holds
 

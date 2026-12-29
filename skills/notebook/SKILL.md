@@ -122,12 +122,12 @@ fi
   the index whole. The block also writes the line again where it was missing.
 - **`first`:** nothing is at the place, and no line says a notebook exists. This
   is a first start. Make the notebook as the next section says, and tell the
-  operator when the conversation begins that you have begun an empty one.
+  project at once, as your prompt says, that you have begun an empty one.
 - **`other`:** anything else, such as nothing at the place where the line says a
   notebook exists, a notebook that names another city, a directory that is no
-  repository, or one git cannot read. Change nothing. Tell the operator when the
-  conversation begins what you found, and work without the notebook until they
-  say what to do. Another city's notebook is not yours to read or to write, and a
+  repository, or one git cannot read. Change nothing. Tell the project at once
+  what you found, and work without the notebook until the operator says what to
+  do. Another city's notebook is not yours to read or to write, and a
   place you cannot account for may hold something you would destroy by making a
   notebook over it.
 

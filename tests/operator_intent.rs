@@ -118,6 +118,11 @@ fn the_fragment_and_its_dependants_have_no_old_pointers() {
             "quotes the operator",
             "operator's words",
         ] {
+            // The liaison relays between sessions that cannot hear the
+            // operator, so its prompt asks for their wording where it can.
+            if path == LIAISON && pointer == "own words" {
+                continue;
+            }
             assert!(!text.contains(pointer), "{path} retains {pointer:?}");
         }
         // The Mayor records its own discard decision "in your words";

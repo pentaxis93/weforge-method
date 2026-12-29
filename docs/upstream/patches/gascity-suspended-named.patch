@@ -1,74 +1,208 @@
+diff --git a/cmd/gc/allocator_decide.go b/cmd/gc/allocator_decide.go
+index e0a927a43..a31b2d3e4 100644
+--- a/cmd/gc/allocator_decide.go
++++ b/cmd/gc/allocator_decide.go
+@@ -314,7 +314,10 @@ func (p *decidePass) classifyRows() {
+ 	p.managed = slices.Grow(p.managed, len(keys))
+ 	for _, k := range keys {
+ 		row := c.Rows[k]
+-		template := resolvedSessionTemplateInfo(row.Info, p.cfg)
++		template := configuredNamedWakeTemplateInfo(row.Info, p.cfg)
++		if template == "" {
++			template = resolvedSessionTemplateInfo(row.Info, p.cfg)
++		}
+ 		e := &selectionEntry{
+ 			Key:      k,
+ 			Basis:    rowBasis{Incarnation: row.Incarnation, InstanceToken: row.InstanceToken},
+diff --git a/cmd/gc/allocator_decide_test.go b/cmd/gc/allocator_decide_test.go
+index c36ece849..26192c570 100644
+--- a/cmd/gc/allocator_decide_test.go
++++ b/cmd/gc/allocator_decide_test.go
+@@ -1190,11 +1190,11 @@ func TestAllocator_RigNamedSessionOfDirlessRigAgentHonorsExplicitWake(t *testing
+ 	const identity = "rig-a/worker"
+ 	cfg := &config.City{
+ 		Rigs:          []config.Rig{{Name: "rig-a", Path: "/rigs/rig-a"}},
+-		Agents:        []config.Agent{{Name: "worker", Scope: "rig"}},
++		Agents:        []config.Agent{{Name: "worker", Scope: "rig"}, {Name: "former", Suspended: true}},
+ 		NamedSessions: []config.NamedSession{{Template: "worker", Mode: "on_demand", Scope: "rig", Dir: "rig-a"}},
+ 	}
+ 	row := sessionRow("gc-1",
+-		"template", identity, "state", "asleep", "generation", "1",
++		"template", "former", "state", "asleep", "generation", "1",
+ 		"session_name", config.NamedSessionRuntimeName("city", cfg.Workspace, identity),
+ 		"configured_named_session", "true", "configured_named_identity", identity, "configured_named_mode", "on_demand",
+ 		"slept_at", ago(time.Hour), "wake_request", "explicit", "wake_requested_at", ago(time.Minute))
+@@ -1205,6 +1205,7 @@ func TestAllocator_RigNamedSessionOfDirlessRigAgentHonorsExplicitWake(t *testing
+ 		}
+ 	})
+ 	t.Run("suspended rig", func(t *testing.T) {
++		cfg.Agents[1].Suspended = false
+ 		f := newAllocFixture(t, cfg).sessions(row)
+ 		f.in.SuspendedRigPaths = map[string]bool{"/rigs/rig-a": true}
+ 		e := entryOf(t, f.decide(), "gc-1")
+diff --git a/cmd/gc/cmd_session_wake.go b/cmd/gc/cmd_session_wake.go
+index 7d2de66fa..f1f0180c7 100644
+--- a/cmd/gc/cmd_session_wake.go
++++ b/cmd/gc/cmd_session_wake.go
+@@ -407,6 +407,15 @@ func sessionWakeHasRunnableTemplateInfo(info session.Info, cfg *config.City) boo
+ 	return sessionWakeResolveAgentInfo(info, cfg) != nil
+ }
+ 
++func configuredNamedWakeTemplateInfo(info session.Info, cfg *config.City) string {
++	if isNamedSessionInfo(info) {
++		if named := config.FindNamedSession(cfg, namedSessionIdentityInfo(info)); named != nil {
++			return named.TemplateQualifiedName()
++		}
++	}
++	return ""
++}
++
+ // sessionWakeResolveAgentInfo resolves the config.Agent that owns this
+ // session's template the way the controller built the session, the same
+ // lookup sessionWakeHasRunnableTemplateInfo uses to decide runnability:
+@@ -420,6 +429,9 @@ func sessionWakeResolveAgentInfo(info session.Info, cfg *config.City) *config.Ag
+ 	if cfg == nil {
+ 		return nil
+ 	}
++	if template := configuredNamedWakeTemplateInfo(info, cfg); template != "" {
++		return config.FindAgent(cfg, template)
++	}
+ 	template := normalizedSessionTemplateInfo(info, cfg)
+ 	if template == "" {
+ 		template = info.Template
 diff --git a/cmd/gc/compute_awake_bridge.go b/cmd/gc/compute_awake_bridge.go
-index 45db6343c..fa3bca6f9 100644
+index 45db6343c..911215c0d 100644
 --- a/cmd/gc/compute_awake_bridge.go
 +++ b/cmd/gc/compute_awake_bridge.go
-@@ -256,8 +256,10 @@ func newAwakeInputFromSnapshot(
+@@ -165,14 +165,26 @@ func newAwakeInputFromSnapshot(
+ 		input.Agents = append(input.Agents, agent)
+ 	}
+ 
+-	// Named sessions
++	// Named sessions can have rig-stamped copies of generic agents. Project
++	// their policies without adding members to the regular agent pools.
+ 	cityName := config.EffectiveCityName(cfg, "")
++	input.NamedAgents = make(map[string]AwakeAgent, len(cfg.NamedSessions))
+ 	for i := range cfg.NamedSessions {
+ 		ns := &cfg.NamedSessions[i]
+ 		identity := ns.QualifiedName()
++		template := ns.TemplateQualifiedName()
++		if _, present := input.NamedAgents[template]; !present {
++			if agent := config.FindAgent(cfg, template); agent != nil {
++				input.NamedAgents[template] = AwakeAgent{
++					QualifiedName:  template,
++					Suspended:      agentSuspended(agent),
++					SleepAfterIdle: parseSleepDuration(agent.SleepAfterIdle),
++				}
++			}
++		}
+ 		input.NamedSessions = append(input.NamedSessions, AwakeNamedSession{
+ 			Identity:     identity,
+-			Template:     ns.TemplateQualifiedName(),
++			Template:     template,
+ 			Mode:         ns.Mode,
+ 			RuntimeName:  config.NamedSessionRuntimeName(cityName, cfg.Workspace, identity),
+ 			BareIdentity: config.NamedSessionBareIdentity(cfg, ns),
+@@ -256,8 +268,15 @@ func newAwakeInputFromSnapshot(
  			PostCreateProtected:             poolSessionWithinPostCreateProtection(info, clk),
  			CurrentlyProcessingWorkflowRoot: strings.TrimSpace(info.CurrentlyProcessingWorkflowRoot),
  		}
 -		bead.ExplicitWakeStartable = bead.ExplicitWake &&
 -			sessionAgentCanStart(findSessionAgentByTemplate(cfg, bead.Template), agentSuspended)
 +		if bead.ExplicitWake {
-+			template, _ := namedSessionTemplate(input.NamedSessions, bead)
-+			bead.ExplicitWakeStartable = sessionAgentCanStart(findSessionAgentByTemplate(cfg, template), agentSuspended)
++			template, named := namedSessionTemplate(input.NamedSessions, bead)
++			if named {
++				agent, ok := input.NamedAgents[template]
++				bead.ExplicitWakeStartable = ok && !agent.Suspended
++			} else {
++				bead.ExplicitWakeStartable = sessionAgentCanStart(findSessionAgentByTemplate(cfg, template), agentSuspended)
++			}
 +		}
  		bead.HeldUntil = lifecycle.HeldUntil
  		bead.QuarantinedUntil = lifecycle.QuarantinedUntil
  		bead.CreatedAt = info.CreatedAt
 diff --git a/cmd/gc/compute_awake_bridge_test.go b/cmd/gc/compute_awake_bridge_test.go
-index 355a48717..0ef16ab88 100644
+index 355a48717..a2e7dc8ba 100644
 --- a/cmd/gc/compute_awake_bridge_test.go
 +++ b/cmd/gc/compute_awake_bridge_test.go
-@@ -1437,3 +1437,39 @@ func TestAwakeWorkflowRoot(t *testing.T) {
+@@ -1437,3 +1437,53 @@ func TestAwakeWorkflowRoot(t *testing.T) {
  		t.Fatalf("standalone root = %q, want empty", got)
  	}
  }
 +
-+func TestNamedSession_SuspensionExplicitWakeFollowsConfiguredRig(t *testing.T) {
++func TestNamedSession_SuspensionUsesConfiguredRigAgent(t *testing.T) {
 +	for _, tc := range []struct {
-+		name         string
-+		rigSuspended bool
++		name             string
++		mode             string
++		rigSuspended     bool
++		genericSuspended bool
++		explicit         bool
++		readyWait        bool
++		wantWake         bool
 +	}{
-+		{name: "active former template cannot wake a suspended rig", rigSuspended: true},
-+		{name: "suspended former template cannot hold a live rig"},
++		{name: "active former template cannot explicitly wake a suspended rig", mode: "on_demand", rigSuspended: true, explicit: true},
++		{name: "suspended former template cannot hold a live rig", mode: "on_demand", explicit: true, wantWake: true},
++		{name: "always wake respects a suspended rig", mode: "always", rigSuspended: true},
++		{name: "ready wait respects a suspended rig", mode: "on_demand", rigSuspended: true, readyWait: true},
++		{name: "another rig's same-named agent cannot override suspension", mode: "always", genericSuspended: true},
 +	} {
 +		t.Run(tc.name, func(t *testing.T) {
 +			cfg := &config.City{
 +				ResolvedWorkspaceName: "gc-test",
-+				Rigs:                  []config.Rig{{Name: "rig-a", SuspendedOnStart: tc.rigSuspended}},
++				Rigs:                  []config.Rig{{Name: "rig-a", SuspendedOnStart: tc.rigSuspended}, {Name: "rig-b"}},
 +				Agents: []config.Agent{
-+					{Name: "worker", Scope: "rig"},
++					{Name: "worker", Scope: "rig", Suspended: tc.genericSuspended},
++					{Name: "worker", Dir: "rig-b"},
 +					{Name: "former", Suspended: !tc.rigSuspended},
 +				},
-+				NamedSessions: []config.NamedSession{{Template: "worker", Mode: "on_demand", Scope: "rig", Dir: "rig-a"}},
++				NamedSessions: []config.NamedSession{{Name: "desk", Template: "worker", Mode: tc.mode, Scope: "rig", Dir: "rig-a"}},
 +			}
-+			identity := "rig-a/worker"
++			const identity = "rig-a/desk"
++			const id = "mc-session-1"
 +			name := config.NamedSessionRuntimeName(cfg.EffectiveCityName(), cfg.Workspace, identity)
-+			info := sessiontest.SeedBead(t, beads.Bead{
-+				ID: "mc-session-1", Status: "open", Type: "session",
-+				Metadata: map[string]string{
-+					"configured_named_session": "true", "configured_named_identity": identity,
-+					"state": "asleep", "session_name": name, "template": "former", "wake_request": "explicit",
-+				},
-+			})
++			metadata := map[string]string{
++				"configured_named_session": "true", "configured_named_identity": identity,
++				"state": "asleep", "session_name": name, "template": "former",
++			}
++			if tc.explicit {
++				metadata["wake_request"] = "explicit"
++			}
++			info := sessiontest.SeedBead(t, beads.Bead{ID: id, Status: "open", Type: "session", Metadata: metadata})
++			if agent := sessionWakeResolveAgentInfo(info, cfg); agent == nil || agent.QualifiedName() != "rig-a/worker" {
++				t.Fatalf("explicit wake agent = %+v, want rig-a/worker", agent)
++			}
 +			input := buildAwakeInputFromReconciler(cfg, t.TempDir(), []session.Info{info},
-+				nil, nil, nil, nil, nil, nil, nil, nil, runtime.NewFake(), time.Now().UTC())
-+			if got := ComputeAwakeSet(input)[name]; got.ShouldWake == tc.rigSuspended {
-+				t.Fatalf("decision = %+v, want wake %t", got, !tc.rigSuspended)
++				nil, nil, nil, nil, map[string]bool{id: tc.readyWait}, nil, nil, nil, runtime.NewFake(), time.Now().UTC())
++			if got := ComputeAwakeSet(input)[name]; got.ShouldWake != tc.wantWake {
++				t.Fatalf("decision = %+v, want wake %t", got, tc.wantWake)
 +			}
 +		})
 +	}
 +}
 diff --git a/cmd/gc/compute_awake_set.go b/cmd/gc/compute_awake_set.go
-index 7259fd76c..b9331fa27 100644
+index 7259fd76c..20caac979 100644
 --- a/cmd/gc/compute_awake_set.go
 +++ b/cmd/gc/compute_awake_set.go
-@@ -326,28 +326,49 @@ func computeAwakeSetKeyed(input AwakeInput, keyBy awakeKey) map[string]AwakeDeci
+@@ -22,6 +22,7 @@ const defaultOnDemandIdleTimeout = 5 * time.Minute
+ type AwakeInput struct {
+ 	Agents                   []AwakeAgent
+ 	NamedSessions            []AwakeNamedSession
++	NamedAgents              map[string]AwakeAgent // configured named templates, including rig-scoped agent copies
+ 	SessionBeads             []AwakeSessionBead
+ 	WorkBeads                []AwakeWorkBead // in_progress assigned work plus ready open assigned work
+ 	ScaleCheckCounts         map[string]int  // agent template → scale_check count
+@@ -326,28 +327,55 @@ func computeAwakeSetKeyed(input AwakeInput, keyBy awakeKey) map[string]AwakeDeci
  	// Drained beads are excluded from generic template demand, but explicit
  	// compatible wake causes (pending create, named-always, assigned work) may
  	// still reuse the same bead.
++	lookupNamedAgent := func(template string) (AwakeAgent, bool) {
++		return namedAgent(input.NamedAgents, lookupAgent, template)
++	}
 +	lookupSessionAgent := func(bead AwakeSessionBead) (AwakeAgent, bool) {
-+		template, _ := namedSessionTemplate(input.NamedSessions, bead)
++		template, named := namedSessionTemplate(input.NamedSessions, bead)
++		if named {
++			return lookupNamedAgent(template)
++		}
 +		return lookupAgent(template)
 +	}
 +	isSuspendedNamed := func(bead AwakeSessionBead) bool {
@@ -76,7 +210,7 @@ index 7259fd76c..b9331fa27 100644
 +		if !named {
 +			return false
 +		}
-+		agent, ok := lookupAgent(template)
++		agent, ok := lookupNamedAgent(template)
 +		return ok && agent.Suspended
 +	}
 +	stoppedNamedSuspended := func(bead AwakeSessionBead) bool {
@@ -110,12 +244,12 @@ index 7259fd76c..b9331fa27 100644
  	// Named sessions
  	for _, ns := range input.NamedSessions {
 -		if agent, ok := lookupAgent(ns.Identity); ok && agent.Suspended {
-+		agent, hasAgent := lookupAgent(firstNonEmpty(ns.Template, ns.Identity))
++		agent, hasAgent := lookupNamedAgent(firstNonEmpty(ns.Template, ns.Identity))
 +		if hasAgent && agent.Suspended {
  			continue
  		}
  		switch ns.Mode {
-@@ -371,9 +392,6 @@ func computeAwakeSetKeyed(input AwakeInput, keyBy awakeKey) map[string]AwakeDeci
+@@ -371,9 +399,6 @@ func computeAwakeSetKeyed(input AwakeInput, keyBy awakeKey) map[string]AwakeDeci
  			default:
  				continue
  			}
@@ -125,7 +259,7 @@ index 7259fd76c..b9331fa27 100644
  			if bead := namedBead(ns); bead != nil {
  				// Drained override. routed-demand wakes even a drained bead
  				// (ga-j4lqwa.1): it is real demand for a canonical-singleton
-@@ -499,7 +517,7 @@ func computeAwakeSetKeyed(input AwakeInput, keyBy awakeKey) map[string]AwakeDeci
+@@ -499,7 +524,7 @@ func computeAwakeSetKeyed(input AwakeInput, keyBy awakeKey) map[string]AwakeDeci
  		if bead.State == "closed" {
  			continue
  		}
@@ -134,7 +268,7 @@ index 7259fd76c..b9331fa27 100644
  			continue
  		}
  		var (
-@@ -600,7 +618,8 @@ func computeAwakeSetKeyed(input AwakeInput, keyBy awakeKey) map[string]AwakeDeci
+@@ -600,7 +625,8 @@ func computeAwakeSetKeyed(input AwakeInput, keyBy awakeKey) map[string]AwakeDeci
  	// request, config-drift reset) or already carries pending-create/
  	// explicit-wake — both remain unaffected by this guard.
  	for _, bead := range input.SessionBeads {
@@ -144,7 +278,7 @@ index 7259fd76c..b9331fa27 100644
  			continue
  		}
  		switch desired[key(bead)] {
-@@ -696,7 +715,7 @@ func computeAwakeSetKeyed(input AwakeInput, keyBy awakeKey) map[string]AwakeDeci
+@@ -696,7 +722,7 @@ func computeAwakeSetKeyed(input AwakeInput, keyBy awakeKey) map[string]AwakeDeci
  		// still respecting hard blockers applied below.
  		pinBlockedByState := bead.State == "suspended" || bead.State == "closed" || bead.Drained
  		if !decision.ShouldWake && bead.Pinned && !pinBlockedByState && !bead.DependencyOnly && !bead.WaitHold {
@@ -153,7 +287,7 @@ index 7259fd76c..b9331fa27 100644
  				decision.ShouldWake = true
  				decision.Reason = "pin"
  			}
-@@ -727,7 +746,7 @@ func computeAwakeSetKeyed(input AwakeInput, keyBy awakeKey) map[string]AwakeDeci
+@@ -727,7 +753,7 @@ func computeAwakeSetKeyed(input AwakeInput, keyBy awakeKey) map[string]AwakeDeci
  		// specific session, so an idle window that predates it (e.g. from a
  		// supervisor-restart re-projection) must not silently cancel it. See
  		// #5739.
@@ -162,7 +296,7 @@ index 7259fd76c..b9331fa27 100644
  		holdsClaimedWork := hasAgent && !agent.Suspended && sessionHasClaimedInProgressWork(input.workIndex.candidates(input.WorkBeads, input.NamedSessions, bead), input.NamedSessions, bead)
  		if decision.ShouldWake && !input.AttachedSessions[name] && !input.PendingSessions[name] && !bead.Pinned && !holdsClaimedWork && !bead.IdleSince.IsZero() &&
  			!isAlwaysNamedSession(input.NamedSessions, bead) &&
-@@ -751,6 +770,16 @@ func computeAwakeSetKeyed(input AwakeInput, keyBy awakeKey) map[string]AwakeDeci
+@@ -751,6 +777,16 @@ func computeAwakeSetKeyed(input AwakeInput, keyBy awakeKey) map[string]AwakeDeci
  			}
  		}
  
@@ -179,7 +313,7 @@ index 7259fd76c..b9331fa27 100644
  		// Hold suppression — overrides everything
  		if !bead.HeldUntil.IsZero() && input.Now.Before(bead.HeldUntil) {
  			decision.ShouldWake = false
-@@ -1102,25 +1131,40 @@ func isAlwaysNamedSession(named []AwakeNamedSession, bead AwakeSessionBead) bool
+@@ -1102,25 +1138,48 @@ func isAlwaysNamedSession(named []AwakeNamedSession, bead AwakeSessionBead) bool
  // (a bead still stamped with a requalified entry's prior top-level form).
  func namedSessionMatches(named []AwakeNamedSession, bead AwakeSessionBead, mode string) bool {
  	for _, ns := range named {
@@ -203,6 +337,14 @@ index 7259fd76c..b9331fa27 100644
 -			return true
 +	}
 +	return false
++}
++
++func namedAgent(agents map[string]AwakeAgent, fallback func(string) (AwakeAgent, bool), template string) (AwakeAgent, bool) {
++	if agents == nil {
++		return fallback(template)
++	}
++	agent, ok := agents[template]
++	return agent, ok
 +}
 +
 +func namedSessionTemplate(named []AwakeNamedSession, bead AwakeSessionBead) (string, bool) {
@@ -382,7 +524,7 @@ index 77847ae55..0c2861a7a 100644
 +	assertAsleep(t, ComputeAwakeSet(input), "desk")
 +}
 diff --git a/cmd/gc/pool_pieces_prerefactor_test.go b/cmd/gc/pool_pieces_prerefactor_test.go
-index 98d51fefc..63a43404d 100644
+index 98d51fefc..ffb545669 100644
 --- a/cmd/gc/pool_pieces_prerefactor_test.go
 +++ b/cmd/gc/pool_pieces_prerefactor_test.go
 @@ -1,7 +1,8 @@
@@ -395,12 +537,18 @@ index 98d51fefc..63a43404d 100644
  // are the "before" side of the differential tests in pool_pieces_test.go and
  // go away with the legacy reconciler.
  
-@@ -44,24 +45,45 @@ func computeAwakeSetPreRefactor(input AwakeInput) map[string]AwakeDecision {
+@@ -44,24 +45,51 @@ func computeAwakeSetPreRefactor(input AwakeInput) map[string]AwakeDecision {
  		return agent, ok
  	}
  
++	lookupNamedAgent := func(template string) (AwakeAgent, bool) {
++		return namedAgent(input.NamedAgents, lookupAgent, template)
++	}
 +	lookupSessionAgent := func(bead AwakeSessionBead) (AwakeAgent, bool) {
-+		template, _ := namedSessionTemplate(input.NamedSessions, bead)
++		template, named := namedSessionTemplate(input.NamedSessions, bead)
++		if named {
++			return lookupNamedAgent(template)
++		}
 +		return lookupAgent(template)
 +	}
 +	isSuspendedNamed := func(bead AwakeSessionBead) bool {
@@ -408,7 +556,7 @@ index 98d51fefc..63a43404d 100644
 +		if !named {
 +			return false
 +		}
-+		agent, ok := lookupAgent(template)
++		agent, ok := lookupNamedAgent(template)
 +		return ok && agent.Suspended
 +	}
 +	stoppedNamedSuspended := func(bead AwakeSessionBead) bool {
@@ -438,12 +586,12 @@ index 98d51fefc..63a43404d 100644
  	}
  	for _, ns := range input.NamedSessions {
 -		if agent, ok := lookupAgent(ns.Identity); ok && agent.Suspended {
-+		agent, hasAgent := lookupAgent(firstNonEmpty(ns.Template, ns.Identity))
++		agent, hasAgent := lookupNamedAgent(firstNonEmpty(ns.Template, ns.Identity))
 +		if hasAgent && agent.Suspended {
  			continue
  		}
  		switch ns.Mode {
-@@ -86,9 +108,6 @@ func computeAwakeSetPreRefactor(input AwakeInput) map[string]AwakeDecision {
+@@ -86,9 +114,6 @@ func computeAwakeSetPreRefactor(input AwakeInput) map[string]AwakeDecision {
  			default:
  				continue
  			}
@@ -453,7 +601,7 @@ index 98d51fefc..63a43404d 100644
  			if sn := resolveNamedSessionBeadNamePreRefactor(input.SessionBeads, ns); sn != "" {
  				bead := findBeadBySessionName(input.SessionBeads, sn)
  				if bead != nil && reason == "named-demand" && input.NamedSessionRoutedDemand[ns.Identity] {
-@@ -174,7 +193,7 @@ func computeAwakeSetPreRefactor(input AwakeInput) map[string]AwakeDecision {
+@@ -174,7 +199,7 @@ func computeAwakeSetPreRefactor(input AwakeInput) map[string]AwakeDecision {
  		if bead.State == "closed" {
  			continue
  		}
@@ -462,7 +610,7 @@ index 98d51fefc..63a43404d 100644
  			continue
  		}
  		var (
-@@ -237,7 +256,8 @@ func computeAwakeSetPreRefactor(input AwakeInput) map[string]AwakeDecision {
+@@ -237,7 +262,8 @@ func computeAwakeSetPreRefactor(input AwakeInput) map[string]AwakeDecision {
  	}
  
  	for _, bead := range input.SessionBeads {
@@ -472,7 +620,7 @@ index 98d51fefc..63a43404d 100644
  			continue
  		}
  		switch desired[bead.SessionName] {
-@@ -305,13 +325,13 @@ func computeAwakeSetPreRefactor(input AwakeInput) map[string]AwakeDecision {
+@@ -305,13 +331,13 @@ func computeAwakeSetPreRefactor(input AwakeInput) map[string]AwakeDecision {
  
  		pinBlockedByState := bead.State == "suspended" || bead.State == "closed" || bead.Drained
  		if !decision.ShouldWake && bead.Pinned && !pinBlockedByState && !bead.DependencyOnly && !bead.WaitHold {
@@ -488,7 +636,7 @@ index 98d51fefc..63a43404d 100644
  		holdsClaimedWork := hasAgent && !agent.Suspended && sessionHasClaimedInProgressWork(input.WorkBeads, input.NamedSessions, bead)
  		if decision.ShouldWake && !input.AttachedSessions[name] && !input.PendingSessions[name] && !bead.Pinned && !holdsClaimedWork && !bead.IdleSince.IsZero() &&
  			!isAlwaysNamedSession(input.NamedSessions, bead) &&
-@@ -335,6 +355,14 @@ func computeAwakeSetPreRefactor(input AwakeInput) map[string]AwakeDecision {
+@@ -335,6 +361,14 @@ func computeAwakeSetPreRefactor(input AwakeInput) map[string]AwakeDecision {
  			}
  		}
  

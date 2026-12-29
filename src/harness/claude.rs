@@ -18,6 +18,7 @@ pub(super) const HARNESS: Harness = Harness {
     title: "Claude",
     read,
     models,
+    phone_reachable: true,
     effort_in_model: false,
 };
 

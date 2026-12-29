@@ -23,6 +23,8 @@ pub struct Harness {
     pub name: &'static str,
     /// What the Mayor calls its account.
     pub title: &'static str,
+    /// Whether the operator can reach a session on this harness from a phone.
+    pub phone_reachable: bool,
     /// Whether a model's name carries its effort, so none is given beside it.
     pub effort_in_model: bool,
     /// Ask its account what is left, at the moment of the call.

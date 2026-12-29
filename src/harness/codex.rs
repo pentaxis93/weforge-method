@@ -16,6 +16,7 @@ pub(super) const HARNESS: Harness = Harness {
     title: "Codex",
     read,
     models,
+    phone_reachable: false,
     effort_in_model: false,
 };
 

@@ -55,7 +55,9 @@ fn reserve_ends(account: &Account, now: Utc) -> Option<Utc> {
 }
 
 fn floor(harness: &str, reserve_ends: Option<Utc>, now: Utc) -> u32 {
-    if harness == "claude" && reserve_ends.is_none_or(|until| until > now) {
+    if crate::harness::named(harness).is_some_and(|harness| harness.phone_reachable)
+        && reserve_ends.is_none_or(|until| until > now)
+    {
         RESERVE
     } else {
         0

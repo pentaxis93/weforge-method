@@ -216,9 +216,11 @@ fn change(
             Some(kind) => moves.kind(&table, kind, &agent.dir, harness)?,
             None => table.agent(agent.role(), own, harness)?,
         };
-        if agent.standing() && runs.harness != "claude" {
+        if agent.standing()
+            && !crate::harness::named(&runs.harness).is_some_and(|harness| harness.phone_reachable)
+        {
             return Err(format!(
-                "{} needs Claude for the operator to reach it",
+                "{} needs a harness the operator can reach from their phone",
                 agent.qualified_name
             ));
         }

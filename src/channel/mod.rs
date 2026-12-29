@@ -534,14 +534,14 @@ impl fmt::Display for AlertOutcome {
                 "sent your line alone, not the proposal: its record or due date cannot be read, it has no deadline, or it has lapsed",
             ),
             AlertOutcome::InConversation => {
-                f.write_str("recorded as put to the operator in conversation")
+                f.write_str("recorded as on its way to the operator without a ring")
             }
             AlertOutcome::ConversationRenewed { deadline } => write!(
                 f,
-                "recorded as put to the operator in conversation. Less than 24 hours were left, so the deadline is now {deadline}: tell the operator so in this turn"
+                "recorded as on its way to the operator without a ring. Less than 24 hours were left, so the deadline is now {deadline}: pass that on with the proposal"
             ),
             AlertOutcome::ConversationWaits => f.write_str(
-                "recorded as put to the operator in conversation, too late for its deadline: it now waits for their answer and silence does not pass it. Correct what you told them in this turn",
+                "recorded as on its way to the operator without a ring, too late for its deadline: it now waits for their answer and silence does not pass it. Pass that on with the proposal",
             ),
             AlertOutcome::Already { at, by } => write!(f, "already delivered at {at} by {by}"),
         }

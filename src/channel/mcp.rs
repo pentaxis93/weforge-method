@@ -35,7 +35,7 @@ const ALERT: &str = "alert";
 const ALERT_DESCRIPTION: &str = "Push the button: send the operator's phone a line of your own, and optionally a proposal's rendering with it. \
 With bead (an open escalation bead's ID), the proposal is delivered with your line above it and recorded as delivered by you, once: a proposal already delivered sends nothing and says when and by whom. \
 Where its record or due date cannot be read, its text promises a silence and it holds no deadline, or it has lapsed, only your line is sent, nothing is recorded and the answer says so. \
-With bead and in_conversation, you record that you put the proposal to the operator in the conversation, and nothing is sent; where that renewed its deadline or left it waiting for their answer, the answer says so and you tell them in that turn. \
+With bead and in_conversation, you record that the proposal is on its way to the operator without a ring, through their project or in your conversation, and nothing is sent; where that renewed its deadline or left it waiting for their answer, the answer says so and you pass that on with the proposal. \
 Without bead, only your line is sent, for something worth the operator's attention that is no proposal; a line that names a relative day, such as today or tomorrow, is refused. \
 The line is one to six lines: what is asked and why it needs the operator.";
 
@@ -74,7 +74,7 @@ fn description(env: &Env) -> String {
     match deadline_line(env).flatten() {
         Some(line) => format!(
             "Send the operator a proposal under lazy consensus: you intend to do X, and unless the operator objects by the deadline, you proceed. \
-This city sets proposal_deadline: silence is consent once {} has passed, or sooner where you shorten it with a reason, never under 24 hours. {DOORS}",
+This city sets proposal_deadline: silence is consent once {} has passed, or sooner where you shorten it with a reason, never under 24 hours. A proposal that touches the operator's money, their accounts, a public commitment, or what cannot be undone is sent with `waits`. {DOORS}",
             line.text
         ),
         None => format!(

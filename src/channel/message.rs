@@ -433,7 +433,7 @@ pub fn input_schema() -> Value {
             "waits": {
                 "type": "boolean",
                 "default": false,
-                "description": "True for an act only a hand outside the city can do: a physical act at a device, restarting the host the city runs on, a credential or an unlock only the operator receives, a payment, or a decision that is the operator's alone. Such a proposal never passes by silence and has no deadline; options and reason are optional for it.",
+                "description": "True for a proposal that touches the operator's money, their accounts, a public commitment, or what cannot be undone, for a word that a decision of theirs says silence never passes, and for an act only a hand outside the city can do: a physical act at a device, restarting the host the city runs on, or a credential or an unlock only the operator receives. Where it asks only their answer, give needs as word. Such a proposal never passes by silence and has no deadline; options and reason are optional for it.",
             },
             "needs": {
                 "type": "string",
@@ -549,7 +549,7 @@ pub fn alert_input_schema() -> Value {
             "in_conversation": {
                 "type": "boolean",
                 "default": false,
-                "description": "True when you put the proposal to the operator in the conversation: it is recorded as delivered and nothing is sent. Only with bead.",
+                "description": "True when the proposal goes to the operator without a ring, through their project or in your conversation: it is recorded as delivered and nothing is sent. Only with bead.",
             },
         },
     })

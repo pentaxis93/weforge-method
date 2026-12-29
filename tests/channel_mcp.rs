@@ -835,7 +835,7 @@ fn alert_in_conversation_records_and_sends_nothing() {
     assert_eq!(answer["result"]["isError"], false, "{answer}");
     assert_eq!(
         text_of(&answer),
-        "recorded as put to the operator in conversation"
+        "recorded as on its way to the operator without a ring"
     );
     assert!(sending.stub.requests().is_empty());
     let bead = sending.bead(&id);

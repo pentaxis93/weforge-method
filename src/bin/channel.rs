@@ -118,7 +118,7 @@ struct Escalate {
     /// Why the deadline is shortened; required with --deadline-minutes or fewer hours than the city's proposal_deadline.
     #[arg(long, value_name = "TEXT")]
     deadline_reason: Option<String>,
-    /// The proposal waits for an act only a hand outside the city can do: no deadline.
+    /// No deadline: for a proposal that touches the operator's money, their accounts, a public commitment or what cannot be undone, for a word a decision of theirs says silence never passes, and for an act only a hand outside the city can do.
     #[arg(long)]
     waits: bool,
     /// What it needs of the operator; a hand requires --waits. Without it, a hand where it waits, else a word.

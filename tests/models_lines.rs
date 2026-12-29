@@ -182,7 +182,9 @@ case "$1 $2" in
     then cat {at}/held-listing.json; else cat {at}/listing.json; fi ;;
 "bd --rig") cat {at}/builds.json ;;
 "reload --soft") echo "$city" >> {at}/reloads; [ ! -e {at}/no-reload ] ;;
-"mail send") printf '%s\n' "$*" >> {at}/mail ;;
+"mail send")
+    if ! grep -Fqs -- "--dedup $5 " {at}/mail; then printf '%s\n' "$*" >> {at}/mail; fi
+    if [ -e {at}/lose-mail-answer ]; then rm {at}/lose-mail-answer; exit 1; fi ;;
 esac
 "#
             ),
@@ -584,6 +586,9 @@ fn the_catalogue_warns_on_check_and_mails_once_for_a_new_offer() {
     assert!(String::from_utf8_lossy(&checked.stderr).contains("codex does not list model \"sol\""));
     assert!(!city.dir.path().join("mail").exists());
 
+    fs::write(city.dir.path().join("lose-mail-answer"), "").unwrap();
+    city.refresh(Options::default())
+        .expect_err("mail reached the mailbox but lost its answer");
     city.refresh(Options::default()).unwrap();
     city.refresh(Options::default()).unwrap();
     let mail = fs::read_to_string(city.dir.path().join("mail")).unwrap();
@@ -655,4 +660,39 @@ fn a_running_build_keeps_its_old_maker_out_of_review() {
     assert!(!refused.status.success());
     assert!(String::from_utf8_lossy(&refused.stderr).contains("one maker"));
     assert_eq!(city.file(), before);
+}
+
+#[test]
+fn removing_a_rig_takes_out_its_move_and_leaves_refresh_working() {
+    let city = City::new();
+    let mut moved = agents();
+    moved[0].4 = json!(["codex", {"model": "sol", "effort": "high"}]);
+    city.answers(&agents(), &moved);
+    let output = city.move_kind(&[
+        "implement",
+        "--rig",
+        "r",
+        "--on",
+        "codex",
+        "--tier",
+        "up",
+        "--until",
+        "2026-11-16",
+        "--reason",
+        "trial",
+    ]);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    let city_agents: Vec<_> = agents()
+        .into_iter()
+        .filter(|agent| agent.0.is_empty())
+        .collect();
+    city.answers(&city_agents, &city_agents);
+    city.refresh(Options::default()).unwrap();
+    let moves = fs::read_to_string(city.path().join(".gc/weforge-models/for-now.toml")).unwrap();
+    assert!(!moves.contains("trial"), "{moves}");
 }

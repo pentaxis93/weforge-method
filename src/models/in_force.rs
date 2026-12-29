@@ -116,6 +116,7 @@ fn change(
         .map(|agent| agent.dir.as_str())
         .chain([""])
         .collect();
+    let departed = moves.remove_departed_rigs(&rigs);
     if let Some(request) = request {
         let (kind, rig) = request.scope();
         table.kind_account(kind)?;
@@ -233,9 +234,11 @@ fn change(
             && let Some(reason) = hold::blocked(&holds, &runs)
         {
             suspended = true;
-            held.entry(runs.harness.clone())
-                .or_default()
-                .push(format!("{} ({reason})", agent.qualified_name));
+            if !agent.suspended {
+                held.entry(runs.harness.clone())
+                    .or_default()
+                    .push(format!("{} ({reason})", agent.qualified_name));
+            }
         }
         choices.push(Choice {
             agent,
@@ -266,7 +269,7 @@ fn change(
         return Ok(());
     }
 
-    if expired || request.is_some() {
+    if expired || departed || request.is_some() {
         moves.write(dir)?;
     }
 
@@ -295,9 +298,9 @@ fn change(
         holds.roles,
         notices::offers(env),
         &snapshot,
-        |subject, body| {
+        |key, subject, body| {
             let args = [
-                "mail", "send", "mayor", "--notify", "-s", subject, "-m", body,
+                "mail", "send", "mayor", "--dedup", key, "-s", subject, "-m", body,
             ];
             ask_gc(city, env, &args, Duration::from_secs(30)).map(|_| ())
         },

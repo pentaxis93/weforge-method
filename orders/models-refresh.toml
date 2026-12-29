@@ -1,9 +1,8 @@
-# The change-over enables this order when city.toml includes the model lines.
+# The change-over sets trigger to "cooldown" once the city uses the model lines.
 [order]
-enabled = false
 scope = "city"
 no_work_gate = true
-trigger = "cooldown"
+trigger = "manual"
 interval = "10m"
 timeout = "5m"
 exec = 'weforge-models refresh'

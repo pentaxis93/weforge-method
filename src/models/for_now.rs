@@ -125,6 +125,14 @@ impl Moves {
         self.entries.len() != count
     }
 
+    pub fn remove_departed_rigs(&mut self, rigs: &BTreeSet<&str>) -> bool {
+        let before = (self.entries.len(), self.builders.len());
+        self.entries
+            .retain(|entry| entry.rig.as_deref().is_none_or(|rig| rigs.contains(rig)));
+        self.builders.retain(|rig, _| rigs.contains(rig.as_str()));
+        before != (self.entries.len(), self.builders.len())
+    }
+
     pub fn apply(&mut self, request: &Request, now: Utc) -> Result<(), String> {
         self.entries
             .retain(|entry| entry.kind != request.kind || entry.rig != request.rig);
@@ -176,16 +184,6 @@ impl Moves {
             if !keys.insert((&entry.kind, &entry.rig)) {
                 return Err(format!("two moves for {} in the same scope", entry.kind));
             }
-            if entry
-                .rig
-                .as_deref()
-                .is_some_and(|rig| rig.is_empty() || !rigs.contains(rig))
-            {
-                return Err(format!(
-                    "{} is no rig of this city",
-                    entry.rig.as_deref().unwrap_or_default()
-                ));
-            }
             if entry.reason.trim().is_empty()
                 || entry.reason.chars().any(char::is_control)
                 || (entry.on.is_none() && entry.tier.is_none())
@@ -216,21 +214,6 @@ impl Moves {
         }
         Ok(())
     }
-}
-
-/// What a kind takes today in a city, with its active move if one applies.
-pub fn resolve(
-    city: &Path,
-    table: &Table,
-    kind: &str,
-    rig: &str,
-    own: &str,
-    now: Utc,
-) -> Result<Runs, String> {
-    let path = super::in_force::path(city);
-    let mut moves = Moves::read(path.parent().expect("the file is in a directory"))?;
-    moves.expire(now);
-    moves.kind(table, kind, rig, own)
 }
 
 impl Request {

@@ -386,3 +386,18 @@ fn the_liaison_card_order_mails_the_liaison_each_morning_once_the_city_turns_it_
         ]
     );
 }
+
+#[test]
+fn the_model_refresh_order_waits_for_a_city_to_schedule_it() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("orders/models-refresh.toml");
+    let order: Table = fs::read_to_string(path).unwrap().parse().unwrap();
+    let order = &order["order"];
+    assert_eq!(order["scope"].as_str(), Some("city"));
+    assert_eq!(order["trigger"].as_str(), Some("manual"));
+    assert_ne!(
+        order.get("enabled").and_then(toml::Value::as_bool),
+        Some(false)
+    );
+    assert_eq!(order["interval"].as_str(), Some("10m"));
+    assert_eq!(order["exec"].as_str(), Some("weforge-models refresh"));
+}

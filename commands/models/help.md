@@ -104,5 +104,6 @@ keeps its existing hold until a known renewal. Gas City's manual suspensions
 remain in force. The Mayor gets mail when a subscription hold begins or ends,
 and when a previously read catalogue offers a new model.
 
-A city using the model lines can enable the pack's `models-refresh` order
-to refresh every ten minutes. The order ships disabled for the change-over.
+The pack's `models-refresh` order has a manual trigger until the change-over.
+A city using the model lines sets its trigger to `cooldown` to refresh every
+ten minutes.

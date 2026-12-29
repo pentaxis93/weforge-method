@@ -131,14 +131,6 @@ fn limits(harness: &str, account: &Account, now: Utc) -> Vec<Limit> {
     limits
 }
 
-/// The blocking window for a start, from the fresh account reading.
-pub fn blocked_by(account: &Account, run: &Runs, now: Utc) -> Option<String> {
-    limits(&run.harness, account, now)
-        .into_iter()
-        .find(|limit| limit.applies(run))
-        .map(|limit| limit.name)
-}
-
 pub(super) fn blocked<'a>(holds: &'a Holds, run: &Runs) -> Option<&'a str> {
     holds
         .get(&run.harness)?
@@ -151,6 +143,13 @@ pub(super) fn blocked<'a>(holds: &'a Holds, run: &Runs) -> Option<&'a str> {
 mod tests {
     use super::*;
     use crate::harness::Window;
+
+    fn blocked_by(account: &Account, run: &Runs, now: Utc) -> Option<String> {
+        limits(&run.harness, account, now)
+            .into_iter()
+            .find(|limit| limit.applies(run))
+            .map(|limit| limit.name)
+    }
 
     #[test]
     fn only_a_matching_model_is_held_by_a_scoped_window() {

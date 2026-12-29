@@ -15,12 +15,16 @@ composition took 70 to 300 ms, and one rig session's environment falls from
 config.LoadRigs reads only what names or places a rig: city.toml, its
 fragments, rig patches and .gc/site.toml. It reads them afresh each time,
 as the full load did, so the answer is no staler than before.
+
+
+Refuse recursive includes as the full loader does, instead of returning
+a partial roster from a fragment that includes another fragment.
 ---
- cmd/gc/beads_scope_ownership.go          |  8 +-
- cmd/gc/beads_scope_ownership_key_test.go | 28 +++++++
- internal/config/compose.go               | 67 ++++++++++++++---
- internal/config/load_rigs_test.go        | 93 ++++++++++++++++++++++++
- 4 files changed, 184 insertions(+), 12 deletions(-)
+ cmd/gc/beads_scope_ownership.go          |   8 +-
+ cmd/gc/beads_scope_ownership_key_test.go |  28 +++++++
+ internal/config/compose.go               |  70 ++++++++++++++--
+ internal/config/load_rigs_test.go        | 102 +++++++++++++++++++++++
+ 4 files changed, 196 insertions(+), 12 deletions(-)
  create mode 100644 cmd/gc/beads_scope_ownership_key_test.go
  create mode 100644 internal/config/load_rigs_test.go
 
@@ -78,7 +82,7 @@ index 0000000000000000000000000000000000000000..7dc5328b4cb713c5660879c2219c622e
 +	}
 +}
 diff --git a/internal/config/compose.go b/internal/config/compose.go
-index 4393202190653c67301bee6f0bc7cb1ff9717c3f..69909639ea1840e24cdeffa3c297fc2066e5bb16 100644
+index 4393202190653c67301bee6f0bc7cb1ff9717c3f..614e95e32bcfaa5ec2d975d94b2dbb8670d59c8d 100644
 --- a/internal/config/compose.go
 +++ b/internal/config/compose.go
 @@ -420,15 +420,9 @@ func loadWithIncludesOptionsReal(fs fsys.FS, path string, opts LoadOptions, extr
@@ -100,7 +104,7 @@ index 4393202190653c67301bee6f0bc7cb1ff9717c3f..69909639ea1840e24cdeffa3c297fc20
  		}
  
  		fragData, err := fs.ReadFile(fragPath)
-@@ -1077,6 +1071,61 @@ func validateCityRequirements(reqs []PackRequirement, agents []Agent) error {
+@@ -1077,6 +1071,64 @@ func validateCityRequirements(reqs []PackRequirement, agents []Agent) error {
  	return nil
  }
  
@@ -147,6 +151,9 @@ index 4393202190653c67301bee6f0bc7cb1ff9717c3f..69909639ea1840e24cdeffa3c297fc20
 +		if err != nil {
 +			return nil, err
 +		}
++		if len(frag.Include) > 0 {
++			return nil, fmt.Errorf("fragment %q: includes are not allowed in fragments (no recursive includes)", inc)
++		}
 +		root.Rigs = append(root.Rigs, frag.Rigs...)
 +		root.Patches.Rigs = append(root.Patches.Rigs, frag.Patches.Rigs...)
 +	}
@@ -164,10 +171,10 @@ index 4393202190653c67301bee6f0bc7cb1ff9717c3f..69909639ea1840e24cdeffa3c297fc20
  func mergeFragment(base, fragment *City, fragMeta toml.MetaData, fragPath string, prov *Provenance) error {
 diff --git a/internal/config/load_rigs_test.go b/internal/config/load_rigs_test.go
 new file mode 100644
-index 0000000000000000000000000000000000000000..2ae45969e94ec0b2f03180b1641409f59e824866
+index 0000000000000000000000000000000000000000..8eae3aaff40f8e22cb0b4693262bea97c769e44a
 --- /dev/null
 +++ b/internal/config/load_rigs_test.go
-@@ -0,0 +1,93 @@
+@@ -0,0 +1,102 @@
 +package config
 +
 +import (
@@ -259,5 +266,14 @@ index 0000000000000000000000000000000000000000..2ae45969e94ec0b2f03180b1641409f5
 +	rigs, err := LoadRigs(fs, "/city/city.toml")
 +	if err != nil || len(rigs) != 1 || rigs[0].Name != "app" || rigs[0].Path != "/srv/app" {
 +		t.Fatalf("LoadRigs = %v, %v", rigs, err)
++	}
++}
++
++func TestLoadRigsRejectsRecursiveIncludes(t *testing.T) {
++	fs := fsys.NewFake()
++	fs.Files["/city/city.toml"] = []byte("include = [\"fragment.toml\"]\n")
++	fs.Files["/city/fragment.toml"] = []byte("include = [\"other.toml\"]\n")
++	if rigs, err := LoadRigs(fs, "/city/city.toml"); err == nil {
++		t.Fatalf("LoadRigs accepted a recursive include: %v", rigs)
 +	}
 +}

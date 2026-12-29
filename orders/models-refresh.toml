@@ -1,0 +1,9 @@
+# The change-over enables this order when city.toml includes the model lines.
+[order]
+enabled = false
+scope = "city"
+no_work_gate = true
+trigger = "cooldown"
+interval = "10m"
+timeout = "5m"
+exec = 'weforge-models refresh'

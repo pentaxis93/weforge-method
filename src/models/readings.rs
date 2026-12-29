@@ -50,6 +50,20 @@ const HOUR: i64 = 3600;
 /// What each harness answered.
 pub type Answers<'a> = Vec<(&'a Harness, Result<Account, Failure>)>;
 
+/// The three readers do not wait on one another.
+pub fn ask(env: &crate::process::Env) -> Answers<'static> {
+    std::thread::scope(|scope| {
+        let asked: Vec<_> = crate::harness::ALL
+            .iter()
+            .map(|harness| (harness, scope.spawn(|| (harness.read)(env))))
+            .collect();
+        asked
+            .into_iter()
+            .map(|(harness, answer)| (harness, answer.join().expect("a reader panicked")))
+            .collect()
+    })
+}
+
 /// A window that has renewed since its figure was read has none.
 fn expire(window: &mut Window, now: Utc) {
     if window.until.is_some_and(|until| until <= now) {
@@ -70,6 +84,7 @@ pub fn take(answers: Answers, record: &[Snapshot], now: Utc) -> Snapshot {
 }
 
 fn read(name: &str, account: Account, record: &[Snapshot], now: Utc) -> Reading {
+    let room = super::hold::room(name, &account, None, now);
     let mut windows = account.windows;
     windows.iter_mut().for_each(|window| expire(window, now));
     if let Some(then) = three_hours_ago(name, record, now) {
@@ -84,7 +99,7 @@ fn read(name: &str, account: Account, record: &[Snapshot], now: Utc) -> Reading 
                 .map(|(now, then)| i64::from(now) - i64::from(then));
         }
     }
-    let room = if account.ended {
+    let left = if account.ended {
         Some(0)
     } else {
         windows
@@ -93,8 +108,8 @@ fn read(name: &str, account: Account, record: &[Snapshot], now: Utc) -> Reading 
             .filter_map(|window| window.left)
             .min()
     };
-    let run = room.map(|room| match account.paid {
-        _ if room > 0 => Run::Free,
+    let run = left.map(|left| match account.paid {
+        _ if left > 0 => Run::Free,
         Some(true) => Run::Paid,
         Some(false) => Run::Stops,
         None => Run::Unknown,
@@ -152,10 +167,23 @@ const KEPT: i64 = 56 * 24 * HOUR;
 /// Make the reading that `answers` make at `now`, and add it to the city's
 /// record. A record that cannot be read is left as it is.
 pub fn record(city: &Path, answers: Answers, now: Utc) -> (Snapshot, io::Result<()>) {
-    match load(&city.join(FILE)) {
+    let file = city.join(FILE);
+    // Look and refresh both add to this record.
+    let locked = file.parent().expect("the record lies in a directory");
+    let lock = fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(locked)
+        .and_then(|()| fs::File::open(locked))
+        .and_then(|dir| dir.lock().map(|()| dir));
+    let _locked = match lock {
+        Ok(lock) => lock,
+        Err(error) => return (take(answers, &[], now), Err(error)),
+    };
+    match load(&file) {
         Ok(record) => {
             let snapshot = take(answers, &record, now);
-            let kept = keep(&city.join(FILE), &record, &snapshot);
+            let kept = keep(&file, &record, &snapshot);
             (snapshot, kept)
         }
         Err(error) => (take(answers, &[], now), Err(error)),
@@ -183,11 +211,6 @@ fn keep(path: &Path, record: &[Snapshot], snapshot: &Snapshot) -> io::Result<()>
         .chain([snapshot])
         .map(|line| serde_json::to_string(line).map(|line| line + "\n"))
         .collect::<Result<String, _>>()?;
-    // The record is of the accounts' use: its directory is the owner's alone.
-    fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(path.parent().expect("the record lies in a directory"))?;
     let new = path.with_extension(std::process::id().to_string());
     fs::write(&new, kept)?;
     fs::rename(new, path)

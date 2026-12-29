@@ -155,8 +155,15 @@ impl City {
         fs::write(city.join("models.toml"), TABLE).unwrap();
         let path = std::env::var("PATH").unwrap();
         let path = format!("{}:{path}", dir.path().join("bin").display());
-        let env = HashMap::from([("PATH".into(), path.into())]);
+        let env = HashMap::from([
+            ("PATH".into(), path.into()),
+            ("WEFORGE_NOW".into(), "2026-11-15T12:00:00Z".into()),
+        ]);
         let city = Self { dir, env };
+        fs::write(city.dir.path().join("builds.json"), "[]").unwrap();
+        for harness in ["agy", "codex"] {
+            city.harness(harness, "exit 1");
+        }
         city.answers(&agents(), &agents());
         let at = city.dir.path().display();
         stand_in::stand_in(
@@ -170,8 +177,12 @@ case "$1 $2" in
     cd "$city"
     if grep -qs 'patches.agent' "$(sed -n 's/^include = \["\([^"]*\)".*/\1/p' city.toml)"
     then cat {at}/loaded.json; else cat {at}/bare.json; fi ;;
-"agent list") cat {at}/listing.json ;;
+"agent list")
+    if [ -e {at}/held-listing.json ] && grep -qs 'suspended = true' "$city/models-candidate.toml"
+    then cat {at}/held-listing.json; else cat {at}/listing.json; fi ;;
+"bd --rig") cat {at}/builds.json ;;
 "reload --soft") echo "$city" >> {at}/reloads; [ ! -e {at}/no-reload ] ;;
+"mail send") printf '%s\n' "$*" >> {at}/mail ;;
 esac
 "#
             ),
@@ -226,6 +237,54 @@ esac
         let answer = fs::read_to_string(&file).unwrap();
         assert!(answer.contains(from), "{answer}");
         fs::write(file, answer.replace(from, to)).unwrap();
+    }
+
+    fn harness(&self, name: &str, body: &str) {
+        stand_in::stand_in(&self.dir.path().join("bin").join(name), body);
+    }
+
+    fn move_kind(&self, args: &[&str]) -> std::process::Output {
+        Command::new(env!("CARGO_BIN_EXE_weforge-models"))
+            .arg("--city")
+            .arg(self.path())
+            .env_clear()
+            .envs(&self.env)
+            .arg("for-now")
+            .args(args)
+            .output()
+            .unwrap()
+    }
+
+    fn held_listing(&self, roles: &[&str]) {
+        let listing = self.dir.path().join("listing.json");
+        let mut listing: Value = serde_json::from_slice(&fs::read(listing).unwrap()).unwrap();
+        for agent in listing["agents"].as_array_mut().unwrap() {
+            if agent["qualified_name"]
+                .as_str()
+                .is_some_and(|name| roles.contains(&name))
+            {
+                agent["suspended"] = json!(true);
+            }
+        }
+        fs::write(
+            self.dir.path().join("held-listing.json"),
+            listing.to_string(),
+        )
+        .unwrap();
+    }
+
+    fn codex_catalogue(&self, models: &[&str]) {
+        let data: Vec<_> = models.iter().map(|model| json!({"model": model})).collect();
+        let reply = json!({"id": 2, "result": {"data": data, "nextCursor": null}});
+        self.harness(
+            "codex",
+            &format!(
+                r#"
+read -r _; read -r _; read -r request
+case "$request" in *model/list*) echo '{reply}' ;; *) exit 1 ;; esac
+"#
+            ),
+        );
     }
 
     fn path(&self) -> PathBuf {
@@ -438,4 +497,162 @@ fn check_writes_nothing() {
     })
     .unwrap();
     assert_eq!(tree(city.dir.path()), before);
+}
+
+#[test]
+fn the_hold_is_kept_on_a_failed_read_and_lifted_at_renewal() {
+    let mut city = City::new();
+    let codex = city.dir.path().join("bin/codex");
+    city.held_listing(&["r/codex"]);
+    let reset = weforge_method::clock::Utc::parse("2026-11-16T00:00:00Z").unwrap();
+    let answer = json!({"id": 2, "result": {"ordinaryUsageAllowed": false,
+        "rateLimits": {"primary": {"usedPercent": 100, "windowDurationMins": 10080, "resetsAt": reset.0}}}});
+    stand_in::stand_in(
+        &codex,
+        &format!("read -r _; read -r _; read -r _; echo '{answer}'"),
+    );
+    city.refresh(Options::default()).unwrap();
+    assert!(city.file().contains("suspended = true"), "{}", city.file());
+
+    stand_in::stand_in(&codex, "exit 1");
+    city.refresh(Options::default()).unwrap();
+    assert!(city.file().contains("suspended = true"));
+
+    city.env
+        .insert("WEFORGE_NOW".into(), reset.to_string().into());
+    city.refresh(Options::default()).unwrap();
+    assert!(!city.file().contains("suspended = true"));
+    city.refresh(Options::default()).unwrap();
+    let mail = fs::read_to_string(city.dir.path().join("mail")).unwrap();
+    assert_eq!(mail.lines().count(), 2, "{mail}");
+}
+
+#[test]
+fn a_rig_move_is_counted_from_the_table_and_expires() {
+    let mut city = City::new();
+    let mut moved = agents();
+    moved[0].4 = json!(["codex", {"model": "sol", "effort": "high"}]);
+    city.answers(&agents(), &moved);
+    let output = city.move_kind(&[
+        "implement",
+        "--rig",
+        "r",
+        "--on",
+        "codex",
+        "--tier",
+        "up",
+        "--until",
+        "2026-11-16",
+        "--reason",
+        "trial",
+    ]);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(
+        lines(&city.file())
+            .iter()
+            .any(|line| line.ends_with("gc.publisher codex sol high"))
+    );
+    city.answers(&agents(), &agents());
+    city.env
+        .insert("WEFORGE_NOW".into(), "2026-11-16T00:00:00Z".into());
+    city.refresh(Options::default()).unwrap();
+    assert!(
+        lines(&city.file())
+            .iter()
+            .any(|line| line.ends_with("gc.publisher claude sonnet high"))
+    );
+    let moves = fs::read_to_string(city.path().join(".gc/weforge-models/for-now.toml")).unwrap();
+    assert!(!moves.contains("trial"), "{moves}");
+}
+
+#[test]
+fn the_catalogue_warns_on_check_and_mails_once_for_a_new_offer() {
+    let city = City::new();
+    city.codex_catalogue(&["sol"]);
+    city.refresh(Options::default()).unwrap();
+    assert!(!city.dir.path().join("mail").exists());
+
+    city.harness("codex", "exit 1");
+    city.refresh(Options::default()).unwrap();
+    city.codex_catalogue(&["astra"]);
+    let checked = city.program(city.path()).arg("--check").output().unwrap();
+    assert!(checked.status.success());
+    assert!(String::from_utf8_lossy(&checked.stderr).contains("codex does not list model \"sol\""));
+    assert!(!city.dir.path().join("mail").exists());
+
+    city.refresh(Options::default()).unwrap();
+    city.refresh(Options::default()).unwrap();
+    let mail = fs::read_to_string(city.dir.path().join("mail")).unwrap();
+    assert!(mail.contains("Codex offers new models -m astra"), "{mail}");
+    assert_eq!(mail.lines().count(), 1);
+}
+
+#[test]
+fn a_running_build_keeps_its_old_maker_out_of_review() {
+    let city = City::new();
+    let mut moved = agents();
+    moved[0].4 = json!(["codex", {"model": "sol", "effort": "high"}]);
+    city.answers(&agents(), &moved);
+    let builds = city.dir.path().join("builds.json");
+    fs::write(
+        &builds,
+        json!([{"id": "sample-build", "status": "in_progress",
+        "metadata": {"gc.kind": "workflow", "gc.input_convoy_id": "sample-convoy"}}])
+        .to_string(),
+    )
+    .unwrap();
+    let moved = city.move_kind(&[
+        "implement",
+        "--rig",
+        "r",
+        "--on",
+        "codex",
+        "--tier",
+        "up",
+        "--until",
+        "2026-11-16",
+        "--reason",
+        "trial",
+    ]);
+    assert!(
+        moved.status.success(),
+        "{}",
+        String::from_utf8_lossy(&moved.stderr)
+    );
+    let before = city.file();
+    let refused = city.move_kind(&[
+        "review",
+        "--rig",
+        "r",
+        "--on",
+        "claude",
+        "--until",
+        "2026-11-16",
+        "--reason",
+        "trial",
+    ]);
+    assert!(!refused.status.success());
+    assert!(
+        String::from_utf8_lossy(&refused.stderr)
+            .contains("running build has implementation from claude")
+    );
+    assert_eq!(city.file(), before);
+    let refused = city.move_kind(&[
+        "review",
+        "--rig",
+        "r",
+        "--on",
+        "codex",
+        "--until",
+        "2026-11-16",
+        "--reason",
+        "trial",
+    ]);
+    assert!(!refused.status.success());
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("one maker"));
+    assert_eq!(city.file(), before);
 }

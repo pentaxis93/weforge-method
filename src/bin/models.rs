@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use weforge_method::models::{in_force, look};
+use weforge_method::models::{for_now, in_force, look};
 use weforge_method::process::Env;
 
 #[derive(Parser)]
@@ -29,6 +29,8 @@ struct Cli {
 enum Command {
     /// Write the lines Gas City starts sessions from out of the city's table.
     Refresh(in_force::Options),
+    /// Move one kind of work until a date, or end its move early.
+    ForNow(for_now::Request),
 }
 
 fn main() -> ExitCode {
@@ -37,12 +39,15 @@ fn main() -> ExitCode {
     let city = cli
         .city
         .or_else(|| env.get(std::ffi::OsStr::new("GC_CITY")).map(PathBuf::from));
-    let Some(Command::Refresh(options)) = cli.command else {
+    let Some(command) = cli.command else {
         return ExitCode::from(look::run(city.as_deref(), &env, cli.json) as u8);
     };
     let refreshed = city
         .ok_or_else(|| "set --city or GC_CITY".to_owned())
-        .and_then(|city| in_force::refresh(&city, &env, &options));
+        .and_then(|city| match command {
+            Command::Refresh(options) => in_force::refresh(&city, &env, &options),
+            Command::ForNow(request) => in_force::for_now(&city, &env, &request),
+        });
     match refreshed {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {

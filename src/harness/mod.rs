@@ -1,6 +1,7 @@
 //! What the city knows of each harness, one file for each and one entry in
 //! [`ALL`]. Nothing here runs an agent or spends an allowance.
 
+use std::collections::BTreeSet;
 use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::path::PathBuf;
@@ -15,6 +16,8 @@ mod antigravity;
 mod claude;
 mod codex;
 
+pub type Catalogue = BTreeSet<String>;
+
 pub struct Harness {
     /// Gas City's name for the provider.
     pub name: &'static str,
@@ -24,6 +27,7 @@ pub struct Harness {
     pub effort_in_model: bool,
     /// Ask its account what is left, at the moment of the call.
     pub read: fn(&Env) -> Result<Account, Failure>,
+    pub models: fn(&Env) -> Result<Catalogue, Failure>,
 }
 
 pub const ALL: [Harness; 3] = [claude::HARNESS, codex::HARNESS, antigravity::HARNESS];
@@ -55,9 +59,34 @@ pub struct Window {
     /// It limits one model alone, so the account's other runs go on past it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub one_model: bool,
+    /// A model ID or family named by the meter, used only while it is live.
+    #[serde(skip)]
+    pub model: Option<ModelScope>,
     /// Points gained or lost over the last three hours, from the record.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub change: Option<i64>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub enum ModelScope {
+    Id(String),
+    Display(String),
+}
+
+impl ModelScope {
+    pub fn matches(&self, model: &str) -> bool {
+        match self {
+            Self::Id(id) => model == id,
+            Self::Display(name) => {
+                model == name
+                    || model.strip_prefix(name).is_some_and(|rest| {
+                        rest.strip_prefix('-').is_some_and(|version| {
+                            version.starts_with(|c: char| c.is_ascii_digit())
+                        })
+                    })
+            }
+        }
+    }
 }
 
 /// Why an account was not read. It never carries the harness's own words,
@@ -109,4 +138,12 @@ fn failed(error: CommandError) -> Failure {
 /// The share a window has left, from the share it has used.
 fn left(used: u64) -> u32 {
     100u64.saturating_sub(used) as u32
+}
+
+fn model_id(id: &str) -> Option<String> {
+    (!id.is_empty()
+        && id
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"-_.:".contains(&c)))
+    .then(|| id.to_owned())
 }

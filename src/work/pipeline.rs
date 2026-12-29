@@ -125,6 +125,14 @@ fn listing(value: Value) -> Option<Vec<Value>> {
     }
 }
 
+/// A live workflow root with a convoy is a build occupying its rig.
+pub(crate) fn build_workflow(bead: &Value) -> bool {
+    let metadata = &bead["metadata"];
+    bead["status"] != "closed"
+        && metadata["gc.kind"] == "workflow"
+        && text(metadata, "gc.input_convoy_id").is_some()
+}
+
 pub struct Stores {
     pub city: Vec<Value>,
     pub rigs: Vec<(String, Vec<Value>)>,
@@ -232,10 +240,7 @@ pub fn pipeline(
                 hands.insert(hand);
             }
             let metadata = &bead["metadata"];
-            let build = !scope.city
-                && bead["status"] != "closed"
-                && metadata["gc.kind"] == "workflow"
-                && text(metadata, "gc.input_convoy_id").is_some();
+            let build = !scope.city && build_workflow(bead);
             let step = bead["status"] == "blocked" && text(metadata, "gc.root_bead_id").is_some();
             // A running root occupies its rig even when its change is unreadable.
             if build {

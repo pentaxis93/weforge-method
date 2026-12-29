@@ -22,6 +22,29 @@ pub enum Tier {
     Premium,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum, Deserialize, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Shift {
+    Up,
+    Down,
+}
+
+impl Tier {
+    fn moved(self, shift: Option<Shift>) -> Result<Self, String> {
+        use Tier::*;
+        match (self, shift) {
+            (tier, None) => Ok(tier),
+            (Lightweight, Some(Shift::Up)) | (Heavyweight, Some(Shift::Down)) => Ok(Middleweight),
+            (Middleweight, Some(Shift::Up)) | (Premium, Some(Shift::Down)) => Ok(Heavyweight),
+            (Heavyweight, Some(Shift::Up)) => Ok(Premium),
+            (Middleweight, Some(Shift::Down)) => Ok(Lightweight),
+            (Premium, Some(Shift::Up)) | (Lightweight, Some(Shift::Down)) => {
+                Err(format!("cannot move a {self:?} kind one tier {shift:?}"))
+            }
+        }
+    }
+}
+
 /// The provider an agent runs on, the harness that provider rests on, and its
 /// model and effort. A model whose name carries its effort has none beside it.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -96,25 +119,61 @@ impl Table {
         self.runs(harness, harness, self.start.tier, effort)
     }
 
-    fn listed(&self, role: &str) -> Option<&Kind> {
-        let lists = |kind: &&Kind| kind.roles.iter().any(|listed| listed == role);
-        self.kinds.values().find(lists)
+    pub(super) fn role_kind(&self, role: &str) -> Option<&str> {
+        self.kinds
+            .iter()
+            .find(|(_, kind)| kind.roles.iter().any(|listed| listed == role))
+            .map(|(name, _)| name.as_str())
+    }
+
+    pub(super) fn roles(&self) -> impl Iterator<Item = &str> {
+        self.kinds
+            .values()
+            .flat_map(|kind| kind.roles.iter().map(String::as_str))
+    }
+
+    pub(super) fn models(&self, harness: &str) -> impl Iterator<Item = &str> {
+        self.models
+            .get(harness)
+            .into_iter()
+            .flat_map(|tiers| tiers.values().map(String::as_str))
     }
 
     /// Whether a kind names `role`.
     pub fn lists(&self, role: &str) -> bool {
-        self.listed(role).is_some()
+        self.role_kind(role).is_some()
+    }
+
+    /// Resolve a kind from the table, with at most one tier step. A kind
+    /// without an account takes the caller's harness.
+    pub fn kind(
+        &self,
+        name: &str,
+        own: &str,
+        on: Option<&str>,
+        shift: Option<Shift>,
+    ) -> Result<Runs, String> {
+        let kind = self
+            .kinds
+            .get(name)
+            .ok_or_else(|| format!("{name} is no kind in the table"))?;
+        let harness = on.or(kind.on.as_deref()).unwrap_or(own);
+        self.runs(harness, harness, kind.tier.moved(shift)?, &self.effort)
+    }
+
+    pub(super) fn kind_account(&self, name: &str) -> Result<Option<&str>, String> {
+        self.kinds
+            .get(name)
+            .map(|kind| kind.on.as_deref())
+            .ok_or_else(|| format!("{name} is no kind in the table"))
     }
 
     /// What the agent `role`, its name without its rig, runs on. `provider` is
     /// the one the city gives it apart from the table, and `harness` the one
     /// that provider rests on.
     pub fn agent(&self, role: &str, provider: &str, harness: &str) -> Result<Runs, String> {
-        if let Some(Kind {
-            tier, on: Some(on), ..
-        }) = self.listed(role)
-        {
-            return self.runs(on, on, *tier, &self.effort);
+        if let Some(kind) = self.role_kind(role) {
+            return self.kind(kind, harness, None, None);
         }
         // A provider that wraps a harness, as a hand's does, starts the
         // session's program, so it stays. Gas City's own agent for a harness

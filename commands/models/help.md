@@ -38,8 +38,9 @@ and `change`; `machine`; and, in a city, `queue`, `queues`, `pipeline` and
 `running` in the capacity card's forms, with `unreadable`. A field with nothing
 to say is left out of an account.
 
-`room` is the percent left in the tightest window that can stop any run on the
-account. An account not read just now has none.
+`room` is the percent above the reserve in the tightest window that can stop
+any run on the account. An account with a failed current reading has no
+`room` field.
 
 ## The record
 
@@ -66,12 +67,42 @@ its model until it next starts. A reload that is not answered is asked again by
 the next refresh. A hand keeps its own provider, and the control dispatcher,
 which runs no model, gets no line.
 
-A table or a result that is wrong is refused, saying why, and the file stays as
-it was. Gas City takes any model's name, so a misspelled one is passed to the
-harness as it stands.
+A refused table or result leaves the previous lines in force. A role whose
+pack is absent appears in the look.
 
-- `--check` does all of that and writes nothing into the city.
-- `--table <file>` reads that table in place of the city's, as for a change to
-  it before it merges.
+- `--check` validates the candidate without writing to the city. It warns when
+  a successful model catalogue leaves out an ID the table names. The model
+  may work before the catalogue lists it.
+- `--table <file>` reads a proposed table in place of the city's table.
 - `--against <city>` prints each agent whose harness, model or effort differs
   from what that city runs now.
+
+## Move a kind temporarily
+
+```sh
+gc weforge-method models for-now plan --on claude --until 2027-01-02 --reason "Codex has no room"
+gc weforge-method models for-now plan --end
+```
+
+Add `--rig <rig>` to set or end a move in one rig. Its move takes precedence
+over a citywide move. A move can change the account, move one tier with
+`--tier up` or `--tier down`, or do both. The tier always starts from the
+table. Refresh applies the move immediately and removes it when its date
+begins in UTC. The look shows active moves and their reasons. A move onto a
+held account is refused, as is one that gives a build's review to its own
+maker.
+
+## Subscription holds
+
+Refresh holds pool starts on a used-up account. A window scoped to a model
+holds starts on that model alone. Claude reserves the last 5% for the Mayor
+and liaison until 12 hours before the weekly renewal. Existing work can
+finish. The Mayor, liaison and hands remain eligible to start.
+
+Fresh room or renewal lifts the subscription hold. An unreadable account
+keeps its existing hold until a known renewal. Gas City's manual suspensions
+remain in force. The Mayor gets mail when a subscription hold begins or ends,
+and when a previously read catalogue offers a new model.
+
+A city using the model lines can enable the pack's `models-refresh` order
+to refresh every ten minutes. The order ships disabled for the change-over.

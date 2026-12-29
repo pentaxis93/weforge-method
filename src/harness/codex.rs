@@ -5,7 +5,9 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-use super::{Account, BOUND, Failure, Harness, Window, arguments, failed, left};
+use super::{
+    Account, BOUND, Catalogue, Failure, Harness, Window, arguments, failed, left, model_id,
+};
 use crate::clock::Utc;
 use crate::process::{Ended, Env, run_lines};
 
@@ -13,16 +15,46 @@ pub(super) const HARNESS: Harness = Harness {
     name: "codex",
     title: "Codex",
     read,
+    models,
     effort_in_model: false,
 };
 
 fn read(env: &Env) -> Result<Account, Failure> {
+    account(&ask(env, "account/rateLimits/read", Value::Null)?)
+}
+
+fn models(env: &Env) -> Result<Catalogue, Failure> {
+    let mut models = Catalogue::new();
+    let mut cursor = Value::Null;
+    loop {
+        let result = ask(env, "model/list", json!({"limit": 100, "cursor": cursor}))?;
+        let rows = result["data"].as_array().ok_or(Failure::Shape)?;
+        for row in rows {
+            models.insert(
+                row["model"]
+                    .as_str()
+                    .and_then(model_id)
+                    .ok_or(Failure::Shape)?,
+            );
+        }
+        let next = &result["nextCursor"];
+        if next.is_null() {
+            return Ok(models);
+        }
+        if !next.is_string() || next == &cursor {
+            return Err(Failure::Shape);
+        }
+        cursor = next.clone();
+    }
+}
+
+fn ask(env: &Env, method: &str, params: Value) -> Result<Value, Failure> {
     let asked = [
         json!({"id": 1, "method": "initialize", "params": {
             "clientInfo": {"name": "weforge-method", "version": env!("CARGO_PKG_VERSION")}
         }}),
         json!({"method": "initialized"}),
-        json!({"id": 2, "method": "account/rateLimits/read"}),
+        json!({"id": 2, "method": method, "params": params}),
     ]
     .map(|line| format!("{line}\n"))
     .concat();
@@ -49,10 +81,6 @@ fn read(env: &Env) -> Result<Account, Failure> {
     } else {
         Failure::Unreachable
     })?;
-    account(&answer)
-}
-
-fn account(answer: &Value) -> Result<Account, Failure> {
     if let Some(error) = answer["error"]["message"].as_str() {
         return Err(if error.contains("authentication") {
             Failure::SignIn
@@ -60,7 +88,10 @@ fn account(answer: &Value) -> Result<Account, Failure> {
             Failure::Unreachable
         });
     }
-    let result = &answer["result"];
+    answer.get("result").cloned().ok_or(Failure::Shape)
+}
+
+fn account(result: &Value) -> Result<Account, Failure> {
     // Null means it cannot say, and the windows' figures do not say for it.
     let allowed = result["ordinaryUsageAllowed"]
         .as_bool()

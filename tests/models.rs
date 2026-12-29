@@ -204,7 +204,7 @@ fn every_window_is_a_line_and_room_is_what_stops_a_run() {
     let json = host.json(NOW);
     let claude = account(&json, "claude");
     // One model's window does not stop the account's other runs.
-    assert_eq!(claude["room"], 62);
+    assert_eq!(claude["room"], 57);
     assert_eq!(claude["read_at"], NOW);
     assert_eq!(claude["run"], "free");
     assert_eq!(claude["windows"][1]["until"], "2026-11-16T01:00:00Z");

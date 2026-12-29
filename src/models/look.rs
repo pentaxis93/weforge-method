@@ -2,11 +2,11 @@
 //! city, its work. It needs no table, and the accounts need no Gas City.
 
 use std::path::Path;
-use std::thread;
 
 use serde_json::{Value, json};
 
 use super::readings::{self, Reading, Run, Snapshot};
+use super::{for_now::Moves, in_force, table::Table};
 use crate::clock::Utc;
 use crate::harness::{self, Harness, Window};
 use crate::machine::{self, Machine};
@@ -16,16 +16,7 @@ use crate::work::{self, pipeline::Pipeline, pipeline::Stores, queue::Rows};
 /// Read, record and print. 0 is a full page; 1 one that names what it could not
 /// read of the city or could not record; an account not read is on the page.
 pub fn run(city: Option<&Path>, env: &Env, as_json: bool) -> i32 {
-    let answers = thread::scope(|scope| {
-        let asked: Vec<_> = harness::ALL
-            .iter()
-            .map(|harness| (harness, scope.spawn(|| (harness.read)(env))))
-            .collect();
-        asked
-            .into_iter()
-            .map(|(harness, answer)| (harness, answer.join().expect("a reader panicked")))
-            .collect::<Vec<_>>()
-    });
+    let answers = readings::ask(env);
     let now = match Utc::now(env) {
         Ok(now) => now,
         Err(error) => {
@@ -45,10 +36,37 @@ pub fn run(city: Option<&Path>, env: &Env, as_json: bool) -> i32 {
     let unreadable = work
         .as_ref()
         .is_some_and(|(_, pipeline)| !pipeline.unreadable.is_empty());
+    let mut moves = city
+        .and_then(|city| Moves::read(in_force::path(city).parent()?).ok())
+        .unwrap_or_default();
+    moves.expire(now);
+    let held = city.map(in_force::held_roles).unwrap_or_default();
+    let missing = city
+        .and_then(|city| {
+            let table = Table::read(&city.join("models.toml")).ok()?;
+            in_force::missing_roles(city, env, &table).ok()
+        })
+        .unwrap_or_default();
     if as_json {
-        println!("{}", page_json(&snapshot, &machine, work.as_ref()));
+        let mut page = page_json(&snapshot, &machine, work.as_ref());
+        if !moves.entries.is_empty() {
+            page["for_now"] = json!(moves.entries);
+        }
+        if !held.is_empty() {
+            page["held"] = json!(held);
+        }
+        if !missing.is_empty() {
+            page["missing_roles"] = json!(missing);
+        }
+        println!("{page}");
     } else {
-        print!("{}", accounts_text(&snapshot));
+        print!("{}", accounts_text(&snapshot, &held));
+        for entry in &moves.entries {
+            println!("for now  {entry}");
+        }
+        for role in missing {
+            println!("no agent for table role {role}");
+        }
         println!("machine  {}", machine.text());
         if let Some((stores, pipeline)) = &work {
             print!("{}", work_text(stores, pipeline, now));
@@ -82,7 +100,7 @@ fn work_text(stores: &Stores, pipeline: &Pipeline, now: Utc) -> String {
     .concat()
 }
 
-fn accounts_text(snapshot: &Snapshot) -> String {
+fn accounts_text(snapshot: &Snapshot, held: &std::collections::BTreeMap<String, usize>) -> String {
     let now = snapshot.at;
     let mut out = format!(
         "{:<23}left   {:<23}last 3 h   a run there\n",
@@ -90,12 +108,17 @@ fn accounts_text(snapshot: &Snapshot) -> String {
         "until"
     );
     for (harness, reading) in harness::ALL.iter().zip(&snapshot.accounts) {
-        out.push_str(&account_text(harness, reading, now));
+        out.push_str(&account_text(
+            harness,
+            reading,
+            now,
+            held.get(harness.name).copied(),
+        ));
     }
     out
 }
 
-fn account_text(harness: &Harness, reading: &Reading, now: Utc) -> String {
+fn account_text(harness: &Harness, reading: &Reading, now: Utc, held: Option<usize>) -> String {
     let mut out = String::new();
     let mut title = harness.title;
     // The last column is the account's: said once, on its first window.
@@ -115,6 +138,10 @@ fn account_text(harness: &Harness, reading: &Reading, now: Utc) -> String {
             .to_owned()
         }),
     };
+    if let Some(count) = held {
+        let previous = aside.take().unwrap_or_default();
+        aside = Some(format!("{previous}   held: {count} roles"));
+    }
     for window in &reading.windows {
         let aside = aside.take().unwrap_or_default();
         let line = format!(
@@ -125,6 +152,9 @@ fn account_text(harness: &Harness, reading: &Reading, now: Utc) -> String {
         out.push_str(line.trim_end());
         out.push('\n');
         title = "";
+    }
+    if let Some(aside) = aside {
+        out.push_str(&format!("{title:<9}{aside}\n"));
     }
     out
 }

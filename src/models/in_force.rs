@@ -7,19 +7,24 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::ErrorKind;
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{DirBuilderExt, symlink};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::capacity::routes::atomic;
+use crate::clock::Utc;
 use crate::policy::fragment::DECLARED;
 use crate::policy::program::soft_reload;
 use crate::process::run_bounded;
 use crate::scratch_city::{Env, copy_env};
 
+use super::for_now::{Moves, Request};
+use super::hold::{self, Holds};
 use super::table::{Runs, Table};
+use super::{notices, readings};
 
 /// The first line of the file in force says which program wrote it.
 const HEADER: &str = "# weforge-models refresh writes this file; city.toml includes it.";
@@ -51,14 +56,32 @@ pub fn path(city: &Path) -> PathBuf {
 
 /// Write the city's lines from its table and have Gas City take them in.
 pub fn refresh(city: &Path, env: &Env, options: &Options) -> Result<(), String> {
+    change(city, env, options, None)
+}
+
+/// Change the move under the same lock that applies it.
+pub fn for_now(city: &Path, env: &Env, request: &Request) -> Result<(), String> {
+    change(city, env, &Options::default(), Some(request))
+}
+
+fn change(
+    city: &Path,
+    env: &Env,
+    options: &Options,
+    request: Option<&Request>,
+) -> Result<(), String> {
     // Whole, since `gc` takes a bare name for the city registered under it.
     let city = &fs::canonicalize(city)
         .map_err(|error| format!("cannot find the city {}: {error}", city.display()))?;
     let file = path(city);
     let dir = file.parent().expect("the file is in a directory");
     let _lock = (!options.check).then(|| lock(dir)).transpose()?;
-    let table = options.table.clone();
-    let table = Table::read(&table.unwrap_or_else(|| city.join("models.toml")))?;
+    let table = Table::read(
+        &options
+            .table
+            .clone()
+            .unwrap_or_else(|| city.join("models.toml")),
+    )?;
     let included = include(&city_toml(city)?);
     let in_force_now = included.iter().filter_map(|name| in_force(city, name));
     if !options.check && !in_force_now.eq([file.clone()]) {
@@ -67,13 +90,122 @@ pub fn refresh(city: &Path, env: &Env, options: &Options) -> Result<(), String> 
             file.display()
         ));
     }
+    let prev_lines = optional_text(&file)?;
+    let mut holds = prev_lines
+        .as_deref()
+        .map(read_holds)
+        .transpose()?
+        .unwrap_or_default()
+        .limits;
+    let now = Utc::now(env).map_err(|error| error.to_string())?;
+    let before = Moves::read(dir)?;
+    let mut moves = before.clone();
+    let expired = moves.expire(now);
 
-    // The agents are asked for with the provider lines alone in force, so that
-    // a city that a line now stops from loading can still be mended.
+    // Ask with provider lines alone, so a failed load or a stale agent line
+    // cannot stop the city's configuration from being mended.
     let providers = providers(&table)?;
-    let bare = load(city, env, Some(&render(&providers, Vec::new())?))?;
+    let bare = load(
+        city,
+        env,
+        Some(&render(&providers, Vec::new(), &HeldInForce::default())?),
+    )?;
+    let rigs: BTreeSet<_> = bare
+        .listed
+        .iter()
+        .map(|agent| agent.dir.as_str())
+        .chain([""])
+        .collect();
+    if let Some(request) = request {
+        let (kind, rig) = request.scope();
+        table.kind_account(kind)?;
+        if let Some(rig) = rig
+            && (rig.is_empty() || !rigs.contains(rig))
+        {
+            return Err(format!("{rig} is no rig of this city"));
+        }
+        moves.apply(request, now)?;
+    }
+    moves.check(&table, &rigs)?;
 
+    let answers = if options.check {
+        Vec::new()
+    } else {
+        readings::ask(env)
+    };
+    hold::update(&mut holds, &answers, now);
+    if let Some(request) = request {
+        let (kind, scope) = request.scope();
+        let fallback: Vec<_> = table.harnesses().collect();
+        let applies = |rig: &&str| {
+            scope.map_or_else(
+                || {
+                    !moves
+                        .entries
+                        .iter()
+                        .any(|entry| entry.kind == kind && entry.rig.as_deref() == Some(*rig))
+                },
+                |scope| scope == *rig,
+            )
+        };
+        for rig in rigs.iter().filter(|rig| applies(rig)) {
+            for own in &fallback {
+                let was = before.kind(&table, kind, rig, own)?;
+                let will = moves.kind(&table, kind, rig, own)?;
+                if (!request.ending() || will != was)
+                    && let Some(reason) = hold::blocked(&holds, &will)
+                {
+                    let free: Vec<_> = answers
+                        .iter()
+                        .filter_map(|(harness, answer)| {
+                            let run = table.start(harness.name).ok()?;
+                            answer
+                                .as_ref()
+                                .ok()
+                                .and_then(|account| {
+                                    hold::room(harness.name, account, run.model.as_deref(), now)
+                                })
+                                .is_some_and(|room| room > 0)
+                                .then_some(harness.name)
+                        })
+                        .collect();
+                    return Err(format!(
+                        "{} is held ({reason}). Accounts with room: {}",
+                        will.harness,
+                        if free.is_empty() {
+                            "none confirmed".into()
+                        } else {
+                            free.join(", ")
+                        }
+                    ));
+                }
+            }
+        }
+    }
+
+    if !options.check
+        && (expired
+            || request.is_some_and(|request| matches!(request.scope().0, "implement" | "review")))
+    {
+        for rig in rigs.iter().filter(|rig| !rig.is_empty()) {
+            let changed = ["implement", "review"].iter().any(|kind| {
+                before.kind(&table, kind, rig, "").ok() != moves.kind(&table, kind, rig, "").ok()
+            });
+            if changed {
+                let rows = build_rows(city, env, rig)?;
+                let edited = request.is_some_and(|request| {
+                    let (kind, scope) = request.scope();
+                    matches!(kind, "implement" | "review")
+                        && scope.is_none_or(|scope| scope == *rig)
+                });
+                moves.check_build(&before, &table, rig, &rows, edited)?;
+            }
+        }
+    }
+
+    let scripted = bare.config.resolved();
     let mut choices = Vec::new();
+    let mut held = notices::Held::new();
     for agent in &bare.listed {
         // The control dispatcher runs no model, and Gas City keeps it alive
         // only while it names no provider.
@@ -81,10 +213,41 @@ pub fn refresh(city: &Path, env: &Env, options: &Options) -> Result<(), String> 
             continue;
         }
         let own = bare.config.provider_of(&agent.provider);
-        let runs = table.agent(agent.role(), own, bare.config.harness(own))?;
-        choices.push((agent, runs));
+        let harness = bare.config.harness(own);
+        let runs = match table.role_kind(agent.role()) {
+            Some(kind) => moves.kind(&table, kind, &agent.dir, harness)?,
+            None => table.agent(agent.role(), own, harness)?,
+        };
+        if agent.standing() && runs.harness != "claude" {
+            return Err(format!(
+                "{} needs Claude for the operator to reach it",
+                agent.qualified_name
+            ));
+        }
+        let uses_model = scripted
+            .get(&agent.key())
+            .is_some_and(|runs| runs.iter().any(|run| !run.harness.is_empty()));
+        let mut suspended = false;
+        if uses_model
+            && agent.holdable()
+            && let Some(reason) = hold::blocked(&holds, &runs)
+        {
+            suspended = true;
+            held.entry(runs.harness.clone())
+                .or_default()
+                .push(format!("{} ({reason})", agent.qualified_name));
+        }
+        choices.push(Choice {
+            agent,
+            runs,
+            suspended,
+        });
     }
-    let text = render(&providers, patches(&choices))?;
+    let holds = HeldInForce {
+        limits: holds,
+        roles: held,
+    };
+    let text = render(&providers, patches(&choices), &holds)?;
     let loaded = load(city, env, Some(&text))?;
     let wrong = loaded.wrong(&table, providers.keys(), &choices)?;
     if !wrong.is_empty() {
@@ -98,14 +261,19 @@ pub fn refresh(city: &Path, env: &Env, options: &Options) -> Result<(), String> 
         print_differences(&load(against, env, None)?, &loaded);
     }
     if options.check {
+        notices::warn(&table, &notices::offers(env));
         println!("checked: {} agents run as written", choices.len());
         return Ok(());
+    }
+
+    if expired || request.is_some() {
+        moves.write(dir)?;
     }
 
     // Owed from before the file is replaced until a reload is answered, so
     // that the next refresh asks again after one that was not.
     let owed = dir.join("reload-owed");
-    if fs::read_to_string(&file).ok().as_deref() == Some(&text) {
+    if prev_lines.as_deref() == Some(&text) {
         println!("unchanged: {}", file.display());
     } else {
         fs::write(&owed, "")
@@ -121,12 +289,74 @@ pub fn refresh(city: &Path, env: &Env, options: &Options) -> Result<(), String> 
             .map_err(|error| format!("cannot remove {}: {error}", owed.display()))?;
         println!("reloaded: soft");
     }
-    Ok(())
+    let (snapshot, recorded) = readings::record(city, answers, now);
+    notices::send(
+        dir,
+        holds.roles,
+        notices::offers(env),
+        &snapshot,
+        |subject, body| {
+            let args = [
+                "mail", "send", "mayor", "--notify", "-s", subject, "-m", body,
+            ];
+            ask_gc(city, env, &args, Duration::from_secs(30)).map(|_| ())
+        },
+    )?;
+    recorded.map_err(|error| format!("cannot record the accounts: {error}"))
+}
+
+fn optional_text(path: &Path) -> Result<Option<String>, String> {
+    match fs::read_to_string(path) {
+        Ok(text) => Ok(Some(text)),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(format!("{}: {error}", path.display())),
+    }
+}
+
+/// A comment in the same file as the suspensions, so both survive one write.
+const HOLD_LINE: &str = "# Subscription holds: ";
+
+#[derive(Default, Deserialize, Serialize)]
+struct HeldInForce {
+    limits: Holds,
+    roles: notices::Held,
+}
+
+fn read_holds(text: &str) -> Result<HeldInForce, String> {
+    text.lines()
+        .find_map(|line| line.strip_prefix(HOLD_LINE))
+        .map_or_else(
+            || Ok(HeldInForce::default()),
+            |line| {
+                serde_json::from_str(line)
+                    .map_err(|error| format!("cannot read the holds in force: {error}"))
+            },
+        )
+}
+
+fn build_rows(city: &Path, env: &Env, rig: &str) -> Result<Vec<Value>, String> {
+    let args = [
+        "bd", "--rig", rig, "list", "--all", "--brief", "--json", "-n", "0",
+    ];
+    let bound = Duration::from_secs(30);
+    let env = copy_env(env);
+    let rows = match crate::rigs::bd_direct(city, &env, &args, bound) {
+        Some(answer) => answer?,
+        None => serde_json::from_str(&ask_gc(city, &env, &args, bound)?.stdout)
+            .map_err(|error| format!("{rig}: cannot read the builds: {error}"))?,
+    };
+    match rows {
+        Value::Array(rows) if rows.iter().all(Value::is_object) => Ok(rows),
+        _ => Err(format!("{rig}: cannot read the builds")),
+    }
 }
 
 /// Held while the file is worked out and written, so that two never write at once.
 fn lock(dir: &Path) -> Result<File, String> {
-    fs::create_dir_all(dir)
+    fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(dir)
         .and_then(|()| File::create(dir.join("lock")))
         .and_then(|file| file.lock().map(|()| file))
         .map_err(|error| format!("cannot lock {}: {error}", dir.display()))
@@ -156,6 +386,8 @@ struct Patch {
     name: String,
     provider: String,
     option_defaults: Defaults,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    suspended: bool,
 }
 
 #[derive(Serialize)]
@@ -192,44 +424,66 @@ fn providers(table: &Table) -> Result<BTreeMap<String, Provider>, String> {
 
 /// One line for a role that is alike in every rig and at the city, or a line
 /// for each where they differ.
-fn patches(choices: &[(&Listed, Runs)]) -> Vec<Patch> {
-    // Gas City takes a line's bare name for every binding's agent of that name
-    // too, so the bare names go first and a bound agent's own line stands.
-    let mut roles: BTreeMap<(bool, &str), Vec<(&str, &Runs)>> = BTreeMap::new();
-    for (agent, runs) in choices {
-        let role = agent.role();
+struct Choice<'a> {
+    agent: &'a Listed,
+    runs: Runs,
+    suspended: bool,
+}
+
+fn patches(choices: &[Choice<'_>]) -> Vec<Patch> {
+    // A bare wildcard also patches bound agents of that name. Avoid applying
+    // its suspension to one of them whose own line would leave it running.
+    let mut roles: BTreeMap<(bool, &str), Vec<&Choice<'_>>> = BTreeMap::new();
+    for choice in choices {
+        let role = choice.agent.role();
         roles
             .entry((role.contains('.'), role))
             .or_default()
-            .push((&agent.dir, runs));
+            .push(choice);
     }
     let mut patches = Vec::new();
-    for ((_, role), agents) in roles {
-        let patch = |rig: Option<&str>, runs: &Runs| Patch {
+    for ((bound, role), agents) in roles {
+        let patch = |rig: Option<&str>, choice: &Choice<'_>| Patch {
             rig: rig.map(str::to_owned),
             name: role.to_owned(),
-            provider: runs.provider.clone(),
-            option_defaults: runs.into(),
+            provider: choice.runs.provider.clone(),
+            option_defaults: (&choice.runs).into(),
+            suspended: choice.suspended,
         };
-        let alike = agents.iter().all(|(_, runs)| *runs == agents[0].1);
-        if alike {
-            patches.push(patch(Some("*"), agents[0].1));
+        let first = agents[0];
+        let alike = agents
+            .iter()
+            .all(|choice| choice.runs == first.runs && choice.suspended == first.suspended);
+        let spills = !bound
+            && first.suspended
+            && choices
+                .iter()
+                .any(|choice| choice.agent.name == role && !choice.suspended);
+        if alike && !spills {
+            patches.push(patch(Some("*"), first));
         } else {
-            for (dir, runs) in agents {
-                patches.push(patch((!dir.is_empty()).then_some(dir), runs));
+            for choice in agents {
+                let dir = choice.agent.dir.as_str();
+                patches.push(patch((!dir.is_empty()).then_some(dir), choice));
             }
         }
     }
     patches
 }
 
-fn render(providers: &BTreeMap<String, Provider>, agent: Vec<Patch>) -> Result<String, String> {
+fn render(
+    providers: &BTreeMap<String, Provider>,
+    agent: Vec<Patch>,
+    holds: &HeldInForce,
+) -> Result<String, String> {
     let lines = Lines {
         providers,
         patches: Patches { agent },
     };
     let text = toml::to_string(&lines).map_err(|error| format!("cannot write lines: {error}"))?;
-    Ok(format!("{HEADER}\n\n{text}"))
+    let limits =
+        serde_json::to_string(holds).map_err(|error| format!("cannot write holds: {error}"))?;
+    Ok(format!("{HEADER}\n{HOLD_LINE}{limits}\n\n{text}"))
 }
 
 /// What Gas City says of a city.
@@ -246,7 +500,7 @@ impl Loaded {
         &self,
         table: &Table,
         providers: impl Iterator<Item = &'a String>,
-        written: &[(&Listed, Runs)],
+        written: &[Choice<'_>],
     ) -> Result<Vec<String>, String> {
         let resolved = self.config.resolved();
         // `own` lets an agent's own command, which names no harness, stand.
@@ -256,15 +510,32 @@ impl Loaded {
             let given = show(given);
             (!as_written).then(|| format!("{who}: written {written}, Gas City gives it {given}"))
         };
+        let suspended: BTreeMap<_, _> = self
+            .listed
+            .iter()
+            .map(|agent| (&agent.qualified_name, agent.suspended))
+            .collect();
         let mut wrong: Vec<String> = written
             .iter()
-            .filter_map(|(agent, runs)| {
-                // A scripted worker runs its command whatever its line says. A
-                // role the table names has to run as the table says.
-                let own = !table.lists(agent.role());
-                let given = resolved.get(&agent.key());
-                line(&agent.qualified_name, runs, given, own)
-            })
+            .filter_map(
+                |Choice {
+                     agent,
+                     runs,
+                     suspended: held,
+                 }| {
+                    if suspended.get(&agent.qualified_name) != Some(&(agent.suspended || *held)) {
+                        return Some(format!(
+                            "{}: Gas City gives it the wrong suspension",
+                            agent.qualified_name
+                        ));
+                    }
+                    // A scripted worker runs its command whatever its line says. A
+                    // role the table names has to run as the table says.
+                    let own = !table.lists(agent.role());
+                    let given = resolved.get(&agent.key());
+                    line(&agent.qualified_name, runs, given, own)
+                },
+            )
             .collect();
         for name in providers {
             let own = self.config.defaults(name);
@@ -297,11 +568,30 @@ struct Listed {
     qualified_name: String,
     #[serde(default)]
     provider: String,
+    #[serde(default)]
+    suspended: bool,
+    pool: Option<Pool>,
+}
+
+#[derive(Deserialize)]
+struct Pool {
+    max: i32,
 }
 
 impl Listed {
     fn key(&self) -> Key {
         (self.dir.clone(), self.name.clone())
+    }
+
+    fn standing(&self) -> bool {
+        matches!(self.name.as_str(), "mayor" | "liaison")
+    }
+
+    fn holdable(&self) -> bool {
+        !self.standing()
+            && self.name != "hand"
+            && !self.name.starts_with("hand-")
+            && self.pool.as_ref().is_none_or(|pool| pool.max != 0)
     }
 
     /// The name without the rig, as the table and a line give it.
@@ -473,14 +763,7 @@ fn print_differences(now: &Loaded, new: &Loaded) {
 /// city, and by `--city` alone, so that it reaches no other.
 fn load(city: &Path, env: &Env, lines: Option<&str>) -> Result<Loaded, String> {
     let shadow = Shadow::make(city, lines)?;
-    let ask = |args: &[&str]| {
-        let mut full: Vec<OsString> = vec!["--city".into(), (&shadow.path).into()];
-        full.extend(args.iter().map(OsString::from));
-        let bound = Duration::from_secs(300);
-        let env = copy_env(env);
-        run_bounded("gc".as_ref(), &full, &shadow.path, &env, &[], None, bound)
-            .map_err(|error| format!("gc {}: {error}", args.join(" ")))
-    };
+    let ask = |args: &[&str]| ask_gc(&shadow.path, env, args, Duration::from_secs(300));
     let read = |error: serde_json::Error| format!("cannot read gc's answer: {error}");
     let shown: Shown =
         serde_json::from_str(&ask(&["config", "show", "--json"])?.stdout).map_err(read)?;
@@ -494,6 +777,48 @@ fn load(city: &Path, env: &Env, lines: Option<&str>) -> Result<Loaded, String> {
         listed: listing.agents,
         config: shown.config,
     })
+}
+
+fn ask_gc(
+    city: &Path,
+    env: &Env,
+    args: &[&str],
+    bound: Duration,
+) -> Result<crate::process::Output, String> {
+    let mut full: Vec<OsString> = vec!["--city".into(), city.into()];
+    full.extend(args.iter().map(OsString::from));
+    let env = copy_env(env);
+    run_bounded("gc".as_ref(), &full, city, &env, &[], None, bound)
+        .map_err(|error| format!("gc {}: {error}", args[..args.len().min(2)].join(" ")))
+}
+
+pub(super) fn missing_roles(city: &Path, env: &Env, table: &Table) -> Result<Vec<String>, String> {
+    let output = ask_gc(
+        city,
+        env,
+        &["agent", "list", "--json"],
+        Duration::from_secs(20),
+    )?;
+    let listing: Listing = serde_json::from_str(&output.stdout)
+        .map_err(|_| "cannot read the city's agents".to_owned())?;
+    let names: BTreeSet<_> = listing.agents.iter().map(Listed::role).collect();
+    Ok(table
+        .roles()
+        .filter(|role| !names.contains(role))
+        .map(str::to_owned)
+        .collect())
+}
+
+pub(super) fn held_roles(city: &Path) -> BTreeMap<String, usize> {
+    optional_text(&path(city))
+        .ok()
+        .flatten()
+        .and_then(|text| read_holds(&text).ok())
+        .unwrap_or_default()
+        .roles
+        .into_iter()
+        .map(|(account, roles)| (account, roles.len()))
+        .collect()
 }
 
 fn city_toml(city: &Path) -> Result<toml::Table, String> {

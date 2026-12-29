@@ -9,7 +9,9 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use super::{Account, BOUND, Failure, Harness, Window, arguments, failed, home};
+use super::{
+    Account, BOUND, Catalogue, Failure, Harness, Window, arguments, failed, home, model_id,
+};
 use crate::clock::Utc;
 use crate::process::{Env, run_bounded};
 
@@ -17,6 +19,7 @@ pub(super) const HARNESS: Harness = Harness {
     name: "antigravity",
     title: "Gemini",
     read,
+    models,
     effort_in_model: true,
 };
 
@@ -63,30 +66,35 @@ fn read(env: &Env) -> Result<Account, Failure> {
     })
 }
 
+fn models(env: &Env) -> Result<Catalogue, Failure> {
+    let output = agy(env, &["--log-file", "/dev/null", "models"])?;
+    let models: Catalogue = output
+        .lines()
+        .filter_map(|line| line.split_once('\t'))
+        .filter_map(|(id, _)| model_id(id))
+        .collect();
+    if models.is_empty() {
+        Err(Failure::Shape)
+    } else {
+        Ok(models)
+    }
+}
+
 /// The data of agy's answer to one of its read-only commands.
 fn ask(env: &Env, command: &str) -> Result<Value, Failure> {
-    let mut env = env.clone();
-    env.insert("AGY_CLI_FORCE_FILE_TOKEN_STORAGE".into(), "true".into());
     // `-p` takes the next word as its prompt, so it comes last.
-    let args = arguments(&[
-        "--output-format",
-        "json",
-        "--log-file",
-        "/dev/null",
-        "-p",
-        command,
-    ]);
-    let output = run_bounded(
-        "agy".as_ref(),
-        &args,
-        Path::new("/"),
-        &env,
-        &[],
-        None,
-        BOUND,
-    )
-    .map_err(failed)?;
-    let mut answer: Value = serde_json::from_str(&output.stdout).map_err(|_| Failure::Shape)?;
+    let output = agy(
+        env,
+        &[
+            "--output-format",
+            "json",
+            "--log-file",
+            "/dev/null",
+            "-p",
+            command,
+        ],
+    )?;
+    let mut answer: Value = serde_json::from_str(&output).map_err(|_| Failure::Shape)?;
     if answer["status"] != "SUCCESS" {
         let error = answer["error"].as_str().unwrap_or_default();
         return Err(if error.contains("authentication") {
@@ -96,6 +104,22 @@ fn ask(env: &Env, command: &str) -> Result<Value, Failure> {
         });
     }
     Ok(answer["command"]["data"].take())
+}
+
+fn agy(env: &Env, args: &[&str]) -> Result<String, Failure> {
+    let mut env = env.clone();
+    env.insert("AGY_CLI_FORCE_FILE_TOKEN_STORAGE".into(), "true".into());
+    run_bounded(
+        "agy".as_ref(),
+        &arguments(args),
+        Path::new("/"),
+        &env,
+        &[],
+        None,
+        BOUND,
+    )
+    .map(|output| output.stdout)
+    .map_err(failed)
 }
 
 /// A window of Gemini's group.

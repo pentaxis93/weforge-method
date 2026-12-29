@@ -103,8 +103,9 @@ proof's models. Sling only the proving part in that rig until the proof ends;
 the command prints the sling instruction for the Mayor to carry out. Other rigs
 retain their routes.
 
-End a successful proving part with `proved <task> --merge <commit>`, naming
-its full forty-hex merge. Use `failed <task> --reason <text>` when it fails.
+When the proving part merges without a hand, end the proof with
+`proved <task> --merge <commit>`, naming its full forty-hex merge. Use
+`failed <task> --reason <text>` when the run fails.
 Both record the result before closing the task, remove that proof's entries
 and reload, exposing the routes beneath them again. A metadata or close
 failure retains the proof's entries so the operation can be retried.

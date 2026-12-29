@@ -619,10 +619,10 @@ published with its whole history.
 
 The briefing is given on every start and whenever a person asks, not mailed.
 You cannot see that someone has attached; the briefing given at the start is
-what they find on the screen. It opens with
-the card, headed `Capacity · <the card's time>`, then the Room line the Mayor
-writes, then the program's output. Always give the heading and Room with the
-card. Room says which
+what they find on the screen. It opens with the card, headed
+`Capacity · <the card's time>` in the form `Capacity · Sat 14 Nov, 16:05Z`,
+then the Room line the Mayor writes. Always give both before the program's
+output. Room says which
 pool takes the next piece and whether a brainstorm can open, each with its
 reason or the time it changes:
 `Room      next: <pool>, <why> · brainstorm: <yes or no>, <why>`, or

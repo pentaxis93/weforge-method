@@ -286,10 +286,11 @@ entry and keeps the provider's own defaults.
 
 To take a newer release of a model line the table names, put its ID in place of
 the old one in `capacity.toml`, in every class that names a model of that line,
-keeping `[1m]` where the old ID has it, and run `apply`. The line keeps its
-proofs, so no `route prove` is run; a kind the line has no proof for is still
-unproven on it (see the [route help](../route/help.md)). Where the new release
-misbehaves, revert the table's change in Git and run `apply` again.
+keeping `[1m]` where the old ID has it. Commit the change, then run `apply`.
+The line keeps its proofs, so no `route prove` is run. A kind the line has no
+proof for is still unproven on it (see the [route help](../route/help.md)).
+Where the new release misbehaves, revert the table's change in Git and run
+`apply` again.
 
 ### Launch routes
 

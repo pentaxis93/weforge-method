@@ -206,7 +206,7 @@ the next start. No reply is needed.
 
 ## Secrets and names
 
-A hand never puts a secret where it would become text: a bead, a mail, a patch,
-a report. The city's scope is public on the forge, and the output of a
-credentialed command is never pasted whole. Public text names the feature by its
-slug, never by a store ID.
+A hand never puts a secret in a bead, a comment, a mail, a patch or a report.
+A store can be published with its whole history. Never paste the full output of
+a credentialed command. In beads, comments, mail and public text, name the
+feature by slug, never by store ID.

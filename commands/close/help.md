@@ -70,8 +70,7 @@ printed while the later steps still run:
    the close makes absolute at its start, resolving it where it has a `..`),
    `--proposal` or `--discard`, quoted for a shell, and none of the run's
    lines. A mail that cannot be sent is said on standard error. A run that is killed
-   mails nothing: what it leaves is for the sweep, which the `left-behind`
-   doctor check reads.
+   mails nothing. The sweep reads what it leaves.
 3. Release the hand's beads, once the session is closed or gone. When the
    session did not close, it prints `left: beads of <alias>, its session
    did not close` and releases nothing, since a live hand may still be
@@ -356,7 +355,7 @@ history an owner's merge replaced (see `close build`), and the Mayor deletes it.
 and changes nothing. A checkout behind its forge, which it could fast-forward,
 prints `left: checkout <repo>: behind <forge's head 12 hex>`; one it could not
 move prints its reason, as in an acting run. It leaves Gas City's convoy check out, which has
-no mode that only reads. The `left-behind` doctor check runs it.
+no mode that only reads.
 
 With `WEFORGE_CLOSE_WITHIN=<seconds>`, the sweep is bounded: it prints
 `reading: <what>` on standard error as it begins each step and each build,
@@ -364,7 +363,7 @@ cuts at that time each read it makes of a store directly, and once the time
 has run out stops with `close sweep: out of time after <seconds>s, reading
 <what>` and exit 1, its outcome unknown. A read through `gc`, which it makes
 where it cannot reach a store directly, and its other calls are not cut: a
-caller bounds those with its own timeout, as the `left-behind` check does.
+caller can bound those with its own timeout.
 
 ## Output
 

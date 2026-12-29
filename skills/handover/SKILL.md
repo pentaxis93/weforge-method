@@ -107,7 +107,7 @@ charge's text follows, from the next line to the comment's end.
 `Charge: with the person` means the charge is held where public text cannot
 point, and the person who works in the hand brings it.
 
-The comment is public text on a bead and holds nothing private.
+The comment holds nothing private. A store can be published with its whole history.
 
 The newest comment that opens with `Charge for` and the hand's own alias
 governs. A hand that finds no such comment, or one it cannot read by this form,

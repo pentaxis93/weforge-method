@@ -14,8 +14,6 @@ city's routing so the city's work stays separate from the liaison's items.
 
 ## Item acts
 
-The status, session and backup acts are planned.
-
 - `item capture --title <title> --to <party> [--priority <0-4>] [--due <time>] [--points <pointer>]... [--key <key>] [--private] [--line <text>]`
   queues an item and prints `item: <id>`. Titles hold up to 80 characters
   so they fit the status line. A repeated key returns the item, with

@@ -91,10 +91,11 @@ merge and delivery.
   it last under `docs/evidence/` by month and slug. The build's other working
   files are not committed, so the evidence names them as text, and the check
   refuses a relative link the delivery tree does not resolve.
-- The Mayor's instruction layers: Gas City's verbatim template and shipped
-  `gc.mayor` skill supply upstream coordination, the city's prompt supplies
-  its facts and settings, and the fragment holds WeForge's duties. The fragment
-  delegates derivation and slinging, and requires record first: the briefing,
+- The Mayor's instruction layers: Gas City's template points to its command
+  reference, the city's prompt supplies its facts and settings, and the
+  fragment holds WeForge's duties. The Mayor derives the inputs with
+  `weforge-method derive` and slings the convoy as the fragment directs. The
+  fragment requires record first: the briefing,
   the operator's decisions and the Mayor's, each with its reason, have records
   before action.
 - The Mayor's handoff at a seam, when nothing is in its own hands: the advisory

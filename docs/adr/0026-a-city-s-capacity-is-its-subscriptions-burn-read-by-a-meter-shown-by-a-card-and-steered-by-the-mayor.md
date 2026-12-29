@@ -222,7 +222,8 @@ release or line enters by the table
 The Mayor can choose work from each meter's burn, read when the card runs and
 dated where it cannot be, and from progress, without a second controller or a
 patch to city configuration for each choice. An assignment's reason names the
-meter and whether it has room, never its figures, because the store is public.
+meter and whether it has room, never its figures, because the store can be
+published with its whole history.
 The card's facts do not themselves decide how hard the city runs.
 
 The city must supply its table and include an already rendered routes

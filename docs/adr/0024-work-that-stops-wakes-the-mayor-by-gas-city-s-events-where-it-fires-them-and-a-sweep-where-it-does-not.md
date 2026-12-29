@@ -145,8 +145,8 @@ each time the Mayor read it. A root closed again, after a resume, is a new
 failure. A mail no nudge has followed is nudged while it is unread. The mail names the change's slug
 where known, the rig and the case, with a session, check or meter name where
 needed, and says where to look. It carries no store ID, pane text, task title or
-failure reason: the mail is public and a rig may be private. The Mayor reads
-the detail in the rig's scope or with `gc session peek`.
+failure reason. The details may come from a private rig. The Mayor reads them
+in the rig's scope or with `gc session peek`.
 
 The sweep reports a charged hand that has not started, is quiet or is gone;
 a workflow step in bd's `blocked` status whose current episode no lane mailed;

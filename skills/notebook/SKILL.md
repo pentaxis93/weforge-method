@@ -42,9 +42,9 @@ second copy that falls out of date, so what an instruction already says has no
 note.
 
 **Nothing of it goes public.** No text of the notebook goes into a mail, a bead,
-a patch or any public document, since the city's scope is public and the notebook
-holds what the operator told you in private. Its home, where it has one, is
-private too, as the next section says. A proposal that a practice become an
+a patch or any public document. The notebook holds what the operator told you in
+private, and a store can be published with its whole history. Its home, where
+it has one, is private too. A proposal that a practice become an
 instruction states the practice anew, with its reason, in public terms. Where the
 reason is something you know of the operator, the proposal says that the practice
 has served in your work with them, and nothing of what the notebook holds.

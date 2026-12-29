@@ -199,7 +199,7 @@ setsid -f env -u GC_SESSION_ID -u GC_SESSION_NAME -u GC_ALIAS -u GC_AGENT -u GC_
       s="review $N finished for $SLUG (exit $rc)"; m="exit=$rc out=$OUT meta=$META"
       gc --city "$CITY" mail send "$HAND" --from "$HAND" --notify -s "$s" -m "$m" \
         >>"$META" 2>&1 ||
-      gc --city "$CITY" mail send mayor --notify -s "$s; $HAND has no session" \
+      gc --city "$CITY" mail send mayor --from "$HAND" --notify -s "$s; $HAND has no session" \
         -m "$m" >>"$META" 2>&1'\'' EXIT
     timeout --kill-after=60 "$BOUND" <the harness command> </dev/null >"$OUT" 2>"$META"
   ' </dev/null >/dev/null 2>&1
@@ -352,5 +352,5 @@ A design on the `in-city` route has `Packet: none`. A further review adds a
 `Review #<n>:` line, and a second derivation a further record. `none` is the
 normal state of the app limit note. A note the operator gives later, even after
 the close, is added to the same bead, closed or not, as a comment headed
-`Design session cost note`. The record is public text: the slug and no store
-ID, and no personal detail.
+`Design session cost note`. Use the slug and omit store IDs and personal
+details. The store can be published with its whole history.

@@ -865,8 +865,9 @@ gc bd --city <city> list --label escalation --label <slug>
 gc bd --city <city> comment <id> -- "<your answer>"
 ```
 
-An act for the operator's hand is not answered this way: the city reads its
-result, and the act says what to send back where the city cannot.
+An act for the operator's hand reports its outcome to the Mayor when it
+finishes or stops. If it cannot send the report, it prints the line for the
+operator to send back.
 
 ## Packages
 

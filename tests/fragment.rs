@@ -228,7 +228,6 @@ fn the_briefing_opens_with_the_card() {
         "opens with the card",
         "Mayor writes",
         "lines in flight",
-        "prints from `Next` down",
         "`Room next: <pool>, <why> · brainstorm: <yes or no>, <why>`",
         "next: no pool",
         "given again",
@@ -323,11 +322,10 @@ fn the_continuation_is_the_citys_to_name() {
 fn the_mayor_closes_a_completed_change_and_recommends_the_next() {
     let text = squash(&read_fragment());
     for duty in [
-        "every part listed in the feature's brief is closed",
+        "all the parts in the brief are closed",
         "completion condition",
         "recorded merges",
-        "close the epic",
-        "with that evidence",
+        "Clear the epic with the evidence when it is complete",
         "recommend the next feature",
         "briefing",
     ] {
@@ -352,8 +350,9 @@ fn the_fragment_keeps_forge_operations_behind_the_contract() {
 fn the_fragment_closes_an_epics_issues_through_the_contract() {
     let text = squash(&read_fragment());
     for required in [
-        "close-issue <issue> --solved --slug <slug> --proposal <id>",
-        "`--in <repository>`",
+        "follow `weforge-method.forge` to close each issue",
+        "external reference",
+        "using the proposal that merged last",
     ] {
         assert!(text.contains(required), "missing {required:?}");
     }
@@ -397,15 +396,15 @@ fn the_fragment_carries_the_closure() {
     for phrase in [
         // A hand's merge ends with its clear, and work that will never merge
         // is given up in writing.
-        "The form for merging a hand's branch, on either forge,",
-        "`gc weforge-method clear <bead or alias> --done \"<what>\" --proposal <id>`",
+        "When merging a hand's branch, follow `weforge-method.forge` from its worktree",
+        "Clear the hand with the merged proposal, using `--session` while its session runs",
         "`--given-up` is the written decision for work that will never land.",
         // A part's closure: publish's, and whoever closes the last task's.
         "Publish closes a merged part's convoy and the part.",
-        "Whoever closes the last task of a part left open, its merge recorded on it as `weforge.close.merged_commit`, clears the part with `gc weforge-method clear <part> --done \"Merged as <commit>\"`.",
+        "For a merged part with tasks still open, and for a part a hand worked, follow the loop skill's merge and close procedure.",
         // What a removed rig and a closing epic need.
         "After `gc rig remove`, find the rig's store processes by its path, `pgrep -af <rig path>`, and stop them.",
-        "A feature ends with `gc weforge-method clear <epic> --done \"<evidence>\"`",
+        "Clear a completed feature by its epic with its evidence.",
     ] {
         assert!(text.contains(phrase), "missing {phrase:?}");
     }
@@ -419,8 +418,11 @@ fn the_fragment_carries_the_closure() {
         !text.contains("assembl"),
         "the fragment still describes an assembly that publish no longer makes"
     );
-    // The closure is written once, where the closer reads it.
-    assert_eq!(text.matches("--done \"Merged as <commit>\"").count(), 1);
+    // The loop skill holds the partial merge and last-task closure procedure.
+    let loop_skill = squash(include_str!("../skills/loop/SKILL.md"));
+    assert!(loop_skill.contains("Whoever merged it records the commit on the part"));
+    assert!(loop_skill.contains("weforge.close.merged_commit"));
+    assert!(loop_skill.contains("clear <part> --done \"Merged as <commit>\""));
 }
 
 #[test]
@@ -446,9 +448,8 @@ fn a_change_opens_at_its_brief_with_its_phase_beads() {
         .1;
     let phases = squash(phases.split("\n### ").next().unwrap()).to_lowercase();
     for rule in [
-        "the mayor makes a feature's epic and phase beads when its handover brief is written",
-        "each blocked by the one before",
-        "in the order brainstorm, plan, build.",
+        "make the epic and the phase beads the feature needs when its handover brief is written",
+        "the loop skill gives the phase order",
     ] {
         assert!(phases.contains(rule), "missing {rule:?}");
     }
@@ -461,14 +462,14 @@ fn who_sets_each_phase_bead_in_progress() {
         .split_once("### The feature and its phase beads\n")
         .unwrap()
         .1;
-    let phases = squash(phases.split("\n### ").next().unwrap()).to_lowercase();
-    for rule in [
-        "a phase bead goes to in progress when its work starts",
-        "the brainstorm's and the plan's by their hand, on its charge",
-        "the build's by the mayor at the first part's sling or its first hand's charge",
-    ] {
-        assert!(phases.contains(rule), "missing {rule:?}");
-    }
+    assert!(squash(phases).contains("who starts and closes each phase"));
+    let loop_skill = squash(include_str!("../skills/loop/SKILL.md"));
+    assert!(loop_skill.contains("the plan's by their hand's claim"));
+    assert!(
+        loop_skill.contains(
+            "the build's by the Mayor at the first part's sling or its first hand's charge"
+        )
+    );
 }
 
 #[test]
@@ -504,14 +505,13 @@ fn the_fragment_keeps_relationships_and_observations_in_their_scope() {
     for rule in [
         "slug",
         "parts",
-        "No parent or blocking edge",
-        "across scopes",
+        "No parent or blocking edge crosses scopes",
         "Order between parts is yours",
         "rig work in that rig",
         "city coordination",
         "repositories outside the rigs in the city scope",
         "Name what you filed in your next briefing before slinging it",
-        "Public text, including mail, names each feature by its slug",
+        "Name features by slug in beads, comments, mail and public text",
     ] {
         assert!(text.contains(rule), "missing {rule:?}");
     }
@@ -520,21 +520,14 @@ fn the_fragment_keeps_relationships_and_observations_in_their_scope() {
 #[test]
 fn the_fragment_names_who_closes_each_phase() {
     let text = squash(&read_fragment()).to_lowercase();
+    assert!(text.contains("nothing of a feature is slung while its plan bead is open"));
+    let loop_skill = squash(include_str!("../skills/loop/SKILL.md")).to_lowercase();
     for rule in [
-        "epic and phase beads",
-        "nothing of a feature is slung while its plan bead is open",
-        "brainstorm",
-        "approved spec",
-        "brainstorm's session",
-        "rewrites the epic's brief from the spec",
-        "approved plan merged",
-        "every part's beads made",
-        "mayor",
-        "plan's review passes",
-        "build",
-        "every part that carries the slug is closed in every scope",
+        "the brainstorm's session closes its phase bead with the spec's commit",
+        "closes the plan's phase bead once the approved plan is merged and every part's beads are made",
+        "build's phase bead | the mayor | every part with the slug is closed, in every scope",
     ] {
-        assert!(text.contains(rule), "missing {rule:?}");
+        assert!(loop_skill.contains(rule), "missing {rule:?}");
     }
 }
 
@@ -595,42 +588,27 @@ fn read_strategy_section() -> String {
 }
 
 #[test]
-fn the_section_names_every_strategy_hook() {
-    let text = read_strategy_section();
-    let hooks: Vec<_> = text
+fn the_section_directs_readers_to_the_strategy_hooks() {
+    let text = squash(&read_strategy_section());
+    assert!(text.contains("The `gc weforge-method strategy` help, under \"What is owed\""));
+    let help = include_str!("../commands/strategy/help.md");
+    let owed = help.split_once("## What is owed").unwrap().1;
+    let hooks: Vec<_> = owed
         .lines()
-        .filter(|line| line.starts_with("| `"))
-        .map(|line| {
-            let cells: Vec<_> = line.split('|').map(str::trim).collect();
-            assert_eq!(cells.len(), 4, "a hook needs its name and city event");
-            (cells[1], cells[2])
-        })
+        .take_while(|line| !line.starts_with("## "))
+        .filter_map(|line| line.strip_prefix("- `")?.split_once('`'))
+        .map(|(hook, _)| hook)
         .collect();
     assert_eq!(
         hooks,
         [
-            (
-                "`feature-opened`",
-                "The Mayor made a feature's epic and its phase beads"
-            ),
-            ("`spec-approved`", "A brainstorm ended at its approved spec"),
-            (
-                "`plan-approved`",
-                "A plan was approved and its parts' beads made"
-            ),
-            ("`decision`", "A call was made that binds later work"),
-            (
-                "`course-changed`",
-                "Something the plans did not foresee stopped, reordered, deferred or dropped a feature"
-            ),
-            (
-                "`feature-closed`",
-                "A feature was closed against its completion condition"
-            ),
-            (
-                "`position`",
-                "A line moved from one stage of the pipeline to another"
-            ),
+            "feature-opened",
+            "spec-approved",
+            "plan-approved",
+            "decision",
+            "course-changed",
+            "feature-closed",
+            "position",
         ]
     );
 }
@@ -645,13 +623,9 @@ fn the_section_runs_the_command_at_every_seam() {
         "which the words above say how to find",
         "You interpret nothing of the tool for yourself",
         "Where its instructions say nothing of a strategy hook, there is nothing to do",
-        "At every seam, run `gc weforge-method strategy owed`",
-        "record is not begun, begin it with `gc weforge-method strategy start`",
-        "Serve each strategy hook it lists and read the result back",
-        "gc weforge-method strategy served --through <the listing's through time>",
-        "<key>...`, naming the keys you served",
-        "Which decisions and course changes are consequential is yours to judge",
-        "the same call passes over the rest",
+        "At every seam use `gc weforge-method strategy owed`, and start the record if needed",
+        "Serve and read back each listed result before recording it with `strategy served --through` at the listing's time",
+        "Judge which decisions and course changes matter and pass over the rest in the same call",
     ] {
         assert!(text.contains(rule), "missing {rule:?}");
     }
@@ -738,9 +712,8 @@ fn the_city_never_waits_for_the_tool() {
 #[test]
 fn nothing_the_tool_holds_is_copied_into_the_city_s_scope() {
     let text = squash(&read_strategy_section());
-    assert!(
-        text.contains("Nothing the tool holds is copied into the city's scope, which is public")
-    );
+    assert!(text.contains("Nothing the tool holds is copied into the city's scope."));
+    assert!(text.contains("A store can be published with its whole history."));
 }
 
 #[test]
@@ -872,23 +845,16 @@ fn the_fragment_has_the_liaison_s_section() {
     for phrase in [
         "standing session, `liaison`",
         "The operator's envoy in the city",
-        "The *how* stays yours",
-        "do not comply in silence",
+        "answer by mail with what you will do and why",
         "Mail it no progress",
         "Make the epic from that brief",
-        "reaches the liaison first",
-        "answered by whoever can see the truth of it best",
-        "one that a decision on record settles, from that decision",
-        "one that turns on what the system shows, by its own judgment where the step is easy to undo",
-        "what is theirs and no decision of theirs yet settles",
-        "says whose answer it is, the operator's or the liaison's own",
-        "you act on either",
-        "rests on something the live system contradicts, say so by mail before you act on it",
-        "each comment saying whether the decision is the operator's or the liaison's own",
+        "Use the loop skill for who answers a proposal",
+        "Act on a liaison's answer recorded on the bead, whether it is the operator's or the liaison's own",
+        "If the latter contradicts what the live system shows, write to the liaison before acting",
+        "standing-decisions bead records what is settled for a kind of question, and whose decision it is",
         "what it adds of its own it marks as its own",
-        "The bead of the operator's standing decisions",
-        "A decision the operator gives you directly is still theirs, under Record first",
-        "Where no liaison runs, a proposal reaches the operator as before",
+        "What goes through the three doors still goes through `escalate`",
+        "Record a decision the operator gives you directly under Record first",
     ] {
         assert!(liaison.contains(phrase), "missing {phrase:?}");
     }
@@ -904,7 +870,7 @@ fn the_five_sentences_name_the_liaison() {
     for (heading, phrase) in [
         (
             "The feature and its phase beads",
-            "when its handover brief is written, by the liaison's mail or in the Mayor's own session",
+            "when its handover brief is written, whether it comes from the liaison or your own session",
         ),
         (
             "Escalation: the `escalate` tool and lazy consensus",
@@ -1683,8 +1649,8 @@ fn the_fragment_reads_the_autonomy_at_every_start() {
         "`merge`",
         "`proposal_deadline`",
         "`publish_stores`",
-        "The programs that perform these acts hold them, whatever you intend",
-        "Read `gc weforge-method autonomy` at every start, and give its lines in the briefing after the card",
+        "The programs that perform the acts enforce the settings, which default off.",
+        "Read `gc weforge-method autonomy` at every start",
     ] {
         assert!(text.contains(rule), "missing {rule:?}");
     }
@@ -1694,11 +1660,7 @@ fn the_fragment_reads_the_autonomy_at_every_start() {
 #[test]
 fn no_session_edits_the_autonomy_table() {
     let text = squash(&read_fragment());
-    assert!(
-        text.contains(
-            "The table is the operator's alone: no session of the city edits `[autonomy]`"
-        )
-    );
+    assert!(text.contains("The operator alone sets `[autonomy]` in `weforge.toml`."));
 }
 
 #[test]
@@ -1719,8 +1681,9 @@ fn the_fragment_knows_three_phases_and_no_deploy() {
         .unwrap()
         .1;
     let phases = squash(phases.split("\n### ").next().unwrap());
-    assert!(phases.contains("in the order brainstorm, plan, build."));
-    assert!(phases.contains("it ends at its merge"));
+    let loop_skill = squash(include_str!("../skills/loop/SKILL.md"));
+    assert!(loop_skill.contains("A feature has three phases, brainstorm, plan and build"));
+    assert!(phases.contains("A feature ends at its merge."));
     assert!(!phases.contains("deploy"), "{phases}");
     let text = squash(&text);
     for gone in ["deploy task", "`deploy`", "plan, build and deploy"] {

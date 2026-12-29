@@ -83,9 +83,9 @@ alone cannot tell a slow session from a gone one.
   is the queue's question and not this one.
 
 The first is one mail for each session and its oldest unread mail. The other
-two are one mail each for the whole condition, with a count and no name, since
-the mail is public and what clears them is the Mayor's act. All three repeat no
-oftener than every six hours.
+two are one mail each for the whole condition, with a count and no name. The
+Mayor acts on the details from the host, where they can be read in scope.
+All three repeat no oftener than every six hours.
 
 `gc weforge-method lost` lists each letter and each such wait, for the Mayor's
 eyes on the host. The cases and the command use the same functions and the

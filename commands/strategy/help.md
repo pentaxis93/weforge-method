@@ -28,8 +28,9 @@ refuses a new start and names when it closed. `--again --reason <text>` begins
 the existing record again, reopening it when closed, clearing its done entries
 and pipeline and taking the epics' fields anew. A comment records
 `begun again at <time>: <reason>`. The reason must be nonempty and contain no
-store ID or URL, since this bead is public. More than one open standing bead
-is refused with the count; unreadable state names its metadata key.
+store ID or URL, since the store can be published with its whole history.
+More than one open standing bead is refused with the count; unreadable state
+names its metadata key.
 
 ## The standing state and keys
 
@@ -53,8 +54,8 @@ Serving the oldest owed key lets the record drop older entries.
 
 A key is `<target>:<hook>:<record>`. A target is a feature slug, or `city` for
 `position`. Its record is a bead, comment or mail ID, or the first twelve hex
-digits of the SHA-256 of changed epic fields or a pipeline. Keys are for the
-public serving record. Give the tool slugs and hook names alone.
+digits of the SHA-256 of changed epic fields or a pipeline. Use keys in the
+serving record alone. Give the tool slugs and hook names.
 
 ## What is owed
 

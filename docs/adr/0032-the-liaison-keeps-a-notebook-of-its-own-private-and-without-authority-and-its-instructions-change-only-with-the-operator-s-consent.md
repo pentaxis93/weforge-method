@@ -73,10 +73,11 @@ and its log shows what was written and when; having no remote keeps the
 notes on the operator's own machine.
 
 **The notebook is private and without authority.** Nothing of it goes into a
-mail, a bead, a patch or any public document, since the city's scope is
-public. A note is never a decision, never answers a proposal and never
-overrides an instruction, since a note records what one session saw, and
-a decision is on its bead.
+mail, a bead, a patch or any public document. The notebook holds private
+material, and a store may be published with its whole history (weforge-commons
+ADR 0061, `rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`). A note is never a decision,
+never answers a proposal and never overrides an instruction, since a note
+records what one session saw, and a decision is on its bead.
 
 **The notebook is the liaison's one memory.** The pack turns the harness's
 own memory off for the liaison, in the liaison's declaration. With one place

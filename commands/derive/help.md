@@ -72,10 +72,10 @@ In this order, stopping at the first command that fails:
    record alone. Puts tasks without a parent beneath the part. On a rerun,
    rewrites a changed title or brief only while its task is open and
    unassigned. Names removed tasks and leaves them for the Mayor.
-8. Prints the part, convoy, task results and sling variables. The Mayor
-   slings the convoy through the city's continuation with the upstream
-   Mayor skill's sling and these variables, including the forge's flags.
-   This command prepares the inputs; the Mayor starts the build.
+8. Prints the part, convoy, task results and sling variables. The Mayor starts
+   the build with `gc sling <rig>/gc.run-operator <convoy> --on <continuation>`,
+   using the city's continuation formula and one `--var key=value` for each
+   printed variable, including the forge's flags.
 
 Every `gc` call names the city. The feature epic lookup reads the city's
 store; each part and task operation names `bd --rig <rig>`. All generated

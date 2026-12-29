@@ -62,8 +62,8 @@ none.
 - `--lapses-at <UTC time>` (`YYYY-MM-DDTHH:MM:SSZ`) is when it is worth nothing
   any more. It is the bead's due date. A new proposal is refused where it is
   past, or earlier than the deadline.
-- `--send-back <text>` is one line: what they must return, and why the city
-  cannot read it.
+- `--send-back <text>` gives, in one line, what the operator must return and
+  why the city needs it from them.
 - `--city <path>` names the city when `GC_CITY`, which gc sets for a pack
   command, does not. Without either the command is refused.
 

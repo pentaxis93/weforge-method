@@ -1,9 +1,8 @@
 # List what is lost
 
 List the mail no session will take, and the waits that name nothing that can
-be checked. The wake's sweep mails you only how many there are, since its mail
-is public; this is where you read which. Gas City has no command that lists
-either.
+be checked. The wake's sweep mails you only the counts because the details
+can identify private work. Use this command to read the details on the host.
 
 ```sh
 gc weforge-method lost [--json] [--city <path>]

@@ -1,9 +1,8 @@
-use std::io::ErrorKind;
-
 use serde_json::json;
 
 use super::*;
 use crate::models::start::{self, Choice};
+use crate::supervisor_api::Api;
 
 pub(super) struct NewHand {
     pub kind: String,
@@ -130,7 +129,6 @@ impl NewHand {
         args: &Args,
         city: &Path,
         target: &Target,
-        here: &Path,
         env: &Env,
     ) -> Result<String, Stop> {
         let run = &self.choice.run;
@@ -152,128 +150,30 @@ impl NewHand {
         let request = json!({
             "kind": "agent", "name": target.template, "alias": args.slug,
             "title": args.slug, "options": options,
-        })
-        .to_string();
-        let (base, name) = api_endpoint(city, env)?;
-        let url = format!("{base}/v0/city/{name}/sessions");
-        let answer = api(env, here, &url, Some(&request))?;
+        });
+        let api = Api::for_city(city, env).map_err(|error| Stop::Failed(error.to_string()))?;
+        let path = format!("/v0/city/{}/sessions", api.city());
+        let (status, body) = api
+            .post(&path, &request, Duration::from_secs(30))
+            .map_err(|error| Stop::Failed(error.to_string()))?;
+        let answer: Value = serde_json::from_str(&body).map_err(|_| {
+            Stop::Failed(format!(
+                "Gas City's session API returned HTTP {status} without a JSON response"
+            ))
+        })?;
+        if status != 202 {
+            let why = answer["message"]
+                .as_str()
+                .or_else(|| answer["detail"].as_str())
+                .unwrap_or("check the template and its session options");
+            return Err(Stop::Refused(format!(
+                "Gas City did not create the hand (HTTP {status}): {why}"
+            )));
+        }
         answer["id"]
             .as_str()
             .filter(|id| !id.is_empty())
             .map(str::to_owned)
             .ok_or_else(|| Stop::Failed("Gas City returned no new hand session ID".into()))
     }
-}
-
-fn api_endpoint(city: &Path, env: &Env) -> Result<(String, String), Stop> {
-    let parse = |file: &Path| -> Result<toml::Table, Stop> {
-        match fs::read_to_string(file) {
-            Ok(text) => text
-                .parse()
-                .map_err(|error| Stop::Failed(format!("{}: {error}", file.display()))),
-            Err(error) if error.kind() == ErrorKind::NotFound => Ok(toml::Table::new()),
-            Err(error) => Err(Stop::Failed(format!("{}: {error}", file.display()))),
-        }
-    };
-    let city = city
-        .canonicalize()
-        .map_err(|error| Stop::Failed(error.to_string()))?;
-    let config = parse(&city.join("city.toml"))?;
-    let scalar = |section: &str, key: &str| config.get(section).and_then(|table| table.get(key));
-    let (port, name) = match scalar("api", "port").and_then(toml::Value::as_integer) {
-        Some(port) if port > 0 => (
-            port,
-            scalar("workspace", "name")
-                .and_then(toml::Value::as_str)
-                .map(str::to_owned),
-        ),
-        _ => {
-            let gc_home = env
-                .get(OsStr::new("GC_HOME"))
-                .map(PathBuf::from)
-                .or_else(|| {
-                    env.get(OsStr::new("HOME"))
-                        .map(|home| PathBuf::from(home).join(".gc"))
-                })
-                .ok_or_else(|| Stop::Failed("Gas City's home directory is unknown".into()))?;
-            let config = parse(&gc_home.join("supervisor.toml"))?;
-            let port = config
-                .get("supervisor")
-                .and_then(|table| table.get("port"))
-                .and_then(toml::Value::as_integer)
-                .filter(|port| *port > 0)
-                .unwrap_or(8372);
-            let name = api(
-                env,
-                &city,
-                &format!("http://127.0.0.1:{port}/v0/cities"),
-                None,
-            )?["items"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .find(|row| {
-                    row["running"] == true
-                        && row["path"]
-                            .as_str()
-                            .is_some_and(|path| same_path(Path::new(path), &city))
-                })
-                .and_then(|row| row["name"].as_str())
-                .map(str::to_owned)
-                .ok_or_else(|| {
-                    Stop::Failed("Gas City's supervisor does not have this city running".into())
-                })?;
-            (port, Some(name))
-        }
-    };
-    let name = name
-        .or_else(|| city.file_name()?.to_str().map(str::to_owned))
-        .filter(|name| {
-            name.bytes()
-                .all(|c| c.is_ascii_alphanumeric() || b"-_.".contains(&c))
-        })
-        .ok_or_else(|| Stop::Failed("Gas City has no usable API name for the city".into()))?;
-    Ok((format!("http://127.0.0.1:{port}"), name))
-}
-
-fn api(env: &Env, here: &Path, url: &str, body: Option<&str>) -> Result<Value, Stop> {
-    let mut args = vec![
-        "--disable",
-        "--noproxy",
-        "*",
-        "--silent",
-        "--show-error",
-        "--fail-with-body",
-    ];
-    if body.is_some() {
-        args.extend([
-            "--header",
-            "Content-Type: application/json",
-            "--data-binary",
-            "@-",
-        ]);
-    }
-    args.push(url);
-    let args: Vec<OsString> = args.into_iter().map(OsString::from).collect();
-    let answer = process::run_bounded(
-        OsStr::new("curl"),
-        &args,
-        here,
-        env,
-        &[22],
-        body.map(str::as_bytes),
-        Duration::from_secs(30),
-    )
-    .map_err(|error| Stop::Failed(format!("cannot reach Gas City's API: {}", error.status)))?;
-    let value: Value = serde_json::from_str(&answer.stdout)
-        .map_err(|_| Stop::Failed("Gas City's API returned no JSON response".into()))?;
-    if answer.status == 0 {
-        return Ok(value);
-    }
-    Err(Stop::Refused(format!(
-        "Gas City did not create the hand: {}",
-        value["message"]
-            .as_str()
-            .unwrap_or("check the template and its session options")
-    )))
 }

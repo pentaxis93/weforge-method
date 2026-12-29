@@ -910,7 +910,7 @@ fn start_or_attach(
             Ok("attached".into())
         }
         Launch::New(hand) => {
-            let id = hand.create(args, city, target, here, &inner)?;
+            let id = hand.create(args, city, target, &inner)?;
             drop(start_lock);
             if !args.no_attach {
                 wait_for_start(city, &id, here, &inner)?;

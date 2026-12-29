@@ -197,11 +197,9 @@ fn print_record(env: &Env, output: &str) -> Option<super::Proof> {
 fn session(table: &crate::models::table::Table) -> Result<super::SessionSettings, String> {
     let research = table.kind("research", "codex", Some("codex"), None)?;
     let string = |value: String| toml::Value::String(value).to_string();
-    let hook = if super::native_admission() {
-        "weforge-models guard"
-    } else {
-        "weforge-policy admit"
-    };
+    // Keep the existing admission hook until the change-over updates the
+    // sessions' instructions for direct print runs.
+    let hook = "weforge-policy admit";
     let config = [
         format!(
             "agents.default_subagent_model={}",

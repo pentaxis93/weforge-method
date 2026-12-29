@@ -195,13 +195,6 @@ fn model_id(id: &str) -> Option<String> {
     .then(|| id.to_owned())
 }
 
-/// Replace the old admission hook and update its callers in the same version.
-/// The Claude overlay still contains that hook during the change-over.
-fn native_admission() -> bool {
-    !include_str!("../../overlay/per-provider/claude/.claude/settings.json")
-        .contains("weforge-policy admit")
-}
-
 #[derive(Default)]
 pub(crate) struct SessionSettings {
     pub args: Vec<String>,

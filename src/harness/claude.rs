@@ -243,18 +243,5 @@ fn session(table: &crate::models::table::Table) -> Result<super::SessionSettings
             settings.env.insert(name, model.into());
         }
     }
-    if super::native_admission() {
-        settings.args.extend([
-            "--settings".into(),
-            json!({"permissions": {"deny": [
-                "Agent(model:*)", "Agent(Explore)", "Agent(Plan)",
-                "Bash(claude *-p *)", "Bash(claude *--print *)", "Bash(claude *--print=*)",
-                "Bash(agy *-p *)", "Bash(agy *--print *)", "Bash(agy *--print=*)",
-                "Bash(agy *--prompt *)", "Bash(agy *--prompt=*)", "Bash(agy *-p=*)",
-                "Bash(codex exec *)", "Bash(codex * exec *)", "Bash(codex e *)", "Bash(codex * e *)"
-            ]}})
-            .to_string(),
-        ]);
-    }
     Ok(settings)
 }

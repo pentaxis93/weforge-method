@@ -199,7 +199,7 @@ setsid -f env -u GC_SESSION_ID -u GC_SESSION_NAME -u GC_ALIAS -u GC_AGENT -u GC_
       s="review $N finished for $SLUG (exit $rc)"; m="exit=$rc out=$OUT meta=$META"
       gc --city "$CITY" mail send "$HAND" --from "$HAND" --notify -s "$s" -m "$m" \
         >>"$META" 2>&1 ||
-      gc --city "$CITY" mail send mayor --from "$HAND" --notify -s "$s; $HAND has no session" \
+      gc --city "$CITY" mail send mayor --from controller --notify -s "$s; $HAND has no session" \
         -m "$m" >>"$META" 2>&1'\'' EXIT
     timeout --kill-after=60 "$BOUND" <the harness command> </dev/null >"$OUT" 2>"$META"
   ' </dev/null >/dev/null 2>&1

@@ -709,7 +709,8 @@ them whole:
   the Mayor one mail with `--notify` over the SSH route it was fetched over,
   naming the act, outcome and stage.
   If sending fails, show the failure and the one line to send back. Read the
-  reported outcome before closing the proposal or starting dependent work.
+  report and check the outcome where the city can read it before closing the
+  proposal or starting dependent work.
 - It holds only its real dependency. While it waits, no order and no other work
   is suspended for it: what it must not cross is settled when it starts, and
   where that cannot be done the proposal says what stands still.

@@ -213,9 +213,12 @@ checkout it names.
    wrap the notice and switch below with the result report the Mayor's
    Escalation instructions require. On completion or stop, send one notifying
    mail to the Mayor over the SSH route used to fetch the act, with the act,
-   outcome and stage. If it cannot send the report, print that failure and the
-   one line to send back. After a protected change, send back the `base` line
-   from `deploy.log` on the workstation so the Mayor can check the new base.
+   outcome and stage. The report prompts the city's own reading under
+   weforge-commons ADR 0053. If the act cannot send the report, show the failure
+   and the one line to send back. For a detached act, the run instructions tell
+   the operator where to find that line in `deploy.log`. After a protected
+   change, send back the `base` line from `deploy.log` on the workstation so
+   the Mayor can check the new base.
 
        nohup sh -c '
          set -e

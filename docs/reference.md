@@ -866,8 +866,11 @@ gc bd --city <city> comment <id> -- "<your answer>"
 ```
 
 An act for the operator's hand reports its outcome to the Mayor when it
-finishes or stops. If it cannot send the report, it prints the line for the
-operator to send back.
+finishes or stops. The report prompts the city's own reading under
+weforge-commons ADR 0053 (`rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`). The Mayor
+checks the outcome where the city can read it before closing the proposal.
+If the act cannot send the report, it prints the line for the operator to
+send back.
 
 ## Packages
 

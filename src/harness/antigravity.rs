@@ -17,6 +17,11 @@ use crate::process::{Env, run_bounded};
 
 pub(super) const HARNESS: Harness = Harness {
     name: "antigravity",
+    command: "agy",
+    hand_template: "weforge-method.hand-on-antigravity",
+    print_args,
+    print_record,
+    session,
     title: "Gemini",
     read,
     models,
@@ -142,4 +147,61 @@ fn window(bucket: &Value) -> Option<Window> {
         until: until.filter(|at| at.0 > 0),
         ..Window::default()
     })
+}
+
+fn print_args(
+    command: &mut std::process::Command,
+    run: &crate::models::table::Runs,
+    flags: &[String],
+    prompt: &str,
+) -> Result<(), String> {
+    super::print_flags(
+        flags,
+        &[],
+        &["--mode", "--print-timeout", "--add-dir", "--log-file"],
+    )?;
+    command
+        .env("AGY_CLI_FORCE_FILE_TOKEN_STORAGE", "true")
+        .args([
+            "--output-format",
+            "json",
+            "--mode",
+            "plan",
+            "--model",
+            run.model.as_deref().unwrap(),
+        ])
+        .args(flags)
+        .arg(format!("--print={prompt}"));
+    Ok(())
+}
+
+fn print_record(env: &Env, output: &str) -> Option<super::Proof> {
+    let result: Value = serde_json::from_str(output).ok()?;
+    if result["status"] != "SUCCESS" {
+        return None;
+    }
+    let session = super::session_key(result["conversation_id"].as_str()?)?;
+    let path = home(env)
+        .ok()?
+        .join(".gemini/antigravity-cli/brain")
+        .join(session)
+        .join(".system_generated/logs/transcript_full.jsonl");
+    let record = std::fs::read_to_string(path).ok()?;
+    let lines: Vec<Value> = record
+        .lines()
+        .map(serde_json::from_str)
+        .collect::<Result<_, _>>()
+        .ok()?;
+    Some(super::Proof {
+        session: session.into(),
+        models: lines
+            .iter()
+            .filter_map(|line| line["model"].as_str().map(str::to_owned))
+            .collect(),
+        answer: result["response"].as_str()?.into(),
+    })
+}
+
+fn session(_: &crate::models::table::Table) -> Result<super::SessionSettings, String> {
+    Ok(super::SessionSettings::default())
 }

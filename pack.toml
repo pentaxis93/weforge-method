@@ -25,3 +25,19 @@ args = ["claude"]
 base = "codex"
 command = "weforge-launch"
 resume_command = "weforge-launch resume {{.SessionKey}}"
+
+[providers.hand-on-claude]
+base = "claude"
+options_schema_merge = "by_key"
+
+[[providers.hand-on-claude.options_schema]]
+key = "name"
+label = "Session name"
+type = "select"
+flag_template = ["--name", "{value}", "--remote-control", "{value}"]
+
+[providers.hand-on-codex]
+base = "codex"
+
+[providers.hand-on-antigravity]
+base = "builtin:antigravity"

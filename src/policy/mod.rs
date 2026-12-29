@@ -171,7 +171,16 @@ pub const CODEX_HAND: &str = "weforge-method.hand-codex";
 
 pub fn is_hand_template(template: &str) -> bool {
     let name = template.rsplit('/').next().unwrap_or(template);
-    matches_role("hand", name) || matches_role("hand-codex", name)
+    matches_role("hand", name) || matches_role("hand-codex", name) || new_hand_template(name)
+}
+
+pub fn new_hand_template(name: &str) -> bool {
+    crate::harness::ALL.iter().any(|harness| {
+        matches_role(
+            harness.hand_template.trim_start_matches("weforge-method."),
+            name,
+        )
+    })
 }
 
 /// The provider a hand's template starts its harness on: Codex for the Codex

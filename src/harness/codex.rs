@@ -6,13 +6,18 @@ use std::path::Path;
 use serde_json::{Value, json};
 
 use super::{
-    Account, BOUND, Catalogue, Failure, Harness, Window, arguments, failed, left, model_id,
+    Account, BOUND, Catalogue, Failure, Harness, Window, arguments, failed, home, left, model_id,
 };
 use crate::clock::Utc;
 use crate::process::{Ended, Env, run_lines};
 
 pub(super) const HARNESS: Harness = Harness {
     name: "codex",
+    command: "codex",
+    hand_template: "weforge-method.hand-on-codex",
+    print_args,
+    print_record,
+    session,
     title: "Codex",
     read,
     models,
@@ -127,5 +132,99 @@ fn window(window: &Value) -> Result<Window, Failure> {
         left: Some(left(window["usedPercent"].as_u64().ok_or(Failure::Shape)?)),
         until: window["resetsAt"].as_u64().map(Utc),
         ..Window::default()
+    })
+}
+
+fn print_args(
+    command: &mut std::process::Command,
+    run: &crate::models::table::Runs,
+    flags: &[String],
+    prompt: &str,
+) -> Result<(), String> {
+    super::print_flags(
+        flags,
+        &["--skip-git-repo-check"],
+        &["--sandbox", "-s", "--cd", "-C", "--add-dir"],
+    )?;
+    command.args(["exec", "--json"]);
+    if !flags
+        .iter()
+        .any(|arg| matches!(arg.split('=').next().unwrap_or(arg), "-s" | "--sandbox"))
+    {
+        command.args(["--sandbox", "read-only"]);
+    }
+    command
+        .args([
+            "--model",
+            run.model.as_deref().unwrap(),
+            "-c",
+            &format!("model_reasoning_effort={}", run.effort.as_deref().unwrap()),
+        ])
+        .args(flags)
+        .args(["--", prompt]);
+    Ok(())
+}
+
+fn print_record(env: &Env, output: &str) -> Option<super::Proof> {
+    let events: Vec<Value> = output
+        .lines()
+        .map(serde_json::from_str)
+        .collect::<Result<_, _>>()
+        .ok()?;
+    let session = events
+        .iter()
+        .find(|line| line["type"] == "thread.started")?;
+    let session = super::session_key(session["thread_id"].as_str()?)?;
+    events
+        .iter()
+        .find(|line| line["type"] == "turn.completed")?;
+    let answer = events
+        .iter()
+        .rev()
+        .find(|line| line["type"] == "item.completed" && line["item"]["type"] == "agent_message")?;
+    let home = env
+        .get(std::ffi::OsStr::new("CODEX_HOME"))
+        .map(std::path::PathBuf::from)
+        .or_else(|| home(env).ok().map(|home| home.join(".codex")))?;
+    let record = crate::policy::records::codex(&home, session, &|_| Vec::new()).ok()??;
+    Some(super::Proof {
+        session: session.into(),
+        models: record.turns.into_iter().map(|turn| turn.model).collect(),
+        answer: answer["item"]["text"].as_str()?.into(),
+    })
+}
+
+fn session(table: &crate::models::table::Table) -> Result<super::SessionSettings, String> {
+    let research = table.kind("research", "codex", Some("codex"), None)?;
+    let string = |value: String| toml::Value::String(value).to_string();
+    let hook = if super::native_admission() {
+        "weforge-models guard"
+    } else {
+        "weforge-policy admit"
+    };
+    let config = [
+        format!(
+            "agents.default_subagent_model={}",
+            string(research.model.unwrap())
+        ),
+        format!(
+            "agents.default_subagent_reasoning_effort={}",
+            string(research.effort.unwrap())
+        ),
+        "features.fast_mode=false".into(),
+        "features.multi_agent_v2.expose_spawn_agent_model_overrides=false".into(),
+        format!(
+            r#"hooks.PreToolUse=[{{matcher="Bash",hooks=[{{type="command",command="{hook}",timeout=10}}]}}]"#
+        ),
+    ];
+    Ok(super::SessionSettings {
+        args: std::iter::once("--dangerously-bypass-hook-trust".into())
+            .chain(
+                config
+                    .into_iter()
+                    .flat_map(|setting| ["-c".into(), setting]),
+            )
+            .collect(),
+        ..Default::default()
     })
 }

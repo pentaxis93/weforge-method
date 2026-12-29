@@ -17,7 +17,9 @@ use crate::calls::{git, list_worktrees};
 use crate::capacity::table::{self, Table};
 use crate::charge::{self, Works};
 use crate::policy::resolve::{self, Move, Resolved};
-use crate::policy::{CODEX_HAND, HAND, KINDS, hands, room, tier_name};
+use crate::policy::{CODEX_HAND, HAND, KINDS, hands, matches_role, room, tier_name};
+
+mod models;
 use crate::{identity, litter, process, state, workspace};
 
 type Env = HashMap<OsString, OsString>;
@@ -38,7 +40,7 @@ pub struct Args {
     pub kind: Option<String>,
     /// The Mayor's move of the kind's tier, with its reason.
     pub moved: Option<Move>,
-    pub reason: Option<String>,
+    pub change: crate::models::start::Change,
 }
 
 /// Why the command stopped: refused (exit 2) or failed (exit 1).
@@ -98,15 +100,39 @@ fn start(args: &Args, env: &Env) -> Result<(), Stop> {
     check_slug(&args.slug, &here, env)?;
     let city = find_city(args, env)?;
     let mut target = resolve_target(args, &city, &here, env)?;
-    let policy = read_policy(&city)?;
+    let using_models = crate::models::in_force::active(&city).map_err(Stop::Failed)?;
+    let policy = if using_models {
+        None
+    } else {
+        read_policy(&city)?
+    };
+    if !using_models && (args.change.on.is_some() || args.change.tier.is_some()) {
+        return Err(Stop::Refused(
+            "--on and --tier need weforge-models in force; use --move for the old policy".into(),
+        ));
+    }
     // Keep the alias lookup, kind record and session creation together, and
     // keep a clear of the same alias out.
     let start_lock = start_lock(&city, &target.alias).map_err(Stop::Failed)?;
-    // Where the city has a policy table, settle the kind before anything is made.
+    let (session, new_hand) = if using_models {
+        let listing = session_list(&city, &here, env)?;
+        let session = open_session(&listing, &target.alias);
+        let new_hand = models::plan(args, &city, &target, session, &here, env)?;
+        (
+            session
+                .and_then(|session| session["id"].as_str())
+                .map(str::to_owned),
+            new_hand,
+        )
+    } else {
+        (None, None)
+    };
+    // Settle the kind before anything is made.
     let started = match &policy {
         Some(table) => Some(plan_start(table, args, &city, &target, &here, env)?),
+        None if using_models => None,
         None => {
-            if args.kind.is_some() || args.moved.is_some() || args.reason.is_some() {
+            if args.kind.is_some() || args.moved.is_some() || args.change.reason.is_some() {
                 return Err(Stop::Refused(
                     "--kind and --move need a policy: the city has no capacity.toml".into(),
                 ));
@@ -145,6 +171,7 @@ fn start(args: &Args, env: &Env) -> Result<(), Stop> {
     }
     let existing = match &started {
         Some(started) => started.existing.clone(),
+        None if using_models => session,
         None => find_session(&city, &target.alias, &here, env)?,
     };
     if let (Some(table), Some(started)) = (&policy, &started) {
@@ -156,15 +183,17 @@ fn start(args: &Args, env: &Env) -> Result<(), Stop> {
     {
         target.template = hand_template(&args.target, CODEX_HAND);
     }
-    let outcome = start_or_attach(
-        args,
-        &city,
-        &target,
-        existing.as_deref(),
-        &here,
-        env,
-        start_lock,
-    )?;
+    if let Some(hand) = &new_hand {
+        let harness = crate::harness::named(&hand.choice.run.harness).unwrap();
+        target.template = hand_template(&args.target, harness.hand_template);
+        hand.record(args, &city, &here, env)?;
+    }
+    let launch = match (existing.as_deref(), new_hand.as_ref()) {
+        (Some(id), _) => Launch::Existing(id),
+        (None, Some(hand)) => Launch::New(hand),
+        (None, None) => Launch::Legacy,
+    };
+    let outcome = start_or_attach(args, &city, &target, launch, &here, env, start_lock)?;
     say(&format!("session: {} {outcome}", target.alias));
     say(&format!("mail: {}", target.alias));
     Ok(())
@@ -181,6 +210,9 @@ pub fn start_lock(city: &Path, alias: &str) -> Result<fs::File, String> {
 /// `capacity.toml` gives it a policy. A program that starts hands in any city
 /// passes a kind only where this holds.
 pub fn takes_kind(city: &Path) -> Result<bool, String> {
+    if crate::models::in_force::active(city)? {
+        return Ok(true);
+    }
     if !city.join("capacity.toml").exists() {
         return Ok(false);
     }
@@ -311,7 +343,7 @@ fn plan_start(
     let alias = &target.alias;
     let existing = find_session(city, alias, here, env)?;
     if let Some(id) = &existing {
-        if args.kind.is_some() || args.moved.is_some() || args.reason.is_some() {
+        if args.kind.is_some() || args.moved.is_some() || args.change.reason.is_some() {
             return Err(Stop::Refused(format!(
                 "{alias} has an open session, which keeps the tier it started with: \
                  --kind, --move and --reason are for a new session"
@@ -327,7 +359,7 @@ fn plan_start(
         });
     }
 
-    if args.reason.is_some() && args.moved.is_none() {
+    if args.change.reason.is_some() && args.moved.is_none() {
         return Err(Stop::Refused("--reason goes with --move".into()));
     }
     if let Some(kind) = &args.kind {
@@ -352,6 +384,7 @@ fn plan_start(
     }
     if args.moved.is_some() {
         if args
+            .change
             .reason
             .as_deref()
             .is_none_or(|reason| reason.trim().is_empty())
@@ -509,7 +542,7 @@ fn record_kind(
         Some(Move::Down) => Some("down"),
         None => None,
     };
-    if let (Some(way), Some(bead), Some(reason)) = (way, &started.bead, &args.reason) {
+    if let (Some(way), Some(bead), Some(reason)) = (way, &started.bead, &args.change.reason) {
         // The comment and the mark go to the store the bead is in.
         let base = bead_store(args, started.bead_in_rig);
         let comment = format!("Policy move: {} one tier {way}: {reason}", resolved.kind);
@@ -797,14 +830,16 @@ pub fn find_session(
     env: &Env,
 ) -> Result<Option<String>, Stop> {
     let listing = session_list(city, here, env)?;
-    Ok(listing["sessions"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .find(|session| {
-            session["alias"].as_str() == Some(alias) && session["closed"].as_bool() == Some(false)
-        })
-        .map(|session| session["id"].as_str().unwrap_or("").to_string()))
+    Ok(
+        open_session(&listing, alias)
+            .map(|session| session["id"].as_str().unwrap_or("").to_owned()),
+    )
+}
+
+fn open_session<'a>(listing: &'a Value, alias: &str) -> Option<&'a Value> {
+    listing["sessions"].as_array()?.iter().find(|session| {
+        session["alias"].as_str() == Some(alias) && session["closed"].as_bool() == Some(false)
+    })
 }
 
 fn session_list(city: &Path, here: &Path, env: &Env) -> Result<Value, Stop> {
@@ -844,13 +879,19 @@ fn wait_for_start(city: &Path, id: &str, here: &Path, env: &Env) -> Result<(), S
     }
 }
 
+enum Launch<'a> {
+    Existing(&'a str),
+    New(&'a models::NewHand),
+    Legacy,
+}
+
 /// `start_or_attach`: attach to the open session, or start one. Returns the
 /// session's outcome for the output: `started`, `existing` or `attached`.
 fn start_or_attach(
     args: &Args,
     city: &Path,
     target: &Target,
-    existing: Option<&str>,
+    launch: Launch<'_>,
     here: &Path,
     env: &Env,
     start_lock: fs::File,
@@ -859,14 +900,25 @@ fn start_or_attach(
     // dropping TMUX bypasses that on purpose.
     let mut inner = env.clone();
     inner.remove(OsStr::new("TMUX"));
-    match existing {
-        Some(id) if args.no_attach => Ok(format!("existing {id}").trim_end().to_string()),
-        Some(_) => {
+    match launch {
+        Launch::Existing(id) if args.no_attach => {
+            Ok(format!("existing {id}").trim_end().to_string())
+        }
+        Launch::Existing(_) => {
             drop(start_lock);
             attach(city, &target.alias, here, &inner)?;
             Ok("attached".into())
         }
-        None => {
+        Launch::New(hand) => {
+            let id = hand.create(args, city, target, here, &inner)?;
+            drop(start_lock);
+            if !args.no_attach {
+                wait_for_start(city, &id, here, &inner)?;
+                attach(city, &id, here, &inner)?;
+            }
+            Ok("started".into())
+        }
+        Launch::Legacy => {
             let mut rest = vec![
                 "session",
                 "new",

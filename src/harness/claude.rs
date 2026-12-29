@@ -15,6 +15,11 @@ use crate::process::{Env, run_bounded};
 
 pub(super) const HARNESS: Harness = Harness {
     name: "claude",
+    command: "claude",
+    hand_template: "weforge-method.hand-on-claude",
+    print_args,
+    print_record,
+    session,
     title: "Claude",
     read,
     models,
@@ -150,4 +155,106 @@ fn window(limit: &Value) -> Result<Window, Failure> {
         model,
         ..Window::default()
     })
+}
+
+fn print_args(
+    command: &mut std::process::Command,
+    run: &crate::models::table::Runs,
+    flags: &[String],
+    prompt: &str,
+) -> Result<(), String> {
+    super::print_flags(
+        flags,
+        &[],
+        &[
+            "--permission-mode",
+            "--max-turns",
+            "--add-dir",
+            "--disallowedTools",
+            "--allowedTools",
+        ],
+    )?;
+    command
+        .args([
+            "--print",
+            "--output-format",
+            "json",
+            "--permission-mode",
+            "plan",
+            "--model",
+            run.model.as_deref().unwrap(),
+            "--effort",
+            run.effort.as_deref().unwrap(),
+        ])
+        .args(flags)
+        .args(["--", prompt]);
+    Ok(())
+}
+
+fn print_record(env: &Env, output: &str) -> Option<super::Proof> {
+    let result: Value = serde_json::from_str(output).ok()?;
+    if result["is_error"] != false {
+        return None;
+    }
+    let session = super::session_key(result["session_id"].as_str()?)?;
+    let record = crate::policy::records::claude(&home(env).ok()?, session).ok()??;
+    Some(super::Proof {
+        session: session.into(),
+        models: record
+            .turns
+            .into_iter()
+            .map(|turn| turn.model)
+            .filter(|model| model != "<synthetic>")
+            .collect(),
+        answer: result["result"].as_str()?.into(),
+    })
+}
+
+fn session(table: &crate::models::table::Table) -> Result<super::SessionSettings, String> {
+    use crate::models::table::Tier::{Heavyweight, Lightweight, Middleweight};
+    use serde_json::json;
+    let mut settings = super::SessionSettings::default();
+    let mut agents = serde_json::Map::new();
+    for (name, why) in table.kinds() {
+        let run = table.kind(name, "claude", Some("claude"), None)?;
+        agents.insert(
+            format!("weforge-method-{name}"),
+            json!({
+                "description": why, "prompt": "", "model": run.model, "effort": run.effort
+            }),
+        );
+    }
+    settings
+        .args
+        .extend(["--agents".into(), Value::Object(agents).to_string()]);
+    let research = table.kind("research", "claude", Some("claude"), None)?;
+    settings.env.extend([
+        ("CLAUDE_CODE_SUBAGENT_MODEL", research.model.unwrap()),
+        ("CLAUDE_CODE_SUBAGENT_EFFORT", research.effort.unwrap()),
+        ("CLAUDE_CODE_DISABLE_FAST_MODE", "1".into()),
+        ("CLAUDE_CODE_DISABLE_ADVISOR_TOOL", "1".into()),
+    ]);
+    for (name, tier) in [
+        ("ANTHROPIC_DEFAULT_OPUS_MODEL", Heavyweight),
+        ("ANTHROPIC_DEFAULT_SONNET_MODEL", Middleweight),
+        ("ANTHROPIC_DEFAULT_HAIKU_MODEL", Lightweight),
+    ] {
+        if let Some(model) = table.model_at("claude", tier) {
+            settings.env.insert(name, model.into());
+        }
+    }
+    if super::native_admission() {
+        settings.args.extend([
+            "--settings".into(),
+            json!({"permissions": {"deny": [
+                "Agent(model:*)", "Agent(Explore)", "Agent(Plan)",
+                "Bash(claude *-p *)", "Bash(claude *--print *)", "Bash(claude *--print=*)",
+                "Bash(agy *-p *)", "Bash(agy *--print *)", "Bash(agy *--print=*)",
+                "Bash(agy *--prompt *)", "Bash(agy *--prompt=*)", "Bash(agy *-p=*)",
+                "Bash(codex exec *)", "Bash(codex * exec *)", "Bash(codex e *)", "Bash(codex * e *)"
+            ]}})
+            .to_string(),
+        ]);
+    }
+    Ok(settings)
 }

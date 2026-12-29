@@ -20,9 +20,10 @@ effort = "high"
 heavyweight = "opus"
 middleweight = "sonnet"
 [models.codex]
+middleweight = "terra"
 heavyweight = "sol"
 [models.antigravity]
-heavyweight = "neon-high"
+heavyweight = "gemini-neon-high"
 [start]
 tier = "heavyweight"
 on = "claude"
@@ -109,7 +110,7 @@ fn agents() -> Vec<Agent> {
             "judge",
             "r/gc.judge",
             "codex",
-            json!(["antigravity", {"model": "neon-high"}]),
+            json!(["antigravity", {"model": "gemini-neon-high"}]),
         ),
         (
             "r",
@@ -381,7 +382,7 @@ fn the_lines_say_what_the_table_says_for_each_agent() {
         [
             "* codex codex sol medium",
             "* script claude opus high",
-            "* gc.judge antigravity neon-high -",
+            "* gc.judge antigravity gemini-neon-high -",
             "* gc.planner claude opus high",
             "* gc.publisher claude sonnet high",
             "* pack.hand hand opus high",
@@ -860,4 +861,24 @@ fn a_retired_tier_does_not_strand_an_expired_move_during_a_build() {
             .iter()
             .any(|line| line.ends_with("gc.publisher claude sonnet high"))
     );
+}
+
+#[test]
+fn the_writer_of_the_included_file_selects_the_start_path() {
+    let city = City::new();
+    let path = city.dir.path().join("city");
+    let file = in_force::path(&path);
+    assert!(!in_force::active(&path).unwrap());
+    fs::write(
+        &file,
+        "# weforge-models refresh writes this file; city.toml includes it.\n",
+    )
+    .unwrap();
+    assert!(in_force::active(&path).unwrap());
+    fs::write(
+        path.join("city.toml"),
+        r#"include = [".gc/weforge-capacity/routes.toml"]"#,
+    )
+    .unwrap();
+    assert!(!in_force::active(&path).unwrap());
 }

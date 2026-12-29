@@ -107,3 +107,26 @@ eases, or ends, and when a previously read catalogue offers a new model.
 The pack's `models-refresh` order has a manual trigger until the change-over.
 A city using the model lines sets its trigger to `cooldown` to refresh every
 ten minutes.
+
+## Start a print run
+
+```sh
+gc weforge-method models run review --not-by codex -- "Read the proposed change."
+```
+
+Name a kind and give one quoted prompt after `--`. You can give print options
+for the selected harness before the prompt. The command starts a fresh session,
+so leave out the print subcommand or flag, model, effort and resume options.
+It defaults to plan mode in Claude and Antigravity and a read-only sandbox in
+Codex.
+
+For `review` and `critique`, name the maker that wrote the work with
+`--not-by`. If the usual account is that maker or has no room, the command
+chooses the eligible account with the most room at the same tier. With
+`--on <account>`, `--tier up` or `--tier down`, give a one-line `--reason`.
+The explicit move takes the place of any temporary move for this run.
+
+The answer goes to standard output only when the harness's record shows the
+requested model. Standard error names the model, session and reason for a
+move. A missing record, a different model, or a failed run gives a nonzero
+exit status.

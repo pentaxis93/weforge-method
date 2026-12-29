@@ -2,6 +2,22 @@
 
 /// The first directly started harness, excluding commands that start no session.
 pub fn harness(command: &str) -> Option<String> {
+    programs(command).find_map(|(program, args)| {
+        let program = program.as_str();
+        if !matches!(program, "claude" | "codex") {
+            return None;
+        }
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        let no_session = matches!(
+            args.first(),
+            Some(&"--version" | &"-v" | &"-V" | &"--help" | &"-h")
+        ) || (program == "claude" && args == ["auth", "status"])
+            || (program == "codex" && args == ["login", "status"]);
+        (!no_session).then(|| program.to_owned())
+    })
+}
+
+pub(crate) fn programs(command: &str) -> impl Iterator<Item = (String, Vec<String>)> {
     let mut commands = vec![Vec::new()];
     let mut word = String::new();
     let mut started = false;
@@ -26,7 +42,10 @@ pub fn harness(command: &str) -> Option<String> {
             started = true;
         } else if matches!(ch, ';' | '&' | '|' | '\n') || ch.is_whitespace() {
             if started {
-                commands.last_mut()?.push(std::mem::take(&mut word));
+                commands
+                    .last_mut()
+                    .expect("one command is always present")
+                    .push(std::mem::take(&mut word));
                 started = false;
             }
             if matches!(ch, ';' | '&' | '|' | '\n') {
@@ -38,21 +57,15 @@ pub fn harness(command: &str) -> Option<String> {
         }
     }
     if started {
-        commands.last_mut()?.push(word);
+        commands
+            .last_mut()
+            .expect("one command is always present")
+            .push(word);
     }
-    commands.into_iter().find_map(|words| {
-        let mut words = words.iter().skip_while(|word| assignment(word));
-        let program = words.next()?.rsplit('/').next()?;
-        if !matches!(program, "claude" | "codex") {
-            return None;
-        }
-        let args: Vec<&str> = words.map(String::as_str).collect();
-        let no_session = matches!(
-            args.first(),
-            Some(&"--version" | &"-v" | &"-V" | &"--help" | &"-h")
-        ) || (program == "claude" && args == ["auth", "status"])
-            || (program == "codex" && args == ["login", "status"]);
-        (!no_session).then(|| program.to_owned())
+    commands.into_iter().filter_map(|words| {
+        let mut words = words.into_iter().skip_while(|word| assignment(word));
+        let program = words.next()?.rsplit('/').next()?.to_owned();
+        Some((program, words.collect()))
     })
 }
 

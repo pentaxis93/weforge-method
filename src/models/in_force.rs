@@ -16,7 +16,6 @@ use serde_json::Value;
 
 use crate::capacity::routes::atomic;
 use crate::clock::Utc;
-use crate::policy::fragment::DECLARED;
 use crate::policy::program::soft_reload;
 use crate::process::run_bounded;
 use crate::scratch_city::{Env, copy_env};
@@ -52,6 +51,23 @@ pub struct Options {
 /// The file in force of `city`. Gas City does not watch what lies under `.gc`.
 pub fn path(city: &Path) -> PathBuf {
     city.join(".gc/weforge-models/in-force.toml")
+}
+
+/// The included file's writer is the change-over switch, even when the new
+/// path still holds a copy of the old fragment.
+pub fn active(city: &Path) -> Result<bool, String> {
+    if !path(city).exists() {
+        return Ok(false);
+    }
+    let includes = include(&city_toml(city)?);
+    let mut files = includes.iter().filter_map(|name| in_force(city, name));
+    let Some(file) = files.next() else {
+        return Ok(false);
+    };
+    if files.next().is_some() {
+        return Err("city.toml includes more than one file in force".into());
+    }
+    Ok(optional_text(&file)?.is_some_and(|text| text.lines().next() == Some(HEADER)))
 }
 
 /// Write the city's lines from its table and have Gas City take them in.
@@ -104,11 +120,16 @@ fn change(
 
     // Ask with provider lines alone, so a failed load or a stale agent line
     // cannot stop the city's configuration from being mended.
-    let providers = providers(&table)?;
+    let (providers, settings) = providers(&table)?;
     let bare = load(
         city,
         env,
-        Some(&render(&providers, Vec::new(), &HeldInForce::default())?),
+        Some(&render(
+            &providers,
+            &settings,
+            Vec::new(),
+            &HeldInForce::default(),
+        )?),
     )?;
     let rigs: BTreeSet<_> = bare
         .listed
@@ -249,7 +270,7 @@ fn change(
         limits: holds,
         roles: held,
     };
-    let text = render(&providers, patches(&choices), &holds)?;
+    let text = render(&providers, &settings, patches(&choices), &holds)?;
     let loaded = load(city, env, Some(&text))?;
     let wrong = loaded.wrong(&table, providers.keys(), &choices)?;
     if !wrong.is_empty() {
@@ -384,11 +405,21 @@ struct Lines<'a> {
 struct Provider {
     base: String,
     option_defaults: Defaults,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    env: BTreeMap<&'static str, String>,
+}
+
+#[derive(Clone, Serialize)]
+struct ProviderArgs {
+    name: String,
+    args_append: Vec<String>,
 }
 
 #[derive(Serialize)]
 struct Patches {
     agent: Vec<Patch>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    providers: Vec<ProviderArgs>,
 }
 
 #[derive(Serialize)]
@@ -420,18 +451,31 @@ impl From<&Runs> for Defaults {
 }
 
 /// The lines of the providers the file declares.
-fn providers(table: &Table) -> Result<BTreeMap<String, Provider>, String> {
-    table
-        .harnesses()
-        .filter(|name| DECLARED.contains(name))
-        .map(|name| {
-            let provider = Provider {
-                base: format!("builtin:{name}"),
-                option_defaults: (&table.start(name)?).into(),
-            };
-            Ok((name.to_owned(), provider))
-        })
-        .collect()
+fn providers(table: &Table) -> Result<(BTreeMap<String, Provider>, Vec<ProviderArgs>), String> {
+    let mut providers = BTreeMap::new();
+    let mut patches = Vec::new();
+    for name in table.harnesses() {
+        let harness =
+            crate::harness::named(name).expect("a validated table only names known harnesses");
+        let settings = (harness.session)(table)?;
+        if name != "antigravity" {
+            providers.insert(
+                name.into(),
+                Provider {
+                    base: format!("builtin:{name}"),
+                    option_defaults: (&table.start(name)?).into(),
+                    env: settings.env,
+                },
+            );
+        }
+        if !settings.args.is_empty() {
+            patches.push(ProviderArgs {
+                name: name.into(),
+                args_append: settings.args,
+            });
+        }
+    }
+    Ok((providers, patches))
 }
 
 /// One line for a role that is alike in every rig and at the city, or a line
@@ -485,12 +529,16 @@ fn patches(choices: &[Choice<'_>]) -> Vec<Patch> {
 
 fn render(
     providers: &BTreeMap<String, Provider>,
+    settings: &[ProviderArgs],
     agent: Vec<Patch>,
     holds: &HeldInForce,
 ) -> Result<String, String> {
     let lines = Lines {
         providers,
-        patches: Patches { agent },
+        patches: Patches {
+            agent,
+            providers: settings.to_vec(),
+        },
     };
     let text = toml::to_string(&lines).map_err(|error| format!("cannot write lines: {error}"))?;
     let limits =

@@ -282,7 +282,7 @@ fn close(args: &Args, city: Option<PathBuf>, env: &Env) -> Result<Outcome, Stop>
         no_attach: true,
         kind: None,
         moved: None,
-        reason: None,
+        change: Default::default(),
     };
     let target = hand::resolve_target(&hand_args, &city, &here, env)?;
     let kind_dir = crate::capacity::table::load(&city)

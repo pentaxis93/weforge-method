@@ -135,3 +135,20 @@ and the inner status bar sits above the outer's.
 command's message on standard error; `2` invalid arguments, or a refusal such
 as an unknown rig, a missing city or `--repo`, or a directory at the
 worktree's path that is not a worktree and holds more than a session's files.
+
+## When the model table is in force
+
+New hands take their kind from the assigned bead's phase, or from `--kind`
+where the phase supplies none. A hand that works alone takes its kind's
+account. A hand with a person takes Claude so the person can reach it from
+their phone.
+
+```sh
+gc weforge-method hand <rig> <slug> --on codex --tier down --reason "The build is small" --no-attach
+```
+
+`--on` and `--tier` select a different account or one tier up or down for this
+start. Either needs `--reason` and an assigned bead, where the choice and the
+reason are written. A hand with an open session keeps the options it started
+with. If a charge now needs a person, close a non-Claude session and start it
+again.

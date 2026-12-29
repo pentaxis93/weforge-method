@@ -297,10 +297,11 @@ which model answered.
 With `--not-by` it takes the kind's own account where that is another maker with
 room, and otherwise the account with the most room at that tier.
 
-A print run started any other way is refused in Claude Code's sessions by deny
-rules on `claude` and `agy` with `-p` and on `codex exec`. In a Codex or
-Antigravity session that way is left open. Such a run carries no proof, so it
-counts for no review.
+A print run started directly through a session's shell tool is refused. Claude
+Code uses Bash deny rules. Codex and Antigravity use their pre-tool hooks to
+recognize the print commands and point to `models run`. The guards guide the
+city's sessions on the paths their harnesses expose. A person's shell can start
+a harness directly, and such a run carries no proof for a review.
 
 ## Where the city knows a harness
 

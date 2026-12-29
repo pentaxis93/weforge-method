@@ -139,6 +139,16 @@ impl Table {
             .flat_map(|tiers| tiers.values().map(String::as_str))
     }
 
+    pub(crate) fn kinds(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.kinds
+            .iter()
+            .map(|(name, kind)| (name.as_str(), kind.why.as_str()))
+    }
+
+    pub(crate) fn model_at(&self, harness: &str, tier: Tier) -> Option<&str> {
+        self.models.get(harness)?.get(&tier).map(String::as_str)
+    }
+
     /// Whether a kind names `role`.
     pub fn lists(&self, role: &str) -> bool {
         self.role_kind(role).is_some()
@@ -233,6 +243,13 @@ impl Table {
         for (harness, models) in &self.models {
             if models.values().any(|model| model.trim().is_empty()) {
                 return Err(format!("[models.{harness}] gives an empty model"));
+            }
+            if harness == "antigravity"
+                && models.values().any(|model| !model.starts_with("gemini-"))
+            {
+                return Err(
+                    "[models.antigravity] takes Gemini models from the Gemini allowance".into(),
+                );
             }
         }
         for effort in self.start.effort.values().chain([&self.effort]) {

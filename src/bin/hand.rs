@@ -6,6 +6,7 @@ use std::process::ExitCode;
 
 use clap::Parser;
 use weforge_method::hand::{Args, run};
+use weforge_method::models::start::Change;
 use weforge_method::policy::resolve::Move;
 
 #[derive(Parser)]
@@ -34,9 +35,8 @@ struct Cli {
     /// Move the kind's tier one up or down, as the Mayor does; needs --reason.
     #[arg(long = "move", value_name = "up|down", value_enum)]
     moved: Option<Way>,
-    /// Why the tier is moved; written on the hand's bead.
-    #[arg(long, value_name = "TEXT")]
-    reason: Option<String>,
+    #[command(flatten)]
+    change: Change,
 }
 
 #[derive(Clone, Copy, clap::ValueEnum)]
@@ -60,7 +60,7 @@ fn main() -> ExitCode {
                 Way::Up => Move::Up,
                 Way::Down => Move::Down,
             }),
-            reason: cli.reason,
+            change: cli.change,
         },
         &env,
     );

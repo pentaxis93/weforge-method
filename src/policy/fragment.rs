@@ -556,6 +556,9 @@ struct Route {
 /// lists runs at the kind's tier. An agent no kind lists starts on its route
 /// in `[launch.agents]`, else on the launch provider's launch default.
 fn route_of(table: &Table, providers: &Providers, name: &str) -> Result<Option<Route>, String> {
+    if super::new_hand_template(name) {
+        return Ok(None);
+    }
     if is_hand_template(name) {
         let base = hand_base(name);
         if !policed(table, base)? {

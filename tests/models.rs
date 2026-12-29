@@ -327,3 +327,76 @@ fn the_accounts_print_without_a_city_and_with_one_that_cannot_be_read() {
     has(&page, &["Claude week 62% Thu 14:00Z, in 3 d free"]);
     assert!(!page.iter().any(|line| line.starts_with("Next")));
 }
+
+#[test]
+fn print_review_returns_only_an_answer_whose_record_proves_the_other_maker() {
+    let host = Host::new();
+    fs::write(
+        host.city.join("models.toml"),
+        r#"
+effort = "high"
+[start]
+tier = "heavyweight"
+on = "claude"
+[models.claude]
+heavyweight = "claude-opus-test"
+[models.antigravity]
+heavyweight = "gemini-neon-high"
+[kinds.implement]
+tier = "heavyweight"
+on = "antigravity"
+why = "w"
+[kinds.review]
+tier = "heavyweight"
+on = "claude"
+why = "w"
+"#,
+    )
+    .unwrap();
+    let agy = host.h.bin.join("agy");
+    let usage = fs::read_to_string(stand_in_script(&agy)).unwrap();
+    host.program(
+        "agy",
+        &format!(
+            r#"
+case "$*" in
+    *'--print=Read this'*)
+        echo '{{"status":"SUCCESS","conversation_id":"review-id","response":"the answer"}}'
+        exit 0 ;;
+esac
+{usage}
+"#
+        ),
+    );
+    let record = host.h.root.path().join(
+        "home/.gemini/antigravity-cli/brain/review-id/.system_generated/logs/transcript_full.jsonl",
+    );
+    fs::create_dir_all(record.parent().unwrap()).unwrap();
+    for (model, expected) in [
+        (None, false),
+        (Some("gemini-other"), false),
+        (Some("gemini-neon-high"), true),
+    ] {
+        if let Some(model) = model {
+            fs::write(&record, json!({"model": model}).to_string()).unwrap();
+        }
+        let output = host
+            .command(
+                NOW,
+                &["run", "review", "--not-by", "claude", "--", "Read this"],
+            )
+            .env("GC_CITY", &host.city)
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.success(), expected, "{stderr}");
+        assert_eq!(stdout.contains("the answer"), expected, "{stdout}");
+        if expected {
+            assert!(
+                stderr.contains("gemini-neon-high (session review-id)"),
+                "{stderr}"
+            );
+        }
+    }
+}

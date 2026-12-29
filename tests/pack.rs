@@ -47,7 +47,16 @@ fn the_pack_declares_only_itself_and_the_hand_providers() {
     keys.sort();
     assert_eq!(keys, ["pack", "providers"]);
     let providers = pack["providers"].as_table().unwrap();
-    assert_eq!(providers.keys().collect::<Vec<_>>(), ["hand", "hand-codex"]);
+    assert_eq!(
+        providers.keys().collect::<Vec<_>>(),
+        [
+            "hand",
+            "hand-codex",
+            "hand-on-antigravity",
+            "hand-on-claude",
+            "hand-on-codex"
+        ]
+    );
 }
 
 #[test]

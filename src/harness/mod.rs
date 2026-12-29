@@ -5,11 +5,13 @@ use std::collections::BTreeSet;
 use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::path::PathBuf;
+use std::process::Command;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
 use crate::clock::Utc;
+use crate::models::table::Runs;
 use crate::process::{CommandError, Env};
 
 mod antigravity;
@@ -21,6 +23,11 @@ pub type Catalogue = BTreeSet<String>;
 pub struct Harness {
     /// Gas City's name for the provider.
     pub name: &'static str,
+    pub command: &'static str,
+    pub hand_template: &'static str,
+    pub print_args: fn(&mut Command, &Runs, &[String], &str) -> Result<(), String>,
+    pub print_record: fn(&Env, &str) -> Option<Proof>,
+    pub(crate) session: fn(&crate::models::table::Table) -> Result<SessionSettings, String>,
     /// What the Mayor calls its account.
     pub title: &'static str,
     /// Whether the operator can reach a session on this harness from a phone.
@@ -36,6 +43,44 @@ pub const ALL: [Harness; 3] = [claude::HARNESS, codex::HARNESS, antigravity::HAR
 
 pub fn named(name: &str) -> Option<&'static Harness> {
     ALL.iter().find(|harness| harness.name == name)
+}
+
+pub struct Proof {
+    pub session: String,
+    pub models: BTreeSet<String>,
+    pub answer: String,
+}
+
+/// Allow print options that leave the selected model and the fresh session
+/// record under the launcher's control. A prompt is passed separately.
+fn print_flags(flags: &[String], switches: &[&str], values: &[&str]) -> Result<(), String> {
+    let mut flags = flags.iter();
+    while let Some(word) = flags.next() {
+        let (key, inline) = word
+            .split_once('=')
+            .map_or((word.as_str(), None), |(key, value)| (key, Some(value)));
+        if switches.contains(&key) && inline.is_none() {
+            continue;
+        }
+        if values.contains(&key)
+            && inline
+                .or_else(|| flags.next().map(String::as_str))
+                .is_some_and(|value| !value.is_empty() && !value.starts_with('-'))
+        {
+            continue;
+        }
+        if !key.starts_with('-') {
+            return Err("give the prompt as one quoted argument after the print options".into());
+        }
+        return Err(format!(
+            "print option {key} is refused; name the work kind, --on or --tier to select a model"
+        ));
+    }
+    Ok(())
+}
+
+fn session_key(key: &str) -> Option<&str> {
+    (!key.is_empty() && key.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')).then_some(key)
 }
 
 /// What an account says of itself.
@@ -148,4 +193,70 @@ fn model_id(id: &str) -> Option<String> {
             .bytes()
             .all(|c| c.is_ascii_alphanumeric() || b"-_.:".contains(&c)))
     .then(|| id.to_owned())
+}
+
+/// Replace the old admission hook and update its callers in the same version.
+/// The Claude overlay still contains that hook during the change-over.
+fn native_admission() -> bool {
+    !include_str!("../../overlay/per-provider/claude/.claude/settings.json")
+        .contains("weforge-policy admit")
+}
+
+#[derive(Default)]
+pub(crate) struct SessionSettings {
+    pub args: Vec<String>,
+    pub env: std::collections::BTreeMap<&'static str, String>,
+}
+
+pub fn guard_print() -> Result<(), String> {
+    let event: serde_json::Value = serde_json::from_reader(std::io::stdin().lock())
+        .map_err(|_| "the print guard could not read its tool event".to_owned())?;
+    let codex = event["hook_event_name"] == "PreToolUse" && event["tool_name"] == "Bash";
+    let antigravity =
+        event["hookEventName"] == "PreToolUse" && event["toolCall"]["name"] == "run_command";
+    let command = if codex {
+        event["tool_input"]["command"].as_str()
+    } else if antigravity {
+        event["toolCall"]["args"]["CommandLine"].as_str()
+    } else {
+        None
+    };
+    let forbidden = command.is_some_and(|command| {
+        crate::policy::shell::programs(command).any(|(program, args)| {
+            let mut args = args.iter().take_while(|arg| *arg != "--");
+            match program.as_str() {
+                "codex" => args
+                    .into_iter()
+                    .any(|arg| matches!(arg.as_str(), "exec" | "e")),
+                "claude" | "agy" => args.any(|arg| {
+                    let flag = arg.split('=').next().unwrap_or(arg);
+                    matches!(flag, "-p" | "--print")
+                        || (program == "agy" && flag == "--prompt")
+                        || (program == "claude"
+                            && flag.starts_with('-')
+                            && !flag.starts_with("--")
+                            && flag.contains('p'))
+                }),
+                _ => false,
+            }
+        })
+    });
+    let reason = "Start a print run with gc weforge-method models run <kind> -- <arguments>";
+    if forbidden && codex {
+        println!(
+            "{}",
+            serde_json::json!({"hookSpecificOutput": {
+                "hookEventName": "PreToolUse", "permissionDecision": "deny",
+                "permissionDecisionReason": reason
+            }})
+        );
+    } else if forbidden {
+        println!(
+            "{}",
+            serde_json::json!({"decision":"deny", "reason":reason})
+        );
+    } else if antigravity {
+        println!(r#"{{"decision":"allow"}}"#);
+    }
+    Ok(())
 }

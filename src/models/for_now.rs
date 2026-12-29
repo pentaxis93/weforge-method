@@ -172,6 +172,10 @@ impl Moves {
             })
     }
 
+    pub fn reason(&self, kind: &str, rig: &str) -> Option<&str> {
+        self.selected(kind, rig).map(|entry| entry.reason.as_str())
+    }
+
     pub fn shift(&self, kind: &str, rig: &str) -> Option<Shift> {
         self.selected(kind, rig).and_then(|entry| entry.tier)
     }

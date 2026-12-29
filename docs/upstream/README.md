@@ -64,6 +64,7 @@ Go regressions on that base.
 | 15 | Gas City: a scope's rig is named without composing the city, an issue and its patch ([document](gascity-rig-roster.md)) | Gas City | Ready for the Mayor to post in order. |
 | 16 | Gas City: no controller tick starts a suspended agent's named session, an issue and its patch ([document](gascity-suspended-named.md)) | Gas City | Ready for the Mayor to post in order. |
 | 17 | Gas City: a queued nudge reaches an idle Antigravity session, an issue and its patch ([document](gascity-antigravity-wake.md)) | Gas City | Ready for the Mayor to post in order. |
+| 18 | Dolt Git remote compaction can turn a small push into a large upload, an issue ([document](dolt-git-push.md)) | Dolt | Ready for the Mayor to post. |
 
 Entries 3 and 4 are older proposals that [the delivery procedure](../delivery.md)
 and [ADR 0018](../adr/0018-the-weforge-pack-is-founded-at-the-repository-s-root.md)

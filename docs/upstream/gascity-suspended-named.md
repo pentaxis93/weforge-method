@@ -1,6 +1,6 @@
 # Gas City wakes a suspended agent's named session
 
-For gastownhall/gascity. Base: Gas City `main`
+For gastownhall/gascity. Based on Gas City `main` at
 `67a0c21ba0ca19de2e1cfdff4febe2906351aa60`.
 [Patch](patches/gascity-suspended-named.patch).
 
@@ -16,7 +16,7 @@ by the legacy reconciler and by the v2 allocator.
 
 > **A controller tick can start a suspended agent's named session**
 >
-> Configure a named session with a different name from its template:
+> Configure a named session with a different name from its template.
 >
 > ```toml
 > [[agent]]

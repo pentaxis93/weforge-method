@@ -1,6 +1,6 @@
 # Gas City scope ownership keys from the rig roster
 
-For gastownhall/gascity. Base: Gas City `main`
+For gastownhall/gascity. Based on Gas City `main` at
 `67a0c21ba0ca19de2e1cfdff4febe2906351aa60`.
 [Patch](patches/gascity-rig-roster.patch).
 

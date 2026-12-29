@@ -1,6 +1,6 @@
 # Gas City spawn storm sweep and large bead lists
 
-For gastownhall/gascity. Base: Gas City `main`
+For gastownhall/gascity. Based on Gas City `main` at
 `67a0c21ba0ca19de2e1cfdff4febe2906351aa60`.
 [Patch](patches/gascity-spawn-storm.patch).
 

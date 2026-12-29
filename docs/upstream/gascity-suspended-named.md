@@ -44,5 +44,8 @@ and v2 allocator share the awake set.
 > idle-sleep reasons. An already-running session loses its automatic
 > always wake and can drain when nothing else keeps it awake.
 >
+> The explicit wake command should report refusals using the same
+> configured template that the controller uses.
+>
 > This concerns starts selected by the controller's awake set. Direct
 > session creation through the API is outside the patch.

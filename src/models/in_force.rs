@@ -60,19 +60,158 @@ pub fn active(city: &Path) -> Result<bool, String> {
         return Ok(false);
     }
     let includes = include(&city_toml(city)?);
-    let mut files = includes.iter().filter_map(|name| in_force(city, name));
-    let Some(file) = files.next() else {
-        return Ok(false);
-    };
-    if files.next().is_some() {
-        return Err("city.toml includes more than one file in force".into());
+    match included_fragment(city, &includes)? {
+        Some((_, file)) => {
+            Ok(optional_text(&file)?.is_some_and(|text| text.lines().next() == Some(HEADER)))
+        }
+        None => Ok(false),
     }
-    Ok(optional_text(&file)?.is_some_and(|text| text.lines().next() == Some(HEADER)))
 }
 
 /// Write the city's lines from its table and have Gas City take them in.
 pub fn refresh(city: &Path, env: &Env, options: &Options) -> Result<(), String> {
     change(city, env, options, None)
+}
+
+/// Give the pin's scratch city the lines of the next pack for its checks.
+/// The caller restores the returned city.toml before committing the new pin.
+pub(crate) fn stage_next(city: &Path, next: &Path, env: &Env) -> Result<String, String> {
+    let config_file = next.join("city.toml");
+    let original = fs::read_to_string(&config_file).map_err(|error| error.to_string())?;
+    let mut config: toml::Table = original
+        .parse()
+        .map_err(|error: toml::de::Error| error.to_string())?;
+    let candidate = path(next);
+    let dir = candidate.parent().unwrap();
+    fs::create_dir_all(dir).map_err(|error| error.to_string())?;
+    let mut includes = include(&config);
+    let index = models_include(next, &includes, &path(city))?;
+    includes[index] = candidate.display().to_string().into();
+    config.insert("include".into(), includes.into());
+    let contents = toml::to_string(&config).map_err(|error| error.to_string())?;
+    // Until import install rewrites packs.lock, Gas City's listing is of the
+    // old pack. Provider lines alone load while the import changes.
+    let table = Table::read(&next.join("models.toml"))?;
+    let (providers, settings) = providers(&table)?;
+    fs::write(&candidate, provider_lines(&providers, &settings)?)
+        .map_err(|error| error.to_string())?;
+    fs::write(&config_file, contents).map_err(|error| error.to_string())?;
+    ask_gc(next, env, &["import", "install"], Duration::from_secs(300))?;
+    let plan = next_plan(city, next, env)?;
+    fs::write(&candidate, plan.candidate).map_err(|error| error.to_string())?;
+    Ok(original)
+}
+
+/// Keep the refresh order from putting back retired roles between the reload
+/// and the pin's move. The caller refreshes again once the checkout has moved.
+pub(crate) fn move_to(
+    city: &Path,
+    next: &Path,
+    env: &Env,
+    move_checkout: impl FnOnce() -> Result<(), crate::hand::Stop>,
+) -> Result<Result<(), crate::hand::Stop>, String> {
+    let file = path(city);
+    let _lock = lock(file.parent().unwrap())?;
+    let plan = next_plan(city, next, env)?;
+    write_transition(city, env, &file, &plan)?;
+    Ok(move_checkout())
+}
+
+struct Next {
+    previous: String,
+    transition: String,
+    candidate: String,
+}
+
+fn next_plan(city: &Path, next: &Path, env: &Env) -> Result<Next, String> {
+    let file = path(city);
+    models_include(city, &include(&city_toml(city)?), &file)?;
+    models_include(next, &include(&city_toml(next)?), &file)?;
+    let previous =
+        fs::read_to_string(&file).map_err(|error| format!("{}: {error}", file.display()))?;
+    if previous.lines().next() != Some(HEADER) {
+        return Err("weforge-models has not written the file in force".into());
+    }
+    let dir = file.parent().unwrap();
+    let table = Table::read(&next.join("models.toml"))?;
+    let (providers, settings) = providers(&table)?;
+    let bare = load(next, env, Some(&provider_lines(&providers, &settings)?))?;
+    let rigs: BTreeSet<_> = bare
+        .listed
+        .iter()
+        .map(|agent| agent.dir.as_str())
+        .chain([""])
+        .collect();
+    let mut moves = Moves::read(dir)?;
+    moves.expire(Utc::now(env).map_err(|error| error.to_string())?);
+    moves.remove_departed_rigs(&rigs);
+    moves.check(&table, &rigs)?;
+    let limits = read_holds(&previous)?.limits;
+    let (choices, holds) = choose(&bare, &table, &moves, limits)?;
+    let (candidate, _) = checked_lines(next, env, &table, &providers, &settings, &choices, &holds)?;
+    let transition = omit_retired(&previous, &bare.listed)?;
+    if transition != previous {
+        load(city, env, Some(&transition))?;
+    }
+    load(next, env, Some(&transition))?;
+    Ok(Next {
+        previous,
+        transition,
+        candidate,
+    })
+}
+
+fn models_include(city: &Path, includes: &[toml::Value], live: &Path) -> Result<usize, String> {
+    match included_fragment(city, includes)? {
+        Some((index, file)) if file == live || file == path(city) => Ok(index),
+        _ => Err(format!(
+            "{} must include the models fragment as its one file in force",
+            city.display()
+        )),
+    }
+}
+
+fn omit_retired(previous: &str, agents: &[Listed]) -> Result<String, String> {
+    let mut current: toml::Table = previous
+        .parse()
+        .map_err(|error: toml::de::Error| error.to_string())?;
+    let entries = current
+        .get_mut("patches")
+        .and_then(toml::Value::as_table_mut)
+        .and_then(|patches| patches.get_mut("agent"))
+        .and_then(toml::Value::as_array_mut)
+        .ok_or("the models fragment has no agent patch array")?;
+    let count = entries.len();
+    entries.retain(|entry| {
+        let name = entry.get("name").and_then(toml::Value::as_str);
+        let rig = entry.get("rig").and_then(toml::Value::as_str).unwrap_or("");
+        agents.iter().any(|agent| {
+            (rig == "*" || rig == agent.dir)
+                && (name == Some(agent.role()) || name == Some(agent.name.as_str()))
+        })
+    });
+    if entries.len() == count {
+        return Ok(previous.to_owned());
+    }
+    let header = previous
+        .lines()
+        .take_while(|line| line.starts_with('#'))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let text = toml::to_string(&current).map_err(|error| error.to_string())?;
+    Ok(format!("{header}\n\n{text}"))
+}
+
+fn write_transition(city: &Path, env: &Env, file: &Path, plan: &Next) -> Result<(), String> {
+    if let Err(error) = write_lines(city, env, file, Some(&plan.previous), &plan.transition) {
+        if plan.previous != plan.transition {
+            atomic(file, plan.previous.as_bytes()).map_err(|restore| {
+                format!("{error}; cannot restore the previous lines: {restore}")
+            })?;
+        }
+        return Err(error);
+    }
+    Ok(())
 }
 
 /// Change the move under the same lock that applies it.
@@ -99,8 +238,9 @@ fn change(
             .unwrap_or_else(|| city.join("models.toml")),
     )?;
     let included = include(&city_toml(city)?);
-    let in_force_now = included.iter().filter_map(|name| in_force(city, name));
-    if !options.check && !in_force_now.eq([file.clone()]) {
+    if !options.check
+        && !included_fragment(city, &included)?.is_some_and(|(_, included)| included == file)
+    {
         return Err(format!(
             "city.toml does not include {} as its one file in force, so nothing is written",
             file.display()
@@ -121,16 +261,7 @@ fn change(
     // Ask with provider lines alone, so a failed load or a stale agent line
     // cannot stop the city's configuration from being mended.
     let (providers, settings) = providers(&table)?;
-    let bare = load(
-        city,
-        env,
-        Some(&render(
-            &providers,
-            &settings,
-            Vec::new(),
-            &HeldInForce::default(),
-        )?),
-    )?;
+    let bare = load(city, env, Some(&provider_lines(&providers, &settings)?))?;
     let rigs: BTreeSet<_> = bare
         .listed
         .iter()
@@ -222,6 +353,85 @@ fn change(
         }
     }
 
+    let (choices, holds) = choose(&bare, &table, &moves, holds)?;
+    let (text, loaded) = checked_lines(city, env, &table, &providers, &settings, &choices, &holds)?;
+
+    if let Some(against) = &options.against {
+        print_differences(&load(against, env, None)?, &loaded);
+    }
+    if options.check {
+        notices::warn(&table, &notices::offers(env));
+        println!("checked: {} agents run as written", choices.len());
+        return Ok(());
+    }
+
+    if expired || departed || request.is_some() {
+        moves.write(dir)?;
+    }
+
+    write_lines(city, env, &file, prev_lines.as_deref(), &text)?;
+    let (snapshot, recorded) = readings::record(city, answers, now);
+    notices::send(
+        dir,
+        holds.roles,
+        notices::offers(env),
+        &snapshot,
+        |key, subject, body| {
+            let args = [
+                "mail",
+                "send",
+                "mayor",
+                "--dedup",
+                key,
+                "--from",
+                crate::ORDER_MAIL_SENDER,
+                "-s",
+                subject,
+                "-m",
+                body,
+            ];
+            ask_gc(city, env, &args, Duration::from_secs(30)).map(|_| ())
+        },
+    )?;
+    recorded.map_err(|error| format!("cannot record the accounts: {error}"))
+}
+
+fn write_lines(
+    city: &Path,
+    env: &Env,
+    file: &Path,
+    previous: Option<&str>,
+    text: &str,
+) -> Result<(), String> {
+    let dir = file.parent().expect("the file is in a directory");
+    // Owed from before the file is replaced until a reload is answered, so
+    // that the next refresh asks again after one that was not.
+    let owed = dir.join("reload-owed");
+    if previous == Some(text) {
+        println!("unchanged: {}", file.display());
+    } else {
+        fs::write(&owed, "")
+            .map_err(|error| format!("cannot write {}: {error}", owed.display()))?;
+        atomic(file, text.as_bytes())?;
+        println!("wrote: {}", file.display());
+    }
+    if owed.exists() {
+        soft_reload(city, &copy_env(env)).map_err(|error| {
+            format!("Gas City answered no soft reload, and the next refresh asks again: {error}")
+        })?;
+        fs::remove_file(&owed)
+            .map_err(|error| format!("cannot remove {}: {error}", owed.display()))?;
+        println!("reloaded: soft");
+    }
+    Ok(())
+}
+
+fn choose<'a>(
+    bare: &'a Loaded,
+    table: &Table,
+    moves: &Moves,
+    holds: Holds,
+) -> Result<(Vec<Choice<'a>>, HeldInForce), String> {
     let scripted = bare.config.resolved();
     let mut choices = Vec::new();
     let mut held = notices::Held::new();
@@ -234,7 +444,7 @@ fn change(
         let own = bare.config.provider_of(&agent.provider);
         let harness = bare.config.harness(own);
         let runs = match table.role_kind(agent.role()) {
-            Some(kind) => moves.kind(&table, kind, &agent.dir, harness)?,
+            Some(kind) => moves.kind(table, kind, &agent.dir, harness)?,
             None => table.agent(agent.role(), own, harness)?,
         };
         if agent.standing()
@@ -266,13 +476,25 @@ fn change(
             suspended,
         });
     }
-    let holds = HeldInForce {
+    let held = HeldInForce {
         limits: holds,
         roles: held,
     };
-    let text = render(&providers, &settings, patches(&choices), &holds)?;
+    Ok((choices, held))
+}
+
+fn checked_lines(
+    city: &Path,
+    env: &Env,
+    table: &Table,
+    providers: &BTreeMap<String, Provider>,
+    settings: &[ProviderArgs],
+    choices: &[Choice<'_>],
+    holds: &HeldInForce,
+) -> Result<(String, Loaded), String> {
+    let text = render(providers, settings, patches(choices), holds)?;
     let loaded = load(city, env, Some(&text))?;
-    let wrong = loaded.wrong(&table, providers.keys(), &choices)?;
+    let wrong = loaded.wrong(table, providers.keys(), choices)?;
     if !wrong.is_empty() {
         return Err(format!(
             "Gas City does not run these as written, so the file stays as it was:\n{}",
@@ -280,62 +502,7 @@ fn change(
         ));
     }
 
-    if let Some(against) = &options.against {
-        print_differences(&load(against, env, None)?, &loaded);
-    }
-    if options.check {
-        notices::warn(&table, &notices::offers(env));
-        println!("checked: {} agents run as written", choices.len());
-        return Ok(());
-    }
-
-    if expired || departed || request.is_some() {
-        moves.write(dir)?;
-    }
-
-    // Owed from before the file is replaced until a reload is answered, so
-    // that the next refresh asks again after one that was not.
-    let owed = dir.join("reload-owed");
-    if prev_lines.as_deref() == Some(&text) {
-        println!("unchanged: {}", file.display());
-    } else {
-        fs::write(&owed, "")
-            .map_err(|error| format!("cannot write {}: {error}", owed.display()))?;
-        atomic(&file, text.as_bytes())?;
-        println!("wrote: {}", file.display());
-    }
-    if owed.exists() {
-        soft_reload(city, &copy_env(env)).map_err(|error| {
-            format!("Gas City answered no soft reload, and the next refresh asks again: {error}")
-        })?;
-        fs::remove_file(&owed)
-            .map_err(|error| format!("cannot remove {}: {error}", owed.display()))?;
-        println!("reloaded: soft");
-    }
-    let (snapshot, recorded) = readings::record(city, answers, now);
-    notices::send(
-        dir,
-        holds.roles,
-        notices::offers(env),
-        &snapshot,
-        |key, subject, body| {
-            let args = [
-                "mail",
-                "send",
-                "mayor",
-                "--dedup",
-                key,
-                "--from",
-                crate::ORDER_MAIL_SENDER,
-                "-s",
-                subject,
-                "-m",
-                body,
-            ];
-            ask_gc(city, env, &args, Duration::from_secs(30)).map(|_| ())
-        },
-    )?;
-    recorded.map_err(|error| format!("cannot record the accounts: {error}"))
+    Ok((text, loaded))
 }
 
 fn optional_text(path: &Path) -> Result<Option<String>, String> {
@@ -525,6 +692,13 @@ fn patches(choices: &[Choice<'_>]) -> Vec<Patch> {
         }
     }
     patches
+}
+
+fn provider_lines(
+    providers: &BTreeMap<String, Provider>,
+    settings: &[ProviderArgs],
+) -> Result<String, String> {
+    render(providers, settings, Vec::new(), &HeldInForce::default())
 }
 
 fn render(
@@ -901,6 +1075,21 @@ fn in_force(city: &Path, include: &toml::Value) -> Option<PathBuf> {
     known.then(|| city.join(name))
 }
 
+fn included_fragment(
+    city: &Path,
+    includes: &[toml::Value],
+) -> Result<Option<(usize, PathBuf)>, String> {
+    let mut files = includes
+        .iter()
+        .enumerate()
+        .filter_map(|(index, name)| Some((index, in_force(city, name)?)));
+    let file = files.next();
+    if files.next().is_some() {
+        return Err("city.toml includes more than one file in force".into());
+    }
+    Ok(file)
+}
+
 /// A directory of links beside the city's, so that every name relative to the
 /// city or its parent reaches the same file, with a `city.toml` of its own.
 /// Gas City writes under `.gc`, so it has its own, which links only the rigs'
@@ -927,10 +1116,7 @@ impl Shadow {
         let mut config = city_toml(&city)?;
         let mut include = include(&config);
         let candidate = "models-candidate.toml";
-        let at = include
-            .iter()
-            .enumerate()
-            .find_map(|(at, file)| Some((at, in_force(&city, file)?)));
+        let at = included_fragment(&city, &include)?;
         match (at, lines) {
             (Some((at, _)), Some(_)) => include[at] = candidate.into(),
             (Some((at, present)), None) => include[at] = present.display().to_string().into(),

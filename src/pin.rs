@@ -11,7 +11,9 @@
 //!
 //! In a city of the policy's shape the move leads the new pack's routes in
 //! ahead of the running checkout ([`crate::policy::lead`]), and it is not
-//! done until `policy apply` has passed after it.
+//! done until `policy apply` has passed after it. When weforge-models wrote
+//! the included fragment, the move checks the next pack against its table
+//! and leaves out retired roles before bringing the running checkout level.
 //!
 //! A move left at its proposal is merged by the next run. A proposal that does
 //! not merge because the target moved past it is made again on the new target;
@@ -36,6 +38,7 @@ use serde_json::{Value, json};
 
 use crate::calls::{Gc, argv, call, forge, git, meta, say, short, text};
 use crate::hand::Stop;
+use crate::models::in_force;
 use crate::policy::lead;
 use crate::scratch_city::{
     add_worktree, copy_env, read_toml, remove_worktree, stop_processes, write_site,
@@ -290,6 +293,18 @@ fn apply_policy(ctx: &Ctx) -> Result<(), Stop> {
             Err(Stop::Failed(format!("policy: apply failed: {message}")))
         }
     }
+}
+
+fn models_active(ctx: &Ctx) -> Result<bool, Stop> {
+    in_force::active(&ctx.city).map_err(models_failed)
+}
+
+fn models_failed(error: String) -> Stop {
+    Stop::Failed(format!("models: {error}"))
+}
+
+fn refresh_models(ctx: &Ctx) -> Result<(), Stop> {
+    in_force::refresh(&ctx.city, ctx.env, &in_force::Options::default()).map_err(models_failed)
 }
 
 // The three commits.
@@ -792,7 +807,7 @@ fn resume(ctx: &Ctx, mut progress: Progress) -> Result<(), Stop> {
         // A forge may write the merged commit itself, as a squash does: this
         // read brings it into the city before the checkout moves to it.
         default_head(ctx)?;
-        move_running(ctx, &progress)?;
+        move_running(ctx, &progress, None)?;
         progress.step = "level".into();
         write_progress(ctx, &progress)?;
     }
@@ -1000,7 +1015,10 @@ fn install_in_city(ctx: &Ctx) -> Result<(), Stop> {
 /// in a city of the policy's shape the apply.
 fn finish_in_city(ctx: &Ctx) -> Result<(), Stop> {
     let installed = install_in_city(ctx);
-    if lead::has_policy(&ctx.city) {
+    if models_active(ctx)? {
+        refresh_models(ctx)?;
+        installed.or_else(|_| install_in_city(ctx))?;
+    } else if lead::has_policy(&ctx.city) {
         apply_policy(ctx)?;
         // An install fails where the city does not load, as on a fragment that
         // names an agent the city has since lost, which the apply mends.
@@ -1019,7 +1037,26 @@ fn finish_in_city(ctx: &Ctx) -> Result<(), Stop> {
 
 /// Bring the running checkout to the merged commit with the new pack's routes
 /// led in ahead of it. Routes that cannot be led in stop the move.
-fn move_running(ctx: &Ctx, progress: &Progress) -> Result<(), Stop> {
+fn move_running(ctx: &Ctx, progress: &Progress, copy: Option<&Path>) -> Result<(), Stop> {
+    if models_active(ctx)? {
+        let take = |next: &Path| {
+            in_force::move_to(&ctx.city, next, ctx.env, || {
+                bring_level(ctx, &progress.branch, &progress.merged_commit)
+            })
+            .map_err(models_failed)
+        };
+        let moved = match copy {
+            Some(copy) => take(copy),
+            None => with_copy(ctx, &progress.merged_commit, &progress.head, |copy| {
+                write_site(&ctx.city, copy, "weforge-pin-rigs").map_err(failed)?;
+                take(copy)
+            }),
+        }?;
+        if moved.is_err() {
+            refresh_models(ctx)?;
+        }
+        return moved;
+    }
     let policy = |error: String| Stop::Failed(format!("policy: {error}"));
     // Routes that a run stopped short led in are put right first, so that a
     // move that fails puts back routes the pack here loads with.
@@ -1094,8 +1131,6 @@ fn move_pin(
     tasks: &[Value],
     overrides: &[String],
 ) -> Result<Move, Stop> {
-    let head12 = short(&commits.head).to_string();
-
     // 1. The import checkout holds the head on its default branch.
     if let Err(reason) = fast_forward(ctx.env, &commits.checkout, &commits.branch, &commits.head) {
         say(&format!(
@@ -1111,22 +1146,32 @@ fn move_pin(
         .ok_or_else(|| Stop::Failed("the city's default branch has no head".into()))?
         .to_string();
     let city_branch = text(&base, "branch").unwrap_or("main").to_string();
-    let copy = ctx
-        .city
-        .join(format!(".gc/worktrees/{COPY_PREFIX}{head12}"));
-    remove_worktree(ctx.env, &ctx.city, &copy);
-    add_worktree(ctx.env, &ctx.city, &copy, &base_commit)?;
-    let result = in_copy(ctx, commits, tasks, &copy, &base_commit, &city_branch);
-    // 5 (again) and 8, on every path out.
-    stop_processes(ctx.env, PROC_VAR, &copy);
-    remove_worktree(ctx.env, &ctx.city, &copy);
-    match result? {
+    match with_copy(ctx, &base_commit, &commits.head, |copy| {
+        in_copy(ctx, commits, tasks, copy, &base_commit, &city_branch)
+    })? {
         Inside::Done => Ok(Move::Moved),
         Inside::CheckFailed(name, output) => {
             record_failed_check(ctx, commits, overrides, &name, &output)?;
             Ok(Move::CheckFailed)
         }
     }
+}
+
+fn with_copy<T>(
+    ctx: &Ctx,
+    commit: &str,
+    head: &str,
+    run: impl FnOnce(&Path) -> Result<T, Stop>,
+) -> Result<T, Stop> {
+    let copy = ctx
+        .city
+        .join(format!(".gc/worktrees/{COPY_PREFIX}{}", short(head)));
+    remove_worktree(ctx.env, &ctx.city, &copy);
+    add_worktree(ctx.env, &ctx.city, &copy, commit)?;
+    let result = run(&copy);
+    stop_processes(ctx.env, PROC_VAR, &copy);
+    remove_worktree(ctx.env, &ctx.city, &copy);
+    result
 }
 
 // Gas City can recreate its generated Beads shim after Git removes the copy.
@@ -1236,6 +1281,15 @@ fn in_copy(
 
     // 4. The checks, in the copy, naming no city but the copy.
     let copy_env = copy_env(ctx.env);
+    let models = models_active(ctx)?;
+    let original = if models {
+        match in_force::stage_next(&ctx.city, copy, &copy_env) {
+            Ok(config) => Some(config),
+            Err(error) => return Ok(Inside::CheckFailed("models".into(), error)),
+        }
+    } else {
+        None
+    };
     let copy_arg = copy.to_string_lossy().into_owned();
     let checks: [(&str, Vec<&str>); 3] = [
         ("import install", vec!["import", "install"]),
@@ -1255,6 +1309,9 @@ fn in_copy(
     ];
     let mut failure: Option<(&str, String)> = None;
     for (name, rest) in &checks {
+        if models && *name == "import install" {
+            continue;
+        }
         let mut args = argv!["--city", copy].to_vec();
         args.extend(rest.iter().map(OsString::from));
         if let Err(error) = process::run(OsStr::new("gc"), &args, copy, &copy_env, &[]) {
@@ -1265,7 +1322,11 @@ fn in_copy(
 
     // Then the routes the new pack will need, while the copy holds it.
     let mut routes = None;
-    if failure.is_none() {
+    if let Some(original) = original {
+        fs::write(copy.join("city.toml"), original).map_err(|error| {
+            Stop::Failed(format!("cannot restore the copy's city.toml: {error}"))
+        })?;
+    } else if failure.is_none() {
         match lead::ahead(&ctx.city, copy, &copy_env) {
             Ok(found) => routes = found,
             Err(error) => failure = Some(("routes", error)),
@@ -1329,7 +1390,7 @@ fn in_copy(
             step: "merged".into(),
         };
         write_progress(ctx, &progress)?;
-        move_running(ctx, &progress)?;
+        move_running(ctx, &progress, Some(copy))?;
         progress.step = "level".into();
         write_progress(ctx, &progress)?;
         finish_in_city(ctx)?;
@@ -1413,7 +1474,7 @@ fn in_copy(
         .map_err(|unmerged| done("the commit and the proposal", resumes, unmerged.error))?;
     progress.step = "merged".into();
     write_progress(ctx, &progress)?;
-    move_running(ctx, &progress).map_err(|error| done("the merge", resumes, error))?;
+    move_running(ctx, &progress, Some(copy)).map_err(|error| done("the merge", resumes, error))?;
     progress.step = "level".into();
     write_progress(ctx, &progress)?;
     finish_in_city(ctx).map_err(|error| done("the merge and the checkout", resumes, error))?;

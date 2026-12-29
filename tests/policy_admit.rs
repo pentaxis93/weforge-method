@@ -345,6 +345,46 @@ fn both_harnesses_refuse_higher_or_unknown_models_and_efforts_and_record_why() {
 }
 
 #[test]
+fn judgement_uses_its_claude_definition_after_the_writer_changes() {
+    let city = City::new();
+    let fragment = weforge_method::models::in_force::path(city.0.path());
+    fs::create_dir_all(fragment.parent().unwrap()).unwrap();
+    fs::write(
+        city.0.path().join("city.toml"),
+        "include = [\".gc/weforge-models/in-force.toml\"]\n",
+    )
+    .unwrap();
+    fs::write(
+        &fragment,
+        "# weforge-policy apply writes this file; city.toml includes it.\n",
+    )
+    .unwrap();
+    let mut event = city.event("claude");
+    event["tool_input"]["subagent_type"] = "weforge-method-judgement".into();
+    assert_eq!(
+        city.answer("claude", Some("liaison"), &event)["updatedInput"]["model"],
+        "sonnet"
+    );
+
+    fs::write(
+        &fragment,
+        "# weforge-models refresh writes this file; city.toml includes it.\n",
+    )
+    .unwrap();
+    let output = city.run("claude", Some("liaison"), &event);
+    assert!(
+        output.status.success() && output.stderr.is_empty(),
+        "{output:?}"
+    );
+    assert!(output.stdout.is_empty(), "{output:?}");
+    event["tool_input"]["model"] = "sonnet".into();
+    assert_eq!(
+        city.answer("claude", Some("liaison"), &event)["permissionDecision"],
+        "deny"
+    );
+}
+
+#[test]
 fn both_harnesses_admit_unknown_types_as_research_and_limit_privileged_kinds() {
     for provider in ["claude", "codex"] {
         let (kind_key, _) = input_keys(provider);

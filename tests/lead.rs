@@ -159,6 +159,7 @@ if [ -n "$mover" ] && [ "$(cat kill 2>/dev/null)" = $at ]; then rm kill; kill -9
                 r#"case "$3" in
 reload | bd)
     [ "$3" = bd ] || '{root}/observe' reload
+    if [ "$3 $4" = 'bd create' ]; then printf '%s\n' "$@" >'{root}/pin-task'; fi
     '{gc}' --city "$2" config show >/dev/null 2>&1 || {{ echo 'parsing city.toml' >&2; exit 1; }}
     if [ "$4" = list ]; then echo '[]'; else echo '{{}}'; fi ;;
 lint | doctor | mail) ;;
@@ -332,6 +333,98 @@ esac
 fn pin(city: &City) -> Output {
     let at = city.path.display().to_string();
     city.run(env!("CARGO_BIN_EXE_weforge-pin"), &["--city", &at])
+}
+
+#[test]
+fn a_pin_with_models_in_force_can_retire_a_role_and_refresh_the_next_pack() {
+    let Some(gc) = real_gc() else { return };
+    let city = pinned(gc);
+    let fragment = city.path.join(".gc/weforge-models/in-force.toml");
+    write(&fragment, "");
+    write(
+        &city.path.join("city.toml"),
+        &format!(
+            "include = [{:?}]\n[workspace]\nprovider = \"codex\"\n",
+            fragment
+        ),
+    );
+    write(
+        &city.path.join("models.toml"),
+        r#"
+effort = "high"
+[models.claude]
+middleweight = "sonnet"
+heavyweight = "opus"
+[models.codex]
+middleweight = "terra"
+heavyweight = "sol"
+[start]
+tier = "heavyweight"
+on = "claude"
+[kinds.implement]
+tier = "middleweight"
+on = "claude"
+roles = ["weforge-method.worker"]
+why = "Build from a plan."
+[kinds.review]
+tier = "heavyweight"
+on = "codex"
+why = "Review by another maker."
+"#,
+    );
+    for program in ["agy", "codex"] {
+        stand_in(&city.h.bin.join(program), "exit 1\n");
+    }
+    let models = env!("CARGO_BIN_EXE_weforge-models");
+    let at = city.path.display().to_string();
+    city.succeeds(models, &["--city", &at, "refresh"]);
+    assert!(
+        fs::read_to_string(&fragment)
+            .unwrap()
+            .contains("weforge-method.liaison")
+    );
+    city.commit("city");
+    city.forget();
+
+    pack(&city.root.join("pack"), &["worker"]);
+    let head = city.commit("pack");
+    stand_in(
+        &city.root.join("installed"),
+        &format!("echo 'weforge-forge {head}'\n"),
+    );
+    let output = pin(&city);
+
+    assert!(
+        output.status.success() && said(&output).contains("moved: pin"),
+        "{}\n{}",
+        said(&output),
+        fs::read_to_string(city.root.join("pin-task")).unwrap_or_default()
+    );
+    let during: Value =
+        serde_json::from_slice(&fs::read(city.root.join("moved.json")).unwrap()).unwrap();
+    let worker = during["config"]["Agents"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|agent| agent["Name"] == "worker")
+        .unwrap();
+    let provider = worker["Provider"].as_str().filter(|name| !name.is_empty());
+    assert_eq!(
+        provider.or(during["config"]["Workspace"]["Provider"].as_str()),
+        Some("codex")
+    );
+    let after = fs::read_to_string(&fragment).unwrap();
+    assert!(!after.contains("weforge-method.liaison"));
+    assert!(after.contains("weforge-method.worker"));
+    assert!(
+        city.git("city", &["show", "HEAD:pack.toml"])
+            .contains(&head)
+    );
+    assert!(
+        !fs::read_to_string(&city.fragment)
+            .unwrap()
+            .contains("worker")
+    );
 }
 
 #[test]

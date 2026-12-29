@@ -257,18 +257,21 @@ checkout it names.
    branch once the installed programs are the head's, as the opening section
    defines. Until step 2 has deployed a build whose programs match, the order
    waits: it keeps one open task labelled `weforge-pin` in the city's scope and
-   mails the Mayor once. Nothing moves the pin by hand, and nothing names a
-   pack whose programs are not installed, so a commit that changes a program's
-   contract reaches the city only after step 2. A failed check of the move
+   mails the Mayor once. A commit that changes a program's contract reaches
+   the city after step 2. A failed check of the move
    (`gc import install`, `gc lint` or the two `formulas-win` checks, run in a
    scratch copy of the city) leaves the pin where it was and records a task
    labelled `weforge-pin`; fix what the check found in the pack and merge it.
-   In a city of the policy's shape the run also moves the routes
-   ([ADR 0067](adr/0067-a-move-of-the-pack-leads-the-new-routes-in-ahead-of-it.md)).
+   When the included fragment was written by policy, the pin also moves the
+   routes ([ADR 0067](adr/0067-a-move-of-the-pack-leads-the-new-routes-in-ahead-of-it.md)).
    An apply that fails ends the run with exit 1 and `policy: apply failed`; the
    pack has moved on the new routes, and the next run applies again. A move
    that adds an agent may make one command run beside it fail for naming an
    agent the city lacks; run the command again.
+   When the model table is in force, the pin tests it in the scratch copy and
+   leaves retired roles out of the running fragment under the refresh lock
+   before moving the checkout. It refreshes again on the resulting pack
+   ([ADR 0077](adr/0077-the-pin-tests-the-next-pack-against-the-model-table.md)).
    A merge of the move that the forge refuses, and that the run cannot make
    again by itself, records such a task too. The run leaves the proposal as it
    is, and that head alone while the task is open: settle the proposal on the
@@ -285,6 +288,29 @@ checkout it names.
    `weforge-pin --check --city <city>` prints `level:`. An order's override in
    `city.toml` that sets `PATH` runs a program ahead of Babbie's; remove it,
    which `weforge-pin --check` names, since the pin reads the installed build.
+
+### A compatible pin move by hand
+
+The Mayor sometimes moves the pin through a patch to the city's repository
+when the installed programs are compatible with the target pack and the
+automatic pin is waiting for a matching build. With the model table in force,
+do this only when the target keeps every agent of the running pack in its
+current scope and accepts the current fragment. A refresh can run between
+the manual check and the move, so the set of agents matters even if a
+particular agent has no patch in the fragment you checked.
+
+Use the candidate pack in a scratch copy of the city with the same rig names
+bound to empty directories. Run `gc import install`, `gc lint .` and the pin's
+two `formulas-win` doctor checks there against the current fragment. Read
+`gc agent list --json` for both configurations and compare the agent keys
+`[.dir // "", .qualified_name]` for every entry in `.agents`. Every current
+key must still appear. Copy the running model moves and fragment into the
+scratch copy's `.gc/weforge-models/` and run `weforge-models refresh --check
+--city <scratch-city>` to verify the candidate table. After the patch lands
+and the running checkout takes it, run `weforge-models refresh --city <city>`.
+
+A retired, renamed or relocated agent needs the automatic pin's locked
+transition. Deliver a matching build and let the pin make that move.
 
 ### Babbie's programs
 

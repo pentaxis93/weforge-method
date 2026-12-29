@@ -231,6 +231,20 @@ fn evaluate(
             line["to_model"] = event["to_model"].clone();
             (None, line)
         }
+        Some("PreToolUse")
+            if tool == "Agent"
+                && event["tool_input"]["subagent_type"] == "weforge-method-judgement"
+                && crate::models::in_force::active(&city)? =>
+        {
+            // Until this hook goes, let Claude's new definition bind judgement.
+            if event["tool_input"]["model"].is_null() && event["tool_input"]["effort"].is_null() {
+                return Ok(None);
+            }
+            denial(
+                base_record(&event, env, now, "refused"),
+                "Use the judgement agent's own model and effort.".into(),
+            )
+        }
         Some("PreToolUse") if tool == "Agent" || tool.ends_with("spawn_agent") => {
             let provider = if tool == "Agent" { "claude" } else { "codex" };
             return admit_and_record(&table, &city, env, now, &event, provider, until, refuse);

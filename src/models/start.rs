@@ -1,6 +1,5 @@
 //! Choose the model for a new hand or a print run from the table and live room.
 
-use std::ffi::OsStr;
 use std::path::Path;
 
 use super::for_now::Moves;
@@ -85,15 +84,6 @@ pub fn choose(
     } else {
         change.on.as_deref().or(active_on)
     };
-    let own = env
-        .get(OsStr::new("GC_PROVIDER"))
-        .and_then(|name| name.to_str());
-    let own = own.and_then(|name| {
-        harness::ALL
-            .iter()
-            .find(|h| name == h.name || h.hand_template.ends_with(&format!(".{name}")))
-    });
-    let preferred = account.or(own.map(|h| h.name));
     let tier = change.tier.or(active_tier);
     let runs = |name| table.kind(kind, name, Some(name), tier);
     if let Some(on) = change.on.as_deref() {
@@ -103,7 +93,7 @@ pub fn choose(
             ));
         }
         runs(on)?;
-    } else if let Some(on) = preferred
+    } else if let Some(on) = account
         && not_by.is_none()
     {
         runs(on)?;
@@ -134,10 +124,10 @@ pub fn choose(
             Err(failure) => refused.push(format!("{name} {failure}")),
         }
     }
-    let selected = preferred
+    let selected = account
         .and_then(|on| available.iter().position(|(run, _, _)| run.harness == on))
         .or_else(|| {
-            (preferred.is_none() || (not_by.is_some() && change.on.is_none()))
+            (account.is_none() || (not_by.is_some() && change.on.is_none()))
                 .then(|| {
                     available
                         .iter()

@@ -120,6 +120,9 @@ so leave out the print subcommand or flag, model, effort and resume options.
 It defaults to plan mode in Claude and Antigravity and a read-only sandbox in
 Codex.
 
+A shell run for a kind without an account takes the eligible account with
+the most room at its tier.
+
 For `review` and `critique`, name the maker that wrote the work with
 `--not-by`. If the usual account is that maker or has no room, the command
 chooses the eligible account with the most room at the same tier. With

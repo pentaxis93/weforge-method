@@ -350,6 +350,9 @@ why = "w"
 tier = "heavyweight"
 on = "claude"
 why = "w"
+[kinds.research]
+tier = "heavyweight"
+why = "A fresh inquiry."
 "#,
     )
     .unwrap();
@@ -414,4 +417,17 @@ esac
             );
         }
     }
+    host.program("claude", "exit 99");
+    let output = host
+        .command(NOW, &["run", "research", "--", "Read this"])
+        .env("GC_CITY", &host.city)
+        .env("GC_PROVIDER", "claude")
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{stderr}");
+    assert!(
+        stderr.contains("antigravity answered on gemini-neon-high"),
+        "{stderr}"
+    );
 }

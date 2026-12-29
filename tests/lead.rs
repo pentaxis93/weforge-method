@@ -460,7 +460,11 @@ fn a_model_pin_restores_last_good_lines_on_failure_and_can_resume_after_pruning(
     assert_eq!(fs::read_to_string(&fragment).unwrap(), before);
 
     write(&city.path.join("models.toml"), &original);
-    let _ = fs::remove_dir_all(city.supervisor.home.join("cache"));
+    fs::remove_dir_all(city.supervisor.home.join("cache")).unwrap();
+    // Pruning keeps the running pack and can remove a candidate whose
+    // scratch city has already been removed.
+    let running = city.path.display().to_string();
+    city.succeeds("gc", &["--city", &running, "import", "install"]);
     let output = pin(&city);
     assert!(output.status.success(), "{}", said(&output));
     assert!(

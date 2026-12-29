@@ -659,7 +659,7 @@ of the command: `needs`, a `word` or a `hand`, a hand only with `waits`;
 `sign-in-or-key`, `workstation-act`, `outside-account` and `decision` or given
 anew; `lapses_at`, the UTC time after which it is worth nothing, which is also
 the bead's due date; and `send_back`, what they must return and why the city
-cannot read it. A new ask that names a relative day, such as today or tonight,
+needs it from them. A new ask that names a relative day, such as today or tonight,
 is refused, and so is an `alert` with such a day and no bead: give the UTC date.
 The message is rendered from the record at each send, its first screen the
 need, the minutes, what silence does and any lapse, and its end a few words to

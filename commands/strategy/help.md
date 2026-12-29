@@ -72,6 +72,9 @@ serving record alone. Give the tool slugs and hook names.
 - `position`: a line's stage changed or a line was added or removed from the
   pipeline last served, or no pipeline has been recorded.
 
+Serve a decision that binds later work or a course change the plans did not
+foresee. Pass over the other candidates.
+
 A feature epic has no parent, one label without a colon and a phase child,
 whatever its status or priority. Parts and arcs are excluded. The listing
 never includes task transitions, one part's merge, a rig's beads, workflow or

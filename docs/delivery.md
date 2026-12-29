@@ -209,9 +209,13 @@ checkout it names.
    deploy; `gc weforge-method lost` then lists the copies left. If the broadcast
    or the mark came back after that time, it stops and deploys nothing, since the
    hands were told a time that has passed, and the act is run again. It runs
-   detached, so that Babbie's restart does not end it. Nothing is carried back
-   from its log, `deploy.log` on the workstation, but the `base` line after a
-   protected change: the city reads the result.
+   detached, so that Babbie's restart does not end it. In a new one-shot act,
+   wrap the notice and switch below with the result report the Mayor's
+   Escalation instructions require. On completion or stop, send one notifying
+   mail to the Mayor over the SSH route used to fetch the act, with the act,
+   outcome and stage. If it cannot send the report, print that failure and the
+   one line to send back. After a protected change, send back the `base` line
+   from `deploy.log` on the workstation so the Mayor can check the new base.
 
        nohup sh -c '
          set -e

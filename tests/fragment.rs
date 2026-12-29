@@ -356,6 +356,10 @@ fn the_fragment_closes_an_epics_issues_through_the_contract() {
     ] {
         assert!(text.contains(required), "missing {required:?}");
     }
+    let forge_skill = squash(include_str!("../skills/forge/SKILL.md"));
+    assert!(forge_skill.contains(
+        "close-issue <issue> --solved --slug <slug> --proposal <id> [--in <repository>]"
+    ));
 }
 
 /// The section on hands, from its heading to the next.
@@ -404,7 +408,6 @@ fn the_fragment_carries_the_closure() {
         "For a merged part with tasks still open, and for a part a hand worked, follow the loop skill's merge and close procedure.",
         // What a removed rig and a closing epic need.
         "After `gc rig remove`, find the rig's store processes by its path, `pgrep -af <rig path>`, and stop them.",
-        "Clear a completed feature by its epic with its evidence.",
     ] {
         assert!(text.contains(phrase), "missing {phrase:?}");
     }
@@ -423,6 +426,12 @@ fn the_fragment_carries_the_closure() {
     assert!(loop_skill.contains("Whoever merged it records the commit on the part"));
     assert!(loop_skill.contains("weforge.close.merged_commit"));
     assert!(loop_skill.contains("clear <part> --done \"Merged as <commit>\""));
+    let forge_skill = squash(include_str!("../skills/forge/SKILL.md"));
+    assert!(forge_skill.contains("merge <id> --head <head> --city <city>"));
+    let clear_help = squash(include_str!("../commands/clear/help.md"));
+    assert!(clear_help.contains("`--proposal <id>` names the proposal"));
+    assert!(clear_help.contains("`--session <id>` names the session"));
+    assert!(clear_help.contains("Named by | Its bead or alias | The part's bead | The epic"));
 }
 
 #[test]
@@ -453,6 +462,9 @@ fn a_change_opens_at_its_brief_with_its_phase_beads() {
     ] {
         assert!(phases.contains(rule), "missing {rule:?}");
     }
+    let loop_skill = include_str!("../skills/loop/SKILL.md");
+    assert!(loop_skill.contains("dep add <plan> <brainstorm>"));
+    assert!(loop_skill.contains("dep add <build> <plan>"));
 }
 
 #[test]

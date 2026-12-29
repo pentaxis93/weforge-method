@@ -281,7 +281,11 @@ their word there and answers for it when they are not. It keeps the record of
 what they decided, sees orders that collide before the Mayor builds them, and
 judges finished designs against what they meant. The operator may think things
 through in a project of their own outside the city, whose messages reach the
-liaison by mail, or in their conversation with it. It serves the operator, not
+liaison by mail, or in their conversation with it. A decision made in that
+project counts as a direct word to the liaison when the message gives their
+words whole, the time and the text they answered. Decisions about money,
+accounts, a public commitment or what cannot be undone require their direct
+word or their own hand. The liaison serves the operator, not
 the work: it dispatches nothing and files no work, and starts only a hand for a
 job at a machine. A proposal the Mayor sends reaches the liaison first. The
 liaison answers one that a decision on record settles, from that decision, and
@@ -631,7 +635,10 @@ the Mayor. Without that line it waits for the operator's answer, and silence
 passes nothing. A proposal that touches their money, their accounts, a public
 commitment, or what cannot be undone is sent to wait in every city, and so are
 a word that a decision of theirs says silence never passes and an act of their
-hand. The pack supplies the channel that carries it. `weforge-channel serve` is
+hand. If a proposal that must wait was given a deadline, the Mayor closes it
+at once and sends it again with `waits`. Closing it first prevents the original
+deadline from passing it by silence. The pack supplies the channel that
+carries it. `weforge-channel serve` is
 the Mayor's MCP server, and offers the tool `escalate` to the Mayor's session
 alone (the liaison's session is offered `alert` instead). `escalate` records
 the proposal as a bead labelled `escalation` in the city's store, then delivers

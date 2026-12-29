@@ -13,6 +13,9 @@ which gives the liaison the conversation with the operator, and
 [ADR 0064](0064-each-change-s-brainstorm-hand-is-its-design-s-desk-and-the-liaison-keeps-the-approval.md),
 which lets a pinch answer every question of the operator's from silence.
 
+WeForge's shared record of the liaison's role is weforge-commons ADR 0028
+(`rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`).
+
 ## Context
 
 [ADR 0029](0029-the-operator-talks-with-a-liaison-which-brings-the-mayor-the-what-and-takes-a-proposal-first.md)
@@ -46,8 +49,9 @@ needs the operator at a machine gets a hand the liaison starts and closes.
 
 **Silence never passes a proposal on the operator's money, their accounts, a
 public commitment, or what cannot be undone.** Such a proposal is sent with
-`waits`, whatever deadline the city sets. A relayed message does not count for
-any of the four either.
+`waits`, whatever deadline the city sets. A decision relayed from the
+operator's own project carries as a direct word, except on these four
+subjects, which require a direct word or the operator's own hand.
 
 **A pinch never answers a question that touches one of the four.** The design
 waits for the operator there, so that what goes on without them stays within
@@ -66,9 +70,7 @@ The courses declined:
 
 The limit on silence is held by instructions: the programs cannot tell what a
 proposal touches. The Mayor's instructions, the tool's description and help,
-and the passage on the four kinds say when to send one with `waits`, and the
-liaison has the Mayor make one wait that reaches it with a deadline.
-
-What a relayed message may carry is narrower than what the operator may say, so
-an approval on one of the four costs them a direct word or an act of their
-hand.
+and the passage on the four kinds say when to send one with `waits`. When a
+proposal on one of the four reaches the liaison with a deadline, the liaison
+holds it and has the Mayor close it at once before sending it again with
+`waits`. Closing the original prevents it from passing by silence.

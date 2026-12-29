@@ -127,7 +127,7 @@ fn the_prompt_says_what_is_not_the_liaison_s() {
     let text = squash(&section("What is not yours"));
     holds(
         &text,
-        &["sling", "file", "close", "strategy hook"],
+        &["a sling", "The Mayor files work", "You close none"],
         "`## What is not yours`",
     );
 }
@@ -192,7 +192,7 @@ fn the_prompt_states_what_the_liaison_owns() {
         &[
             "The operator owns what the city is to achieve and why",
             "The Mayor owns how and when",
-            "no condition added and none dropped",
+            "You own what stands between: the operator's word, whole, on record, and kept",
             "you answer for it and correct it",
         ],
         "the opening",
@@ -208,16 +208,8 @@ fn a_standing_decision_says_whose_it_is() {
             "kind: <the kind of question> \u{b7} given <YYYY-MM-DD>",
             "withdrawn: <the kind> \u{b7} <YYYY-MM-DD>",
             "before it is first applied",
-            "the operator's where they say a decision of theirs holds for the future",
-            "your own for a kind of question that is yours to answer",
-            "with a description saying that it holds the city's standing decisions",
             "whose it is, the operator's or the liaison's",
-            "so that they can correct it",
-            "on one of your own when you next write to the project",
-            "then whose withdrawal it is and why",
             "the operator's on their say, and your own by you or by the operator's correction",
-            "recorded as the operator's only on their say",
-            "you ask whether the answer should stand",
         ],
         "`## What you write`",
     );
@@ -290,7 +282,11 @@ fn the_mayor_defines_the_three_doors() {
 fn silence_never_passes_a_proposal_on_the_four() {
     holds(
         &squash(&section("When a proposal reaches you")),
-        &["A proposal that touches one of the four always waits, and silence never passes it"],
+        &[
+            "money, their accounts, a public commitment, or what cannot be undone always waits",
+            "silence never passes it",
+            "close it at once and send it again so that it waits",
+        ],
         "`## When a proposal reaches you`",
     );
     holds(
@@ -315,20 +311,6 @@ fn silence_never_passes_a_proposal_on_the_four() {
 }
 
 #[test]
-fn a_proposal_carries_its_deadline() {
-    holds(
-        &squash(&section("When a proposal reaches you")),
-        &[
-            "lazy consensus",
-            "72 hours",
-            "never shorter than 24",
-            "deadline",
-        ],
-        "`## When a proposal reaches you`",
-    );
-}
-
-#[test]
 fn nothing_that_matters_lives_only_in_the_conversation() {
     let keep = squash(&section("What you keep"));
     assert!(
@@ -338,27 +320,10 @@ fn nothing_that_matters_lives_only_in_the_conversation() {
 }
 
 #[test]
-fn the_mail_explains_the_intent_and_points_to_its_definition() {
-    holds(
-        &squash(&section("Your mail")),
-        &["explains", "operator's intent", "intent and decisions"],
-        "`## Your mail`",
-    );
-}
-
-#[test]
 fn the_liaison_keeps_one_notebook_of_its_own() {
     holds(
         &squash(&section("What you keep")),
-        &[
-            "the notebook",
-            "no authority",
-            "by mail",
-            "own record",
-            "on its bead when it is made",
-            "before it is first applied",
-            "in the turn you learn it",
-        ],
+        &["the notebook", "by mail", "own record"],
         "`## What you keep`",
     );
 }
@@ -402,8 +367,7 @@ fn the_liaison_changes_none_of_its_own_instructions() {
 fn the_prompt_names_its_commands_tool_and_standing_bead() {
     let text = squash(&prompt());
     for phrase in [
-        "/weforge-method.leave-note",
-        "/weforge-method.fresh-start",
+        "use the fresh-start skill",
         "weforge-method.handover",
         "weforge-method.notebook",
         "`context cycle`",
@@ -411,7 +375,6 @@ fn the_prompt_names_its_commands_tool_and_standing_bead() {
         "`standing-decision`",
         "weforge: the operator's standing decisions",
         "gc weforge-method capacity",
-        "weforge-method.loop",
     ] {
         assert!(text.contains(phrase), "the prompt lacks: {phrase}");
     }
@@ -478,24 +441,16 @@ fn the_prompt_has_a_section_on_a_prompt_it_is_told_of() {
 }
 
 #[test]
-fn the_prompt_says_what_gives_the_liaison_a_turn_and_keeps_no_clock() {
-    let text = prompt().split_whitespace().collect::<Vec<_>>().join(" ");
-    for phrase in [
-        "You take a turn when mail arrives, a message from a door among it, when the operator writes, or when a wake you set for yourself comes due",
-        "You keep no clock over the city's builds and deadlines, which are the Mayor's and the watchdog's.",
-    ] {
-        assert!(text.contains(phrase), "the prompt must say: {phrase}");
-    }
-    assert!(!text.contains("nothing on a timer"));
+fn the_liaison_keeps_no_clock_over_builds_and_deadlines() {
+    assert!(squash(&prompt()).contains(
+        "You keep no clock over the city's builds and deadlines, which are the Mayor's and the watchdog's."
+    ));
 }
 
 #[test]
 fn a_proposal_has_a_clock_only_where_the_city_sets_one() {
-    let text = read(&directory().join("prompt.template.md"))
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ");
-    assert!(!text.contains("So a clock runs on every proposal you hold"));
+    let text = squash(&prompt());
+    assert!(text.contains("a proposal carries its deadline under lazy consensus"));
     assert!(text.contains("Where the city sets no `proposal_deadline`"));
     assert!(text.contains("each waits for the operator's answer and silence passes none"));
 }

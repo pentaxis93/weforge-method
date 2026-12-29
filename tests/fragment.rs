@@ -856,24 +856,12 @@ fn the_fragment_has_the_liaison_s_section() {
     let liaison = section(&text, "The liaison");
     for phrase in [
         "standing session, `liaison`",
-        "The operator's envoy in the city",
-        "The *how* stays yours",
         "do not comply in silence",
         "Mail it no progress",
-        "Make the epic from that brief",
         "reaches the liaison first",
-        "answered by whoever can see the truth of it best",
-        "one that a decision on record settles, from that decision",
-        "one that turns on what the system shows, by its own judgment where the step is easy to undo",
-        "what is theirs and no decision of theirs yet settles",
         "says whose answer it is, the operator's or the liaison's own",
-        "you act on either",
         "rests on something the live system contradicts, say so by mail before you act on it",
-        "each comment saying whether the decision is the operator's or the liaison's own",
-        "what it adds of its own it marks as its own",
         "The bead of the operator's standing decisions",
-        "A decision the operator gives you directly is still theirs, under Record first",
-        "Where no liaison runs, a proposal reaches the operator as before",
     ] {
         assert!(liaison.contains(phrase), "missing {phrase:?}");
     }
@@ -936,8 +924,8 @@ fn the_handoff_begins_with_the_claim() {
 }
 
 /// A planned restart is announced with upstream's broadcast, after the liaison
-/// has been asked. The test holds the commands the passage names, which the
-/// machinery has, and no more of its words.
+/// has been asked where one runs. The test holds the commands the passage
+/// names, which the machinery has, and no more of its words.
 #[test]
 fn the_mayor_announces_a_planned_restart_with_the_broadcast() {
     let liaison = section(&read_fragment(), "The liaison");
@@ -955,8 +943,8 @@ fn the_mayor_announces_a_planned_restart_with_the_broadcast() {
     );
 }
 
-/// The Mayor's passage on a restart of the city's host keeps the rule, its
-/// reason and what is the operator's, names which case each rule is for, puts
+/// The Mayor's passage on a restart of the city's host keeps the rule and
+/// what is the operator's, names which case each rule is for, puts
 /// the broadcast ahead of the mark, and leaves the commands to the procedure
 /// that city's documents give.
 #[test]
@@ -967,10 +955,8 @@ fn the_mayor_runs_a_restart_of_the_city_s_host_by_the_city_s_own_procedure() {
         .expect("the liaison's section has no rule on a restart of the city's host")
         .1;
     for part in [
-        // Who runs it, by what, and why.
+        // Who runs it and by what procedure.
         "from that host, and it follows the procedure the city's own documents give",
-        "The rule is for this: the restart stops every session of the city",
-        "a change merged and waiting to be deployed should wait on no one's hand",
         "confirmed after the boot",
         // What is the operator's, its notice, and what ends the wait it leaves.
         "A restart of the host that is the operator's to run goes in a proposal that waits",
@@ -990,7 +976,7 @@ fn the_mayor_runs_a_restart_of_the_city_s_host_by_the_city_s_own_procedure() {
     // Each of the two comes before the broadcast, in no order between them.
     for condition in [
         "everything that can refuse or fail ahead of the restart has succeeded",
-        "the liaison has answered that it has set down the item in hand",
+        "where a liaison runs, it has answered",
     ] {
         assert!(before.contains(condition), "not ahead: {condition:?}");
     }

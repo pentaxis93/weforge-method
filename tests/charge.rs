@@ -9,70 +9,23 @@ use serde_json::{Value, json};
 use weforge_method::charge::{self, Charge, Works};
 use weforge_method::clock::Utc;
 
-const SOURCE: &str = "template-fragments/weforge-method-charge-record.template.md";
-
 fn read(relative: &str) -> String {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(relative);
     assert!(path.is_file(), "{relative} is missing");
     fs::read_to_string(path).unwrap()
 }
 
+/// The handover skill gives the record too, to whoever writes one.
 #[test]
 fn the_record_has_its_three_lines() {
-    let text = read(SOURCE);
-    let (_, rest) = text
-        .split_once("\n```text\n")
-        .expect("the fragment has no fenced `text` block");
-    let (block, _) = rest
-        .split_once("\n```")
-        .expect("the fenced `text` block is not closed");
-    assert_eq!(
-        block.lines().collect::<Vec<_>>(),
-        [
-            "Charge for <alias>",
-            "Works: alone | with a person",
-            "Charge: at <path> | below | with the person",
-        ]
-    );
-}
-
-const SKILL: &str = "skills/handover/SKILL.md";
-const FIRST_MARKER: &str =
-    "<!-- the charge's record, as weforge-method-charge-record states it -->";
-
-const LAST_MARKER: &str = "<!-- end of the charge's record -->";
-
-/// The fragment's body: the text between its define line and its end line.
-fn fragment_body() -> String {
-    let text = read(SOURCE);
-    let (_, rest) = text
-        .split_once("{{ define \"weforge-method-charge-record\" -}}")
-        .expect("the fragment has no define line");
-    let (body, _) = rest
-        .rsplit_once("{{- end }}")
-        .expect("the fragment has no end line");
-    body.trim().to_string()
-}
-
-#[test]
-fn the_handover_skill_copies_the_record() {
-    let skill = read(SKILL);
-    for marker in [FIRST_MARKER, LAST_MARKER] {
-        assert_eq!(
-            skill.lines().filter(|line| *line == marker).count(),
-            1,
-            "{SKILL} must hold the line {marker:?} once"
-        );
+    let record = "\n```text\nCharge for <alias>\nWorks: alone | with a person\n\
+                  Charge: at <path> | below | with the person\n```\n";
+    for file in [
+        "template-fragments/weforge-method-charge-record.template.md",
+        "skills/handover/SKILL.md",
+    ] {
+        assert!(read(file).contains(record), "{file}");
     }
-    let (_, rest) = skill.split_once(FIRST_MARKER).unwrap();
-    let (copy, _) = rest
-        .split_once(LAST_MARKER)
-        .unwrap_or_else(|| panic!("{SKILL}: the end marker comes before the first"));
-    assert_eq!(
-        copy.trim(),
-        fragment_body(),
-        "the skill's copy of the record differs from the fragment's body"
-    );
 }
 
 /// A comment as `gc bd comments --json` lists it.

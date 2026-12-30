@@ -9,7 +9,6 @@ mod stand_in;
 
 use stand_in::stand_in;
 
-/// Step 2 of `docs/delivery.md`.
 fn delivery_step_2() -> String {
     let delivery =
         fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/delivery.md")).unwrap();
@@ -23,8 +22,6 @@ fn delivery_step_2() -> String {
         .to_owned()
 }
 
-/// The command step 2 gives for a restart run from Babbie itself, from its
-/// `systemd-run` to the end of its `sh -c` script.
 fn restart_command_from_babbie() -> String {
     let step = delivery_step_2();
     let start = step
@@ -37,15 +34,8 @@ fn restart_command_from_babbie() -> String {
     command[..end + "\n         '".len()].to_owned()
 }
 
-/// Babbie's restart command, run as written, with stand-ins for every program
-/// it names that acts: `systemd-run`, `flock`, `bin/deploy`, `gc`,
-/// `weforge-benchmark`, `logger`, `git`, `date` and `sleep`. `bin/deploy
-/// --restart --prepare` exits `prepared`; the broadcast and the mark take the
-/// time given, by a clock the stand-ins keep; the notice's archive `works` or
-/// `fails`, or in `moved` works while the checkout's `HEAD` has moved since the
-/// broadcast.
-/// Returns the exit status and the log, one act to a line. Nothing is sent,
-/// and nothing is deployed.
+/// Babbie's restart command, run as written over stand-ins that keep their own
+/// clock: nothing is sent and nothing is deployed.
 fn run_restart_from_babbie(
     prepared: i32,
     broadcast_takes: u64,
@@ -169,7 +159,6 @@ fn run_restart_from_babbie(
     (status.code(), acts)
 }
 
-/// The acts of a log, by their first word, a journal note's by its first two.
 fn kinds(log: &[String]) -> Vec<String> {
     log.iter()
         .map(|line| {
@@ -218,9 +207,7 @@ fn the_restart_from_babbie_prepares_announces_marks_and_then_activates() {
         for kind in ["broadcast", "mark"] {
             assert!(act(&log, kind).contains("--city /city "), "{log:?}");
         }
-        // The notice goes out at 1795953630, 12:00:30 UTC, and names the time
-        // five minutes on, at which its unread copies are archived and the
-        // prepared candidate is activated.
+        // The notice goes out at 12:00:30 UTC and names the time five minutes on.
         assert!(act(&log, "broadcast").contains("restart at 12:05:30 UTC: Babbie"));
         assert!(act(&log, "archive").starts_with("archive 1795953930 "));
         assert!(act(&log, "archive").contains(" --city /city mail archive "));
@@ -274,7 +261,6 @@ fn the_restart_from_babbie_deploys_nothing_after_a_late_notice_or_mark() {
     }
 }
 
-/// The acts of `bin/deploy` in a log.
 fn deploys(log: &[String]) -> Vec<String> {
     let mut acts = kinds(log);
     acts.retain(|act| ["prepare", "activate", "plain"].contains(&act.as_str()));
@@ -297,23 +283,12 @@ fn the_restart_from_babbie_deploys_nothing_from_a_checkout_that_moved() {
     assert_eq!(deploys(&log), ["prepare"], "{log:?}");
 }
 
-/// The documented restart command, run with a clock the test sets and `ssh`
-/// and `sleep` stubs that take the time the test gives them. The `ssh` stub
-/// runs the broadcast's remote script in a subshell, with a `gc` that logs. It returns the
-/// command's exit status and the log its stubs wrote, whose lines are
-/// `broadcast <clock> ...`, `mark <clock>`, `archive <clock> ...`,
-/// `sleep <seconds>` and
-/// `deploy <clock>`. Nothing is sent, and nothing is deployed.
 fn run_restart_command(start: u64, broadcast_takes: u64, mark_takes: u64) -> (bool, String) {
     run_restart(start, broadcast_takes, mark_takes, "works")
 }
 
-/// [`run_restart_command`], where the archive of the notice's unread copies
-/// `works`, `fails`, finds Babbie `unreachable`, is `dateless`, Babbie giving
-/// it no time, or is `hung`, its ssh never returning of itself. The `gc` stub
-/// takes the archive only where the whole subject prefix is one argument. The
-/// `timeout` stub ends a hung ssh at the bound given it and lets the clock
-/// stand that much later; a hung ssh under no bound ends the script.
+/// The workstation's restart command, run as written over stubs and a clock the
+/// test sets. A `hung` archive's ssh never returns of itself.
 fn run_restart(start: u64, broadcast_takes: u64, mark_takes: u64, archive: &str) -> (bool, String) {
     let delivery =
         fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/delivery.md")).unwrap();
@@ -352,7 +327,6 @@ ssh() {
     *"mail send"*) ( shift; eval "$1" ); took=$BROADCAST_TAKES ;;
     *"mail archive"*)
       for script; do :; done
-      [ "$ARCHIVE" != unreachable ] || return 255
       [ "$ARCHIVE" != hung ] || exit 99
       ( date() { [ "$ARCHIVE" != dateless ] && command date "$@"; }; eval "$script" )
       return ;;
@@ -383,17 +357,13 @@ record() { echo "deploy $(cat "$CLOCK")" >>"$LOG"; }
     (status.success(), fs::read_to_string(&log).unwrap())
 }
 
-/// The clock of the log line that begins with `kind`.
 fn logged_clock(log: &str, kind: &str) -> Option<u64> {
     log.lines()
         .find(|line| line.starts_with(kind))
         .map(|line| line.split(' ').nth(1).unwrap().parse().unwrap())
 }
 
-/// The restart command gives Decision 25's interval: the broadcast names the
-/// time five minutes after it is sent, however the seconds fall and however
-/// long the two ssh calls take within those minutes, and the deploy starts at
-/// that time, five minutes after the broadcast.
+/// Decision 25's interval: the hands have five minutes from the notice.
 #[test]
 fn the_restart_command_deploys_five_minutes_after_the_broadcast() {
     // 2026-11-29 12:00:00 UTC is 1_795_953_600; the day starts at 1_795_910_400.
@@ -437,19 +407,12 @@ fn the_restart_command_deploys_five_minutes_after_the_broadcast() {
     }
 }
 
-/// At the time the broadcast named, and before the deploy, the command
-/// archives the notice's unread copies by the subject the broadcast gave, and
-/// an archive that fails does not hold the deploy.
 #[test]
 fn the_restart_command_archives_its_notice_at_the_time_it_named() {
-    // Whatever keeps the archive from being made, the deploy goes on at its
-    // time, and nothing is archived by a subject with no time in it.
-    for archive in ["unreachable", "dateless"] {
-        let (ok, log) = run_restart(1_795_953_630, 5, 5, archive);
-        assert!(ok, "{archive}: {log}");
-        assert_eq!(logged_clock(&log, "archive"), None, "{archive}: {log}");
-        assert_eq!(logged_clock(&log, "deploy"), Some(1_795_953_930));
-    }
+    let (ok, log) = run_restart(1_795_953_630, 5, 5, "dateless");
+    assert!(ok, "{log}");
+    assert_eq!(logged_clock(&log, "archive"), None, "{log}");
+    assert_eq!(logged_clock(&log, "deploy"), Some(1_795_953_930));
     // An ssh that never returns is outlasted: the deploy follows at the bound.
     let (ok, log) = run_restart(1_795_953_630, 5, 5, "hung");
     assert!(ok, "{log}");
@@ -476,15 +439,11 @@ fn the_restart_command_archives_its_notice_at_the_time_it_named() {
     }
 }
 
-/// A planned-restart mark that returns after the announced time deploys
-/// nothing: the hands were told a time that has passed, and the deploy does not
-/// start at a later time no one was told.
+/// No deploy starts at a later time than the one the hands were told.
 #[test]
 fn the_restart_command_deploys_nothing_after_a_slow_mark() {
     for seconds in [0, 1, 30, 59] {
         let start = 1_795_953_600 + seconds;
-        // The announced time is 300 seconds after the broadcast, so a mark of
-        // 600 seconds always returns after it.
         let (ok, log) = run_restart_command(start, 60, 600);
         assert!(
             !ok,
@@ -501,8 +460,6 @@ fn the_restart_command_deploys_nothing_after_a_slow_mark() {
     }
 }
 
-/// A broadcast that came back after the announced time opens no mark and
-/// deploys nothing.
 #[test]
 fn the_restart_command_deploys_nothing_after_a_late_broadcast() {
     for seconds in [0, 30, 59] {

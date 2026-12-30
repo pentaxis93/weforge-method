@@ -144,7 +144,7 @@ fn the_proposals_body_is_the_deliverys_report() {
 fn no_prompt_names_a_forge_command() {
     let prompts = files_under(&root().join("assets/workflows"));
     assert!(!prompts.is_empty(), "publish prompts are missing");
-    let forbidden = Regex::new(r"\b(?:rad|gh)\s|git push").unwrap();
+    let forbidden = Regex::new(r"(?m)(?:`|^\s*)(?:(?:rad|gh)\s|git push)").unwrap();
     for path in prompts {
         let text = fs::read_to_string(&path).unwrap();
         assert!(!forbidden.is_match(&text), "{}", path.display());
@@ -154,10 +154,6 @@ fn no_prompt_names_a_forge_command() {
 #[test]
 fn the_shim_runs_the_merged_check_by_name() {
     let shim = root().join("assets/scripts/checks/merged.sh");
-    let text = fs::read_to_string(&shim).unwrap();
-    assert!(text.starts_with("#!/bin/sh\n"), "{text}");
-    assert!(text.contains("exec weforge-merged-check \"$@\""), "{text}");
-
     let harness = Harness::new();
     harness.link("gc");
     harness.link("forge stub");

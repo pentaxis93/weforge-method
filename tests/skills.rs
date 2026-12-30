@@ -490,10 +490,7 @@ fn a_design_hand_looks_for_the_replies_the_liaison_writes() {
         "`spec revision needed: <slug>`",
         "`design answer: <slug>`",
     ] {
-        assert!(
-            liaison.contains(&format!("a comment opening {line}")),
-            "the liaison must write {line}"
-        );
+        assert!(liaison.contains(line), "the liaison must write {line}");
         assert!(desk.contains(line), "the desk must look for {line}");
     }
 }

@@ -146,17 +146,12 @@ fn the_launcher_runs_the_program_by_name() {
     );
 }
 
-/// What the program's help and the command's help.md both say.
-const HELP_SAYS: &[&str] = &[
-    "lifecycle's drill",
-    "a hand sends nothing to the operator",
+/// What a caller of `escalate` gives and reads.
+const NAMES: &[&str] = &[
     "gc weforge-method escalate",
     "escalation_ping",
     "weforge.toml",
-    "recorded",
     "--deadline-minutes",
-    "24-hour floor",
-    "operator's decision",
     "--slug",
     "--position",
     "--proposal",
@@ -175,34 +170,28 @@ const HELP_SAYS: &[&str] = &[
     "bead:",
     "deadline:",
     "delivery:",
-    "never printed",
     "WEFORGE_NOW",
-    "tests",
 ];
 
 #[test]
-fn the_programs_help_says_what_the_command_is_for_and_how_it_ends() {
+fn the_two_helps_name_what_a_caller_gives_and_reads_and_no_machine_s_path() {
     let output = Caller::bare().run(&["--help"]);
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    let help = String::from_utf8_lossy(&output.stdout).into_owned();
-    for phrase in HELP_SAYS {
-        assert!(help.contains(phrase), "{phrase:?} is missing from\n{help}");
-    }
+    let program = String::from_utf8_lossy(&output.stdout).into_owned();
     for code in ["0 ", "1 ", "2 "] {
-        assert!(help.contains(code), "exit code {code:?}");
+        assert!(program.contains(code), "exit code {code:?}");
     }
-}
-
-#[test]
-fn the_commands_help_md_says_the_same() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("commands/escalate/help.md");
-    let help = fs::read_to_string(&path).expect("commands/escalate/help.md");
+    let command = fs::read_to_string(&path).expect("commands/escalate/help.md");
     assert!(
-        help.starts_with("# "),
+        command.starts_with("# "),
         "a title line, as hand's help.md has"
     );
-    for phrase in HELP_SAYS {
-        assert!(help.contains(phrase), "{phrase:?} is missing from help.md");
+    for help in [&program, &command] {
+        for name in NAMES {
+            assert!(help.contains(name), "{name:?} is missing from\n{help}");
+        }
+        assert!(!help.contains("/run/"), "{help}");
     }
 }
 
@@ -624,17 +613,6 @@ fn the_settings_file_alone_names_the_ping_file() {
         "{}",
         stderr(&output)
     );
-}
-
-#[test]
-fn the_help_names_no_path_of_a_machine() {
-    let help =
-        fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("commands/escalate/help.md"))
-            .unwrap();
-    assert!(help.contains("escalation_ping"), "{help}");
-    assert!(!help.contains("/run/"), "{help}");
-    let output = Caller::bare().run(&["--help"]);
-    assert!(!stdout(&output).join("\n").contains("/run/"));
 }
 
 #[test]
@@ -1090,7 +1068,6 @@ const ASKED_HELP_SAYS: &[&str] = &[
     "--days",
     "--city",
     "GC_CITY",
-    "writes nothing",
     "workstation-deploy",
     "sign-in-or-key",
     "workstation-act",

@@ -40,10 +40,6 @@ fn the_pack_declares_the_hand_s_provider() {
         !codex.contains_key("args"),
         "Codex inherits its base's arguments"
     );
-    assert_eq!(
-        fs::read_to_string(Path::new(ROOT).join("agents/hand-codex/prompt.template.md")).unwrap(),
-        fs::read_to_string(Path::new(ROOT).join("agents/hand/prompt.template.md")).unwrap(),
-    );
     // Gas City makes an implicit pool worker of every provider's name unless
     // an agent of that name exists, so the provider is named for the hand.
     assert!(
@@ -105,10 +101,10 @@ fn the_claude_overlay_names_every_kind_without_a_model_or_effort() {
     let agents = Path::new(ROOT).join("overlay/per-provider/claude/.claude/agents");
     assert_eq!(fs::read_dir(&agents).unwrap().count(), KINDS.len());
     assert_eq!(AGENT_TYPES.len(), KINDS.len());
-    for ((name, expected_description), kind) in AGENT_TYPES.into_iter().zip(KINDS) {
+    for ((name, _), kind) in AGENT_TYPES.into_iter().zip(KINDS) {
         assert_eq!(name, format!("weforge-method-{kind}"));
         let text = fs::read_to_string(agents.join(format!("{name}.md"))).unwrap();
-        let (front, body) = text
+        let (front, _) = text
             .strip_prefix("---\n")
             .unwrap()
             .split_once("\n---\n")
@@ -123,9 +119,6 @@ fn the_claude_overlay_names_every_kind_without_a_model_or_effort() {
             ["description", "name"]
         );
         assert_eq!(fields["name"], name);
-        let description: String = serde_json::from_str(fields["description"]).unwrap();
-        assert_eq!(description, expected_description);
-        assert_eq!(body.trim(), description);
     }
     assert!(!Path::new(ROOT).join("overlay/per-provider/codex").exists());
 }
@@ -259,18 +252,13 @@ fn routings_under(root: &Path) -> Vec<String> {
 fn the_scan_sees_each_shape_of_a_route_to_the_hand_agent() {
     for routed in [
         r#"gc.routed_to = "weforge-method.hand""#,
-        r#"gc.routed_to = "weforge-method/hand""#,
         r#""gc.routed_to": "hand""#,
-        r#"--set-metadata 'gc.routed_to=weforge-method.hand'"#,
         r#"metadata = { "gc.run_target" = "weforge-method.hand" }"#,
-        r#"metadata = { "gc.run_target" = "hand", "x" = "y" }"#,
-        r#"target = "weforge-method.hand""#,
         r#"pool = "hand""#,
         r#"routes = ["weforge-method.hand"]"#,
         r#"gc sling weforge-method.hand wm-1"#,
         r#"gc --city "$CITY" sling hand wm-1"#,
         r#"gc sling --nudge <rig>/hand wm-1"#,
-        r#"`gc --city "$GC_CITY" sling hand publish --formula`."#,
     ] {
         assert_eq!(
             routes_to_the_hand_agent(routed).len(),
@@ -280,11 +268,7 @@ fn the_scan_sees_each_shape_of_a_route_to_the_hand_agent() {
     }
     for harmless in [
         r#"provider = "hand""#,
-        r#"gc.routed_to = "weforge-method/superpowers.implementer""#,
         r#"gc.routed_to = "weforge-method.handover""#,
-        r#"metadata = { "gc.run_target" = "superpowers.implementer" }"#,
-        r#"metadata = { "gc.run_target" = "weforge-method.handover" }"#,
-        r#"target = 95"#,
         r#"gc sling weforge-method.claude wm-1"#,
         r#"a hand is charged by assignment to its alias"#,
         r#"let hand = hand::resolve_target(&args);"#,

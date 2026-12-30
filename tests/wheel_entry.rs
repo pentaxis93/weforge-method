@@ -18,8 +18,10 @@ root=${0%/bin/gc}
 printf '%s\n' "$*" >> "$root/calls"
 case "$1 $2" in
 'bd list')
+    holder=weforge-method.wheel-entry-trial
+    test ! -f "$root/holder" || holder=$(cat "$root/holder")
     if test -f "$root/bead"; then
-        printf '%s\n' '[{"id":"wf-trial","status":"open","assignee":"weforge-method.wheel-entry-trial","labels":["wheel-entry","wheel-entry-trial"]}]'
+        printf '[{"id":"wf-trial","status":"open","assignee":"%s","labels":["wheel-entry","wheel-entry-trial"]}]\n' "$holder"
     else
         printf '%s\n' '[]'
     fi
@@ -153,6 +155,25 @@ fn live_it_starts_the_hand_of_a_due_entry() {
     assert!(out.contains("looked through the record"), "{out}");
     assert_eq!(city.calls("weforge-method hand city wheel-entry-trial"), 1);
     assert_eq!(city.calls("mail send"), 0);
+}
+
+#[test]
+fn an_entry_its_hand_set_down_is_left_to_the_mayor_until_nobody_holds_it() {
+    let city = City::new(CLOSED);
+    success(&city.run(Some("true")));
+    // As `gc weforge-method clear --set-down` leaves the entry's bead.
+    fs::write(city.path("holder"), "mayor").unwrap();
+
+    success(&city.run(Some("true")));
+    success(&city.run(Some("true")));
+
+    assert_eq!(city.calls("weforge-method hand"), 1);
+    assert_eq!(city.calls("mail send"), 0);
+
+    fs::write(city.path("holder"), "").unwrap();
+    success(&city.run(Some("true")));
+
+    assert_eq!(city.calls("weforge-method hand"), 2);
 }
 
 #[test]

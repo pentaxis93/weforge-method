@@ -748,6 +748,11 @@ fn commission(
         ),
         _ => return Err(format!("more than one bead holds {slug}")),
     };
+    // A hand that is set down leaves its bead to the Mayor, whose it stays
+    // until nobody holds it.
+    if assignee == MAYOR {
+        return Ok(None);
+    }
     if !assignee.is_empty() && assignee != alias {
         return Err(format!("{slug} is assigned outside its entry hand"));
     }

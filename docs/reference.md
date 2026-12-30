@@ -508,7 +508,9 @@ mails nobody, so that the sweep alone acts. Live, it does what the sweep does of
 the Wheel, keeps what it told in `wheel-entry.json`, and at its first live run
 takes up what the sweep had told. Under either, a working whose record cannot be
 read is told to the Mayor and holds no other working back: the order's run then
-fails, and the sweep's reports its Wheel case skipped.
+fails, and the sweep's reports its Wheel case skipped. An entry whose bead the
+Mayor holds, as a hand that is set down leaves it, is left to the Mayor; it is
+due again once nobody holds it.
 
 The watcher, `weforge-watch`, is to take the place of the four programs that
 watch the city today ([the

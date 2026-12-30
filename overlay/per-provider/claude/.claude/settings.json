@@ -42,6 +42,14 @@
     ],
     "UserPromptSubmit": [
       { "hooks": [{ "type": "command", "command": "weforge-item status", "timeout": 10 }] }
+    ],
+    "PreToolUse": [
+      { "matcher": "Agent", "hooks": [] },
+      { "matcher": "Bash", "hooks": [] },
+      { "matcher": "Workflow", "hooks": [] }
+    ],
+    "PostToolUse": [
+      { "matcher": "Agent", "hooks": [] }
     ]
   }
 }

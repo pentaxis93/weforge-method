@@ -132,6 +132,7 @@ impl Forge {
             "[autonomy]\nmerge = \"factory\"\n",
         )
         .unwrap();
+        support::scopes(&city);
         env.insert("GC_CITY".into(), city.display().to_string());
         env.insert(
             "WEFORGE_GITHUB_SETTINGS".into(),
@@ -3512,6 +3513,46 @@ fn review_writes_the_fixed_part_and_the_body() {
     ]);
     assert_eq!(result, json!({"announced": true}));
     assert!(world.f.argv("gh").contains(&post));
+}
+
+#[test]
+fn a_public_text_naming_a_store_id_never_reaches_github() {
+    let mut f = Forge::new();
+    let body = f.root().join("body");
+    fs::write(&body, "Built under ab-x9.").unwrap();
+    let body = body.to_str().unwrap();
+    for args in [
+        vec![
+            "propose",
+            "--head",
+            HEAD,
+            "--base",
+            BASE,
+            "--title",
+            "slug",
+            "--body-file",
+            body,
+            "--branch",
+            "slug",
+        ],
+        vec![
+            "review",
+            "5",
+            "--head",
+            HEAD,
+            "--verdict",
+            "accept",
+            "--fingerprint",
+            "8f36c9ebacffcc249fe6b063db97afa8b17afab3229289810b9388663db4c4d0",
+            "--body-file",
+            body,
+        ],
+    ] {
+        let (result, payload) = f.run(&args);
+        assert_eq!(result.status, 3, "{payload}");
+        assert_eq!(payload["refused"], "store-id", "{payload}");
+        assert!(f.h.calls().is_empty(), "{:?}", f.h.calls());
+    }
 }
 
 fn review_comment(login: &str, id: u64, kind: &str, body: &str, association: &str) -> Value {

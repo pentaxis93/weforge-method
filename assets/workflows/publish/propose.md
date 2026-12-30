@@ -10,18 +10,6 @@ Read `final_report={{final_report}}`, the calling workflow's metadata, and the
 implementation convoy's ordered items. Read `weforge.publish.slug` from the
 helper root; it is the delivered feature part's slug label, verified by
 preflight. Missing or ambiguous slug evidence uses the park handler below.
-Read the helper root's `weforge.publish.evidence_path`; an absent, empty or
-unreadable evidence path is `evidence_missing` and uses the park handler below.
-Require the recorded absolute path outside the checkout and delivery worktree,
-under `<city>/.gc/runtime/packs/weforge-method/evidence/`, the pack's evidence
-directory, where `write-evidence` writes it.
-Run `weforge-evidence-check <evidence_path> --city <city>` before the delivery
-worktree is made and before proposing, including on resume; any failure parks
-without publication.
-Hash the checked file as SHA-256. Compare this evidence hash with the saved
-`weforge.publish.evidence_hash`; changed or missing evidence also requires a
-rebuilt delivery worktree. A stored hash never substitutes for checking the
-current file.
 
 1. Ask `weforge-forge default-branch` for `branch` and `head`, with the rig's
    repository, its checkout at `<rig>`, as `--repo`. The adapter fetches the
@@ -41,11 +29,9 @@ current file.
      update may have succeeded before its result was recorded. Require that the
      recorded delivery worktree is clean and its HEAD is that tested commit,
      the saved base is an ancestor of that commit, and the saved successful
-     check and review evidence names that base and tested commit, and the
-     current checked evidence hash equals the saved
-     `weforge.publish.evidence_hash`.
+     check and review records name that base and tested commit.
      Then record `state.head` as `weforge.forge.propose.revision` on the helper
-     root without another propose call. Missing or inconsistent evidence parks.
+     root without another propose call. A missing or inconsistent record parks.
    - Any other head is a park; never overwrite another revision without its
      approval.
    For local-base decisions, compare the saved `weforge.publish.base` with the
@@ -88,12 +74,11 @@ current file.
    disagreement is `trace_disagrees` and parks this step. The first item's base
    is where the chain starts, and the last item's HEAD is the head to propose.
 3. A moved target (the saved `weforge.publish.base` no longer equals the
-   forge's default-branch `head`), changed evidence hash, or a changed tree
-   (the last item's HEAD differs from the saved `weforge.publish.source_head`)
-   requires a rebuilt delivery worktree. With an existing open proposal and
-   unchanged base, evidence hash, revision, tested head and source head, reuse
-   the recorded delivery worktree only if it is clean and still at that tested
-   commit; otherwise rebuild it.
+   forge's default-branch `head`) or a changed tree (the last item's HEAD
+   differs from the saved `weforge.publish.source_head`) requires a rebuilt
+   delivery worktree. With an existing open proposal and unchanged base,
+   revision, tested head and source head, reuse the recorded delivery worktree
+   only if it is clean and still at that tested commit; otherwise rebuild it.
    For a new or rebuilt delivery worktree, make a fresh Git worktree of the
    rig's repository, detached at the last item's head, with no branch, at
    `<rig>/worktrees/publish-<helper root id>` under the rig's `worktrees`
@@ -115,32 +100,6 @@ current file.
    `weforge.publish.base`. No item's worktree is rewritten. A conflict parks
    with its reason, after `git rebase --abort`; do not guess or repair the
    history.
-   Then commit the file at
-   `weforge.publish.evidence_path` as the proposal's last commit, with subject
-   `Record <slug>'s evidence`. Its path is
-   `docs/evidence/<YYYY-MM>-<slug>.md`. Use the month of the build's sling in
-   UTC: read the calling build root named by `weforge.publish.caller_root`
-   and convert its `created_at` timestamp to UTC, never the helper's start or
-   the current month. Missing or unreadable sling time uses the park handler.
-   Require the slug to be one safe filename component. If the path exists on
-   the delivery base, choose the least `<YYYY-MM>-<slug>-<k>.md`, k ≥ 2, absent
-   from that base. Check the delivery base, not an earlier delivery containing
-   this build's own evidence commit. Refuse to overwrite any differing file
-   introduced by an item. Before committing it, run
-   `weforge-evidence-check <evidence_path> --city <city> --tree <delivery worktree>`,
-   which also reports each relative link that does not resolve from the
-   delivery worktree's `docs/evidence/`; on a report, set `gc.failure_class`
-   to `evidence_link_missing` and park, so the Mayor can name those files as
-   text in the evidence and resume. Copy the checked text byte for byte; stage only this
-   path and commit it after the last item's commit and before the final-tree checks.
-   Record the evidence hash as `weforge.publish.evidence_hash` with the
-   completed delivery's tested commit. A moved target or changed evidence
-   rebuilds this last commit from the checked file in a rebuilt delivery
-   worktree, selecting the path again against the new delivery base. Never
-   reuse the old evidence commit or add a second copy to an unchanged
-   delivery. Before proposing, require the evidence hash and the delivery's
-   evidence file to match the checked input; a change during the build parks
-   for a fresh run.
 4. Check that finalization and review remain valid for the delivered tree.
    Do not accept a failed drain merely because its repair was self-reviewed.
    Inspect the final diff for only the intended change, then run the project's
@@ -167,18 +126,20 @@ current file.
    land in the scanner's configuration first. Any other exit parks without
    publication as a scanner failure, `scan_failed`. Where `github-mirrors` is
    not on `PATH`, record the scan as skipped.
-5. Write a sanitized title and body from the final report. Name the feature by
-   its part's slug label from `weforge.publish.slug`, with tests, remaining
-   risk, and rollback notes where relevant. Include that slug in the title
-   (for example, `<slug>: <summary>`); keep planning-store identifiers out of
-   public text. Give the body a paragraph that says who reviewed the build and
-   with what result, from the report's review. Write both in ASCII, with no
-   double quote or backslash:
-   `weforge-forge propose` folds a double quote to `'`, a backslash to `/`,
-   and any other character git would quote to its ASCII form or `?`. Every
-   proposal, new or updated, passes `--branch <slug>`, the slug from
-   `weforge.publish.slug`, and this step waits for no check. With no
-   recorded proposal, run
+5. Write the title and body from the final report. The body is the delivery's
+   report, which the reviewer, the merger and whoever later asks why the commit
+   stands read, and it is public where the repository is: say the result, how it
+   was checked and by whom, who reviewed the build and with what result, what
+   may still go wrong and how to go back. Keep it short. Name the feature by its
+   part's slug label from `weforge.publish.slug`, and include that slug in the
+   title (for example, `<slug>: <summary>`). Name no store ID, and copy no
+   private handoff context or credentials into either. Write both in ASCII, with
+   no double quote or backslash: `weforge-forge propose` folds a double quote to
+   `'`, a backslash to `/`, and any other character git would quote to its ASCII
+   form or `?`.
+   Every proposal, new or updated, passes `--branch <slug>`, the slug from
+   `weforge.publish.slug`, and this step waits for no check. With no recorded
+   proposal, run
    `weforge-forge propose --head <full-head> --base <base-head> --title <title>
    --body-file <body-file> --branch <slug>` with the delivery worktree as
    `--repo`. With an existing proposal that needs updating after a rebuilt
@@ -204,9 +165,8 @@ Proposing alone is not terminal publication: only the merged check can certify
 The owner reads the factory's review on the proposal before merging. Record it
 through the forge contract after each `propose`, new or with `--id`:
 
-1. Write the review's summary into a body file: the review section of the
-   checked evidence file at `weforge.publish.evidence_path`, saying who reviewed
-   the build and with what result, with no planning-store identifier.
+1. Write the review's summary into a body file, from the final report's review:
+   who reviewed the build and with what result, with no store ID.
 2. Read `weforge-forge state <id>` and require its `head` to be the tested
    commit. Fingerprint the change over the `base..head` it reports, as `ship`
    does, so that a later reader computes the same value:
@@ -248,6 +208,10 @@ quote the complete key. After successful mail, retain
 `weforge.forge.merge.refusal_mail_sent=true` on the helper root as evidence;
 that older marker does not suppress a new resume's deduplicated notification.
 Keep bead IDs out of public text. Stop after the park and notification.
+
+`{"refused": "store-id"}`, from `propose` or `review`, is no park: its
+`message` names each store ID in the title or body. Name what each stands for
+and run the command again.
 
 `{"refused": "outbound-check"}` means the project's check refused what was to
 be sent. Park as above and stop that delivery, send nothing reworded to find

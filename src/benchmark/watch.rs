@@ -31,7 +31,7 @@ pub const BREACH_KEY: &str = "weforge.benchmark.breach";
 const TIMED_OUT: &str = "hook.timed_out";
 /// The seconds a tick's p95 over an hour may take. It marks a city clearly
 /// slower than the one city-performance ended on, whatever its patrol, and is
-/// not a target: `docs/evidence/2026-12-city-performance-end.md`.
+/// not a target: `docs/evidence/2026-12-city-performance-end.md` at `f91be196`.
 const LINE: f64 = 90.0;
 /// The run's budget for the send and its nudge, inside the order's timeout.
 const BUDGET: Duration = Duration::from_secs(100);

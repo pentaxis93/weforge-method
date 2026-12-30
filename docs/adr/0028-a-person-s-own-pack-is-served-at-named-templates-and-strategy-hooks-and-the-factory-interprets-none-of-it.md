@@ -32,7 +32,7 @@ one person's tool.
 The operator decided on 2026-11-14, in the brainstorm of the change
 `personal-pack`, that the factory treats a person's own pack as a feature of
 its own. The spec is
-`docs/superpowers/specs/2026-11-14-personal-pack-design.md`. It is recorded
+`docs/superpowers/specs/2026-11-14-personal-pack-design.md` at `f91be196`. It is recorded
 here because it adds to the factory's public interface: names a pack outside
 this repository defines and is addressed by.
 

@@ -21,7 +21,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::{
-    Adapter, ForgeError, NewRepository, Owner, Proposal, Result, Review, check_ref, checked_review,
+    Adapter, ForgeError, NewRepository, Owner, Proposal, Result, Review, check_ref, check_review,
     children_env, classify_push, failed, field, is_full_sha, may_merge, passwd, read_review_record,
     review_record,
 };
@@ -1743,8 +1743,7 @@ impl Adapter for GitHub {
         if number.is_none() && proposal.branch.is_none() {
             return failed("propose on GitHub needs --branch");
         }
-        let body = fs::read_to_string(proposal.body_file)
-            .map_err(|error| ForgeError::Failed(format!("{}: {error}", proposal.body_file)))?;
+        let body = proposal.body;
         let (default_branch, default_head) = self.default_head()?;
         let tracked = format!("refs/weforge/default-branch/{default_branch}");
         let on_default = [
@@ -1757,9 +1756,9 @@ impl Adapter for GitHub {
             return failed("the base is not on the default branch");
         }
         match (number, proposal.branch) {
-            (Some(number), _) => self.update_proposal(number, proposal, &default_branch, &body),
+            (Some(number), _) => self.update_proposal(number, proposal, &default_branch, body),
             (None, Some(branch)) => {
-                let body = super::issues::add_resolutions(&body, proposal.resolves, "", true)?;
+                let body = super::issues::add_resolutions(body, proposal.resolves, "", true)?;
                 self.open_proposal(proposal, branch, (&default_branch, &default_head), &body)
             }
             (None, None) => failed("propose on GitHub needs --branch"),
@@ -1922,7 +1921,7 @@ impl Adapter for GitHub {
     }
 
     fn review(&self, id: &str, review: &Review) -> Result<Value> {
-        let body = checked_review(review)?;
+        check_review(review)?;
         let number = number_of(id)?;
         let (pull, state) = self.snapshot(number, false)?;
         let status = state["status"].as_str().unwrap_or_default();
@@ -1938,7 +1937,7 @@ impl Adapter for GitHub {
         );
         request.fields = vec![Field::Str(
             "body".into(),
-            review_record(review.verdict, review.head, review.fingerprint, &body),
+            review_record(review.verdict, review.head, review.fingerprint, review.body),
         )];
         self.read(&request)?;
         Ok(json!({"announced": true}))

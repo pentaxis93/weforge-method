@@ -8,6 +8,10 @@ Proposed
 
 Amends ADR [22](0022-the-weforge-pack-names-no-methodology-and-a-methodology-s-integration-is-a-pack-beside-it.md).
 
+Amended by
+[ADR 0078](0078-the-proposal-holds-the-delivery-s-report-and-its-text-names-no-store-id.md):
+publish commits no report file.
+
 ## Context
 
 The Mayor reads Gas City's template, upstream's Mayor skill and the WeForge

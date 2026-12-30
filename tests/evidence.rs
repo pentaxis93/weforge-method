@@ -249,36 +249,6 @@ fn an_unknown_or_ambiguous_store_is_refused() {
     }
 }
 
-#[test]
-fn the_shim_finds_the_checker_by_name_and_passes_the_iteration() {
-    let case = Case::new("wm-a1");
-    symlink(
-        env!("CARGO_BIN_EXE_weforge-evidence-check"),
-        case.h.bin.join("weforge-evidence-check"),
-    )
-    .unwrap();
-    let command = case.command();
-    // Build the same explicit environment for the executable POSIX shim.
-    let env: Vec<_> = command
-        .get_envs()
-        .map(|(key, value)| (key.to_owned(), value.map(ToOwned::to_owned)))
-        .collect();
-    let mut shim = Command::new(
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets/scripts/checks/evidence.sh"),
-    );
-    shim.current_dir(case.h.root.path()).env_clear();
-    for (key, value) in env {
-        if let Some(value) = value {
-            shim.env(key, value);
-        }
-    }
-    let output = shim.env("GC_BEAD_ID", "wm-step").output().unwrap();
-    status(&output, 1);
-    assert_eq!(String::from_utf8_lossy(&output.stdout), "1: wm-a1\n");
-    // The real checker remains read-only.
-    assert_eq!(fs::read_to_string(&case.file).unwrap(), "wm-a1");
-}
-
 /// A part made by `gc weforge-method derive` may carry an artifact root in the
 /// rig's checkout; its evidence is written to the pack's evidence directory.
 fn derive_made(case: &mut Case, evidence: PathBuf) {

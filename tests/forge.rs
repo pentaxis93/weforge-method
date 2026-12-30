@@ -202,6 +202,7 @@ impl Forge {
         let city = root.join("settings-city");
         fs::create_dir(&city).unwrap();
         fs::write(city.join("weforge.toml"), MERGE_LINE).unwrap();
+        support::scopes(&city);
         env.insert("GC_CITY".into(), city.display().to_string());
         Forge {
             h,
@@ -2589,6 +2590,72 @@ fn review_args(f: &Forge, head: &str, verdict: &str) -> Vec<String> {
 fn run_owned(f: &mut Forge, args: Vec<String>) -> (Output, Value) {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     run_args(f, &args)
+}
+
+/// A refusal for `reason` whose message holds `part`.
+fn assert_refused_as(result: &Output, payload: &Value, reason: &str, part: &str) {
+    assert_eq!(result.status, 3, "{payload}");
+    assert_eq!(payload["refused"], reason, "{payload}");
+    let message = payload["message"].as_str().unwrap();
+    assert!(message.contains(part), "{message}");
+}
+
+#[test]
+fn a_public_text_naming_a_store_id_never_reaches_the_forge() {
+    // The city's prefix, a rig's, a child bead, and a dash that Radicle would
+    // be sent as a hyphen: each in the title, the body and a review's body.
+    for (title, body, named) in [
+        ("slug: tn-a1b2", "Plain.", "tn-a1b2 in the title, line 1"),
+        (
+            "slug: change",
+            "Plain.\nSee ab-x9.2.",
+            "ab-x9.2 in the body, line 2",
+        ),
+        ("slug: change", "See tn\u{2011}a1b2.", "in the body, line 1"),
+    ] {
+        let mut f = Forge::new();
+        fs::write(&f.body, body).unwrap();
+        let mut args = f.propose_args(&[]);
+        let at = args.iter().position(|arg| arg == "--title").unwrap();
+        args[at + 1] = title.into();
+        let (result, payload) = run_owned(&mut f, args);
+        assert_refused_as(&result, &payload, "store-id", named);
+        assert!(f.calls().is_empty(), "{:?}", f.calls());
+    }
+    let mut f = Forge::new();
+    fs::write(&f.body, "Reviewed for tn-a1b2.").unwrap();
+    let args = review_args(&f, HEAD, "accept");
+    let (result, payload) = run_owned(&mut f, args);
+    assert_refused_as(&result, &payload, "store-id", "tn-a1b2");
+    assert!(f.calls().is_empty(), "{:?}", f.calls());
+}
+
+#[test]
+fn a_text_that_cannot_be_judged_never_reaches_the_forge() {
+    // No city, a city whose scopes nothing gives, and a body that is not text.
+    let refused = |f: &mut Forge, why: &str| {
+        let args = f.propose_args(&[]);
+        let (result, payload) = run_owned(f, args);
+        assert_eq!(result.status, 1, "{payload}");
+        assert!(
+            payload["error"].as_str().unwrap().contains(why),
+            "{payload}"
+        );
+        // Only the question for the city's rigs, never the forge.
+        let calls = f.calls();
+        assert!(calls.iter().all(|call| call["tool"] == "gc"), "{calls:?}");
+    };
+    let mut f = Forge::new();
+    f.env.remove("GC_CITY");
+    refused(&mut f, "there is no city");
+    let mut f = Forge::new();
+    // Without the city's files `gc` is asked, and this one cannot say either.
+    f.h.link("gc");
+    fs::remove_file(f.root().join("settings-city/.gc/site.toml")).unwrap();
+    refused(&mut f, "the city's scopes");
+    let mut f = Forge::new();
+    fs::write(&f.body, [0xff, 0xfe]).unwrap();
+    refused(&mut f, "body.txt");
 }
 
 /// `write` was announced, and the home's status read after.

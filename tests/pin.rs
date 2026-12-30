@@ -503,6 +503,7 @@ impl Fixture {
         let body = copy.join(".gc/weforge-pin-body.md").display().to_string();
         let (base, subject) = (self.city_head.clone(), self.subject());
         let branch = self.pin_branch();
+        let city = self.city.display().to_string();
         self.forge_at(
             &copy,
             &[
@@ -517,6 +518,8 @@ impl Fixture {
                 &body,
                 "--branch",
                 &branch,
+                "--city",
+                &city,
             ],
             stdout,
             code,
@@ -1283,7 +1286,7 @@ fn the_route_is_a_formula_a_prompt_a_check_or_the_worker_role() {
     for path in [
         "formulas/publish.toml",
         "assets/workflows/publish/propose.md",
-        "assets/scripts/checks/evidence.sh",
+        "assets/scripts/checks/merged.sh",
         "doctor/strays/run.sh",
         "agents/liaison/agent.toml",
         "methodologies/superpowers/formulas/superpowers-build-from-convoy.formula.toml",
@@ -2416,8 +2419,8 @@ fn a_new_target_that_already_holds_the_move_is_brought_in_unproposed() {
 #[test]
 fn a_move_that_changes_only_a_program_a_step_runs_opens_the_audit() {
     let mut f = Fixture::with(DOCS, DOCS, DOCS);
-    fs::write(f.checkout.join("src/evidence.rs"), "a gate's program").unwrap();
-    git(&f.checkout, &["add", "src/evidence.rs"]);
+    fs::write(f.checkout.join("src/merged.rs"), "a gate's program").unwrap();
+    git(&f.checkout, &["add", "src/merged.rs"]);
     git(
         &f.checkout,
         &["commit", "-q", "-m", "Change the gate's program"],
@@ -2433,7 +2436,7 @@ fn a_move_that_changes_only_a_program_a_step_runs_opens_the_audit() {
     f.move_calls(&commit, "p1");
     let title = route_audit_title(&f.head);
     let description =
-        route_audit_description(&["src/evidence.rs".to_string()], &f.pin, &f.head, GASCITY);
+        route_audit_description(&["src/merged.rs".to_string()], &f.pin, &f.head, GASCITY);
     f.creates(
         &title,
         &description,
@@ -2822,7 +2825,6 @@ fn the_route_programs_listed_are_those_the_steps_and_gates_run() {
     // What each program does, beside its binary: of `weforge-close`, the steps
     // run the build's close alone.
     let own = [
-        "src/evidence.rs",
         "src/merged.rs",
         "src/stop.rs",
         "src/close.rs",

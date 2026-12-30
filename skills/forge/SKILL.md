@@ -79,7 +79,14 @@ duration.
 A proposal is made from a head and the commit of the default branch that head is
 built on. The title is one line, and the body file holds the description.
 `--branch` names the change's branch, its slug, which GitHub needs and Radicle
-ignores:
+ignores.
+
+The description is the delivery's report: the result, how it was checked and by
+whom, what may still go wrong and how to go back. It is public where the
+repository is, so it and the title name no store ID, nor does a review's record:
+`propose` and `review` refuse one as `store-id`, and their `message` says
+which: name what it stands for and run the command again. They read the city's
+IDs, so take `--city <city>` where `GC_CITY` does not name it.
 
 ```sh
 weforge-forge --repo <worktree> propose --head <head> --base <base> \

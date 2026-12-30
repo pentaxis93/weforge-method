@@ -3,7 +3,7 @@
 The city's trial of upstream main's proxied-native lane, on 2026-11-21, met
 three issues already open upstream: #9206 (by-id walks across stores), #9156
 (fallbacks after `head_moved`) and #9173 (a one-shot command's recover rung).
-Its record, `docs/evidence/2026-11-city-performance-proxied-native.md`,
+Its record, `docs/evidence/2026-11-city-performance-proxied-native.md` at `f91be196`,
 drafted a comment for each. This document holds the three comments in the form
 [the contributions' README](README.md) asks, as one contribution, since they
 come from one run and add evidence to issues others filed. The

@@ -10,7 +10,6 @@
 use std::cell::OnceCell;
 use std::collections::HashMap;
 use std::ffi::OsString;
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -18,7 +17,7 @@ use regex::Regex;
 use serde_json::{Value, json};
 
 use super::{
-    Adapter, ForgeError, NewRepository, Owner, Proposal, Result, Review, check_ref, checked_review,
+    Adapter, ForgeError, NewRepository, Owner, Proposal, Result, Review, check_ref, check_review,
     children_env, classify_push, failed, fetch_retrying_ref_lock, field, is_full_sha, may_merge,
     passwd, read_review_record, review_record,
 };
@@ -954,7 +953,7 @@ impl Adapter for Radicle {
             head,
             base,
             title,
-            body_file,
+            body,
             id,
             lease,
             branch: _,
@@ -980,8 +979,6 @@ impl Adapter for Radicle {
         }
         // Git push options cannot contain newlines. Preserve paragraph breaks
         // with repeated options and fold wrapped lines within each paragraph.
-        let body = fs::read_to_string(body_file)
-            .map_err(|error| ForgeError::Failed(format!("{body_file}: {error}")))?;
         let old_state = id.map(|id| self.state(id, false, false)).transpose()?;
         let old_body = old_state
             .as_ref()
@@ -1231,15 +1228,15 @@ impl Adapter for Radicle {
             head,
             verdict,
             fingerprint,
-            body_file: _,
+            body,
         } = review;
-        let body = checked_review(review)?;
+        check_review(review)?;
         let flag = if verdict == "accept" {
             "--accept"
         } else {
             "--reject"
         };
-        let record = review_record(verdict, head, fingerprint, &body);
+        let record = review_record(verdict, head, fingerprint, body);
         self.write_review(id, head, flag, &record)
     }
 

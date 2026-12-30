@@ -1,7 +1,8 @@
 //! The letters, the standing list and the start hook.
 //!
 //! A run saves its letters before it sends any, and marks each as sent. One
-//! that stops between the two sends that letter again.
+//! that stops between the two sends that letter again, and so does one whose
+//! nudge outlasts its bound: Gas City takes no second copy under its key.
 
 use std::collections::BTreeMap;
 use std::fs::OpenOptions;
@@ -9,6 +10,7 @@ use std::io::Write;
 use std::path::Path;
 use std::time::Duration;
 
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::{Env, LIAISON, MAYOR, STATE, State};
@@ -23,7 +25,16 @@ const SEND_BOUND: Duration = Duration::from_secs(60);
 /// Where a silent watcher writes its letters.
 const SILENT: &str = "watch-letters.txt";
 
+/// Each reader's new lines.
 pub(super) type Lines = BTreeMap<String, Vec<String>>;
+
+/// A letter still to be sent.
+#[derive(Default, Serialize, Deserialize)]
+pub(super) struct Letter {
+    /// When its last line was put in: with one more, it is another letter.
+    at: u64,
+    lines: Vec<String>,
+}
 
 fn subject(lines: &[String]) -> String {
     match lines.len() {
@@ -35,7 +46,7 @@ fn subject(lines: &[String]) -> String {
 /// Put `new` into each reader's letter, one for each. The first run that sends
 /// puts all that stands into them, for what a silent run told was seen by no
 /// one it was meant for.
-pub(super) fn post(live: bool, state: &mut State, mut new: Lines) {
+pub(super) fn post(live: bool, state: &mut State, mut new: Lines, now: u64) {
     if live && !state.live {
         state.pending.clear();
         new.clear();
@@ -55,7 +66,9 @@ pub(super) fn post(live: bool, state: &mut State, mut new: Lines) {
                 found.push(line);
             }
         }
-        state.pending.entry(reader).or_default().append(&mut found);
+        let letter = state.pending.entry(reader).or_default();
+        letter.at = now;
+        letter.lines.append(&mut found);
     }
 }
 
@@ -65,7 +78,8 @@ pub(super) fn deliver(city: &City<'_>, state: &mut State, path: &Path) -> Result
     let mut failed = Ok(());
     let readers: Vec<String> = state.pending.keys().cloned().collect();
     for reader in readers {
-        let lines = &state.pending[&reader];
+        let Letter { at, lines } = &state.pending[&reader];
+        let key = format!("weforge.watch.{reader}.{at}");
         let subject = subject(lines);
         let body = format!("{}\n\nRead gc weforge-method watch.", lines.join("\n"));
         let sent = match state.live {
@@ -78,6 +92,8 @@ pub(super) fn deliver(city: &City<'_>, state: &mut State, path: &Path) -> Result
                         "--notify",
                         "--from",
                         ORDER_MAIL_SENDER,
+                        "--dedup",
+                        &key,
                         "-s",
                         &subject,
                         "-m",

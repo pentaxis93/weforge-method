@@ -250,8 +250,10 @@ What a run could not judge is neither told nor forgotten.
 **The order of writing.** The run first saves its state in one step: the place
 in the event log and the letters still to send. Then it sends, and marks each as
 sent. If it dies before the first save, the next run reads the same events
-again. If it dies between a send and its mark, that letter comes twice, and that
-is accepted.
+again. If it dies between a send and its mark, or the nudge that follows a letter
+outlasts its bound, as it can while the reader stands at a prompt, the next run
+sends that letter again. It carries a key, and Gas City takes no second copy
+under a key until the reader has archived the first.
 
 **Where the log has a gap**, the watcher asks the stores for what closed since
 the last event it read, and judges it by the same rules as an event: a root that

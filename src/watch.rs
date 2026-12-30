@@ -111,7 +111,7 @@ struct State {
     /// The lists that held something when last read.
     held: BTreeSet<String>,
     unjudged: BTreeMap<String, Blind>,
-    pending: letters::Lines,
+    pending: BTreeMap<String, letters::Letter>,
     /// The closes read from the log that are still to be judged.
     closed: Vec<work::Closed>,
     orders: BTreeMap<String, guards::Streak>,
@@ -327,7 +327,7 @@ fn order(city: &Path, env: &Env) -> Result<(), String> {
         deadline: start + RUN,
         ..judge
     };
-    letters::post(live, &mut state, new);
+    letters::post(live, &mut state, new, now.0);
     // Saved before anything is sent: a run that stops here sends at the next.
     save(&path, &state)?;
     let sent = letters::deliver(&send, &mut state, &path);

@@ -518,21 +518,37 @@ fn a_live_watcher_sends_one_letter_and_keeps_it_until_it_has_gone() {
     let blind = &city.record()["unjudged"][0];
     assert_eq!(blind["case"], "letters");
     assert_eq!(blind["why"], "the watcher's letters cannot be sent");
-    // It goes at the next run, once.
+    // With one more line it is another letter, under a key of its own: Gas City
+    // takes no second letter under the key of one it may have taken.
+    let key = |sent: &[String]| {
+        let at = sent.iter().position(|arg| arg == "--dedup").unwrap();
+        sent[at + 1].clone()
+    };
+    let first = sent;
+    feature(&mut city, "other");
+    for _ in 0..2 {
+        city.minute += 5;
+        city.program(&[], &[]);
+    }
+    let sent = sends(&city).pop().unwrap();
+    assert!(sent.last().unwrap().lines().count() > first.last().unwrap().lines().count());
+    assert_ne!(key(&sent), key(&first));
+    // It goes at the next run, once, under the key of the last try.
+    let tried = sends(&city);
     city.answer_instead(
         &sent.iter().map(String::as_str).collect::<Vec<_>>(),
         json!({"stdout":""}),
     );
     city.again();
     city.again();
-    assert_eq!(sends(&city), [sent.clone(), sent]);
+    assert_eq!(sends(&city), [&tried[..], &[sent]].concat());
     assert_eq!(city.record()["unjudged"], json!([]));
     city.settings("[watch");
     city.minute += 5;
     city.program(&[], &[]);
     city.minute += 15;
     city.program(&[], &[]);
-    assert_eq!(sends(&city).len(), 3, "it went silent");
+    assert_eq!(sends(&city).len(), tried.len() + 2, "it went silent");
     // The start hook prints what is remembered, a day later too.
     city.minute += 24 * 60;
     let hook = city.program(&["session"], &[("GC_ALIAS", "mayor")]);
@@ -1588,7 +1604,7 @@ impl City {
         city.env.push(("BEADS_ACTOR", "order:watch".into()));
         for reader in ["mayor", "liaison"] {
             let args = ["mail", "send", reader, "--notify", "--from", "controller"];
-            let args = [&args[..], &["-s", "*", "-m", "*"]].concat();
+            let args = [&args[..], &["--dedup", "*", "-s", "*", "-m", "*"]].concat();
             city.answer_instead(&args, json!({"stdout":""}));
         }
         let check = StubEndpoint::new();

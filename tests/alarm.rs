@@ -217,7 +217,7 @@ fn a_mayor_that_takes_no_mail_is_nudged_then_restarted_then_rung() {
     assert!(city.run(14).quiet());
     let told = city.run(15);
     assert!(
-        told.has("gc mail send liaison --from alarm --notify"),
+        told.has("gc mail send liaison --from alarm -s"),
         "{}",
         told.calls
     );
@@ -559,6 +559,26 @@ fn a_nudge_that_fails_pings_nothing_and_is_made_again() {
     assert!(!failed.success && !failed.has("ping "), "{}", failed.calls);
     fs::remove_file(city.path("fail-nudge")).unwrap();
     assert!(city.run(4).has("nudge mayor"));
+}
+
+#[test]
+fn a_nudge_that_no_turn_is_seen_to_follow_is_made() {
+    let city = untaken();
+    let words = "nudge: submit Enter delivered to tmux but not confirmed";
+    city.set("on-nudge", &format!("echo '{words}' >&2; exit 1"));
+    let nudged = city.run(2);
+    assert!(
+        nudged.has("nudge mayor") && nudged.success,
+        "{}",
+        nudged.calls
+    );
+    assert!(city.run(4).quiet());
+    // Nor does a letter that came since put the restart off: no nudge is made
+    // to a session that takes none.
+    city.mail(12, "m2", "controller", "mayor");
+    let told = city.run(15);
+    assert!(told.has("reset mayor"), "{}", told.calls);
+    assert!(!told.has("nudge"), "{}", told.calls);
 }
 
 #[test]

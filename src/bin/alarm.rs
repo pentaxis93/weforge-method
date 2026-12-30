@@ -360,14 +360,18 @@ impl Run {
     }
 
     /// One act on the city, made when live and written down when silent. It is
-    /// given `seconds`, and left undone when the run has not that long left.
+    /// given `seconds`, and left undone when the run has not that long left. A
+    /// nudge that gc typed and saw no turn follow is made, though gc calls it
+    /// failed: a stuck session answers so.
     fn act(&mut self, seconds: u64, words: &str, gc: &[&str]) -> bool {
         if !self.args.live {
             return self.note(words);
         }
         let city = self.args.city.to_string_lossy().into_owned();
-        let done = self.room(seconds)
-            && call("gc", seconds, &[&["--city", &city], gc].concat()).0 == Some(0);
+        let done = self.room(seconds) && {
+            let (code, said) = call("gc", seconds, &[&["--city", &city], gc].concat());
+            code == Some(0) || said.contains("delivered to tmux but not confirmed")
+        };
         self.done &= done;
         done
     }
@@ -389,7 +393,8 @@ impl Run {
         // When it is sent, which other acts may have put off: a turn that ended
         // before this is no answer to it.
         let sent = now + self.start.elapsed().as_secs();
-        if self.act(20, &format!("nudge the {name}"), &gc) {
+        // gc watches 17 seconds for the turn to begin.
+        if self.act(40, &format!("nudge the {name}"), &gc) {
             let letters = session(memory, name).letters.values_mut();
             for letter in letters.filter(|l| due(l)) {
                 letter.nudge = Some((sent, process, shell));
@@ -405,10 +410,8 @@ impl Run {
         let now = self.now;
         let found = session(memory, name);
         let due = judge(found, look, now);
-        self.nudge(name, look, memory)?;
-        let found = session(memory, name);
         let Some((why, letter)) = due else {
-            return Ok(());
+            return self.nudge(name, look, memory);
         };
         if found.case.is_none() {
             // A letter that has cost a restart takes up the case it cost it in.
@@ -424,9 +427,9 @@ impl Run {
                 let other = NAMES[usize::from(name == NAMES[0])];
                 let subject = format!("alarm: the {name} is stuck");
                 let body = format!("The {name} is stuck: {why}. Look at its pane.");
+                // The nudge for it is the alarm's own, as for any letter unread.
                 let gc = [
-                    "mail", "send", other, "--from", "alarm", "--notify", "-s", &subject, "-m",
-                    &body,
+                    "mail", "send", other, "--from", "alarm", "-s", &subject, "-m", &body,
                 ];
                 if !self.act(20, &format!("mail the {other}: {body}"), &gc) {
                     case(memory, name).failed = true;
@@ -586,15 +589,20 @@ fn values_of<'a>(lines: &'a str, name: &str) -> impl Iterator<Item = &'a str> {
     pairs.filter_map(move |(session, value)| (session == name).then_some(value))
 }
 
-/// Run `program` for at most `seconds`: its exit status and what it printed.
+/// Run `program` for at most `seconds`: its exit status, and what it printed or,
+/// where it failed, its error.
 fn call(program: &str, seconds: u64, args: &[&str]) -> (Option<i32>, String) {
     let output = Command::new("timeout")
         .args(["--kill-after=2", &seconds.to_string(), program])
         .args(args)
         .output();
     output.map_or((None, String::new()), |output| {
-        let printed = String::from_utf8_lossy(&output.stdout).into_owned();
-        (output.status.code(), printed)
+        let said = match output.status.success() {
+            true => output.stdout,
+            false => output.stderr,
+        };
+        let said = String::from_utf8_lossy(&said).into_owned();
+        (output.status.code(), said)
     })
 }
 

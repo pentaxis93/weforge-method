@@ -353,7 +353,10 @@ terminal shows.
 
 The nudge comes once a letter has lain unread for 2 minutes with the session in
 no turn. It comes once for each letter, but for the two cases above: a new
-process, and a `shell` that became `idle`.
+process, and a `shell` that became `idle`. Gas City watches 17 seconds for the
+turn to begin, and calls a nudge failed when it typed it and saw none. A stuck
+session answers so, and the alarm counts that nudge as made. A session it calls
+stuck gets no further nudge.
 
 **What it then does.** It mails the other of the two. A Mayor that does not take
 its mail or is gone, it also restarts, once for that case. If the case still
@@ -389,8 +392,9 @@ state fails too. If the alarm itself stops, no ping comes and the outside check
 pages after its grace. The unit names the ping's file, not `weforge.toml`, so a
 settings file that does not parse cannot silence it.
 
-A run has one limit of 100 seconds. A nudge or a mail may take 20 of them and a
-restart 60, each only while that much is left. The last 15 are kept for saving
+A run has one limit of 100 seconds. A nudge may take 40 of them, a mail 20 and a
+restart 60, each only while that much is left. The alarm's mail goes without Gas
+City's own nudge, since the alarm nudges for it as for any letter. The last 15 are kept for saving
 the state and for the ping, which comes last and so tells how the actions went.
 
 **Tested against the record.** Over 4.8 days the Mayor was sent 1,854 mails and

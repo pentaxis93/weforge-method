@@ -321,11 +321,12 @@ terminal shows.
   name and whose process is alive, the youngest where there are two.
 - *Mail:* the log's `mail.sent` and `mail.replied` name the letter and its
   reader. `mail.read`, `mail.marked_read` and `mail.archived` name the letter
-  that was taken. A letter with none of these is unread. One that the alarm or
-  the session itself sent does not count: a session writes itself a note at each
-  compaction. A letter is forgotten once a turn has followed its nudge, read or
-  not: the log is archived from time to time, and a reading it never shows must
-  not stay for good.
+  that was taken. A letter with none of these is unread. One that the session
+  itself sent does not count: it writes itself a note at each compaction. The
+  alarm's own letter counts as any other: Gas City lets it be sent only as the
+  controller's, and one who leaves it unread is stuck too. A letter is forgotten
+  once a turn has followed its nudge, read or not: the log is archived from time
+  to time, and a reading it never shows must not stay for good.
 - *In a turn:* the file says `busy`. A command of 25 minutes that the session
   waits for is part of the turn. With `idle` and `shell` the turn is over.
   `shell` must count so: the liaison shows it all day, since its own watch runs

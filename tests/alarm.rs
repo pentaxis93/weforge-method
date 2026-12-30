@@ -20,6 +20,7 @@ const STANDINS: [(&str, &str); 4] = [
     (
         "gc",
         r#"echo "gc $3 $4 $5 $6 $7 $8 $9 ${10}" >>"$S/calls"
+[ "$6" != --from ] || [ "$7" = controller ] || exit 1
 [ ! -e "$S/on-$4" ] || . "$S/on-$4"
 [ ! -e "$S/fail-$4" ]"#,
     ),
@@ -217,7 +218,7 @@ fn a_mayor_that_takes_no_mail_is_nudged_then_restarted_then_rung() {
     assert!(city.run(14).quiet());
     let told = city.run(15);
     assert!(
-        told.has("gc mail send liaison --from alarm --notify"),
+        told.has("gc mail send liaison --from controller --notify"),
         "{}",
         told.calls
     );
@@ -268,12 +269,11 @@ fn a_session_in_a_turn_is_neither_nudged_nor_restarted() {
 }
 
 #[test]
-fn its_own_note_and_the_alarms_letter_wait_for_no_turn() {
+fn its_own_note_waits_for_no_turn() {
     let city = City::new();
     city.session("mayor", "idle", -5);
     city.session("liaison", "idle", -5);
     city.mail(0, "m1", "mayor", "mayor");
-    city.mail(0, "m2", "alarm", "liaison");
     assert!(city.run(20).quiet());
 }
 

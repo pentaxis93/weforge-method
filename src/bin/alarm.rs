@@ -238,11 +238,8 @@ impl Run {
             let (id, to) = (text("subject"), text("message"));
             match text("type") {
                 "mail.sent" | "mail.replied" if seq > memory.seq => {
-                    let from = text("actor");
-                    // A note to oneself and the alarm's own letter wait for no
-                    // turn.
-                    if from != to
-                        && from != "alarm"
+                    // A note to oneself waits for no turn.
+                    if text("actor") != to
                         && let Some(session) = memory.sessions.get_mut(to)
                     {
                         let letter = Letter {
@@ -428,9 +425,17 @@ impl Run {
                 let other = NAMES[usize::from(name == NAMES[0])];
                 let subject = format!("alarm: the {name} is stuck");
                 let body = format!("The {name} is stuck: {why}. Look at its pane.");
-                // With gc's nudge, for the alarm makes none for its own letters.
+                // gc takes no sender but a session, a person and this one.
                 let gc = [
-                    "mail", "send", other, "--from", "alarm", "--notify", "-s", &subject, "-m",
+                    "mail",
+                    "send",
+                    other,
+                    "--from",
+                    "controller",
+                    "--notify",
+                    "-s",
+                    &subject,
+                    "-m",
                     &body,
                 ];
                 if !self.act(40, &format!("mail the {other}: {body}"), &gc) {

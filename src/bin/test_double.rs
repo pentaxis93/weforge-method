@@ -356,11 +356,13 @@ fn answers(tool: &str, args: &[String]) {
         serde_json::to_string(&(tool, any)).expect("a key")
     });
     // A mail may be answered for any words: the key names its subject and body
-    // `*`, and the call's own words are in the log.
-    let worded =
-        (tool == "gc" && args.windows(2).any(|pair| pair == ["mail", "send"])).then(|| {
+    // `*`, and its `--dedup` key too where it may be any. The call's own words
+    // are in the log.
+    let mail = tool == "gc" && args.windows(2).any(|pair| pair == ["mail", "send"]);
+    let worded = [&["-s", "-m"][..], &["-s", "-m", "--dedup"]].map(|flags| {
+        mail.then(|| {
             let mut any = args.to_vec();
-            for flag in ["-s", "-m"] {
+            for flag in flags {
                 if let Some(at) = any.iter().position(|arg| arg == flag)
                     && at + 1 < any.len()
                 {
@@ -368,7 +370,8 @@ fn answers(tool: &str, args: &[String]) {
                 }
             }
             serde_json::to_string(&(tool, any)).expect("a key")
-        });
+        })
+    });
     // A `flock` of a descriptor may be answered for any descriptor: the key
     // names it `*`.
     let descriptor = (tool == "flock").then(|| {
@@ -387,7 +390,7 @@ fn answers(tool: &str, args: &[String]) {
     };
     let answer = pop(&key)
         .or_else(|| streamed.as_deref().and_then(&mut pop))
-        .or_else(|| worded.as_deref().and_then(&mut pop))
+        .or_else(|| worded.iter().flatten().find_map(|key| pop(key)))
         .or_else(|| descriptor.as_deref().and_then(&mut pop));
     let Some(answer) = answer else {
         eprintln!("Unexpected command: {key}");

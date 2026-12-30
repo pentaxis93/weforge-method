@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::harness::Status;
-use super::{LIAISON, MAYOR, Miss, Out, Reads, State, believed, need, work::place};
+use super::{LIAISON, MAYOR, Miss, Out, Reads, State, believed, need};
 use crate::charge::{Phase, hand_session, is_hand_alias, recorded, session_phase};
 use crate::city::{Beads, City};
 use crate::clock::Utc;
@@ -208,12 +208,14 @@ fn holder(
     if let Some(alias) = alias {
         return Ok(format!("Pool worker {alias}"));
     }
-    let Some((rig, bead)) = held.first() else {
+    let Some((_, bead)) = held.first() else {
         return Ok("A pool worker".into());
     };
+    // A wisp is listed with no rig, so its ID says which.
+    let (_, rig) = workflow::rig_of(text(bead, "id").unwrap_or_default(), rigs)?;
     let slug = workflow::slug(city, bead, rigs)?;
     let of = slug.map(|slug| format!(" of {slug}")).unwrap_or_default();
-    Ok(format!("The pool worker on work{of} in {}", place(*rig)))
+    Ok(format!("The pool worker on work{of} in {rig}"))
 }
 
 /// What a line calls the session: its alias, or for a pool worker, which has

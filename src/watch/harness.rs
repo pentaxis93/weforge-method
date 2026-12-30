@@ -114,12 +114,13 @@ pub(super) fn read(env: &Env) -> Result<Harness, String> {
         known += usize::from(status.is_some());
         // The process is the one the file was written by only where it began
         // when the file says.
-        let stat = match fs::read_to_string(proc.join(format!("{pid}/stat"))) {
+        let stat = proc.join(format!("{pid}/stat"));
+        let stat = match fs::read_to_string(&stat) {
             Ok(stat) => stat,
             Err(error) if error.kind() == ErrorKind::NotFound => String::new(),
             // One that cannot be read is not called gone.
             Err(_) => {
-                unread = reason(&path);
+                unread = reason(&stat);
                 continue;
             }
         };

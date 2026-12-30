@@ -1019,7 +1019,7 @@ fn a_dead_process_is_a_lost_session() {
     unread.harness(&alias, "busy", 300, false);
     let stat = format!("proc/{}/stat", unread.pid);
     fs::create_dir_all(unread.t.h.root.path().join(stat)).unwrap();
-    unread.blind = Some("lost");
+    unread.blind = Some("/stat cannot be read");
     unread.run().quiet();
     unread.again().quiet();
 }
@@ -1215,7 +1215,7 @@ fn a_pool_worker_s_lost_piece_is_told_once_its_lease_has_run_out_at_two_runs() {
     nameless.sessions[0]["title"] = json!("Fix wm-secret");
     nameless.sessions[0]["template"] = json!(null);
     nameless.beads.push(
-        json!({"id":"wm-work", "status":"in_progress", "labels":["demo"],
+        json!({"id":"wm-work", "status":"in_progress", "ephemeral":true, "labels":["demo"],
         "assignee":name("weforge-method/core.x-1"), "metadata":{}}),
     );
     nameless.run().quiet();

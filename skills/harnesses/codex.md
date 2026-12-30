@@ -55,8 +55,7 @@ The saved settings are the operator's, in `~/.codex/config.toml`: `model` and
 they move with the operator's own work. On 2026-12-06 a run that named no
 effort ran at medium; on 2026-12-21 the defaults were `gpt-6.3-astra` at
 `xhigh`, the city's premium tier at its highest effort. Name both on every run
-you launch directly, from the city's `capacity.toml`: a review is heavyweight,
-`gpt-6.2-sol`. A run through the policy takes both from its kind.
+you launch directly. A run through `models run` takes both from its kind.
 
 `-m` names a run's model, and `-c key=value` overrides any key of the saved
 settings for the run alone, its value read as TOML, as in
@@ -81,7 +80,7 @@ stdout. The header says what the run is set to use, and prints even for a run
 that fails before any turn. What ran is in the run's record,
 `~/.codex/sessions/<year>/<month>/<day>/rollout-<time>-<session id>.jsonl`:
 each `turn_context` line's `payload` names the `model` and `effort` of a turn,
-which is where `policy look` reads it.
+which is where `models run` checks the model.
 
 ## Profiles, roles and permission profiles
 
@@ -124,5 +123,5 @@ with `--ephemeral`, and does not override a project the settings mark as
 untrusted. `--dangerously-bypass-hook-trust` runs enabled hooks without a saved
 hash for that run, the project's own hooks in the session's directory as well
 as any given on the command line. The pack's launches of Codex pass it in a
-city with a `capacity.toml`, so that the pack's own hooks run,
+city using the generated model settings, so that the pack's own hooks run,
 as the pack's reference (`docs/reference.md`) says.

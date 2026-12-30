@@ -120,8 +120,8 @@ gc weforge-method wait <part> --for-none
 Later sessions copy the work we keep and multiply it, so nothing is kept unless
 it deserves to exist and is as small and plain as its purpose allows. The gate
 only takes away. A model of another family than the author's holds it, reading
-only (`gc weforge-method policy room review --author <family>` says which has
-room), and the author makes the cuts. Their own judgement overrules none: where
+only. Start it with `gc weforge-method models run review --not-by <family>`.
+The author makes the cuts. Their own judgement overrules none: where
 they hold one wrong, they tell the Mayor what a person would lose by it, and
 the Mayor decides.
 
@@ -258,7 +258,7 @@ write by reading the bead back with `bd show <id>` in the scope it wrote to.
 ## Priority
 
 Priority orders the queue and nothing else. The Mayor takes the piece at its
-head, the first under `Next` in `gc weforge-method capacity`, whose `--help`
+head, the first under `Next` in `gc weforge-method models`, whose `--help`
 gives the order.
 
 | Priority | Meaning | Who sets it |

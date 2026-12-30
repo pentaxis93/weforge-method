@@ -153,55 +153,15 @@ merge and delivery.
 - The queue of work: what can start, in order, and what every other open feature
   that nobody works on waits for
   ([ADR 0055](adr/0055-ready-means-startable-and-no-open-change-is-passed-over.md)).
-- The look at the accounts: `gc weforge-method models` reads what each account
-  has left at the moment it is asked, says what a run there would meet, and
-  shows the card's queue, stages and what runs. It is the first part of
-  [the model programs](superpowers/specs/2026-12-27-model-programs-design.md),
-  which replace the capacity card, the policy and the launcher, and stands
-  beside them.
-- The capacity card: `gc weforge-method capacity` opens with the queue, then
-  reads pipeline, progress, routes and what is running from the city's and
-  rigs' stores and local state, each provider's meter as it is now, or as of a
-  stated time or missing where it cannot be read now, and the machine's load,
-  memory and Nix build from the host. The `capacity-meter` order records
-  provider gauges hourly outside git and the store, the record of the city's
-  burn from which the card draws the last day's use. The city's `capacity.toml`
-  names its readers, classes of model, `[policy]` and kinds of work; the Mayor
-  chooses what to lift, and the card shows each convoy kind's tier, its models'
-  proofs and each rig's standing assignment
-  ([ADR 0026](adr/0026-a-city-s-capacity-is-its-subscriptions-burn-read-by-a-meter-shown-by-a-card-and-steered-by-the-mayor.md),
-  amended by
-  [ADR 0052](adr/0052-which-model-does-a-kind-of-work-is-a-city-s-table-resolved-by-one-program-and-refused-at-the-harness-s-doors.md)).
-- The route tool: `gc weforge-method route` shows, assigns and proves routes,
-  writes the included routes fragment and reloads softly. `route assign`
-  chooses the providers that implement and review a part's build (or run the
-  city's upkeep), by which subscription has room or as the Mayor names them
-  with a reason, two different ones where the city can. It never chooses the
-  tier. The capacity table is the city's model policy: each kind of work names
-  its tier (a model and its effort) and why, and `gc weforge-method policy` is
-  the one place a kind becomes a provider, model and effort. A request above
-  its tier is refused at the doors Claude Code and Codex show, `policy look`
-  says what one named session ran, and the Mayor, or a person at a terminal,
-  moves one piece of work one tier with a recorded reason
-  ([ADR 0052](adr/0052-which-model-does-a-kind-of-work-is-a-city-s-table-resolved-by-one-program-and-refused-at-the-harness-s-doors.md)).
-  The `models-current` check warns about newer models, unknown configured
-  models and stale model lists. The `policy` check warns of an agent no kind
-  lists and a fragment out of date, and fails a second model above its tier and
-  the subagent model's force variable.
-- Standing route proofs: a proof belongs to a kind on a model's line at its
-  tier's effort, on its provider's harness and version; a proof recorded under
-  the older `janitor` name is read as `upkeep`. A pair stays proven across pin
-  moves and its line's newer releases, and is due a smoke test when its effort
-  or harness command or version changes. A line with no proof for a kind is
-  unproven on it. A pinned city's `pin` order's
-  city-scope `route-audit` task is information for the Mayor and holds no pair
-  back. The smallest ready real part is the smoke test, alone in its rig;
-  already running builds continue. `declared-wiring` replaces this rule
-  ([ADR 0027](adr/0027-a-route-s-proof-belongs-to-a-pair-and-is-kept-standing.md),
-  amended by
-  [ADR 0052](adr/0052-which-model-does-a-kind-of-work-is-a-city-s-table-resolved-by-one-program-and-refused-at-the-harness-s-doors.md)
-  and
-  [ADR 0070](adr/0070-a-model-line-takes-its-newest-release-and-keeps-its-proof.md)).
+- The model table and subscriptions: `gc weforge-method models` shows what
+  is left in each account, what a run there would cost, and the queue, stages
+  and running work. The city's `models.toml` gives each kind of work a model
+  and effort. Refresh checks and writes the lines Gas City starts sessions
+  from. It holds pool starts on accounts that have run out and soft-reloads
+  without restarting existing sessions. A temporary move can put a kind on
+  another account or one tier up or down, with a reason and expiry. Shell
+  runs prove the model from the harness's record
+  ([models command](../commands/models/help.md)).
 - The bridge's outcome: each run declares its failed scopes in gc's order
   outcome, and one mail tells the Mayor of a scope that keeps failing, at once
   for a push the forge refuses and on the third run in a row otherwise.

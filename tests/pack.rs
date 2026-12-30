@@ -197,50 +197,47 @@ fn no_pack_directory_shadows_a_method_directory() {
 }
 
 #[test]
-fn the_claude_overlay_registers_the_policy_doors_with_one_command() {
+fn the_claude_overlay_preserves_item_and_watch_hooks_with_native_denies() {
     let settings: serde_json::Value = serde_json::from_str(
         &fs::read_to_string(
             Path::new(ROOT).join("overlay/per-provider/claude/.claude/settings.json"),
         )
-        .expect("Claude's policy settings must be staged by the pack"),
+        .expect("Claude's settings must be staged by the pack"),
     )
     .unwrap();
-    assert_eq!(settings.as_object().unwrap().len(), 1);
     let hooks = settings["hooks"].as_object().unwrap();
-    assert_eq!(hooks.len(), 5);
-    for (event, matchers) in [
-        ("SessionStart", vec![None]),
+    assert_eq!(hooks.len(), 2);
+    for (event, commands) in [
         (
-            "PreToolUse",
-            vec![Some("Agent"), Some("Bash"), Some("Workflow")],
+            "SessionStart",
+            &["weforge-item session", "weforge-watch session"][..],
         ),
-        ("PostToolUse", vec![Some("Agent")]),
-        ("PreModelSwitch", vec![None]),
-        ("UserPromptSubmit", vec![None]),
+        ("UserPromptSubmit", &["weforge-item status"][..]),
     ] {
-        let entries = hooks[event].as_array().unwrap();
-        assert_eq!(entries.len(), matchers.len(), "{event}");
-        for (entry, matcher) in entries.iter().zip(matchers) {
-            assert_eq!(entry.get("matcher").and_then(|v| v.as_str()), matcher);
-            let commands: &[&str] = match event {
-                "SessionStart" => &[
-                    "weforge-policy admit",
-                    "weforge-item session",
-                    "weforge-watch session",
-                ],
-                "UserPromptSubmit" => &["weforge-item status"],
-                _ => &["weforge-policy admit"],
-            };
-            let expected: Vec<_> = commands
-                .iter()
-                .map(|command| {
-                    serde_json::json!({
-                        "type": "command", "command": command, "timeout": 10
-                    })
+        let expected: Vec<_> = commands
+            .iter()
+            .map(|command| {
+                serde_json::json!({
+                    "type": "command", "command": command, "timeout": 10
                 })
-                .collect();
-            assert_eq!(entry["hooks"], serde_json::json!(expected), "{event}");
-        }
+            })
+            .collect();
+        assert_eq!(
+            hooks[event],
+            serde_json::json!([{ "hooks": expected }]),
+            "{event}"
+        );
+    }
+    let denies = settings["permissions"]["deny"].as_array().unwrap();
+    for rule in [
+        "Agent(model:*)",
+        "Agent(Explore)",
+        "Agent(Plan)",
+        "Bash(claude -p *)",
+        "Bash(codex exec *)",
+        "Bash(agy -p *)",
+    ] {
+        assert!(denies.contains(&serde_json::json!(rule)), "missing {rule}");
     }
 }
 

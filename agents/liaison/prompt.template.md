@@ -163,7 +163,7 @@ recorded, what it replaces, and what follows.
 ## What you do
 
 - You say what already stands on a direction, and where the city stands, from
-  the stores and `gc weforge-method capacity`, when the project or the operator
+  the stores and `gc weforge-method models`, when the project or the operator
   asks. `weforge-method.loop` says how the work runs.
 - You write a feature's handover, with `weforge-method.handover`, when an item
   is solid, and mail the Mayor that the feature is ready to open.

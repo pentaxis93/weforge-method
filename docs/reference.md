@@ -531,7 +531,7 @@ to the Mayor or the liaison at a start and after a compaction. The proposals'
 clock is not the watcher's yet.
 
 The queue of work is what can start, in order, and what every other open feature
-that nobody works on waits for. The capacity card opens with it, and the sweep
+that nobody works on waits for. The account look includes it, and the sweep
 reads it to tell the Mayor of each piece whose last wait is met. The
 order between a plan's parts is a wait recorded on the part: `gc weforge-method
 derive` writes it from the plan, and `gc weforge-method wait --for` by hand
@@ -540,89 +540,49 @@ is not in the list of what can start. Nothing is held: a piece that should wait
 has something it waits for. The Mayor starts the work
 ([ADR 0055](adr/0055-ready-means-startable-and-no-open-change-is-passed-over.md)).
 
-The Mayor reads the city's work and subscriptions' burn with `gc weforge-method
-capacity`, the capacity card ([help](../commands/capacity/help.md)). It reads each provider's meter as it runs and
-shows any meter it cannot read now as of its last reading's time, or as
-missing where it has none. The
-`capacity-meter` order runs `weforge-capacity meter` hourly, recording provider
-gauges outside git and the store as the record of the city's burn. The city's
-`capacity.toml` names its providers, capacity classes with each provider's
-effort, `[policy]`, and kinds of work from a fixed vocabulary with each kind's
-tier, reason, tie, roles and formula. The `weforge-policy` program runs as
-`gc weforge-method policy`: `policy show` prints what each kind runs on,
-`policy resolve <kind>` turns one into a provider, model and effort, and
-`policy room <kind> --author <family>` names the provider of another family
-with the most left to take it. `gc weforge-method route` shows each convoy
-kind's tier, each provider's model at it with its proof, and each rig's
-assignment; `route assign <part|city>` chooses the providers a part's build (or
-the city's upkeep) runs on, by the meters' room, and records the choice on the
-part; and `route prove`, `route proved` and `route failed` run and end proofs.
-A proven model line stays proven across pin moves and its own newer releases
-until its harness, the harness's version, or its effort changes. The card's
-Routes lines show the same tiers, proofs and assignments, each assignment at
-the model and tier it runs at, after any move and under any open proof. `policy
-apply` writes `routes.toml`, the complete routes fragment the city includes, with an entry for every agent the
-city lists, control dispatchers apart, at its kind's tier and what every session
-of a provider is given at its start, reloads softly, and records what each agent
-runs at. The owner runs it after editing the table. The pin runs it after each
-move of the pack, and leads the new pack's routes in ahead of the move
-([ADR 0067](adr/0067-a-move-of-the-pack-leads-the-new-routes-in-ahead-of-it.md)).
-`gc weforge-method hand` takes the kind from the bead's phase or `--kind`.
-A hand working alone starts on the kind's provider. A hand working with
-a person uses the kind's tier on Claude for Remote Control. The hand keeps
-its provider across restarts. The launcher applies the kind's model and effort
-with any recorded tier move and writes the result to the policy log.
-`close hand` removes the hand's kind record. The pack's
-`policy` check warns of an agent no kind lists and a fragment out of date, and
-fails a second model above its tier, the subagent model's force variable, a
-provider the configuration gives no launch default and an agent whose provider
-cannot run its model.
+The Mayor reads the city's subscriptions and work with
+[`gc weforge-method models`](../commands/models/help.md). It asks each account
+what is left and whether a run there would be paid. When a reading fails, it
+shows the last figures with their age. Figures for a window that has renewed
+are withheld until it can be read again.
 
-Every Claude session the city starts receives the pack's overlay: hooks for
-session starts, agent calls, shell commands, workflows and model switches,
-and an agent type `weforge-method-<kind>` for each of the nine kinds. Each type
-leaves its model and effort to the city's policy. The routes fragment declares
-the Claude and Codex providers itself and gives each its launch default from
-the table's `[launch]`, else the research tier; the research tier as the floor
-for the agents a session starts; the policy's speed settings; and Claude's
-short names and second-model switch. Gas City 1.5.1 drops a fragment's launch
-default for a provider that `city.toml` also declares, so a city gives its own
-settings for those two providers as `[[patches.providers]]` entries.
-It also gives Codex its agent types and session, agent and shell hooks through
-its arguments. Codex takes `--dangerously-bypass-hook-trust` because its pack
-hooks otherwise cannot run without a project's trust hash. The flag also lets
-other project hooks in the session's directory run without that hash; the
-city's sessions already bypass approvals and the sandbox.
+The city's `models.toml` names the models by account and tier, and gives
+each kind of work a tier, account and reason. `weforge-models refresh` writes
+the resulting provider defaults, agent options and subscription holds into
+`.gc/weforge-models/in-force.toml`. The city includes this fragment and the
+`models-refresh` order updates it every ten minutes. The command checks that
+Gas City resolves the candidate as written before replacing the fragment. Its
+soft reload keeps sessions running. Before a pack move the pin checks the
+next pack against the table and removes lines for roles that go away
+([delivery](delivery.md)).
 
-An agent call names its kind and keeps the session's provider. The hook sets
-its model and effort, keeps a lower choice and refuses a higher or unknown
-one. Every session may give research, implement, review or critique work; the
-Mayor or a person at a terminal may give any kind. A shell command that directly
-starts another harness is refused with the route through
-`gc weforge-method policy run <kind> --provider <provider> -- <arguments>`,
-which starts no Codex run that would be paid from credits.
-An ordinary session's workflow cannot name a model or effort above research.
-Session starts, the model that ran and model switches are recorded. A hook
-that cannot answer lets the call through and reports the failure; in a city
-with no `capacity.toml` the hooks are silent. The [policy help](../commands/policy/help.md)
-describes these doors and the Mayor's recorded one-tier move.
+A pool account that runs out can finish existing work. Refresh suspends its
+pool agents until a fresh reading shows room or the window renews, with a
+Claude reserve for the Mayor and liaison. Hands stay eligible to start and
+check the account at launch. The account's credit switch prevents a paid run.
+The Mayor gets mail when a subscription hold changes or a catalogue lists a
+new model.
 
-`gc weforge-method policy look <session>` says what one named session and the
-agents it started ran, from the harness's own record of that session, and what
-of it was above what the policy let through. A person's change of model is
-reported as theirs, and what it cannot tell is `unread`, not a finding. Nothing
-reads the sessions by itself. `policy moves` lists the moves the Mayor and the
-hands have made and how the work of each ended.
+Use `models for-now` to move a kind to another account, one tier up or down,
+or both, with a reason and a UTC expiry date. A rig-scoped move takes
+precedence over a citywide move. A build's reviewers must be of a different
+maker from everyone who implemented on it.
 
-The `models-current` check warns of newer models, unknown configured models and a
-stale model list. The program reports facts;
-the Mayor decides what to lift or swap
-([ADR 0026](adr/0026-a-city-s-capacity-is-its-subscriptions-burn-read-by-a-meter-shown-by-a-card-and-steered-by-the-mayor.md)).
-A route's proof belongs to a kind on a model's line at its tier's effort, so a
-newer release of the line is taken by changing its ID in `capacity.toml` and
-running `policy apply`, with no new proof
-([ADR 0027](adr/0027-a-route-s-proof-belongs-to-a-pair-and-is-kept-standing.md),
-[ADR 0070](adr/0070-a-model-line-takes-its-newest-release-and-keeps-its-proof.md)).
+[`gc weforge-method hand`](../commands/hand/help.md) takes its kind from
+the bead's phase or `--kind`. A hand that works alone uses the kind's account.
+One with a person takes Claude for Remote Control. Gas City keeps the launch
+options for the life of the session.
+
+Claude's named agents get their kind's model and effort from the generated
+definitions. Its unnamed agents use the research tier, and the settings deny
+overrides that name a model directly and the built-in Explore and Plan agents.
+Codex's default subagent model and effort come from the research tier.
+Antigravity agents use the parent model.
+
+Use `gc weforge-method models run <kind> -- "<prompt>"` for a shell run. For
+review or critique, give `--not-by <maker>`. Claude denies direct print runs
+through Bash rules, and Codex and Antigravity use the print guard. The command
+checks the run's model in the harness's record before returning its answer.
 
 Agents, orders and builds in a WeForge city write to the Mayor, never to
 `human`, and the Mayor resolves nearly everything. When a decision does need

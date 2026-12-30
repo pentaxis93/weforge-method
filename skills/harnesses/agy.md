@@ -96,10 +96,8 @@ agy --mode plan --output-format json --print-timeout 40m \
 ## Models
 
 `agy models` lists each model's slug and display name. Choose the model and
-effort for the kind of work from the city's `capacity.toml`, as the operator
-decided on 2026-12-13. A review takes the model the table gives the kind
-`review` on Gemini. Other print runs use the model their kind takes, including
-lighter models for indexing and cataloging.
+effort for the kind of work from the city's `models.toml`. A run through
+`models run` does that for you.
 
 Name the model on every run. The saved default in `settings.json` is the
 operator's, set for their own work, and moves without the city's knowledge: it

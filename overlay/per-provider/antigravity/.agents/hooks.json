@@ -1,6 +1,6 @@
 {
   "weforge-print-run": {
-    "enabled": false,
+    "enabled": true,
     "PreToolUse": [
       {
         "matcher": "run_command",

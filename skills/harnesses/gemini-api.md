@@ -10,20 +10,18 @@ operator's subscription and a small prepay. It is not a harness Gas City
 starts: it has no entry in the city's agent configuration, takes no coding-agent
 work, and is reached by the `weforge-gemini` client, which talks to a gate on
 the host. The gate's account holds the API key, which no session reads, prints
-or copies, and keeps a ledger of every call. Its credit appears on the capacity
-card as the Gemini API row.
+or copies, and keeps a ledger of every call. Read its credit with `weforge-gemini status`.
 
 ## When to use it
 
 - A script's model call.
-- A review by a model of another family when `gc weforge-method policy room`
-  finds no provider with room.
+- A review by a model of another family when no eligible subscription has room.
 
 Do not use it where the operator's own quota or a subscription covers the work
 first. The city takes its models through flat-rate subscriptions while they have
 room (the decision of 2026-12-05), and this route is the pool beside them, not
 a way past a subscription that has room. Moving a workload onto it is the
-Mayor's decision.
+Mayor's decision. Tell the Mayor if the gate refuses a call.
 
 ## A call
 
@@ -47,8 +45,6 @@ cat "$DIR/review-prompt.md" "$DIR/spec-packet.md" |
   error ends with the reason, and the answer is missing or cut short. Give each
   call a fresh directory, as `RUN` does, so that a file of an earlier call is
   not taken for this one's.
-
-`weforge-gemini status` prints the figures the capacity card reads.
 
 ## When it fails
 
@@ -76,7 +72,7 @@ streaming.
 
 ## Choosing the model
 
-The city's table, `capacity.toml`, is the one place that sets which model each
+The city's table, `models.toml`, is the one place that sets which model each
 kind of work runs on (the decision of 2026-12-13), and the model is the latest
 version of its line (the decision of 2026-12-11): never a name taken from
 memory, and never an older version kept for being known. The table does not yet

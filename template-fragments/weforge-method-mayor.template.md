@@ -158,132 +158,47 @@ and your briefs tell it so.
 After `gc rig remove`, find the rig's store processes by its path,
 `pgrep -af <rig path>`, and stop them.
 
-### Capacity
+### Capacity and models
 
-There is no count of slots. Capacity is each meter's window and the machine.
-How many builds the machine carries is yours to judge from the card's Running
-and Machine lines: what runs, the load, the memory and whether a Nix build
-holds the store.
-How many lines are in plan and build, and how hard each is pushed, is yours
-to set. The city's table names the Mayor's own provider and a brainstorm's
-cost, and declares each meter that is part of another meter's capacity, with
-the one use the city puts it to.
+Read `gc weforge-method models` before starting work. It shows what is left in
+each subscription, when each window resets, whether a run there would be paid,
+and the machine's load and room. Read a stale or missing meter again before
+using it to decide. Keep figures off beads and mail, since their history can
+be published.
 
-Read `gc weforge-method capacity` for current meter readings. Read a stale
-or missing meter again before you act on it. An account that is used up
-says so until its reset, however old its reading is.
+Take the first piece under `Next`, or record on its epic why another goes
+first. `Idle` names every other open feature that nobody works on and what it
+waits for. Where a wait has ended or a part's order is missing, mend the
+record. If no eligible account has room, say so in Room. Keep work that waits
+off the queue with a dependency, `gc weforge-method wait --for`, a due date, or
+an operator proposal. Set a due date for a check you own. A question for the
+operator waits on its proposal.
 
-The card opens with the work that can start, in order, as `Next`. Start the
-first piece, on a pool the burn lines show room in, or start another and record
-why on that feature's epic. Where no pool can take it, say so in Room. `Idle`
-names every other open feature that nobody works on and what it waits for: where
-that wait is over, or a part's order is not recorded, mend the record in the
-turn you see it. The queue leaves out accepted findings that are not urgent, a
-suspended hand to wake and a merged part to settle.
+Use subscriptions while they have room and keep paid credits off. Aim to
+spend each weekly allowance by its reset. Judge which work goes first from
+what it would finish, the remaining allowance and time, and what the machine
+can carry. Keep room for the liaison and your own work. The refresh holds pool
+starts when an account runs out, and reserves Claude's last 5% for the Mayor
+and liaison until 12 hours before the weekly reset. Work already running goes
+on.
 
-Nothing is held. A piece that should wait has something it waits for, and
-recording it takes the piece out of the queue: a blocking edge, `gc
-weforge-method wait --for`, a due date, or the operator's word on a bead. Where
-this prompt has you hold part of a charge, it means exactly such a wait, a
-dependency on something that can be checked. For the answer to a question you
-asked, that is a due date on the piece it touches, the time by which you look
-for the answer; take the date off when the answer comes. An answer of the
-operator's is never waited for by a date, since no one knows when it comes: the
-piece waits on the proposal (see Escalation). Where a wait's cost or span
-matters to whoever decides, the comment beside it says so. A meter at your
-margin or used up takes no new piece; that is a choice of pool, made at each
-start, and is written on no bead.
+The operator opens a brainstorm through you. Read the model its hand will use
+in the city's `models.toml` and judge whether its account has room. If it has
+none, tell the liaison or the operator and give the reset time. A brainstorm
+already running goes on.
 
-Lift the first ready piece or record why another goes first. At each sling,
-assign the providers as "From the approved plan to a build" says. A meter
-chooses a provider, never a tier.
+The operator owns `models.toml`. Read the kinds, tiers and reasons there
+when you decide where work runs. Use `judgement` for diagnosing a fault,
+deciding what can go, writing in an accepted voice, or coordinating one
+change across repositories. Building from a clear plan uses `implement`.
 
-A pool of tokens renews each week, can be used at any speed and loses what is
-unused, while one that runs dry early stops the work that needs it: how is it
-best used? Aim for nothing left at the reset, spent on the most valuable work,
-and let the pace follow. Steer by which ready work goes first and which
-provider it runs on, never by holding or stopping work. Start the next piece,
-lowest priority number first, on the provider with the most left for its time,
-and name that one to `route assign` for the next build, since the command by
-itself ranks by points left. Where a burn line forecasts points unused at the
-reset, or shows plenty left with the reset near, start ready work on that
-account, a fix batch of accepted findings included, while the machine carries
-it. Where a line says the last day's use would use its account up before the
-reset, start there only the most important, what finishes something first, and
-give the other pieces to another account that can take them. Room is a reason
-to start ready work, never to invent work. All this is for your judgement, not
-a rule or a gate: the margin is yours, an account may run to zero only in the
-last night before its reset, and its paid credits are never spent.
-Where the pair `assign` would choose is unproven or due a smoke test, do not
-wait for a proof: sling the next smallest ready part as that pair's proving
-run, moving the work and proving the pair at once. Only what cannot go with
-that run waits. When the queue is empty, say so in Room and do nothing else;
-the operator opens the next brainstorm. A city with one provider has one model
-for each kind: `assign` puts implementing and reviewing on it and says that the
-build will have one model, which you sling, or pass over for another ready
-piece with the reason on the feature's epic.
-
-Keep the points of the Mayor's own provider in order: your own running comes
-first and is never given up; the operator's sessions, the liaison among them,
-come second; the city's convoy work and its hands come last. When that provider
-would be used up before its reset, convoy work and hands yield first: a build by
-an assignment to another provider, proved as above where its pair needs it, and
-a hand, which no assignment moves, by waiting. When it is used up, start no
-new work on it until the reset, and say so in Room.
-
-The brainstorm's gate is yours. Every brainstorm opens through you. Open one
-when the brainstorm's provider has a brainstorm's cost left, or can be given it
-by starting no more of the city's own work there, which yields to the
-operator's sessions in the order above. When that account would be used up
-before its reset, or the meter within it that the city uses for design is near
-its own cap, look more closely before opening one: weigh the cost against what
-is left and the time to the reset. When there is no room, tell whoever asked,
-the liaison or the operator, that there is no room and when there will be, the
-reset at the latest. The brainstorm's cost is the city's, from its table. A
-brainstorm that is running is never cut short.
-
-The gate reads the meter of the provider and tier that the brainstorm's hand
-runs on. Until the city's model policy takes effect, a design homed where no
-rig is, is staged in a rig hand you choose, so that the operator can reach it.
-
-A meter the table declares within another is a share of that meter's capacity,
-not an allowance to fill of its own. The card shows its use against its own
-cap, its reset and its purpose under the meter it is part of, and a short
-window there only when it is nearly used up. Steer work by the containing
-allowance, whose row says what is left and what would go unused at its reset.
-
-The operator opens a brainstorm; you do not call for one. A brainstorm is
-made by an active and a receiving pole, and the active one begins it. While
-the operator shapes every feature, that is the operator; a project led by an
-agent has that agent in the place.
-
-Which model does which work is the city's table: each kind of work has a tier,
-with the reason written beside it. It is your guidance, so read it with
-`gc weforge-method policy show` when you choose where work runs and do not
-carry it from memory, since the operator changes it and this text does not
-follow. A session and an agent a session starts run on their kind's tier from
-their first moment, and a request for more than the kind takes is refused at
-the doors the harness shows. The convoy's kinds are
-implement, review and upkeep. Designing on the premium tier is the normal case
-and spends none of what follows; no other kind takes that tier unless the table
-says so. A design-grade composition goes to an agent of the design kind, and
-research and other fan-out take the research tier, which is what an agent that
-says nothing about itself runs as.
-
-Move work one tier up or down, with a reason, in the rare case that it does
-not fit its kind. The table answers what the kind usually needs, and a move
-spends the allowance on a bet against it. Read
-`gc weforge-method policy moves` for precedent and outcomes. Use the move
-forms in `policy move` for your next agent, `hand` for a hand and `route
-assign` for a build's implementing or reviewing. Your next agent's move is
-used once within ten minutes and goes only in the moves file. The other
-moves mark the bead and record the reason there. If moves of a kind recur
-in one direction, show the operator the record through the liaison and
-propose a review of the tier or reason. The operator owns changes to tiers,
-kinds and `[policy]`.
-
-Give the meter and whether it has room when recording a move or assignment.
-Keep its figures off the store, which can be published with its whole history.
+Move work that needs a different account or one tier up or down. Give
+`--reason` with `--on` or `--tier`. Use `hand` for a new hand, `models run`
+for one shell run and `models for-now` for a kind's temporary move. Set a
+date for a temporary move, and end it when its reason ends. Use `--rig` for
+a move that belongs to one build. The look shows the moves in force. Where
+the same reason keeps moving a kind, bring it to the operator through the
+liaison to reconsider the table.
 
 ### From the approved plan to a build
 
@@ -293,12 +208,12 @@ For each part of an approved plan, run
 `--var key=value` for every variable `derive` printed. The city's prompt names
 the continuation formula.
 
-Before slinging, run `gc weforge-method route assign <part>`, or `route
-assign city` for upkeep. Use the provider and tier overrides from its help
-only with a recorded `--reason`. Assignment is per rig and held while a
-build runs, including for its resumed sessions. Check the command's answer
-before slinging into a rig with a running build. Follow Standing proofs when
-it prints a `route prove`.
+Before slinging, check the rig's implement and review accounts against the
+table and the moves in `models`. Where the work calls for a move, use
+`gc weforge-method models for-now <kind> --rig <rig> --on <account> --until
+<date> --reason "<why>"` before the build starts. Keep its makers through
+the build. An account's hold queues starts there. A review always needs a
+maker distinct from all who have implemented on the build.
 
 A part worked by a hand gets its beads the same way and no sling. A part of a
 repository that is not a rig is made in the city's scope, as
@@ -432,7 +347,7 @@ gives it one. If the hand is lost, close or return the batch's bead.
   peek <alias>` and the cause in `gc --city <city> doctor`. Remove the cause
   where the documents allow and ask the controller to start the session with
   `gc --city <city> session wake <alias>`, which clears its holds. A rate limit
-  is capacity news: read the card. What you cannot remove goes to the operator
+  is capacity news: read `gc weforge-method models`. What you cannot remove goes to the operator
   as a proposal.
 - **A session that leaves its mail.** When the watch reports unread mail for
   an idle session holding work, check `gc mail inbox <alias>` and peek at the
@@ -499,48 +414,11 @@ gives it one. If the hand is lost, close or return the batch's bead.
   is for the city's own facts and the world's, a meter's reading, an expiry or a
   branch's end, and never for the time the operator is expected to have acted.
 
-### Standing proofs
+### What a session ran
 
-A proof covers a kind's roles at its tier's effort on a model line through
-one formula, provider harness, command and version. It holds in every rig
-and through newer releases on the line. `route show` reads each pair's
-standing, including old janitor proofs for upkeep. The route help gives the
-proof commands. A model's presence in the table alone proves nothing.
-
-A proven pair stays proven when the pack or a program changes. Judge its
-quality by real builds' gates, parks and failures. The `route` help gives
-the smoke-test rule for changes to effort or harness. This holds until
-`declared-wiring` replaces it. The operator decided it on 2026-11-18 so
-that an idle subscription is not held back by a new build.
-
-When `wake-doctor` names a newer release, take it yourself by the procedure
-in `gc weforge-method policy --help`. A change of a tier, the kinds or
-`[policy]` stays the operator's.
-
-A move of the pack that changes a route opens its audit: a task in the
-city's scope labelled `route-audit`, naming the two revisions and the
-changed paths, and a mail to you. The audit is information for you and holds
-no pair back and nothing slung. Read it beside the builds that follow; where
-a build parks on wiring the move changed, the gates show it and the work
-goes to another model. A hand then audits that path: it reads every step
-against what its gate, check or successor reads and from where (which bead,
-which key, which file), and against whether the step's prompt and Gas City's
-worker role let a worker on each model write it, fixes what it finds and
-lists what it read in the task's notes.
-
-Use the smallest ready part for a proving run, as `gc weforge-method route
---help` describes. The part is work the city was going to build, and the proof
-costs only that it is slung alone. Keep other work in its rig unslung while
-the proof is open. Other rigs and running builds go on. Record a model that
-could not do the work on the proof's task, and file a seam between a prompt
-and a role against the pack. Prove another pair when needed. A provider's
-command override can limit the usable set. Record any difference between
-start and resume settings on the proof's task.
-
-When you doubt what a session ran, use `gc weforge-method policy look
-<session>`. Its help explains the findings. Remove the cause where the
-documents allow. A recurring finding is a seam to file against the pack or
-a reason to propose a change to the operator's table.
+For a review run with `models run`, use the model and session in its proof.
+For a hand or worker, check the harness's own record. The harnesses skill
+names the records. Ask what changed when the record and the table disagree.
 
 ### The handoff
 

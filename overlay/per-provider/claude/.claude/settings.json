@@ -1,25 +1,40 @@
 {
+  "permissions": {
+    "deny": [
+      "Agent(model:*)",
+      "Agent(Explore)",
+      "Agent(Plan)",
+      "Bash(claude -p *)",
+      "Bash(claude * -p *)",
+      "Bash(claude --print *)",
+      "Bash(claude * --print *)",
+      "Bash(codex exec *)",
+      "Bash(codex * exec *)",
+      "Bash(codex e *)",
+      "Bash(codex * e *)",
+      "Bash(codex review *)",
+      "Bash(codex * review *)",
+      "Bash(agy -p *)",
+      "Bash(agy * -p *)",
+      "Bash(agy --print *)",
+      "Bash(agy * --print *)",
+      "Bash(agy --prompt *)",
+      "Bash(agy * --prompt *)",
+      "Bash(agy --print=*)",
+      "Bash(agy * --print=*)",
+      "Bash(agy --prompt=*)",
+      "Bash(agy * --prompt=*)"
+    ]
+  },
   "hooks": {
     "SessionStart": [
       { "hooks": [
-        { "type": "command", "command": "weforge-policy admit", "timeout": 10 },
         { "type": "command", "command": "weforge-item session", "timeout": 10 },
         { "type": "command", "command": "weforge-watch session", "timeout": 10 }
       ] }
     ],
     "UserPromptSubmit": [
       { "hooks": [{ "type": "command", "command": "weforge-item status", "timeout": 10 }] }
-    ],
-    "PreToolUse": [
-      { "matcher": "Agent", "hooks": [{ "type": "command", "command": "weforge-policy admit", "timeout": 10 }] },
-      { "matcher": "Bash", "hooks": [{ "type": "command", "command": "weforge-policy admit", "timeout": 10 }] },
-      { "matcher": "Workflow", "hooks": [{ "type": "command", "command": "weforge-policy admit", "timeout": 10 }] }
-    ],
-    "PostToolUse": [
-      { "matcher": "Agent", "hooks": [{ "type": "command", "command": "weforge-policy admit", "timeout": 10 }] }
-    ],
-    "PreModelSwitch": [
-      { "hooks": [{ "type": "command", "command": "weforge-policy admit", "timeout": 10 }] }
     ]
   }
 }

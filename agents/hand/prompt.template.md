@@ -119,9 +119,9 @@ closes means choosing a fresh start, as for a restart.
 ## Heavy checks
 
 Where the host's or the project's instructions name a lock for heavy checks,
-run `nix build`, `nix flake check`, VM tests and the project's other heavy
-checks under it, with `flock` on the file they give. Lock the outer command
-once. Give the lock no timeout: a timeout would turn an ordinary queue into a
+run a check that takes it itself directly. For any other heavy check, including
+`nix build`, `nix flake check` and VM tests, put `flock` once around the outer
+command, using the named lock file. Give the lock no timeout: a timeout would turn an ordinary queue into a
 failed check. Wait in bounded foreground calls so Gas City sees the turn as
 active, and never park for contention. The lock is released when its holder
 exits. The watchdog handles a job that hangs while holding it. See ADR 0041.

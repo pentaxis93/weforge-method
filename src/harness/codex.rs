@@ -197,9 +197,6 @@ fn print_record(env: &Env, output: &str) -> Option<super::Proof> {
 fn session(table: &crate::models::table::Table) -> Result<super::SessionSettings, String> {
     let research = table.subagent_default("codex")?;
     let string = |value: String| toml::Value::String(value).to_string();
-    // Keep the existing admission hook until the change-over updates the
-    // sessions' instructions for direct print runs.
-    let hook = "weforge-policy admit";
     let config = [
         format!(
             "agents.default_subagent_model={}",
@@ -211,9 +208,7 @@ fn session(table: &crate::models::table::Table) -> Result<super::SessionSettings
         ),
         "features.fast_mode=false".into(),
         "features.multi_agent_v2.expose_spawn_agent_model_overrides=false".into(),
-        format!(
-            r#"hooks.PreToolUse=[{{matcher="Bash",hooks=[{{type="command",command="{hook}",timeout=10}}]}}]"#
-        ),
+        r#"hooks.PreToolUse=[{matcher="Bash",hooks=[{type="command",command="weforge-models guard",timeout=10}]}]"#.into(),
     ];
     Ok(super::SessionSettings {
         args: std::iter::once("--dangerously-bypass-hook-trust".into())

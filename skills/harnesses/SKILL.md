@@ -27,70 +27,38 @@ through the paid Gemini API, `gemini-api.md`.
 
 ## Every run
 
-- For a review, first ask which provider takes it, naming the family that wrote
-  the work (`claude`, `codex` or `gemini`):
+In the city, start shell runs with `gc weforge-method models run`. The table
+gives the model and effort, and the command reads the account before starting.
+It checks the harness's record before returning the answer. Standard error
+names the model and session.
 
-  ```sh
-  gc weforge-method policy room review --author claude
-  ```
+```sh
+gc weforge-method models run review --not-by codex -- "Read the proposed change."
+```
 
-  It answers with the provider and model of another family whose account has the
-  most left, and until when; `antigravity` runs through agy. Where it says that
-  none has room, wait for the reset it names or ask the Mayor.
-- See whether the city's policy routes the run. In a city with a
-  `capacity.toml`, the pack's shell hook refuses a command that starts `claude`
-  or `codex` directly. It passes a help or version query only when the flag
-  comes first, as `codex --help`, and refuses `codex exec --help`. Such a run
-  goes through the pack, which sets the model and effort from the work's kind
-  and refuses them on the command line; the rest of a harness file's form
-  follows `--`:
-
-  ```sh
-  gc weforge-method policy run review --provider codex -- \
-    exec -s read-only "$PROMPT" </dev/null
-  gc weforge-method policy run review --provider claude -- \
-    -p --permission-mode plan "$PROMPT" </dev/null
-  ```
-
-  These two follow `gc weforge-method policy --help`, which has the rest.
-  Where the city has no `capacity.toml` the hook is silent, and a session
-  launches the harness directly, in the forms its file gives. agy is launched
-  directly in either case.
-- The installed help is authoritative: `agy --help`, `codex exec --help`,
-  `claude --help`. Each file names the version its facts were checked on;
-  where the installed version differs, check again a fact the run depends on.
-  Where the policy's hook refuses `codex exec --help`, the policy's help
-  implies the subcommand's help can be read through its route, as
-  `gc weforge-method policy run research --provider codex -- exec --help`; that
-  form has not been run.
-- Give the run its stdin from `/dev/null`. A harness that reads stdin waits
-  without end on a pipe left open, as a session's or a script's often is.
-- In a direct run, name the model and the effort the run is to use, in the
-  form the harness's file gives, and read afterwards what the run used, where
-  its file says. The saved defaults are the operator's and move with their own
-  work, so a run that names nothing takes whatever they are that day, and some
-  forms are taken without complaint and give another model.
-- Put the run's settings on its command line, where they hold for that run
-  alone. The saved settings of a harness on the city's host are the operator's,
-  and a run changes none of them. An experiment that only the harness's
-  interactive menu can make is the one exception, and it runs only on the word
-  of the Mayor or the operator, since the harness keeps its sign-in beside its
-  settings and a separate configuration would need a copy of that credential.
-  Before it starts it writes on its bead what it will change, so that an
-  interruption leaves a record of what to take out. It copies the settings file
-  first and, when it has read what it needed, compares the file with the copy:
-  where nothing but its own change differs, it restores the copy and checks the
-  file is the copy again, byte for byte; where anything else differs, someone
-  else has changed the file meanwhile, so it takes out its own change alone and
-  says so to whoever gave the word.
-- Run a review in the harness's read-only mode, from the checkout under review.
-  A review is by a model of another family than its author's, and counts as
-  that family's only where the run's own record shows the model that ran, not
-  the model requested. The review's report names the model its record shows.
-- Wait on a run by its process id, or start it in the shell tool's background
-  mode and let its end notify you. Never wait with
-  `while pgrep -f "<the run's command>"`: the waiting shell's own command line
-  holds the pattern, so `pgrep` matches it and the wait never ends.
+- Name the author's family with `--not-by` for review or critique. Use
+  `claude`, `codex` or `antigravity` for Claude, GPT or Gemini. The command
+  takes the kind's account if it can, then checks the other eligible accounts
+  for room. If the task excludes two makers, select the third with `--on`
+  and explain the choice with `--reason`. Where no eligible account has
+  room, wait for the reset or ask the Mayor.
+- Give the harness's other options before the single quoted prompt after
+  `--`. Leave out the print flag or subcommand, model, effort and resume
+  options. A run defaults to read-only in Codex and plan mode in Claude and
+  Antigravity. Use the harness file for additional options.
+- Give a run its stdin from `/dev/null`. Use the installed help for option
+  details and check anything the run depends on when its version has changed.
+- For a direct run outside the city's model workflow, name the model and
+  effort using the harness's own options and check the run's record afterward.
+  Defaults belong to the operator. A run that asks for no model uses those
+  defaults, and some options can be accepted without taking effect.
+- Set one-run options on the command line. If an experiment requires the
+  interactive menu and the Mayor or operator authorizes changing a saved
+  setting, record the change on the bead first. Back up the settings file.
+  On cleanup, restore the backup if your change was the only one. If another
+  session changed the file meanwhile, remove your change alone and report it.
+- Wait on the process ID or the command tool's running session. A `pgrep -f`
+  loop can match its own command line and never end.
 
 ## Keeping what is learned
 

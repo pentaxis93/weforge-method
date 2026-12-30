@@ -62,8 +62,8 @@ and a check of the finished text comes too late.
   private library, and in a repository no store ID.
 - **A designer outside the host** is sent only what public text may hold, the
   brief and the decisions too, which a packet carries as written.
-- **A reviewer** the city's model policy routes to
-  (`gc weforge-method policy show`) reads the city's private repositories on
+- **A reviewer** running through `gc weforge-method models run critique`
+  reads the city's private repositories on
   the host; a record whose home confines it more narrowly goes only where
   that home says. The report gives its evidence exactly, so it is a private
   record and stays on the host.
@@ -373,13 +373,12 @@ when it runs, not the designer's sources or the commits the spec's header
 names, since those are the snapshot whose gaps the review exists to find. It is
 read-only.
 
-**Whoever briefs it**, in the city the design's desk, chooses only the
-reviewer's provider: the one that `gc weforge-method policy room critique`
-names, with an `--author` for each excluded family. The designer's family is
-excluded, and so is the briefer's own once it has revised the design beyond
-what a review asked, since it is then an author of what is reviewed. The model
-and the effort come from the city's model policy, the one place that sets them.
-Where no provider has room, the briefer asks the Mayor.
+**Whoever briefs it**, in the city the design desk, excludes the designer's
+family and, after revising the design beyond what a review asked, their own.
+Start the critique with `gc weforge-method models run critique --not-by
+<designer's family>`. When two families are excluded, use `--on` to name
+the one that remains and give `--reason`. The table sets the model and
+effort. Where no eligible account has room, ask the Mayor.
 
 Give the reviewer the spec, the brief, the operator's decisions as recorded
 (the standing decisions among them), the session's own record where one

@@ -630,13 +630,13 @@ Run `gc weforge-method derive --help` from the city: it must print the
 [derive command's help](../commands/derive/help.md). This checks that the pack
 exposes the command as well as the factory providing its program.
 
-Run `gc weforge-method capacity --help` from the city: it must print the
-[capacity command's help](../commands/capacity/help.md), exposing the card
-through the installed pack.
+Run `gc weforge-method models --help` from the city: it must print the
+[models command's help](../commands/models/help.md) through the installed pack.
 
 Check the city's orders with `gc --city <city> order list`: `wake-closed`,
-`wake-sweep`, `wake-doctor` and `capacity-meter` must each appear once. The
-capacity order records provider gauges hourly, with no work gate. The first
+`wake-sweep`, `wake-doctor` and `models-refresh` must each appear once. For a
+city using the generated model fragment, `models-refresh` runs on a ten-minute
+cooldown and `capacity-meter` is skipped. The first
 run of the event order, `wake-closed`, prints `seeded:` and mails
 nothing: it records the current event sequence rather than replaying old
 incidents. Later runs read events after that sequence. `wake-sweep` runs every

@@ -6,8 +6,7 @@ gc weforge-method models [--json] [--city <path>]
 
 Each account, Claude, Codex and Gemini, is read at the moment you ask, which
 starts no agent and spends nothing. Below them stand the host and, from `Next`
-down, the work that can start, the stages and what runs, as
-`gc weforge-method capacity` shows them. `--city` names the city; otherwise
+down, the work that can start, the stages and what runs. `--city` names the city; otherwise
 `GC_CITY`. Without either, the accounts and the host print alone. No table and
 nothing of Gas City is needed for the accounts.
 Where Gas City itself does not load, run `weforge-models` in its place.
@@ -127,7 +126,9 @@ For `review` and `critique`, name the maker that wrote the work with
 `--not-by`. If the usual account is that maker or has no room, the command
 chooses the eligible account with the most room at the same tier. With
 `--on <account>`, `--tier up` or `--tier down`, give a one-line `--reason`.
-The explicit move takes the place of any temporary move for this run.
+The explicit move takes the place of any temporary move for this run. An
+explicit account must have room. If the task excludes two makers, select the
+remaining account with `--on` and name the author with `--not-by`.
 
 The answer goes to standard output only when the harness's record shows the
 requested model. Standard error names the model, session and reason for a

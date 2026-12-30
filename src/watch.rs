@@ -156,7 +156,10 @@ struct Blind {
 struct Reads {
     now: Utc,
     log: Result<(), String>,
+    /// The rows of `gc session list`: which sessions there are, and whether
+    /// each runs.
     sessions: Result<Vec<Value>, String>,
+    /// The sessions' own beads, which also say why one cannot start.
     records: Result<Vec<Value>, String>,
     rigs: Result<Value, String>,
     beads: Result<Beads, String>,
@@ -184,6 +187,8 @@ fn need<T>(read: &Result<T, String>) -> Result<&T, Miss> {
     read.as_ref().map_err(|_| Miss::Read)
 }
 
+/// What a run's cases find. Every key opens with its case's word in [`CASES`]
+/// and a colon, by which what an unjudged case told is kept.
 struct Out {
     now: u64,
     /// Each thing found, by its key, in the order found.
@@ -461,7 +466,8 @@ impl Reads {
             Ok(rows)
         });
         // Gas City calls every session asleep when it cannot reach tmux, so a
-        // process that runs overrules that word.
+        // process that runs overrules that word, for a piece that lost its
+        // session and for whether the liaison runs.
         if let (Ok(rows), Ok(harness)) = (&mut sessions, &harness) {
             for row in rows {
                 let name = row["session_name"].as_str();

@@ -188,7 +188,8 @@ impl Clock<'_> {
     ) -> Result<(), (&'static str, String)> {
         let Proposed { bead, comments } = proposed;
         // An answer is reported once the letter that tells of it has gone: a
-        // silent run's letters reached no one.
+        // silent run's letters reached no one. The next run reads the record,
+        // and forgets the answer to a proposal that the Mayor has closed.
         let sent = state.live && !state.pending.contains_key(MAYOR);
         let reported = answers(bead, comments)
             .filter(|answer| sent && state.told.contains_key(&answer.key))
@@ -212,17 +213,20 @@ impl Clock<'_> {
             )
         {
             let left = self.city.deadline.saturating_duration_since(Instant::now());
-            // Under settings that cannot be read the text says it waits, and so
-            // it does.
+            // Under settings that cannot be read no deadline is known, so the
+            // text says that the proposal waits for a word.
+            let waits = self.broken;
             round.deliver(
                 self.city.city,
                 &bead.id,
                 LIAISON_BOUND_SECS,
                 "watcher",
-                self.broken,
+                waits,
                 left,
             )?;
         }
+        // Nor is anyone reminded: with no deadline, every proposal would be
+        // reminded of as one that waits.
         if self.broken {
             return Ok(());
         }

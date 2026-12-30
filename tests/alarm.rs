@@ -19,7 +19,9 @@ const SECRET: &str = "https://ping.invalid/alarm-secret";
 const STANDINS: [(&str, &str); 4] = [
     (
         "gc",
-        r#"echo "gc $3 $4 $5 $6 $7 $8 $9 ${10}" >>"$S/calls"; [ ! -e "$S/fail-$4" ]"#,
+        r#"echo "gc $3 $4 $5 $6 $7 $8 $9 ${10}" >>"$S/calls"
+[ ! -e "$S/on-$4" ] || . "$S/on-$4"
+[ ! -e "$S/fail-$4" ]"#,
     ),
     (
         "tmux",
@@ -408,6 +410,22 @@ fn a_gone_mayor_is_left_while_someone_types_there() {
     city.run(0);
     assert!(!city.run(15).has("reset"));
     assert!(city.run(29).has("reset mayor"));
+}
+
+#[test]
+fn a_mayor_that_comes_back_during_the_mail_is_gone_anew_when_it_dies_again() {
+    let city = City::new();
+    city.session("liaison", "idle", -5);
+    city.set("panes", "mayor 7\n");
+    city.run(0);
+    city.session("mayor", "idle", -5);
+    let state = ".claude/sessions/mayor.json";
+    fs::rename(city.path(state), city.path("back")).unwrap();
+    city.set("on-send", &format!("mv \"$S/back\" \"$S/{state}\""));
+    let back = city.run(15);
+    assert!(back.has("mail send liaison") && !back.has("reset"));
+    fs::remove_file(city.path(state)).unwrap();
+    assert!(city.run(17).quiet());
 }
 
 #[test]

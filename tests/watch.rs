@@ -603,6 +603,14 @@ fn a_build_that_ended_is_one_line_and_stands_until_something_follows_it() {
     city.again().quiet();
     let list = city.program(&["list"], &[]);
     assert!(String::from_utf8_lossy(&list.stdout).contains("a build failed"));
+    // Another rig's part of the feature taken up is not this build's.
+    let mut other = city.beads[0].clone();
+    other["id"] = json!("wc-demo.p");
+    other["started_at"] = json!(at(city.minute));
+    city.beads.push(other);
+    city.again().quiet();
+    let list = city.program(&["list"], &[]);
+    assert!(String::from_utf8_lossy(&list.stdout).contains("a build failed"));
     // Taken up, it is over.
     city.beads[0]["started_at"] = json!(at(city.minute));
     city.again().quiet();
@@ -744,6 +752,11 @@ fn nothing_starting_for_three_hours_is_told_once_until_one_starts() {
     city.event("session.woke", "weforge-method/core.claude-1", json!({}));
     city.after(5).quiet();
     city.after(180).tells(&["no session has started"]);
+    // So does a queue with nothing left to start.
+    city.beads[0]["assignee"] = json!("human");
+    city.again().quiet();
+    let list = city.program(&["list"], &[]);
+    assert!(!String::from_utf8_lossy(&list.stdout).contains("no session has started"));
 
     // With the log unread, or part of it lost, a session may have started.
     let mut unread = City::new();
@@ -843,6 +856,14 @@ fn one_stop_is_one_line() {
         .push(json!({"id":format!("s-{alias}"), "metadata":{"alias":alias,
         "sleep_reason":"quarantine", "quarantined_until":at(2000)}}));
     city.run().tells(&["is in quarantine"]);
+    city.again().quiet();
+    city.again().quiet();
+    // So it is where the bead and its charge name the hand without its rig.
+    let short = "weforge-method.demo";
+    city.bead("wm-demo")["assignee"] = json!(short);
+    city.bead("wm-demo")["comment_count"] = json!(2);
+    let charge = city.comments[0].1.to_string().replace(&alias, short);
+    city.comments[0].1 = serde_json::from_str(&charge).unwrap();
     city.again().quiet();
     city.again().quiet();
 }
@@ -975,6 +996,31 @@ fn a_session_idle_for_fifteen_minutes_has_stopped_and_a_waiting_one_has_not() {
     waits.harness(&alias, "idle", 0, true);
     waits.bead("wm-demo")["metadata"]["weforge.wait.on"] = json!("owner");
     waits.run().quiet();
+
+    // The harness says that it stands at a prompt, which is told of as such.
+    let mut prompt = City::new();
+    let alias = prompt.hand("demo", "alone", "active");
+    prompt.harness(&alias, "waiting", 0, true);
+    prompt.run().quiet();
+    prompt.after(13 * 60).quiet();
+    let list = prompt.program(&["list"], &[]);
+    let list = String::from_utf8_lossy(&list.stdout).into_owned();
+    assert!(
+        list.contains(&format!("session  {alias}  waiting")),
+        "{list}"
+    );
+
+    // A pool worker's work may be a wisp.
+    let mut wisp = City::new();
+    let worker = "weforge-method/core.x";
+    wisp.session(worker, "active");
+    wisp.harness(worker, "idle", 0, true);
+    wisp.beads.push(
+        json!({"id":"wm-step", "status":"in_progress", "assignee":worker,
+        "ephemeral":true, "metadata":{}}),
+    );
+    wisp.run()
+        .tells(&[&format!("Session {worker} holds work and has been idle")]);
 
     // With the prompts unread, it may wait in one.
     let mut blind = City::new();
@@ -1177,7 +1223,6 @@ fn a_check_down_is_told_but_for_the_alarm_s_and_the_proposals() {
     fs::write(&key, "synthetic-key\n").unwrap();
     city.env
         .push(("WEFORGE_WAKE_CHECKS_KEY", key.display().to_string()));
-    city.settings("[watch]\npublic_checks = [\"site\"]\n");
     let args = [
         "--silent",
         "--show-error",
@@ -1195,11 +1240,9 @@ fn a_check_down_is_told_but_for_the_alarm_s_and_the_proposals() {
         json!(["curl", args]).to_string(),
         json!([{"stdout":checks.to_string()}]),
     );
-    let run = city.run();
-    run.tells(&["a check is down: machine."]);
     assert_eq!(
-        run.to("liaison"),
-        ["Healthchecks says a check is down: site."]
+        city.run().to("mayor"),
+        ["machine", "site"].map(|name| format!("Healthchecks says a check is down: {name}."))
     );
 }
 
@@ -1245,7 +1288,7 @@ fn an_order_that_fails_three_runs_in_a_row_is_told() {
 }
 
 #[test]
-fn a_public_output_overdue_is_told_to_the_liaison() {
+fn a_public_output_overdue_is_told() {
     let mut city = City::new();
     let mark = city.t.h.root.path().join("mark");
     city.settings(&format!(
@@ -1254,8 +1297,10 @@ fn a_public_output_overdue_is_told_to_the_liaison() {
     ));
     city.run().quiet();
     city.after(55).quiet();
-    let run = city.after(10);
-    assert_eq!(run.to("liaison"), ["What the bridge publishes is overdue."]);
+    city.after(10).tells(&[
+        "A public output is overdue: ",
+        "/mark is older than it may grow.",
+    ]);
 }
 
 #[test]

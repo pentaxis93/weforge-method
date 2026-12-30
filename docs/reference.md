@@ -799,21 +799,25 @@ with its time in seconds since 1970, and its ping fails only when the alarm
 itself does. In `<city>/.gc/runtime/packs/weforge-method` it keeps that log and
 its state, `alarm-silent.json` when silent and `alarm.json` when live, so that
 the live alarm starts with no mark of an act it never made. There too it reads
-the watcher's `watch-record.json`.
+the watcher's `watch-record.json`: when the watcher last had a useful run, which
+is one that could read the city and send its letters (`useful_at`), the time of
+the last event it had read (`event_at`), and each case it could not judge, with
+why (`unjudged`).
 
-With `--live`, for the Mayor and the liaison: it nudges one that leaves a
-letter unread for 2 minutes outside a turn. It mails the other when the letter
-is 15 minutes old and no turn followed the nudge, when one is gone for 15
-minutes, when one has done nothing for 45 minutes within a turn, and when one's
-state cannot be read and a letter and it have both been still for 45 minutes. A
-Mayor that takes no mail or is gone it also restarts, once: never in a turn,
-nor while someone has typed at its terminal in the last 15 minutes or, for a
-living one, while a prompt waits or the supervisor cannot say. The phone rings
-when the case still stands 30 minutes later, at once when the mail or restart
-failed or both are stuck, and when the watcher has had no useful run for 20
-minutes or is 20 minutes behind the event log. A run that could not nudge, and
-has nothing else to ring for, pings nothing: one failed nudge wakes nobody, and
-one that goes on failing is paged by the outside check's grace.
+With `--live`, for the Mayor and the liaison: it nudges one that leaves a letter
+unread for 2 minutes outside a turn. It mails the other when the letter is 15
+minutes old and no turn followed the nudge in 13 minutes, when one is gone for
+15 minutes, when one has done nothing for 45 minutes within a turn, and when
+one's state cannot be read and a letter and it have both been still for 45
+minutes. A Mayor that takes no mail or is gone it also restarts, once: never in
+a turn, nor while someone has typed at its terminal in the last 15 minutes or,
+for a living one, while a prompt waits or the supervisor cannot say. The phone
+rings when the case still stands 30 minutes later, at once when the mail or
+restart failed or both are stuck, and when the watcher has had no useful run for
+20 minutes or is 20 minutes behind the event log. A run that could not nudge, or
+had no time left for a restart, and has nothing else to ring for, pings nothing:
+once wakes nobody, and one that goes on failing is paged by the outside check's
+grace.
 What it cannot read, its state, the watcher's record or a whole line of the
 event log, rings too and is never read as empty.
 

@@ -102,7 +102,7 @@ pub(super) fn a_build_ended(
     });
     // A build stays told until something follows it.
     let beads = need(&reads.beads)?;
-    let rows = Rows::new(beads.rows(), false, reads.now);
+    let rows = Rows::open(beads.rows(), reads.now);
     for (key, told) in &state.told {
         if key.starts_with("build:") && !followed(&rows, beads, told) {
             out.keep(key);
@@ -112,11 +112,14 @@ pub(super) fn a_build_ended(
 }
 
 /// Whether the piece of a build that ended is closed, was taken up or is built
-/// again since it was told.
+/// again since it was told. The piece is the feature's part in the build's rig.
 fn followed(rows: &Rows, beads: &Beads, told: &Told) -> bool {
     let open = |id: &str| beads.all.iter().any(|bead| text(bead, "id") == Some(id));
+    let Some(root) = told.ids.first() else {
+        return true;
+    };
     // While its root is open, the build has not ended.
-    if told.ids.first().is_some_and(|root| open(root)) {
+    if open(root) {
         return false;
     }
     let parts: HashSet<&str> = told
@@ -124,6 +127,7 @@ fn followed(rows: &Rows, beads: &Beads, told: &Told) -> bool {
         .iter()
         .flat_map(|slug| rows.parts(slug))
         .filter_map(|part| text(part, "id"))
+        .filter(|part| part.split('-').next() == root.split('-').next())
         .collect();
     let since = |bead: &Value, key: &str| {
         text(bead, key).is_some_and(|at| Utc::parse(at).is_ok_and(|at| at.0 > told.at))
@@ -241,7 +245,7 @@ pub(super) fn work_can_start(
     state: &mut State,
     out: &mut Out,
 ) -> Result<(), Miss> {
-    let rows = Rows::new(need(&reads.beads)?.rows(), false, reads.now);
+    let rows = Rows::open(need(&reads.beads)?.rows(), reads.now);
     for piece in rows.queue().pieces {
         let key = format!("start:{}", piece.bead);
         if out.again(&key) || state.told.contains_key(&key) {
@@ -271,8 +275,8 @@ pub(super) fn woke(state: &mut State, alias: &str) {
     }
 }
 
-/// Startable work for three hours, and no session started: told once, until
-/// one starts.
+/// Startable work at every run for three hours, and no session started: told
+/// once, until one starts or nothing is left to start.
 pub(super) fn nothing_starts(
     _: &City<'_>,
     reads: &Reads,
@@ -281,8 +285,7 @@ pub(super) fn nothing_starts(
 ) -> Result<(), Miss> {
     // With the log unread, a session may have started unseen.
     need(&reads.log)?;
-    let rows = Rows::new(need(&reads.beads)?.rows(), false, reads.now);
-    out.keep("idle:");
+    let rows = Rows::open(need(&reads.beads)?.rows(), reads.now);
     if !rows.queue().pieces.is_empty()
         && reads.now.0.saturating_sub(out.since("idle:")) >= NOTHING_STARTS
     {
@@ -301,7 +304,7 @@ pub(super) fn work_no_list_shows(
     out: &mut Out,
 ) -> Result<(), Miss> {
     let beads = need(&reads.beads)?;
-    let rows = Rows::new(beads.rows(), false, reads.now);
+    let rows = Rows::open(beads.rows(), reads.now);
     let top = |bead: &Value| bead["issue_type"] == "epic" && parent(bead).is_none();
     let features: Vec<&str> = beads
         .rows()

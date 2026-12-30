@@ -67,6 +67,14 @@ pub struct Rows<'a> {
 }
 
 impl<'a> Rows<'a> {
+    /// The rows of `beads` with no closed one among them.
+    pub(crate) fn open(
+        beads: impl Iterator<Item = (Option<&'a str>, &'a Value)>,
+        now: Utc,
+    ) -> Self {
+        Rows::new(beads, false, now)
+    }
+
     /// `beads` are each bead with its rig's name, none for the city's.
     pub fn new(
         beads: impl Iterator<Item = (Option<&'a str>, &'a Value)>,

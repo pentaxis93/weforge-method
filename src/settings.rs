@@ -31,10 +31,7 @@ pub const KEYS: [(&str, &[&str]); 5] = [
     ("watchdog", &["city_ping", "liaison_bound"]),
     ("channel", &["escalation_ping"]),
     ("wake", &["quiet", "checks_key"]),
-    (
-        "watch",
-        &["live", "disks", "public_checks", "messages", "published"],
-    ),
+    ("watch", &["live", "disks", "messages", "published"]),
 ];
 
 /// The only value `merge` takes: the factory merges its own reviewed proposal.
@@ -59,16 +56,13 @@ pub struct Watch {
     pub live: bool,
     /// Each path whose disk is watched.
     pub disks: Vec<PathBuf>,
-    /// The checks that guard something public.
-    pub public_checks: Vec<String>,
     /// The liaison's program that gives the other projects' messages.
     pub messages: Option<PathBuf>,
-    /// What the bridge publishes.
+    /// What a job puts out in public.
     pub published: Option<Published>,
 }
 
-/// A file the bridge touches when its output has gone out, and how old it may
-/// grow.
+/// A file a job touches when its output has gone out, and how old it may grow.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Published {
     pub mark: PathBuf,
@@ -277,9 +271,6 @@ fn set(settings: &mut Settings, table: &str, key: &str, value: &Value) -> Result
         ("watch", "disks") => {
             let disks = strings(value, "paths")?;
             settings.watch.disks = disks.into_iter().map(PathBuf::from).collect();
-        }
-        ("watch", "public_checks") => {
-            settings.watch.public_checks = strings(value, "check names")?;
         }
         ("watch", "messages") => settings.watch.messages = path()?,
         ("watch", "published") => {

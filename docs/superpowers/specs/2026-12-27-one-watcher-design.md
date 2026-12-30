@@ -128,7 +128,7 @@ call to another program has its own limit within that.
 | --- | --- | --- |
 | A build ended | It merged, closed unmerged or failed. One end is one line, whatever closes beneath it | event log |
 | Work can start | A piece is found startable with nobody on it at two runs in a row, whether its last wait was met or it was filed so | beads |
-| Nothing starts | At every run for 3 hours work was startable and no working session started. Once, until one starts | event log, beads |
+| Nothing starts | At every run for 3 hours work was startable and no working session started. Once, until one starts or nothing is left to start | event log, beads |
 | Work no list shows | An open part that the queue ties to no open feature; a feature or part set aside that names no wait that can end; a part with no recorded order | beads |
 | A step is blocked | No open mail of its own lane says so | beads, mail |
 | A session cannot start | Quarantined, held for a rate limit, stopped on a provider's error, or failing to start twice | session records |
@@ -141,10 +141,10 @@ call to another program has its own limit within that.
 | An item's date came | To the liaison | the liaison's store |
 | The operator answered | A comment on a proposal, or its close, by neither the Mayor nor an order, under the same rules of author and time as the proposals' clock | beads |
 | A proposal passed | The proposals' clock has passed it and recorded so. A deadline that goes by while the clock may not pass it is no pass | beads |
-| A check is down | Any check but the alarm's own and the proposals'. To the liaison where the settings say the check guards something public | Healthchecks |
+| A check is down | Any check but the alarm's own and the proposals' | Healthchecks |
 | A disk fills | 70 percent, on each path the city's settings name; over when it is under 65 | the disk |
 | An order keeps failing | Three runs in a row that failed or declared a part or a skip, outside ten minutes after a controller start. A completion and the declaration beside it are one run, judged by the declaration | event log |
-| A public output is overdue | Its success mark is older than the settings allow, or was never made in that time since the setting was first read. To the liaison | the mark's file |
+| A public output is overdue | Its success mark is older than the settings allow, or was never made in that time since the setting was first read | the mark's file |
 | The controller is slow | The tick's p95 over the last hour is above 90 seconds, today's guard | the controller's trace |
 | Mail no session will take | To an address no open session answers | mail |
 | Another project wrote | To the liaison. See below | a private file |
@@ -243,7 +243,7 @@ tells a key once. How long it is remembered depends on what it is:
 | Something that stands: startable work, a session that stopped idle, a check that is down | it is not found at two runs in a row. A disk has its lower line |
 | A session in one state for 12 hours | that state ends, whatever waits come and go meanwhile |
 | Something with a date: a bead's date, an item's | the date changes or the bead closes |
-| Something that happened: a build's end, an answer | something follows it: the piece it concerns is closed, taken up or built again; the answer is acknowledged |
+| Something that happened: a build's end, an answer | something follows it: the piece it concerns, a feature's part in that rig, is closed, taken up or built again; the answer is acknowledged |
 
 What a run could not judge is neither told nor forgotten.
 
@@ -431,18 +431,18 @@ meant to do, which costs more than the gap.
 | Being woken when mail arrives | Alarm: the nudge at 2 minutes |
 | Being woken when a date on its list comes | Watcher: an item's date came |
 
-**What is public** is told to the liaison, by one of three routes:
+**What is public** is watched by one of three routes. The first two are told to
+the Mayor, who watches the machines since the operator's decision of 28 December:
 
-- *what the bridge publishes:* the settings name a file that the bridge touches
-  when its output has gone out, and how old that file may grow. Today it can end
-  well and have published nothing, when another run holds its lock or the
-  settings do not parse. So it gains one line: it touches the file when every
-  store the city publishes was confirmed at its forge, and never when it had
-  none to publish;
-- *what an outside check guards:* the settings name the check as public;
+- *what a job puts out by itself:* the settings name a file that the job touches
+  after each good run, and how old that file may grow. The job that puts the
+  Wheel's songs on YouTube is the one that has no other sign of having stopped.
+  The bridge was to be the first, but the city has published no store since 28
+  December;
+- *what an outside check guards:* any check that is down is told;
 - *what goes out once:* the liaison keeps an item with a date for it.
 
-The list in the settings is made with the liaison before the swap. A one-time
+The liaison gave the list of the public outputs before the swap. A one-time
 publication that nobody recorded is not noticed, because no program can miss what
 the city never wrote down. The Mayor accepted that.
 
@@ -540,7 +540,7 @@ seconds one after another at a load of 4, the tick's p95 over an hour took 1.1,
 and 3 MB of the event log took 4 milliseconds. The closed proposals and a
 delivery add to it. The Wheel's and the alarm's are estimates too. During the
 silent days the builder measures a run under a build's load and a run whose store
-does not answer. A median above 20 seconds goes back to this design.
+does not answer. A median above 30 seconds goes back to the Mayor.
 
 The check for finished builds that the controller now runs at every pass also
 goes. The price is that the end of a build is told up to five minutes later than
@@ -792,8 +792,8 @@ was held, and five that the gate named.
 - **The listing of waits that name nothing** goes: a feature or part set aside so
   is told as work no list shows, and for a loose task a list by status answers at
   the weekly review.
-- **One public output has a mark,** the bridge's: a second order that publishes
-  brings its own change.
+- **One public output has a mark:** a second job that publishes brings its own
+  change.
 - **A supervisor that systemd restarted** is not told: it needs no act and the
   journal keeps the crash, while one that stays down stops the watcher and the
   alarm rings.
@@ -804,3 +804,17 @@ was held, and five that the gate named.
   news to its reader.
 - **The watcher's size** has no limit: the figure was an estimate that no draft
   had tried.
+
+The hand that carried the change-over brought two points to the Mayor, who
+decided both on 30 December.
+
+- **The mark of a public output is the song job's** and no longer the bridge's.
+  It says that the job ran to its end: a run that stops on a fault mails the
+  Mayor itself.
+- **A run may take longer than 20 seconds** at the median, up to 30, for as long
+  as the operator's other projects need the liaison's program: the limit protects
+  the city's stores, and that program asks them nothing.
+
+By the operator's decision of 28 December the Mayor watches the machines, so a
+check that is down and a public output that is overdue go to the Mayor, and the
+setting that listed the public checks is gone.

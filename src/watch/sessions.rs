@@ -126,11 +126,16 @@ pub(crate) fn closed_since(city: &City<'_>, alias: &str, since: Utc) -> Result<b
     }))
 }
 
+/// Every bead that a session may hold as its work.
+fn work(beads: &Beads) -> impl Iterator<Item = (Option<&str>, &Value)> {
+    let wisps = beads.wisps.iter().map(|bead| (None, bead));
+    beads.stores.rows().chain(wisps)
+}
+
 /// The work each assignee holds, but the standing sessions' and a person's.
 fn holdings(beads: &Beads) -> BTreeMap<&str, Vec<(Option<&str>, &Value)>> {
     let mut held: BTreeMap<_, Vec<_>> = BTreeMap::new();
-    let wisps = beads.wisps.iter().map(|bead| (None, bead));
-    for (rig, bead) in beads.stores.rows().chain(wisps) {
+    for (rig, bead) in work(beads) {
         if let Some(assignee) = text(bead, "assignee")
             && !crate::standing::NAMES.contains(&assignee)
             && assignee != "human"
@@ -259,7 +264,7 @@ pub(super) fn a_piece_lost_its_session(
         need(&reads.rigs)?,
     );
     let harness = reads.harness.as_ref().ok();
-    let rows = Rows::new(beads.rows(), false, reads.now);
+    let rows = Rows::open(beads.rows(), reads.now);
     for (assignee, mut held) in holdings(beads) {
         let hand = is_hand_alias(assignee);
         let session = match hand {
@@ -268,8 +273,11 @@ pub(super) fn a_piece_lost_its_session(
                 .iter()
                 .find(|session| held.iter().any(|(_, bead)| assigned_to(session, bead))),
         };
+        let told = |name: String| out.stopped.contains(&name);
         if out.stopped.contains(assignee)
-            || session.is_some_and(|session| standing::name_of(session).is_some())
+            || session.is_some_and(|session| {
+                standing::name_of(session).is_some() || names(session).any(told)
+            })
         {
             continue;
         }
@@ -287,7 +295,6 @@ pub(super) fn a_piece_lost_its_session(
         if !hand && (leased || !held.iter().any(|(_, bead)| bead["status"] == "in_progress")) {
             continue;
         }
-        let kept = session.map(|session| text(session, "state"));
         let process = session.and_then(|session| harness?.get(text(session, "session_name")?));
         // Only the harness's file shows a process that died: without it, a
         // death already told is not forgotten.
@@ -295,15 +302,17 @@ pub(super) fn a_piece_lost_its_session(
             out.keep(&format!("lost:{assignee}"));
         }
         let dead = process.is_some_and(|process| !process.alive);
-        // A suspended session is set down on purpose: it is not gone, though its
-        // process be.
-        let stopped = kept.is_some_and(|state| session_phase(state) == Phase::Stopped);
-        let gone = session.is_none_or(|session| session["closed"] != false)
-            || kept != Some(Some("suspended")) && (dead || stopped);
-        let asleep = matches!(kept, Some(Some("suspended" | "asleep")));
-        if !gone && !asleep {
-            continue;
-        }
+        let open = session.filter(|session| session["closed"] == false);
+        let word = open.and_then(|session| text(session, "state"));
+        let gone = match word {
+            _ if open.is_none() => true,
+            // Set down on purpose, it can be woken, though its process be dead.
+            Some("suspended") => false,
+            _ if dead || session_phase(word) == Phase::Stopped => true,
+            Some("asleep") => false,
+            // It runs.
+            _ => continue,
+        };
         let waits = unmet(&rows, beads, &held);
         out.stopped.insert(assignee.to_owned());
         out.stopped.extend(session.into_iter().flat_map(names));
@@ -341,8 +350,9 @@ pub(super) fn a_piece_lost_its_session(
 }
 
 /// Each session that waits on a prompt, told to whoever owns a prompt there
-/// ([`Kind::owner`]). The line names the session and holds none of the
-/// prompt's text.
+/// ([`Kind::owner`]): the liaison for the Mayor's own session, a hand a person
+/// works in and one with no readable charge, and the Mayor for the rest. The
+/// line names the session and holds none of the prompt's text.
 pub(super) fn a_prompt_waits(
     city: &City<'_>,
     reads: &Reads,
@@ -406,7 +416,7 @@ pub(super) fn a_session_stopped(
         need(&reads.rigs)?,
     );
     let harness = reads.harness.as_ref().map_err(Clone::clone)?;
-    let rows = Rows::new(beads.rows(), false, reads.now);
+    let rows = Rows::open(beads.rows(), reads.now);
     state.sessions.clear();
     for session in sessions.iter().filter(|row| row["closed"] == false) {
         let Some(alias) = text(session, "alias") else {
@@ -421,9 +431,7 @@ pub(super) fn a_session_stopped(
             state: status.map_or("unknown", |(status, _)| status.word()).into(),
             since: status.map(|(_, since)| since),
         });
-        let held: Vec<(Option<&str>, &Value)> = beads
-            .stores
-            .rows()
+        let held: Vec<(Option<&str>, &Value)> = work(beads)
             .filter(|(_, bead)| assigned_to(session, bead))
             .collect();
         if standing::name_of(session).is_some() || held.is_empty() || out.stopped.contains(alias) {
@@ -467,6 +475,8 @@ pub(super) fn a_session_stopped(
                 }
                 (idle, "holds work and has been idle for over 15 minutes")
             }
+            // Its prompt is told of as such.
+            Status::Waiting => continue,
             Status::Busy | Status::Shell => {
                 // One state is told of once, whatever waits come and go.
                 let key = format!("{long}{since}");

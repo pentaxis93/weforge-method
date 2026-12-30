@@ -34,7 +34,6 @@ use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 use std::thread;
-use std::time::SystemTime;
 
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -646,7 +645,6 @@ pub fn run(city: Option<PathBuf>, hubs: &Path, env: &Env) -> i32 {
     let (env, city, hubs, publish) = (env, city.as_path(), hubs.as_path(), &publish);
     let repack = &Mutex::new(());
     let total = found.len();
-    let named: HashSet<String> = found.iter().map(|(name, _)| name.clone()).collect();
     let failed: Vec<(String, String)> = thread::scope(|threads| {
         let running: Vec<_> = found
             .into_iter()
@@ -670,20 +668,6 @@ pub fn run(city: Option<PathBuf>, hubs: &Path, env: &Env) -> i32 {
             .filter_map(|scope| scope.join().expect("a scope's thread panicked"))
             .collect()
     });
-    // The watcher tells when this mark grows old: it is touched only where the
-    // city publishes something and every store of it was confirmed.
-    let confirmed = !publish.is_empty()
-        && publish.is_subset(&named)
-        && failed.iter().all(|(name, _)| !publish.contains(name));
-    if let Some(mark) = set.watch.published.as_ref().filter(|_| confirmed)
-        && let Err(error) = fs::File::options()
-            .append(true)
-            .create(true)
-            .open(&mark.mark)
-            .and_then(|file| file.set_modified(SystemTime::now()))
-    {
-        eprintln!("bridge: cannot touch {}: {error}", mark.mark.display());
-    }
     if failed.is_empty() {
         return 0;
     }

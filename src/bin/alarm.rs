@@ -68,6 +68,8 @@ struct Letter {
     /// that process then had a command in the background.
     nudge: Option<(u64, u64, bool)>,
     /// When the case was told for which it cost a restart: one costs no more.
+    /// It is here and not in the case, since a turn of the new process closes
+    /// the case and may leave the letter.
     restarted: Option<u64>,
 }
 
@@ -111,10 +113,14 @@ enum Look {
 /// Why a session is stuck now, with the letter it leaves untaken.
 type Due = Option<(&'static str, Option<String>)>;
 
-/// Whether a case that stands goes on standing, and why one is due. A turn
-/// since its nudge is all a letter waits for: it is forgotten, read or not, so
-/// that one whose reading the log never shows does not stay.
+/// Whether an open case goes on standing, and why the session is stuck now. The
+/// first can hold without the second, as while a restarted process has its own
+/// 13 minutes after its nudge; a case closes when neither does. A turn since its
+/// nudge is all a letter waits for: it is forgotten, read or not, so that one
+/// whose reading the log never shows does not stay.
 fn judge(session: &mut Session, look: Look, now: u64) -> (bool, Due) {
+    let gone = matches!(look, Look::Gone);
+    session.gone_since = gone.then(|| session.gone_since.unwrap_or(now));
     let old = |at: u64, minutes: u64| now.saturating_sub(at) >= minutes * 60;
     // It has not acted since its case was told.
     let quiet = session.case.as_ref().is_some_and(|c| session.act <= c.told);
@@ -223,7 +229,8 @@ impl Run {
             if let Some(session) = memory.sessions.get_mut(text("actor")) {
                 session.act = session.act.max(at);
             }
-            // A mail event's subject is the letter and its message the reader.
+            // A mail event's `subject` holds the letter's ID, and its `message`
+            // the name of the session it is for.
             let (id, to) = (text("subject"), text("message"));
             match text("type") {
                 "mail.sent" | "mail.replied" if seq > memory.seq => {
@@ -282,6 +289,7 @@ impl Run {
             .filter(alive)
             .max_by_key(|s| s["startedAt"].as_u64());
         if let Some(state) = state {
+            // It only tells one process from another, in its milliseconds.
             let started = state["startedAt"].as_u64();
             let since = state["statusUpdatedAt"].as_u64().map(|at| at / 1000);
             let status = state["status"].as_str();
@@ -392,7 +400,6 @@ impl Run {
         let look = self.look(name)?;
         let now = self.now;
         let found = session(memory, name);
-        found.gone_since = matches!(look, Look::Gone).then(|| found.gone_since.unwrap_or(now));
         let (stands, due) = judge(found, look, now);
         if !stands && due.is_none() {
             found.case = None;
@@ -645,9 +652,10 @@ fn main() -> ExitCode {
     let reasons = run
         .run()
         .unwrap_or_else(|why| vec![format!("The alarm could not do its run: {why}.")]);
-    // A run that could not act pings no success, so that one failed nudge wakes
-    // nobody and one that goes on failing is paged by the outside check's grace.
-    // A mail or a restart that fails is rung for at once.
+    // A run that failed to nudge, or had no time left for a restart, pings no
+    // success: once wakes nobody, and one that goes on failing is paged by the
+    // outside check's grace. A mail or a restart that fails marks its case, which
+    // is then a reason to ring at once.
     if (reasons.is_empty() && !run.done) || !ping(&run.args.ping, &reasons) {
         return ExitCode::FAILURE;
     }

@@ -13,12 +13,14 @@ use serde_json::Value;
 type Env = HashMap<OsString, OsString>;
 
 /// `busy` in a turn, `shell` when the turn is over and a command it started
-/// still runs, `idle` when the turn is over and nothing runs.
+/// still runs, `idle` when the turn is over and nothing runs, `waiting` at a
+/// prompt, which the supervisor tells of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Status {
     Busy,
     Shell,
     Idle,
+    Waiting,
 }
 
 impl Status {
@@ -27,6 +29,7 @@ impl Status {
             Status::Busy => "busy",
             Status::Shell => "shell",
             Status::Idle => "idle",
+            Status::Waiting => "waiting",
         }
     }
 }
@@ -84,6 +87,7 @@ pub(super) fn read(env: &Env) -> Result<Harness, String> {
             Some("busy") => Some(Status::Busy),
             Some("shell") => Some(Status::Shell),
             Some("idle") => Some(Status::Idle),
+            Some("waiting") => Some(Status::Waiting),
             _ => None,
         };
         let status = status.zip(file["statusUpdatedAt"].as_u64().map(|at| at / 1000));

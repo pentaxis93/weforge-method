@@ -8,7 +8,7 @@ use std::time::UNIX_EPOCH;
 
 use serde::{Deserialize, Serialize};
 
-use super::{LIAISON, MAYOR, Miss, Out, Reads, State, need};
+use super::{MAYOR, Miss, Out, Reads, State, need};
 use crate::benchmark::trace;
 use crate::channel::carrier;
 use crate::city::City;
@@ -31,8 +31,7 @@ const SLOW_TICK: f64 = 90.0;
 /// Mail is lost once it has stood this long, as for `lost`.
 const LOST: u64 = 15 * 60;
 
-/// Each check that is down but the alarm's own and the proposals', to the
-/// liaison where the settings say it guards something public.
+/// Each check that is down but the alarm's own and the proposals'.
 pub(super) fn a_check_is_down(
     city: &City<'_>,
     reads: &Reads,
@@ -50,12 +49,8 @@ pub(super) fn a_check_is_down(
         if check.status != "down" || OTHERS_CHECKS.contains(&check.name.as_str()) {
             continue;
         }
-        let to = match settings.watch.public_checks.contains(&check.name) {
-            true => LIAISON,
-            false => MAYOR,
-        };
         let line = format!("Healthchecks says a check is down: {}.", check.name);
-        out.tell(format!("check:{}", check.name), to, line);
+        out.tell(format!("check:{}", check.name), MAYOR, line);
     }
     Ok(())
 }
@@ -89,13 +84,14 @@ pub(super) fn a_disk_fills(
 #[derive(Default, Serialize, Deserialize)]
 pub(super) struct Streak {
     runs: u32,
-    /// The runs before the last completion, which a declaration beside it goes
-    /// on from.
+    /// The runs before the last completion, from which an `order.skipped` after
+    /// it counts on.
     prior: u32,
 }
 
-/// Count an order's outcome. A completion and the part or skip declared beside
-/// it are one run, judged by the declaration.
+/// Count an order's outcome. A run that declares a part or a skip writes two
+/// events, `order.completed` and straight after it `order.skipped`: they are one
+/// run, judged by the second.
 pub(super) fn order_ran(state: &mut State, event: &Event) {
     let settling = Utc::parse(&event.ts)
         .is_ok_and(|at| state.started > 0 && at.0.saturating_sub(state.started) < SETTLING);
@@ -109,7 +105,8 @@ pub(super) fn order_ran(state: &mut State, event: &Event) {
             streak.runs += 1;
             streak.prior = streak.runs;
         }
-        _ => streak.runs = streak.prior + 1,
+        "order.skipped" => streak.runs = streak.prior + 1,
+        _ => {}
     }
 }
 
@@ -129,7 +126,7 @@ pub(super) fn an_order_keeps_failing(
     Ok(())
 }
 
-/// What the bridge publishes is overdue where its mark is older than the
+/// A public output is overdue where the mark its job leaves is older than the
 /// settings allow, or was never made in that time since the setting was first
 /// read.
 pub(super) fn a_public_output_is_overdue(
@@ -149,8 +146,9 @@ pub(super) fn a_public_output_is_overdue(
         Err(error) => return Err(format!("{}: {error}", public.mark.display()).into()),
     };
     if reads.now.0.saturating_sub(made) > public.within.secs {
-        let line = "What the bridge publishes is overdue.";
-        out.tell("public:bridge".into(), LIAISON, line.into());
+        let mark = public.mark.display();
+        let line = format!("A public output is overdue: {mark} is older than it may grow.");
+        out.tell("public:overdue".into(), MAYOR, line);
     }
     Ok(())
 }

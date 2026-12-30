@@ -425,20 +425,21 @@ impl Run {
                 let other = NAMES[usize::from(name == NAMES[0])];
                 let subject = format!("alarm: the {name} is stuck");
                 let body = format!("The {name} is stuck: {why}. Look at its pane.");
-                // gc takes no sender but a session, a person and this one.
+                // gc takes no sender but a session, a person and the controller.
+                // It goes without gc's nudge, which can outlast these seconds:
+                // the alarm nudges for this letter as for any other.
                 let gc = [
                     "mail",
                     "send",
                     other,
                     "--from",
                     "controller",
-                    "--notify",
                     "-s",
                     &subject,
                     "-m",
                     &body,
                 ];
-                if !self.act(40, &format!("mail the {other}: {body}"), &gc) {
+                if !self.act(20, &format!("mail the {other}: {body}"), &gc) {
                     case(memory, name).failed = true;
                 }
             }

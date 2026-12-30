@@ -218,7 +218,7 @@ fn a_mayor_that_takes_no_mail_is_nudged_then_restarted_then_rung() {
     assert!(city.run(14).quiet());
     let told = city.run(15);
     assert!(
-        told.has("gc mail send liaison --from controller --notify"),
+        told.has("gc mail send liaison --from controller -s"),
         "{}",
         told.calls
     );
@@ -266,6 +266,15 @@ fn a_session_in_a_turn_is_neither_nudged_nor_restarted() {
     assert!(!hung.has("reset") && !hung.has("nudge"), "{}", hung.calls);
     city.event(46, "bead.updated", "mayor", "wm-1", "");
     assert!(city.run(75).quiet(), "it acted, so the case is over");
+}
+
+#[test]
+fn the_alarms_letter_is_nudged_for_as_any_other() {
+    let city = untaken();
+    city.run(2);
+    assert!(city.run(15).has("gc mail send liaison"));
+    city.mail(15, "a1", "controller", "liaison");
+    assert!(city.run(17).has("nudge liaison"));
 }
 
 #[test]

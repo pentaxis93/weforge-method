@@ -393,10 +393,12 @@ state fails too. If the alarm itself stops, no ping comes and the outside check
 pages after its grace. The unit names the ping's file, not `weforge.toml`, so a
 settings file that does not parse cannot silence it.
 
-A run has one limit of 100 seconds. A nudge may take 40 of them, a mail with its
-nudge 40 and a restart 60, each only while that much is left; a restart that has
-no time left is made at the next run. The last 15 are kept for saving the state
-and for the ping, which comes last and so tells how the actions went.
+A run has one limit of 100 seconds. A nudge may take 40 of them, a mail 20 and a
+restart 60, each only while that much is left; a restart that has no time left is
+made at the next run. The alarm's letter goes without Gas City's own nudge, which
+took it past 30 seconds in a drill: the alarm nudges for it after 2 minutes. The
+last 15 seconds are kept for saving the state and for the ping, which comes last
+and so tells how the actions went.
 
 **Tested against the record.** Over 4.8 days the Mayor was sent 1,854 mails and
 the liaison 510. Their longest time to the next act was 26 and 39 minutes. The

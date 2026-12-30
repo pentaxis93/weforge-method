@@ -5,10 +5,9 @@ the proxied-native lane, `beadFromNativeIssue` drops the update time, reads P2
 as no priority and misses a sender kept in metadata. Reading the conversion
 again against BdStore's for gc-main-lane's design found two more differences
 by the code, and a cold review found an earlier draft pull request upstream,
-#6693, that sets `UpdatedAt` in the same conversion. The pack carries the fix
-as the patch `native-reads` (gc-main-lane's plan, Task 3.3). This document
-holds what goes upstream: a comment on #9385 now, and the pull request once
-the patch and its reproduction exist.
+#6693, that sets `UpdatedAt` in the same conversion. The trial included the
+fix as the patch `native-reads`. The comment on #9385 and the pull request
+are drafted below.
 
 ## 1. The comment on #9385
 
@@ -51,9 +50,8 @@ post, once the comment above has had its response. Whether it is offered
 upstream as the city's own pull request, or as a contribution to #6693 with its
 author, is settled when it is posted: the comment above promises neither.
 
-**Its base.** Upstream main at `ffd9f6b0c`, the pack's pinned main. #6693's
-change to `UpdatedAt`, taken with credit, with the value truncated to seconds
-as `toBead` does, so that the two agree.
+**Its base.** The trial pinned upstream main at `ffd9f6b0c`. The fix credits
+#6693 for the change to `UpdatedAt` and truncates it to seconds to match `toBead`.
 
 **The failure, on upstream's scaffolding.** A conformance case,
 `RunNativeReadParityConformance` in
@@ -101,8 +99,7 @@ a compile error. The case's other subtests:
 Both new files are listed in their `BUILD.bazel`.
 
 **The fix.** The [archived trial](../adr/0036-the-pack-carries-a-pinned-gas-city-main-line-beside-the-release-line-the-city-runs.md)
-carries `nix/gascity-main/gascity-native-reads.patch`, one commit with the subject `beads: return the same Bead from native and bd reads
-(#9385)`, whose message credits #6693. In `beadFromNativeIssue`,
+holds `nix/gascity-main/gascity-native-reads.patch`. In `beadFromNativeIssue`,
 `CreatedAt` and `UpdatedAt` are set truncated to the second, and `From` reads
 `metadata["from"]` when the sender column is empty, the column taking
 precedence; `nativePriorityFromIssue` returns the stored priority, P2 included.

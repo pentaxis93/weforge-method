@@ -6,10 +6,9 @@ three issues already open upstream: #9206 (by-id walks across stores), #9156
 Its record, `docs/evidence/2026-11-city-performance-proxied-native.md`,
 drafted a comment for each. This document holds the three comments in the form
 [the contributions' README](README.md) asks, as one contribution, since they
-come from one run and add evidence to issues others filed. Neither carries a
-patch: the city carries no fix for them. Upstream's #7835, which the city does
-carry for #9173 (gc-main-lane's plan, Task 3.4), is upstream's own pull
-request.
+come from one run and add evidence to issues others filed. The
+[archived trial](../adr/0036-the-pack-carries-a-pinned-gas-city-main-line-beside-the-release-line-the-city-runs.md)
+carried upstream's proposed fix #7835 for #9173.
 
 **State:** drafted on 2026-11-22 from the trial's record; its cold review ran
 the same day, against the trial's raw files and upstream's source, and its

@@ -234,8 +234,11 @@ fn the_claude_overlay_preserves_item_and_watch_hooks_with_native_denies() {
         "Agent(Explore)",
         "Agent(Plan)",
         "Bash(claude -p *)",
+        "Bash(claude * -p)",
         "Bash(codex exec *)",
+        "Bash(codex * exec)",
         "Bash(agy -p *)",
+        "Bash(agy -p=*)",
     ] {
         assert!(denies.contains(&serde_json::json!(rule)), "missing {rule}");
     }

@@ -2187,3 +2187,78 @@ fn a_conversation_receipt_is_refused_where_the_due_date_is_not_a_time() {
             .contains_key("weforge.escalation.delivered_by")
     );
 }
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn an_answered_proposal_is_not_rung_by_a_resend_or_by_the_button() {
+    let fixture = Fixture::new();
+    fixture.stub.answer_always(500);
+    let queued = fixture.send(&proposal()).unwrap();
+    assert_eq!(queued.delivery, Delivery::Queued);
+    fixture.stub.answer_always(200);
+    let sent = fixture.stub.requests().len();
+    let button = Alert {
+        line: "This needs you.".into(),
+        bead: Some(queued.bead.clone()),
+        in_conversation: false,
+    };
+    let push = || alert_with(&button, &fixture.ctx(), &fixture.carrier()).unwrap();
+
+    // The liaison's own note is no answer to what it rings for.
+    fixture
+        .city
+        .comment(&queued.bead, "liaison", "Ringing now.");
+    fixture
+        .city
+        .comment(&queued.bead, "pentaxis93", "Not yet, why?");
+    assert_eq!(push(), AlertOutcome::Answered);
+    let again = fixture.send(&proposal()).unwrap();
+    assert_eq!(again.delivery, Delivery::Recorded);
+    assert_eq!(fixture.stub.requests().len(), sent);
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn the_button_waits_its_turn_and_rings_no_proposal_delivered_meanwhile() {
+    let fixture = Fixture::new();
+    fixture.stub.answer_always(500);
+    let queued = fixture.send(&proposal()).unwrap();
+    fixture.stub.answer_always(200);
+    let sent = fixture.stub.requests().len();
+    fixture
+        .city
+        .comment(&queued.bead, "liaison", "Ringing now.");
+    let button = Alert {
+        line: "This needs you.".into(),
+        bead: Some(queued.bead.clone()),
+        in_conversation: false,
+    };
+    let dir = fixture.city.path.join(".gc/runtime/packs/weforge-method");
+    fs::create_dir_all(&dir).unwrap();
+    let turn = fs::File::create(dir.join("proposals.lock")).unwrap();
+    turn.lock().unwrap();
+
+    let outcome = std::thread::scope(|scope| {
+        let pushed =
+            scope.spawn(|| alert_with(&button, &fixture.ctx(), &fixture.carrier()).unwrap());
+        std::thread::sleep(Duration::from_secs(3));
+        assert!(!pushed.is_finished(), "it did not wait its turn");
+        assert_eq!(fixture.stub.requests().len(), sent);
+        // Another sender delivers it in its turn.
+        fixture
+            .store()
+            .set_metadata(
+                &queued.bead,
+                &[("weforge.escalation.pinged_at", "2026-11-07T18:00:00Z")],
+            )
+            .unwrap();
+        drop(turn);
+        pushed.join().unwrap()
+    });
+
+    assert!(
+        matches!(outcome, AlertOutcome::Already { .. }),
+        "{outcome:?}"
+    );
+    assert_eq!(fixture.stub.requests().len(), sent);
+}

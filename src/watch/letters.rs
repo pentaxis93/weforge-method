@@ -34,10 +34,8 @@ fn subject(lines: &[String]) -> String {
 
 /// Put `new` into each reader's letter, one for each. The first run that sends
 /// puts all that stands into them, for what a silent run told was seen by no
-/// one it was meant for. Where the settings cannot be read, `live` is unknown
-/// and the watcher stays as it was.
-pub(super) fn post(live: Option<bool>, state: &mut State, mut new: Lines) {
-    let live = live.unwrap_or(state.live);
+/// one it was meant for.
+pub(super) fn post(live: bool, state: &mut State, mut new: Lines) {
     if live && !state.live {
         state.pending.clear();
         new.clear();

@@ -213,9 +213,11 @@ impl Row {
     }
 }
 
-/// A comment on a bead: who wrote it (the writer's `BEADS_ACTOR`), what, when.
+/// A comment on a bead: its ID, who wrote it (the writer's `BEADS_ACTOR`),
+/// what, when.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Comment {
+    pub id: String,
     pub author: String,
     pub text: String,
     pub created_at: Utc,
@@ -228,6 +230,9 @@ impl Comment {
         let created_at = text("created_at")
             .ok_or_else(|| unreadable(format!("a comment row has no created_at: {row}")))?;
         Ok(Comment {
+            id: text("id")
+                .ok_or_else(|| unreadable(format!("a comment row has no id: {row}")))?
+                .to_string(),
             author: text("author").unwrap_or_default().to_string(),
             text: text("text")
                 .ok_or_else(|| unreadable(format!("a comment row has no text: {row}")))?

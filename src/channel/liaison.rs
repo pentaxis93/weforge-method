@@ -18,8 +18,9 @@ use crate::process::{CommandError, run_bounded};
 /// How long the mail may take, as the wake's mail may.
 const MAIL_TIMEOUT: Duration = Duration::from_secs(60);
 
-/// The name of the liaison's session, and so its mail address.
-const LIAISON: &str = "liaison";
+/// The name of the liaison's session, and so its mail address and the author of
+/// its comments.
+pub(crate) const NAME: &str = "liaison";
 
 /// Whether a liaison runs in the city: `gc --city <city> session list --json`
 /// answers a session called `liaison` that is running. A call that fails, is
@@ -43,7 +44,7 @@ pub fn running(city: &Path, env: &HashMap<OsString, OsString>, deadline: Option<
     listing
         .get("sessions")
         .and_then(Value::as_array)
-        .is_some_and(|rows| crate::standing::running(rows, LIAISON).is_some())
+        .is_some_and(|rows| crate::standing::running(rows, NAME).is_some())
 }
 
 /// Mail the liaison with `--notify`; `dedup` keeps a retry from mailing twice.
@@ -56,7 +57,7 @@ pub fn mail(
     body: &str,
     dedup: &str,
 ) -> Result<(), String> {
-    let mut args = gc_args(city, &["mail", "send", LIAISON, "--notify"]);
+    let mut args = gc_args(city, &["mail", "send", NAME, "--notify"]);
     for arg in ["-s", subject, "-m", body, "--dedup", dedup] {
         args.push(arg.into());
     }

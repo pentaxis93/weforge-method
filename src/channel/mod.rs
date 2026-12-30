@@ -4,6 +4,7 @@
 
 pub mod asked;
 pub mod carrier;
+pub(crate) mod clock;
 pub mod liaison;
 pub mod mcp;
 pub mod message;
@@ -44,14 +45,15 @@ pub const PINGED_AT: &str = "weforge.escalation.pinged_at";
 pub const DELIVERED_BY: &str = "weforge.escalation.delivered_by";
 /// When `escalate` mailed the proposal to the running liaison.
 pub const LIAISON_MAILED_AT: &str = "weforge.escalation.liaison_mailed_at";
-/// The newest comment or close of the operator's that the watchdog has
-/// reported to the Mayor.
+/// The newest comment or close of the operator's that a clock has reported to
+/// the Mayor.
 pub const REPORTED_THROUGH: &str = "weforge.escalation.reported_through";
 /// When the Mayor last acknowledged the operator's comments on the bead.
 pub const ACKNOWLEDGED_AT: &str = "weforge.escalation.acknowledged_at";
-/// When the watchdog last reminded the operator of the proposal.
+/// When the clock last reminded the operator of the proposal.
 pub const REMINDED_AT: &str = "weforge.escalation.reminded_at";
-/// When the watchdog mailed the Mayor that the proposal passed.
+/// When the proposal's pass was recorded: by the watcher, which tells of it
+/// next, or by the watchdog once it had mailed the Mayor.
 pub const PASSED_MAILED_AT: &str = "weforge.escalation.passed_mailed_at";
 /// The Mayor sets this to `mayor` before it closes a bead.
 pub const CLOSED_BY: &str = "weforge.escalation.closed_by";
@@ -85,7 +87,7 @@ pub struct Context {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Delivery {
     Delivered,
-    /// The proposal is recorded and the ping failed; the watchdog delivers it.
+    /// The proposal is recorded and the ping failed; the clock delivers it.
     Queued,
     /// A liaison runs and was mailed the proposal; the channel delivered
     /// nothing, and the liaison settles it or pushes the button.
@@ -354,9 +356,14 @@ pub fn send_with(
             runs = liaison_runs();
         }
     }
-    // The liaison calls above can take a minute and a half, in which the
-    // watchdog or the button may have delivered, or the item been answered:
-    // read the bead again, and send only what is still open and undelivered.
+    // The liaison calls above can take a minute and a half, in which the clock
+    // or the button may have delivered, or the item been answered: take the
+    // sender's turn, read the bead again, and send only what is still open,
+    // unanswered and undelivered. Where the turn cannot be had, the clock
+    // delivers.
+    let Ok(Some(_turn)) = clock::turn(&context.city, clock::TURN_WAIT) else {
+        return Ok(receipt(Delivery::Queued, stated));
+    };
     let (row, count) = current()?;
     let Some(row) = row else {
         return Ok(receipt(Delivery::Recorded, stated));
@@ -367,7 +374,10 @@ pub fn send_with(
         return Ok(receipt(Delivery::Delivered, stated));
     }
     let handover = handover(&row, line.as_ref(), context.now, false);
-    if context.ping_file.is_none() || handover == Handover::Lapsed {
+    if context.ping_file.is_none()
+        || handover == Handover::Lapsed
+        || clock::answered(&row, &store.comments(&id)?, None)
+    {
         return Ok(receipt(Delivery::Recorded, stated));
     }
     let message = handover
@@ -524,6 +534,8 @@ pub enum AlertOutcome {
     ConversationWaits,
     /// The proposal had been delivered already; nothing was sent.
     Already { at: String, by: String },
+    /// The operator has answered the proposal on its bead; nothing was sent.
+    Answered,
 }
 
 impl fmt::Display for AlertOutcome {
@@ -544,6 +556,9 @@ impl fmt::Display for AlertOutcome {
                 "recorded as on its way to the operator without a ring, too late for its deadline: it now waits for their answer and silence does not pass it. Pass that on with the proposal",
             ),
             AlertOutcome::Already { at, by } => write!(f, "already delivered at {at} by {by}"),
+            AlertOutcome::Answered => f.write_str(
+                "sent nothing: the operator has answered this proposal on its bead",
+            ),
         }
     }
 }
@@ -563,6 +578,8 @@ pub enum AlertError {
     Carrier(CarrierError),
     /// The alert was sent and its record could not be written.
     Unrecorded(StoreError),
+    /// Another sender held the turn too long; nothing was sent.
+    Busy,
 }
 
 impl fmt::Display for AlertError {
@@ -578,6 +595,9 @@ impl fmt::Display for AlertError {
                 write!(f, "{id} is not an open escalation bead")
             }
             AlertError::Carrier(error) => error.fmt(f),
+            AlertError::Busy => {
+                f.write_str("another sender is delivering proposals: nothing was sent; try again")
+            }
             AlertError::Unrecorded(error) => write!(
                 f,
                 "the alert was delivered but its record was not written (the city's store: {error})"
@@ -619,12 +639,12 @@ pub fn alert(alert: &Alert, context: &Context) -> Result<AlertOutcome, AlertErro
 /// Push the button through `carrier`.
 ///
 /// Without a bead, the liaison's line is sent and nothing is recorded. With
-/// one, the open escalation of that ID is read: an ID that is not one is
-/// refused; a proposal already delivered is not delivered again and the answer
-/// says when and by whom; one put to the operator in conversation is recorded
-/// as delivered and nothing is sent; any other is read again immediately
-/// before the carrier, sent with the line above it, and then recorded
-/// (`pinged_at`, `delivered_by = liaison`) at once. Either record carries what
+/// one, under the sender's turn, the open escalation of that ID is read: an ID
+/// that is not one is refused; a proposal already delivered is not delivered
+/// again and the answer says when and by whom; one put to the operator in
+/// conversation is recorded as delivered and nothing is sent; one the operator
+/// has answered on its bead is not sent; any other is sent with the line above
+/// it, and then recorded (`pinged_at`, `delivered_by = liaison`) at once. Either record carries what
 /// the delivery does to the clock ([`Handover`]). Where nothing of the bead
 /// may be sent ([`text_to_send`], or it has lapsed), the line goes alone and
 /// nothing is recorded, so that the proposal is still delivered once its
@@ -644,7 +664,10 @@ pub fn alert_with(
     };
 
     let store = Store::new(&context.city, &context.env);
-    let (bead, _) = open_escalation(&store, id)?;
+    let Ok(Some(_turn)) = clock::turn(&context.city, clock::TURN_WAIT) else {
+        return Err(AlertError::Busy);
+    };
+    let (bead, open) = open_escalation(&store, id)?;
     if let Some(already) = already_delivered(&bead) {
         return Ok(already);
     }
@@ -672,19 +695,16 @@ pub fn alert_with(
     }
 
     read_ping_file(ping_file()?)?;
-    // The first read may be a while old: the watchdog or `escalate` may have
-    // delivered since. Read again, and send only when it still holds no
-    // `pinged_at`.
-    let (bead, open) = open_escalation(&store, id)?;
-    if let Some(already) = already_delivered(&bead) {
-        return Ok(already);
-    }
     let line = line();
     let handover = handover(&bead, line.as_ref(), context.now, false);
     // The button is the liaison's alone, so the answer is too.
     let text = handover
         .applied(&bead)
         .and_then(|bead| text_to_send(&bead, line.as_ref(), open, true));
+    // The liaison's own notes on the bead are no answer to what it rings for.
+    if text.is_some() && clock::answered(&bead, &store.comments(&bead.id)?, Some(liaison::NAME)) {
+        return Ok(AlertOutcome::Answered);
+    }
     carrier
         .send(&alert.message(text.as_deref()))
         .map_err(AlertError::Carrier)?;

@@ -525,8 +525,18 @@ event read (`event_at`), either left out until it is known, and each case that
 could not be judged, or the sending of letters that failed (`unjudged`: `case`,
 `since` and `why`). `gc weforge-method watch` shows what stands
 ([help](../commands/watch/help.md)), and a live watcher's start hook prints it
-to the Mayor or the liaison at a start and after a compaction. The proposals'
-clock is not the watcher's yet.
+to the Mayor or the liaison at a start and after a compaction.
+
+A live watcher also keeps the proposals' clock, by the watchdog's rules: it
+delivers, reminds and passes, and its letters tell the Mayor what the operator
+commented or closed and what passed. It keeps the ping file's path from the last
+settings it could read, so that with settings that do not parse it still
+delivers, as it would a proposal that waits, reminds and passes nothing, and
+tells the Mayor. Silent, it leaves the proposals alone. It, `escalate` and the
+liaison's `alert` take one lock, `proposals.lock` in the pack's directory for
+the city, around reading a proposal, sending it and marking it, so that it is
+sent once, and none of them sends the operator a proposal that is already
+answered on its bead.
 
 The queue of work is what can start, in order, and what every other open feature
 that nobody works on waits for. The account look includes it, and the sweep

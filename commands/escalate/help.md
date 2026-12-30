@@ -95,9 +95,10 @@ completes it. Where the line is gone and open proposals differ only in
 the deadlines they were recorded with, which is meant cannot be told: the
 command fails, names them and creates nothing, and closing all but one settles
 it. A repeat mails the liaison no second time and pings nothing once the
-proposal was delivered. A ping that fails after the bead exists leaves the
-proposal `queued`: the watchdog delivers it. A proposal is `recorded`, and sent to
-no one, where the city names no ping file, the item was closed before it could be
+proposal was delivered. A ping that fails after the bead exists, or another
+sender that holds the proposals for two minutes, leaves the proposal `queued`:
+the watchdog delivers it. A proposal is `recorded`, and sent to no one, where
+the city names no ping file, the item was closed or answered before it could be
 sent, or it lapsed before it was delivered.
 
 ## Output

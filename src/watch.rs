@@ -1,8 +1,10 @@
-//! The watcher: it wakes the Mayor or the liaison when something needs them.
+//! The watcher: it wakes the Mayor or the liaison when something needs them,
+//! and while it is live it keeps the clock of the proposals.
 //!
-//! A run reads each input once, judges each case on what was read, saves the
-//! letters it will send, sends them and writes the record the alarm reads. A
-//! case that cannot be judged is skipped alone, and what it told stays told.
+//! A run reads each input once, keeps the clock, judges each case on what was
+//! read, saves the letters it will send, sends them and writes the record the
+//! alarm reads. A case that cannot be judged is skipped alone, and what it told
+//! stays told.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::ffi::OsString;
@@ -28,6 +30,7 @@ mod due;
 mod guards;
 mod harness;
 mod letters;
+mod proposals;
 pub(crate) mod sessions;
 pub(crate) mod work;
 
@@ -115,6 +118,10 @@ struct State {
     /// When the controller last started.
     started: u64,
     charges: HashMap<String, Recorded>,
+    /// The proposals' ping file from the last settings that could be read.
+    ping: Option<PathBuf>,
+    /// When the proposals were last all read and attended.
+    proposals_at: Option<String>,
     // What the standing list shows beside what was told.
     sessions: Vec<sessions::Seen>,
     lost: Vec<guards::Unanswered>,
@@ -153,6 +160,8 @@ struct Reads {
     records: Result<Vec<Value>, String>,
     rigs: Result<Value, String>,
     beads: Result<Beads, String>,
+    /// Read where the beads were.
+    proposals: Result<Vec<proposals::Proposed>, String>,
     mail: Result<Vec<Value>, String>,
     harness: Result<harness::Harness, String>,
     settings: Result<Settings, String>,
@@ -253,7 +262,7 @@ type Case = fn(&City<'_>, &Reads, &mut State, &mut Out) -> Result<(), Miss>;
 /// The cases, each a row of the design's table and named as it is there, with
 /// the word that opens the keys of what it finds. Their order is the order of a
 /// letter's lines, and for a stop, which of them tells it.
-const CASES: [(&str, Case); 20] = [
+const CASES: [(&str, Case); 22] = [
     ("cannot", sessions::a_session_cannot_start),
     ("lost", sessions::a_piece_lost_its_session),
     ("prompt", sessions::a_prompt_waits),
@@ -267,6 +276,8 @@ const CASES: [(&str, Case); 20] = [
     ("unlisted", work::work_no_list_shows),
     ("date", due::a_date_came),
     ("item", due::an_items_date_came),
+    ("answered", proposals::the_operator_answered),
+    ("passed", proposals::a_proposal_passed),
     ("other", due::another_project_wrote),
     ("check", guards::a_check_is_down),
     ("disk", guards::a_disk_fills),
@@ -299,17 +310,16 @@ fn order(city: &Path, env: &Env) -> Result<(), String> {
     let now = judge.now()?;
     let path = dir.join(STATE);
     let mut state: State = kept(&path)?;
-    let reads = Reads::take(&judge, now, &mut state);
-    let (new, read_all) = judge_all(&judge, &reads, &mut state);
+    let mut reads = Reads::take(&judge, now, &mut state);
+    let (live, attended) = proposals::attend(&judge, &mut reads, &mut state);
+    if reads.proposals.is_ok() && attended.is_ok() {
+        state.proposals_at = Some(now.to_string());
+    }
+    let (new, read_all) = judge_all(&judge, &reads, attended, &mut state);
     let send = City {
         deadline: start + RUN,
         ..judge
     };
-    let live = reads
-        .settings
-        .as_ref()
-        .ok()
-        .map(|settings| settings.watch.live);
     letters::post(live, &mut state, new);
     // Saved before anything is sent: a run that stops here sends at the next.
     save(&path, &state)?;
@@ -330,12 +340,18 @@ fn order(city: &Path, env: &Env) -> Result<(), String> {
 }
 
 /// Judge every case and settle what is told: the new lines for each reader, and
-/// whether each of the reads that a run is useful by succeeded.
-fn judge_all(city: &City<'_>, reads: &Reads, state: &mut State) -> (letters::Lines, bool) {
+/// whether each of the reads that a run is useful by succeeded and the
+/// proposals were `attended`.
+fn judge_all(
+    city: &City<'_>,
+    reads: &Reads,
+    attended: Result<(), String>,
+    state: &mut State,
+) -> (letters::Lines, bool) {
     let now = reads.now.0;
     let mut out = Out::new(std::mem::take(&mut state.since), reads.now);
     let mut judged = BTreeSet::from(["unjudged"]);
-    let faults = reads.faults();
+    let faults = reads.faults(attended.err());
     for (name, fault) in &faults {
         blind(state, now, name, fault.as_deref());
     }
@@ -474,6 +490,10 @@ impl Reads {
             }),
             Err(reason) => Err(reason.clone()),
         };
+        let proposals = match &beads {
+            Ok(beads) => proposals::read(city, beads, state, now),
+            Err(reason) => Err(reason.clone()),
+        };
         let mail = city.messages(&[]).and_then(|rows| {
             believed(state, "mail", rows.is_empty())?;
             Ok(rows)
@@ -485,15 +505,23 @@ impl Reads {
             records,
             rigs,
             beads,
+            proposals,
             mail,
             harness,
             settings: crate::settings::load(city.city).map_err(|error| error.to_string()),
         }
     }
 
-    /// The reads a run is useful by, each with why it failed, where it did.
-    fn faults(&self) -> [(&'static str, Option<String>); 4] {
+    /// What a run is useful by, each with why it failed, where it did: the
+    /// reads, and the proposals, which failed where `attended` says so.
+    fn faults(&self, attended: Option<String>) -> [(&'static str, Option<String>); 5] {
         let why = |read: Option<&String>| read.cloned();
+        // Unread beads are told of once, under their own name.
+        let proposals = self
+            .beads
+            .is_ok()
+            .then(|| why(self.proposals.as_ref().err()).or(attended))
+            .flatten();
         [
             ("event log", why(self.log.as_ref().err())),
             (
@@ -502,6 +530,7 @@ impl Reads {
             ),
             ("open beads", why(self.beads.as_ref().err())),
             ("open mail", why(self.mail.as_ref().err())),
+            ("proposals", proposals),
         ]
     }
 }

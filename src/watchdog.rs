@@ -21,14 +21,11 @@ use regex::Regex;
 use serde_json::{Map, Value};
 
 use crate::ORDER_MAIL_SENDER;
-use crate::channel::carrier::{self, Carrier, Healthchecks, read_ping_file};
-use crate::channel::message::Proposal;
+use crate::channel::carrier::{self, Carrier, Healthchecks};
+use crate::channel::clock::{self, CALL_FLOOR, Round, Step, slug_of};
 use crate::channel::store::{Bead, Comment, Store, StoreError};
-use crate::channel::{
-    self, ACKNOWLEDGED_AT, CLOSED_BY, DEADLINE, PASSED_MAILED_AT, PINGED_AT, REMIND_AT,
-    REMINDED_AT, REPORTED_THROUGH, SENT_AT, WAITS,
-};
-use crate::clock::{self, Utc};
+use crate::channel::{self, CLOSED_BY, PASSED_MAILED_AT, PINGED_AT, REPORTED_THROUGH, SENT_AT};
+use crate::clock::{Utc, now as current_time};
 use crate::events::{self, Cursor};
 use crate::process::{CommandError, Output, run_bounded};
 use crate::settings::{self, Settings, Span};
@@ -42,9 +39,6 @@ const BUDGET: Duration = Duration::from_secs(210);
 /// What the conditions leave of the budget for the dead-man's ping: one full
 /// `curl` attempt (`--max-time 30`).
 const PING_RESERVE: Duration = Duration::from_secs(30);
-/// The least a store, `gc` or carrier call is started with: one that would be
-/// killed a moment after it started is not run.
-const CALL_FLOOR: Duration = Duration::from_secs(5);
 /// How long one `gc` command that reads a session, mail or an order may take.
 const READ_BOUND: Duration = Duration::from_secs(45);
 /// How long the store may take to answer.
@@ -72,10 +66,7 @@ const SWEEP_LAST_COMPLETE: &str = "last_complete";
 /// before the watchdog delivers it: a duration in `<n>s`, `<n>m` or `<n>h`.
 pub const LIAISON_BOUND_VARIABLE: &str = "WEFORGE_WATCHDOG_LIAISON_BOUND";
 /// The bound when the variable is unset, and when it cannot be read.
-const DEFAULT_LIAISON_BOUND_SECS: i64 = 15 * 60;
-
-/// A proposal that waits is reminded of this often.
-const WAITING_REMINDER_SECS: i64 = 72 * 60 * 60;
+const DEFAULT_LIAISON_BOUND_SECS: i64 = clock::LIAISON_BOUND_SECS;
 
 /// How far before the last run the scan of closed escalations starts, and
 /// how far back it reaches when there was no last run.
@@ -288,7 +279,7 @@ pub fn run(env: &Env) -> i32 {
     if city_ready(&city, env) == Readiness::NotYet {
         return skip_for_start("watchdog", env);
     }
-    let now = match clock::now(env) {
+    let now = match current_time(env) {
         Ok(now) => now,
         Err(error) => {
             eprintln!("{error}");
@@ -719,40 +710,14 @@ fn liaison_bound(env: &Env, from_file: Option<OsString>) -> Result<i64, String> 
         .ok_or_else(unreadable)
 }
 
-/// Whether the watchdog delivers an open proposal that no one has delivered:
-/// not when the operator or the liaison has commented since it was sent, the
-/// second of the send included; else
-/// at once when no liaison runs, and when one runs once the proposal is as old
-/// as the bound. A proposal of no readable `sent_at` has no age, so a running
-/// liaison keeps it.
-fn due(bead: &Bead, comments: &[Comment], liaison: &Liaison, now: Utc) -> bool {
-    let sent = bead.meta_time(SENT_AT);
-    let after = sent.unwrap_or(Utc(0));
-    if comments
-        .iter()
-        .any(|comment| is_operator(comment) && comment.created_at >= after)
-    {
-        return false;
-    }
-    !liaison.running || sent.is_some_and(|sent| now.since(sent) >= liaison.bound)
-}
-
 /// The escalation check, none where the city names no file for it; an error
 /// when the file that holds its URL cannot be read. Its pings keep to the
 /// conditions' time.
 fn escalation_check(watch: &Watch) -> Result<Option<Healthchecks>, String> {
-    let env = watch.env;
     let from_file = watch.settings.channel.escalation_ping.as_ref();
-    let Some(file) = settings::integration(env, channel::PING_VARIABLE, from_file) else {
-        return Ok(None);
-    };
-    read_ping_file(&file).map_err(|error| error.to_string())?;
-    Ok(Some(Healthchecks {
-        ping_file: file,
-        env: env.clone(),
-        pause: carrier::PAUSE,
-        deadline: Some((watch.deadline, CALL_FLOOR)),
-    }))
+    settings::integration(watch.env, channel::PING_VARIABLE, from_file)
+        .map(|file| clock::check(file, watch.env, watch.deadline))
+        .transpose()
 }
 
 /// One escalation bead: report the operator's answers, deliver a proposal no
@@ -797,40 +762,22 @@ fn attend(
         && let Some(comments) = &comments
         && bead.status != "closed"
         && !bead.metadata.contains_key(PINGED_AT)
-        && due(bead, comments, liaison, watch.now)
+        && clock::due(
+            bead,
+            comments,
+            liaison.running.then_some(liaison.bound),
+            watch.now,
+        )
+        && let Err((step, why)) = round(watch, store, carrier, liaison).deliver(
+            watch.city,
+            &bead.id,
+            liaison.bound,
+            "watchdog",
+            false,
+            watch.left(),
+        )
     {
-        // The reads above can take a while, in which the button or `escalate`
-        // may have delivered, or the item been answered or moved: read it
-        // again, and send what it then holds, only when it is still open with
-        // no `pinged_at`.
-        let line = watch.settings.autonomy.proposal_deadline.as_ref();
-        let delivery = match store.open_escalations() {
-            Ok(open) => open
-                .iter()
-                .find(|held| held.id == bead.id && !held.metadata.contains_key(PINGED_AT))
-                .and_then(|held| {
-                    let handover = channel::handover(held, line, watch.now, false);
-                    let held = handover.applied(held)?;
-                    let text = channel::text_to_send(&held, line, open.len(), liaison.running)?;
-                    Some((text, handover))
-                }),
-            Err(error) => {
-                fail("reading the bead again", &error.to_string());
-                None
-            }
-        };
-        if let Some((text, handover)) = delivery {
-            match carrier.send(&text) {
-                Ok(()) => {
-                    if let Err(error) =
-                        channel::record_delivery(store, &bead.id, watch.now, "watchdog", &handover)
-                    {
-                        fail("recording the delivery", &error.to_string());
-                    }
-                }
-                Err(error) => fail("delivering the proposal", &error.to_string()),
-            }
-        }
+        fail(step, &why);
     }
     if bead.status != "closed"
         && let Some(comments) = &comments
@@ -848,15 +795,6 @@ struct Attended {
     reasons: Vec<String>,
     /// A step could not start because the run's time was spent.
     ran_out: bool,
-}
-
-/// The change the bead is about: the label that is not `escalation`.
-fn slug_of(bead: &Bead) -> String {
-    bead.labels
-        .iter()
-        .find(|label| label.as_str() != "escalation")
-        .cloned()
-        .unwrap_or_else(|| "an escalation".into())
 }
 
 /// What was done to a proposal: a comment with its author, or the close.
@@ -886,7 +824,7 @@ fn report(
     let news = |at: Utc| reported.map_or(at >= sent, |through| at > through);
     let mut events: Vec<Event> = comments
         .iter()
-        .filter(|comment| is_operator(comment) && news(comment.created_at))
+        .filter(|comment| clock::answers(comment) && news(comment.created_at))
         .map(|comment| Event {
             at: comment.created_at,
             kind: format!("comment by {}", comment.author),
@@ -931,12 +869,6 @@ fn report(
         .map_err(|error| ("recording the report", error.to_string()))
 }
 
-/// A comment answers the proposal when its author is neither the Mayor nor an
-/// order. The author is the operator or the liaison, and the report names it.
-fn is_operator(comment: &Comment) -> bool {
-    comment.author != "mayor" && !comment.author.starts_with("order:")
-}
-
 /// `gc mail send mayor --notify --from controller`, deduplicated by `key`. On
 /// failure the step and why, in words that hold neither the body nor what `gc`
 /// echoed unless it could not run.
@@ -979,38 +911,25 @@ fn mail_mayor(
         })
 }
 
-/// Whether the operator has spoken since the Mayor last looked: a comment
-/// newer than `acknowledged_at`, or no older than `sent_at` when nothing was
-/// acknowledged. While it holds, the operator is neither reminded nor passed
-/// over.
-///
-/// Times are whole seconds, so a comment in the second of the acknowledgement
-/// may have come before it or after. It holds until the run that reports it
-/// has ended (`bead` is as that run found it), and no longer: held for as long
-/// as the two are equal, an acknowledgement written in the reply's own second
-/// would never let the proposal go on.
-fn held(bead: &Bead, comments: &[Comment]) -> bool {
-    let mut theirs = comments.iter().filter(|comment| is_operator(comment));
-    let Some(seen) = bead.meta_time(ACKNOWLEDGED_AT) else {
-        let sent = bead.meta_time(SENT_AT).unwrap_or(Utc(0));
-        return theirs.any(|comment| comment.created_at >= sent);
-    };
-    let reported = bead.meta_time(REPORTED_THROUGH);
-    theirs.any(|comment| {
-        let at = comment.created_at;
-        at > seen || (at == seen && reported < Some(at))
-    })
+/// What the watchdog delivers and reminds with.
+fn round<'a>(
+    watch: &'a Watch,
+    store: &'a Store,
+    carrier: &'a Healthchecks,
+    liaison: &Liaison,
+) -> Round<'a> {
+    Round {
+        store,
+        carrier,
+        line: watch.settings.autonomy.proposal_deadline.as_ref(),
+        now: watch.now,
+        liaison: liaison.running,
+    }
 }
 
-/// The clock of an open proposal: nothing before it reached the operator
-/// (`pinged_at`), once it has lapsed, or while it is held; for one that waits,
-/// as every one does where the city sets no `proposal_deadline`, a reminder
-/// every 72 hours from its delivery or its last reminder; for the rest, one
-/// reminder from `remind_at` and, when the deadline has passed, one mail to
-/// the Mayor that it passed.
-///
-/// `bead` is as the sweep first read it, so a proposal this sweep delivers is
-/// neither reminded of nor passed until the next.
+/// The clock of an open proposal, as [`clock::step`] reads it. `bead` is as
+/// the sweep first read it, so a proposal this sweep delivers is neither
+/// reminded of nor passed until the next.
 #[allow(clippy::too_many_arguments)]
 fn run_clock(
     watch: &Watch,
@@ -1022,78 +941,15 @@ fn run_clock(
     open: usize,
     liaison: &Liaison,
 ) -> Result<(), (&'static str, String)> {
-    let proposal: Proposal = channel::recorded(bead)
-        .ok_or(("reading the proposal", "it has no readable proposal".into()))?;
-    // A due date that is not a time authorizes neither a reminder nor a pass.
-    let lapse = bead.lapse(proposal.lapses_at).map_err(|written| {
-        (
-            "reading the due date",
-            format!("it is not a time: {written:?}"),
-        )
-    })?;
-    if !bead.metadata.contains_key(PINGED_AT) || lapse.is_some_and(|at| at <= watch.now) {
-        return Ok(());
-    }
-    let delivered = bead.meta_time(PINGED_AT).ok_or((
-        "reading the time it was delivered",
-        "it is not a time".into(),
-    ))?;
-    if held(bead, comments) {
-        return Ok(());
-    }
-    // Silence passes a proposal only by the city's line, whatever an earlier
-    // send recorded on the bead.
     let line = watch.settings.autonomy.proposal_deadline.as_ref();
-    let waits = line.is_none() || bead.meta_bool(WAITS).unwrap_or(proposal.waits);
-    let deadline = bead.meta_time(DEADLINE);
-    if waits {
-        let since = bead
-            .meta_time(REMINDED_AT)
-            .map_or(delivered, |reminded| reminded.max(delivered));
-        if watch.now.since(since) >= WAITING_REMINDER_SECS {
-            remind(watch, store, carrier, bead, open, liaison, 0)?;
-        }
-        return Ok(());
+    match clock::step(bead, comments, line, watch.now)? {
+        Step::Rest => Ok(()),
+        // Without the check's file the condition has failed already.
+        Step::Remind { left } => carrier.map_or(Ok(()), |carrier| {
+            round(watch, store, carrier, liaison).remind(bead, open, left)
+        }),
+        Step::Pass { deadline } => pass(watch, store, bead, slug, deadline),
     }
-    let deadline = deadline.ok_or(("reading the deadline", "it has none".into()))?;
-    if deadline <= watch.now {
-        if !bead.metadata.contains_key(PASSED_MAILED_AT) {
-            pass(watch, store, bead, slug, &proposal, deadline)?;
-        }
-        return Ok(());
-    }
-    if bead.meta_time(REMIND_AT).is_some_and(|at| at <= watch.now)
-        && !bead.metadata.contains_key(REMINDED_AT)
-    {
-        let left = u64::try_from(deadline.since(watch.now)).unwrap_or(0);
-        remind(watch, store, carrier, bead, open, liaison, left)?;
-    }
-    Ok(())
-}
-
-/// Send the reminder to the escalation check and mark it.
-fn remind(
-    watch: &Watch,
-    store: &Store,
-    carrier: Option<&Healthchecks>,
-    bead: &Bead,
-    open: usize,
-    liaison: &Liaison,
-    left_secs: u64,
-) -> Result<(), (&'static str, String)> {
-    // Without the check's file the condition has failed already.
-    let Some(carrier) = carrier else {
-        return Ok(());
-    };
-    let line = watch.settings.autonomy.proposal_deadline.as_ref();
-    let text = channel::reminder_to_send(bead, line, open, liaison.running, left_secs)
-        .ok_or(("sending the reminder", "it cannot be rendered".into()))?;
-    carrier
-        .send(&text)
-        .map_err(|error| ("sending the reminder", error.to_string()))?;
-    store
-        .set_metadata(&bead.id, &[(REMINDED_AT, &watch.now.to_string())])
-        .map_err(|error| ("recording the reminder", error.to_string()))
 }
 
 /// Mail the Mayor that silence made the proposal consent, once, and mark it.
@@ -1102,9 +958,10 @@ fn pass(
     store: &Store,
     bead: &Bead,
     slug: &str,
-    proposal: &Proposal,
     deadline: Utc,
 ) -> Result<(), (&'static str, String)> {
+    let proposal = channel::recorded(bead)
+        .ok_or(("reading the proposal", "it has no readable proposal".into()))?;
     let first = proposal.proposal.lines().next().unwrap_or("").trim();
     let subject = format!("weforge-watchdog: {slug}: the proposal passed by lazy consensus");
     let body = format!(

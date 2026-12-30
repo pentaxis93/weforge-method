@@ -11,11 +11,21 @@ mod support;
 use std::fs;
 use std::io::Write;
 use std::path::PathBuf;
-use std::process::Output;
+use std::process::{Command, Output, Stdio};
+use std::thread;
+use std::time::Duration;
 
 use city::*;
 use serde_json::{Value, json};
-use support::stand_in;
+use support::{RealCity, StubEndpoint, stand_in};
+use weforge_method::channel::carrier::Healthchecks;
+use weforge_method::channel::message::Proposal;
+use weforge_method::channel::store::{Bead, Store};
+use weforge_method::channel::{
+    ACKNOWLEDGED_AT, Context, DELIVERED_BY, PASSED_MAILED_AT, PINGED_AT, REMINDED_AT, WAITS,
+    send_with,
+};
+use weforge_method::clock::Utc;
 
 /// 2026-11-11T00:00:00Z, the day every run starts in.
 const MIDNIGHT: u64 = 1_794_355_200;
@@ -79,6 +89,9 @@ struct City {
     pid: u32,
     /// The case whose failure a test expects a run to print.
     blind: Option<&'static str>,
+    /// The city's own store and the check its proposals ring, where a test
+    /// keeps proposals.
+    proposals: Option<(RealCity, StubEndpoint)>,
 }
 
 impl City {
@@ -88,6 +101,9 @@ impl City {
         fs::create_dir_all(gc.join("runtime/session-reconciler-trace/segments")).unwrap();
         fs::write(gc.join("events.jsonl"), "").unwrap();
         fs::create_dir_all(t.h.root.path().join("claude/sessions")).unwrap();
+        // The city's store holds no proposal, open or closed, unless a test
+        // gives it one of its own.
+        stand_in(&t.h.bin.join("bd"), "echo '[]'\n");
         Self {
             t,
             minute: 360,
@@ -103,6 +119,7 @@ impl City {
             seq: 0,
             pid: 100,
             blind: None,
+            proposals: None,
         }
     }
 
@@ -197,18 +214,23 @@ impl City {
         self.t.answers.retain(|key, _| !key.starts_with("[\"gc\""));
         let t = &mut self.t;
         rigs(t);
+        // The beads of the city are the store's own, where there is one.
+        let hq = match &self.proposals {
+            Some((real, _)) => real.bd_as("channel-test", &HELD),
+            None => json!(self.hq),
+        };
         answer_json(
             t,
             &["session", "list", "--json"],
             json!({"sessions":self.sessions}),
         );
-        for (rig, rows) in [(None, &self.hq), (Some(RIG), &self.beads)] {
+        for (rig, rows) in [(None, hq), (Some(RIG), json!(self.beads))] {
             let mut args = vec!["bd"];
             args.extend(rig.iter().flat_map(|rig| ["--rig", rig]));
             args.extend(["list", "--json", "-n", "0", "--include-ephemeral"]);
             args.extend(["--exclude-type", "session,message", "--status"]);
             args.push("open,in_progress,blocked,deferred");
-            answer_json(t, &args, json!(rows));
+            answer_json(t, &args, rows);
         }
         let list = ["bd", "list", "--json", "-n", "0"];
         let mail = [&list[..], &["--type", "message", "--status", "open"]].concat();
@@ -244,6 +266,10 @@ impl City {
     }
 
     fn program(&mut self, args: &[&str], vars: &[(&str, &str)]) -> Output {
+        self.command(args, vars).output().unwrap()
+    }
+
+    fn command(&mut self, args: &[&str], vars: &[(&str, &str)]) -> Command {
         self.answers();
         let root = self.t.h.root.path();
         let mut command = self.t.program("weforge-watch");
@@ -258,7 +284,7 @@ impl City {
         for (name, value) in vars {
             command.env(name, value);
         }
-        command.output().unwrap()
+        command
     }
 
     #[track_caller]
@@ -1352,4 +1378,372 @@ fn another_project_s_message_is_told_once_and_once_more_after_six_hours() {
     let kept = |state: &str| serde_json::from_str::<Value>(state).unwrap()["since"].clone();
     assert_eq!(kept(&state), kept(&since));
     assert!(!state.contains("in-2"), "{state}");
+}
+
+// Proposals.
+
+/// The city's beads as the watcher lists them, asked of the store itself.
+const HELD: [&str; 8] = [
+    "list",
+    "-n",
+    "0",
+    "--include-ephemeral",
+    "--exclude-type",
+    "session,message",
+    "--status",
+    "open,in_progress,blocked,deferred",
+];
+/// The line a city sets for silence to pass a proposal.
+const LINE: &str = "[autonomy]\nproposal_deadline = \"72h\"\n";
+/// The minute of a proposal's deadline, sent at the first run's minute.
+const DEADLINE_AT: u64 = 360 + 72 * 60;
+/// The minute of its reminder, at two thirds of its time.
+const REMINDER_AT: u64 = 360 + 48 * 60;
+
+impl City {
+    /// A city that keeps proposals in a store of its own, with the line, a
+    /// check that takes its pings and a watcher that is live.
+    fn with_proposals() -> Self {
+        let mut city = Self::new();
+        fs::remove_file(city.t.h.bin.join("bd")).unwrap();
+        let real = RealCity::new();
+        // A city's list is never empty of all but its proposals.
+        real.bd_as(
+            "channel-test",
+            &["create", "--title", "Keep", "--type", "task"],
+        );
+        city.t.city = real.path.clone();
+        city.t.state = real.path.join(".gc/runtime/packs/weforge-method");
+        let gc = real.path.join(".gc");
+        fs::create_dir_all(gc.join("runtime/session-reconciler-trace/segments")).unwrap();
+        fs::create_dir_all(&city.t.state).unwrap();
+        fs::write(gc.join("events.jsonl"), "").unwrap();
+        let name = real.path.file_name().unwrap().to_str().unwrap();
+        city.t.supervisor.pending(name, &[], PROMPT_MARKER);
+        city.env.push(("HOME", real.path.display().to_string()));
+        city.env.push(("BEADS_ACTOR", "order:watch".into()));
+        for reader in ["mayor", "liaison"] {
+            let args = ["mail", "send", reader, "--notify", "--from", "controller"];
+            let args = [&args[..], &["-s", "*", "-m", "*"]].concat();
+            city.answer_instead(&args, json!({"stdout":""}));
+        }
+        let check = StubEndpoint::new();
+        check.ping_file(&real.path, "escalation");
+        city.proposals = Some((real, check));
+        city.live(LINE);
+        city
+    }
+
+    fn store_city(&self) -> &RealCity {
+        &self.proposals.as_ref().unwrap().0
+    }
+
+    /// The pings the proposals' check has taken.
+    fn pings(&self) -> usize {
+        self.proposals.as_ref().unwrap().1.requests().len()
+    }
+
+    fn ping_file(&self) -> PathBuf {
+        let real = self.store_city();
+        self.proposals
+            .as_ref()
+            .unwrap()
+            .1
+            .ping_file(&real.path, "escalation")
+    }
+
+    /// Settings that begin with `autonomy`, name the check and make the
+    /// watcher live.
+    fn live(&self, autonomy: &str) {
+        let file = self.ping_file();
+        self.settings(&format!(
+            "{autonomy}[channel]\nescalation_ping = \"{}\"\n[watch]\nlive = true\n",
+            file.display()
+        ));
+    }
+
+    /// A proposal of `slug`, recorded now and delivered to no one yet.
+    fn propose(&self, slug: &str) -> String {
+        let ask = Proposal::from_tool(&json!({
+            "slug": slug,
+            "position": "Built.",
+            "proposal": "Merge it.",
+            "options": [
+                {"label": "Merge now", "tradeoff": "Unblocks."},
+                {"label": "Wait", "tradeoff": "Costs a day."},
+            ],
+            "reason": "The review found nothing.",
+        }))
+        .unwrap();
+        let real = self.store_city();
+        let context = Context {
+            city: real.path.clone(),
+            ping_file: None,
+            env: real.env.clone(),
+            now: Utc::parse(&at(self.minute)).unwrap(),
+        };
+        let carrier = Healthchecks {
+            ping_file: self.ping_file(),
+            env: real.env.clone(),
+            pause: Duration::from_millis(1),
+            deadline: None,
+        };
+        send_with(&ask, &context, &carrier).unwrap().bead
+    }
+
+    fn proposal(&self, id: &str) -> Bead {
+        let real = self.store_city();
+        let store = Store::new(&real.path, &real.env);
+        let open = store.open_escalations().unwrap();
+        let closed = store.closed_escalations_since(Utc(0)).unwrap();
+        let bead = open.into_iter().chain(closed).find(|bead| bead.id == id);
+        bead.unwrap()
+    }
+
+    fn set(&self, id: &str, key: &str, value: &str) {
+        let pair = format!("{key}={value}");
+        self.store_city()
+            .bd_as("channel-test", &["update", id, "--set-metadata", &pair]);
+    }
+
+    /// The lines of the letters a live watcher sent the Mayor at this run.
+    #[track_caller]
+    fn mayor_hears(&mut self, minutes: u64) -> Vec<String> {
+        let before = self.t.calls().len();
+        self.minute += minutes;
+        let out = self.program(&[], &[]);
+        assert_eq!(
+            out.status.code(),
+            Some(0),
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let calls = self.t.calls();
+        calls[before..]
+            .iter()
+            .filter(|call| call[0] == "mail" && call[2] == "mayor")
+            .flat_map(|call| {
+                let body = call.last().unwrap();
+                let lines = body.lines().take_while(|line| !line.is_empty());
+                lines.map(str::to_owned).collect::<Vec<_>>()
+            })
+            .collect()
+    }
+
+    /// Run until the minute `minute`, which must tell the Mayor nothing.
+    #[track_caller]
+    fn quiet_until(&mut self, minute: u64) {
+        let lines = self.mayor_hears(minute - self.minute);
+        assert!(lines.is_empty(), "{lines:?}");
+    }
+}
+
+fn about(lines: &[String]) -> Vec<&str> {
+    let proposals = lines.iter().filter(|line| line.starts_with("merge: "));
+    proposals.map(String::as_str).collect()
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn a_live_watcher_delivers_reminds_and_passes_a_proposal_once() {
+    let mut city = City::with_proposals();
+    city.session("liaison", "active");
+    let id = city.propose("merge");
+    // A running liaison has its quarter hour to take it.
+    city.quiet_until(370);
+    assert_eq!(city.pings(), 0);
+    city.quiet_until(375);
+    let bead = city.proposal(&id);
+    assert_eq!(bead.meta_text(DELIVERED_BY).as_deref(), Some("watcher"));
+    assert_eq!(city.pings(), 2);
+    city.quiet_until(REMINDER_AT - 5);
+    assert_eq!(city.pings(), 2);
+    city.quiet_until(REMINDER_AT);
+    assert!(city.proposal(&id).meta_text(REMINDED_AT).is_some());
+    assert_eq!(city.pings(), 4);
+    let lines = city.mayor_hears(DEADLINE_AT - city.minute);
+    assert_eq!(
+        about(&lines),
+        [format!(
+            "merge: the proposal passed by lazy consensus at {}.",
+            at(DEADLINE_AT)
+        )]
+    );
+    assert!(city.proposal(&id).meta_text(PASSED_MAILED_AT).is_some());
+    city.quiet_until(DEADLINE_AT + 5);
+    city.quiet_until(DEADLINE_AT + 24 * 60);
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn a_pass_recorded_before_its_notice_was_saved_is_told_once() {
+    let mut city = City::with_proposals();
+    let id = city.propose("merge");
+    city.quiet_until(375);
+    // The run stops between the record of the pass and the save of its notice.
+    let staged = city.t.state.join("watch.json.tmp");
+    fs::create_dir(&staged).unwrap();
+    city.minute = DEADLINE_AT;
+    let out = city.program(&[], &[]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(city.proposal(&id).meta_text(PASSED_MAILED_AT).is_some());
+    fs::remove_dir(&staged).unwrap();
+    let lines = city.mayor_hears(5);
+    assert_eq!(about(&lines).len(), 1, "{lines:?}");
+    city.quiet_until(DEADLINE_AT + 10);
+    city.quiet_until(DEADLINE_AT + 15);
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn an_answer_is_told_once_and_holds_the_pass_until_it_is_acknowledged() {
+    let mut city = City::with_proposals();
+    let id = city.propose("merge");
+    city.quiet_until(375);
+    // An order's comment and the Mayor's are no answer.
+    city.store_city().comment(&id, "order:sweep", "Swept.");
+    city.store_city().comment(&id, "mayor", "A note.");
+    city.quiet_until(380);
+    city.store_city().comment(&id, "pentaxis93", "Why now?");
+    let lines = city.mayor_hears(5);
+    assert_eq!(
+        about(&lines),
+        ["merge: pentaxis93 commented on the proposal."]
+    );
+    city.quiet_until(390);
+    city.quiet_until(DEADLINE_AT + 5);
+    assert!(city.proposal(&id).meta_text(PASSED_MAILED_AT).is_none());
+    let real = city.store_city();
+    let comments = Store::new(&real.path, &real.env).comments(&id).unwrap();
+    let seen = comments.last().unwrap().created_at.plus(1).to_string();
+    city.set(&id, ACKNOWLEDGED_AT, &seen);
+    let lines = city.mayor_hears(5);
+    assert_eq!(about(&lines).len(), 1, "{lines:?}");
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.contains("passed by lazy consensus"))
+    );
+    city.quiet_until(DEADLINE_AT + 20);
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn a_close_by_another_than_the_mayor_is_told_though_it_came_between_runs() {
+    let mut city = City::with_proposals();
+    let theirs = city.propose("merge");
+    let ours = city.propose("settled");
+    city.quiet_until(375);
+    city.set(&ours, "weforge.escalation.closed_by", "mayor");
+    city.store_city().close(&ours, "Replaced.");
+    city.store_city().close(&theirs, "No.");
+    let lines = city.mayor_hears(5);
+    assert_eq!(
+        lines,
+        ["merge: the proposal was closed, and not by you."],
+        "{lines:?}"
+    );
+    city.quiet_until(385);
+    // It stays in the list past the read's overlap, until it is acknowledged.
+    city.quiet_until(3 * 60 + 385);
+    let list = city.program(&["list"], &[]);
+    assert!(String::from_utf8_lossy(&list.stdout).contains("closed, and not by you"));
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn a_silent_watcher_leaves_proposals_alone_and_tells_their_answers_to_its_file() {
+    let mut city = City::with_proposals();
+    let file = city.ping_file();
+    city.settings(&format!(
+        "{LINE}[channel]\nescalation_ping = \"{}\"\n",
+        file.display()
+    ));
+    let id = city.propose("merge");
+    city.store_city().comment(&id, "pentaxis93", "Why now?");
+    city.run()
+        .tells(&["merge: pentaxis93 commented on the proposal."]);
+    city.after(DEADLINE_AT - city.minute + 5).quiet();
+    assert_eq!(city.pings(), 0);
+    let bead = city.proposal(&id);
+    for key in [
+        PINGED_AT,
+        "weforge.escalation.reported_through",
+        PASSED_MAILED_AT,
+    ] {
+        assert!(bead.meta_text(key).is_none(), "{key}");
+    }
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn broken_settings_deliver_as_a_proposal_that_waits_and_pass_nothing() {
+    let mut city = City::with_proposals();
+    city.quiet_until(360);
+    // Between proposals the check is kept up.
+    assert_eq!(city.pings(), 1);
+    city.settings("[watch");
+    let id = city.propose("merge");
+    city.blind = Some("settings");
+    let before = city.pings();
+    city.minute += 5;
+    let out = city.program(&[], &[]);
+    assert!(city.proposal(&id).meta_text(PINGED_AT).is_some(), "{out:?}");
+    assert_eq!(city.proposal(&id).meta_bool(WAITS), Some(true));
+    assert_eq!(city.pings(), before + 2);
+    let lines = city.mayor_hears(15);
+    assert!(
+        lines.iter().any(|line| line.contains("\"settings\"")),
+        "{lines:?}"
+    );
+    city.mayor_hears(DEADLINE_AT - city.minute + 60);
+    assert!(city.proposal(&id).meta_text(PASSED_MAILED_AT).is_none());
+    // Mended, it still waits, as it was delivered.
+    city.live(LINE);
+    city.blind = None;
+    city.mayor_hears(5);
+    assert!(city.proposal(&id).meta_text(PASSED_MAILED_AT).is_none());
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn a_check_that_takes_no_ping_is_not_a_useful_run_and_is_told() {
+    let mut city = City::with_proposals();
+    city.proposals.as_ref().unwrap().1.answer_always(500);
+    city.blind = Some("proposals");
+    city.quiet_until(360);
+    assert_eq!(city.record().get("useful_at"), None);
+    assert_eq!(city.record()["unjudged"][0]["case"], "proposals");
+    let lines = city.mayor_hears(15);
+    assert!(
+        lines.iter().any(|line| line.contains("\"proposals\"")),
+        "{lines:?}"
+    );
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn a_watcher_waits_its_turn_and_sends_nothing_that_another_delivered() {
+    let mut city = City::with_proposals();
+    let id = city.propose("merge");
+    let turn = fs::File::create(city.t.state.join("proposals.lock")).unwrap();
+    turn.lock().unwrap();
+    let mut run = city
+        .command(&[], &[])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    thread::sleep(Duration::from_secs(5));
+    assert!(
+        run.try_wait().unwrap().is_none(),
+        "it did not wait its turn"
+    );
+    assert_eq!(city.pings(), 0);
+    city.set(&id, PINGED_AT, &at(city.minute));
+    drop(turn);
+    assert!(run.wait().unwrap().success());
+    assert_eq!(city.pings(), 0);
+    assert!(city.proposal(&id).meta_text(DELIVERED_BY).is_none());
 }

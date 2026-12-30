@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io::ErrorKind;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
@@ -46,9 +46,9 @@ pub(super) struct Process {
 pub(super) struct Harness {
     /// Each process by its terminal's session name.
     processes: HashMap<String, Process>,
-    /// Every file was read, so that a session with no process here has none of
-    /// this harness.
-    pub(super) whole: bool,
+    /// Why a file could not be read, if one could not: whatever is known here
+    /// of a session, that file may hold a newer process of it.
+    pub(super) unread: Option<String>,
 }
 
 impl Harness {
@@ -73,12 +73,13 @@ pub(super) fn read(env: &Env) -> Result<Harness, String> {
         Err(error) if error.kind() == ErrorKind::NotFound => {
             return Ok(Harness {
                 processes: HashMap::new(),
-                whole: true,
+                unread: None,
             });
         }
         Err(error) => return Err(format!("{}: {error}", dir.display())),
     };
-    let (mut processes, mut whole) = (HashMap::<String, Process>::new(), true);
+    let (mut processes, mut unread) = (HashMap::<String, Process>::new(), None);
+    let reason = |path: &Path| Some(format!("{} cannot be read", path.display()));
     let (mut files, mut known) = (0, 0);
     for path in entries.filter_map(|entry| Some(entry.ok()?.path())) {
         // The directory also holds each session's key, which is not read.
@@ -90,7 +91,7 @@ pub(super) fn read(env: &Env) -> Result<Harness, String> {
             .ok()
             .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
         else {
-            whole = false;
+            unread = reason(&path);
             continue;
         };
         // A session outside tmux is none of the city's.
@@ -99,7 +100,7 @@ pub(super) fn read(env: &Env) -> Result<Harness, String> {
         };
         let (Some(pid), Some(procstart)) = (file["pid"].as_u64(), file["procStart"].as_str())
         else {
-            whole = false;
+            unread = reason(&path);
             continue;
         };
         let status = match file["status"].as_str() {
@@ -118,7 +119,7 @@ pub(super) fn read(env: &Env) -> Result<Harness, String> {
             Err(error) if error.kind() == ErrorKind::NotFound => String::new(),
             // One that cannot be read is not called gone.
             Err(_) => {
-                whole = false;
+                unread = reason(&path);
                 continue;
             }
         };
@@ -140,6 +141,6 @@ pub(super) fn read(env: &Env) -> Result<Harness, String> {
     }
     match files > 0 && known == 0 {
         true => Err("the harness's state files are in a form that is not known".into()),
-        false => Ok(Harness { processes, whole }),
+        false => Ok(Harness { processes, unread }),
     }
 }

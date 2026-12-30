@@ -928,9 +928,11 @@ fn a_dead_process_is_a_lost_session() {
     let other = city.hand("other", "alone", "active");
     city.harness(&other, "busy", 370, true);
     fs::write(&file, "torn").unwrap();
+    city.blind = Some("lost");
     city.again().quiet();
     city.again().quiet();
     fs::write(&file, kept).unwrap();
+    city.blind = None;
     city.again().quiet();
     city.again().quiet();
 
@@ -982,16 +984,34 @@ fn a_dead_process_is_a_lost_session() {
     let other = asleep.hand("other", "alone", "active");
     asleep.harness(&other, "busy", 370, true);
     let file = asleep.t.h.root.path().join("claude/sessions/9.json");
+    for (text, blind) in [("torn", Some("lost")), ("{}", None)] {
+        fs::write(&file, text).unwrap();
+        asleep.blind = blind;
+        match blind {
+            Some(_) => asleep.again().quiet(),
+            None => asleep.again().tells(&["can be woken"]),
+        }
+    }
+    for (text, blind) in [("torn", Some("lost")), ("{}", None)] {
+        fs::write(&file, text).unwrap();
+        asleep.blind = blind;
+        asleep.again().quiet();
+        asleep.again().quiet();
+    }
+
+    // Nor does an older process that died show a death then: the file may be of
+    // the one that took its place. The Mayor is told if it stays unread.
+    let mut newer = City::new();
+    let alias = newer.hand("demo", "alone", "active");
+    newer.harness(&alias, "busy", 300, false);
+    let other = newer.hand("other", "alone", "active");
+    newer.harness(&other, "busy", 370, true);
+    let file = newer.t.h.root.path().join("claude/sessions/9.json");
     fs::write(&file, "torn").unwrap();
-    asleep.run().quiet();
-    asleep.again().quiet();
-    fs::write(&file, "{}").unwrap();
-    asleep.again().tells(&["can be woken"]);
-    fs::write(&file, "torn").unwrap();
-    asleep.again().quiet();
-    asleep.again().quiet();
-    fs::write(&file, "{}").unwrap();
-    asleep.again().quiet();
+    newer.blind = Some("lost");
+    newer.run().quiet();
+    newer.again().quiet();
+    newer.after(10).tells(&["cannot judge its case \"lost\""]);
 
     // One that cannot be read is not called gone.
     let mut unread = City::new();
@@ -999,6 +1019,7 @@ fn a_dead_process_is_a_lost_session() {
     unread.harness(&alias, "busy", 300, false);
     let stat = format!("proc/{}/stat", unread.pid);
     fs::create_dir_all(unread.t.h.root.path().join(stat)).unwrap();
+    unread.blind = Some("lost");
     unread.run().quiet();
     unread.again().quiet();
 }
@@ -1188,6 +1209,20 @@ fn a_pool_worker_s_lost_piece_is_told_once_its_lease_has_run_out_at_two_runs() {
         .tells(&["Pool worker weforge-method/core.x-1 has lost its session, and names no wait."]);
     city.again().quiet();
 
+    // Where nothing may name the session, its work does.
+    let mut nameless = City::new();
+    nameless.session("weforge-method/core.x-1", "drained");
+    nameless.sessions[0]["title"] = json!("Fix wm-secret");
+    nameless.sessions[0]["template"] = json!(null);
+    nameless.beads.push(
+        json!({"id":"wm-work", "status":"in_progress", "labels":["demo"],
+        "assignee":name("weforge-method/core.x-1"), "metadata":{}}),
+    );
+    nameless.run().quiet();
+    nameless
+        .again()
+        .tells(&["The pool worker on work in weforge-method has lost its session"]);
+
     // With no session on record, only the step under an assignee is lost.
     let mut unlisted = City::new();
     for (id, metadata) in [
@@ -1249,7 +1284,7 @@ fn a_prompt_is_told_to_whoever_owns_it() {
     for worker in workers {
         two.session(worker, "active");
         let session = two.sessions.last_mut().unwrap();
-        session["title"] = json!("Fix wm-secret");
+        session["title"] = json!("weforge-method/core.x-");
         session["template"] = json!("weforge-method/core.x");
     }
     let ids = workers.map(|worker| format!("s-{worker}"));

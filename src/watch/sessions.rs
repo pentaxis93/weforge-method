@@ -223,7 +223,7 @@ fn called(session: &Value) -> Option<&str> {
     let template = text(session, "template");
     let place = text(session, "title").filter(|title| {
         let of = template.and_then(|template| title.strip_prefix(template)?.strip_prefix('-'));
-        of.is_some_and(|n| n.parse::<u32>().is_ok())
+        of.is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
     });
     text(session, "alias").or(place).or(template)
 }
@@ -291,6 +291,9 @@ pub(super) fn a_piece_lost_its_session(
         need(&reads.rigs)?,
     );
     let harness = reads.harness.as_ref().ok();
+    // Only when every file was read do they show that a process died, or that
+    // none runs.
+    let whole = harness.is_some_and(|harness| harness.unread.is_none());
     let rows = blockers(beads, reads.now);
     for (assignee, mut held) in holdings(beads) {
         let hand = is_hand_alias(assignee);
@@ -323,14 +326,7 @@ pub(super) fn a_piece_lost_its_session(
             continue;
         }
         let process = session.and_then(|session| harness?.get(text(session, "session_name")?));
-        // Only the harness's file shows a process that died: where one could
-        // not be read, what was told of the session is not forgotten.
-        let whole = harness.is_some_and(|harness| harness.whole);
-        if session.is_some() && process.is_none() && !whole {
-            out.keep(&format!("lost:{assignee}"));
-            out.keep(&format!("lost:{assignee}:woken"));
-        }
-        let dead = process.is_some_and(|process| !process.alive);
+        let dead = whole && process.is_some_and(|process| !process.alive);
         let open = session.filter(|session| session["closed"] == false);
         let word = open.and_then(|session| text(session, "state"));
         let gone = match word {
@@ -368,10 +364,10 @@ pub(super) fn a_piece_lost_its_session(
             found.bead(text(bead, "id").unwrap_or_default());
         }
     }
-    // With the harness unread, a death seen once must be there to see again.
-    // `stopped` records why its files were not read.
-    reads.harness.as_ref().map_err(|_| Miss::Read)?;
-    Ok(())
+    // With a file of the harness unread, a death that was told or seen once must
+    // be there to see again. Where none was read, `stopped` records why.
+    let harness = reads.harness.as_ref().map_err(|_| Miss::Read)?;
+    harness.unread.clone().map_or(Ok(()), |why| Err(why.into()))
 }
 
 /// Each session that waits on a prompt, told to whoever owns a prompt there

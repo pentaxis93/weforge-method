@@ -58,7 +58,23 @@ fn the_claude_overlay_preserves_item_and_watch_hooks_with_native_denies() {
     )
     .unwrap();
     let hooks = settings["hooks"].as_object().unwrap();
-    assert_eq!(hooks.len(), 2);
+    assert_eq!(hooks.len(), 4);
+    // Gas City merges this file into settings that are already there and takes
+    // no hook entry away: only an entry with the same matcher replaces one.
+    // These empty entries put out the `weforge-policy admit` hook that a city
+    // still holds from an earlier pack. It wrote a model into every Agent call,
+    // so `Agent(model:*)` refused them all, and it refused shell commands the
+    // deny rules let through. They can go once no session's settings hold it.
+    for (event, matchers) in [
+        ("PreToolUse", &["Agent", "Bash", "Workflow"][..]),
+        ("PostToolUse", &["Agent"][..]),
+    ] {
+        let emptied: Vec<_> = matchers
+            .iter()
+            .map(|matcher| serde_json::json!({"matcher": matcher, "hooks": []}))
+            .collect();
+        assert_eq!(hooks[event], serde_json::json!(emptied), "{event}");
+    }
     for (event, commands) in [
         (
             "SessionStart",

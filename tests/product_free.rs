@@ -73,6 +73,12 @@ const ALLOWED: &[(&[Kind], &str, &str)] = &[
     // New hands bind their template to Gas City's provider of that harness.
     (PROVIDER, "agents/hand-on-claude/agent.toml", "provider = "),
     (PROVIDER, "agents/hand-on-codex/agent.toml", "provider = "),
+    // Claude's permission rules name the harness commands they match.
+    (
+        PROVIDER,
+        "overlay/per-provider/claude/.claude/settings.json",
+        "Bash(",
+    ),
     // A harness's own setting.
     (
         PROVIDER,

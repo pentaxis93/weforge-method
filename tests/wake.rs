@@ -1809,6 +1809,34 @@ fn told(city: &City) -> Vec<String> {
 }
 
 #[test]
+fn an_uncertain_model_writer_holds_notices_and_an_active_writer_owns_them() {
+    let mut city = City::new();
+    a_release_behind(&mut city);
+    doctor(&mut city, &[], &[]).letter();
+    let fragment = city.t.city.join(".gc/weforge-models/in-force.toml");
+    fs::create_dir_all(fragment.parent().unwrap()).unwrap();
+    fs::write(
+        &fragment,
+        "# weforge-models refresh writes this file; city.toml includes it.\n",
+    )
+    .unwrap();
+    let config = city.t.city.join("city.toml");
+    fs::write(
+        &config,
+        r#"include = [".gc/weforge-capacity/routes.toml", ".gc/weforge-models/in-force.toml"]"#,
+    )
+    .unwrap();
+    let run = doctor(&mut city, &[], &[]);
+    assert_eq!(run.code(), Some(1));
+    assert!(run.letters.is_empty(), "{:?}", run.letters);
+    assert_eq!(told(&city), ["doctor:model:claude:sonnet"]);
+
+    fs::write(config, r#"include = [".gc/weforge-models/in-force.toml"]"#).unwrap();
+    doctor(&mut city, &[], &[]).quiet();
+    assert!(told(&city).is_empty());
+}
+
+#[test]
 fn a_newer_release_is_named_again_after_six_hours_until_the_table_names_it() {
     let mut city = City::new();
     a_release_behind(&mut city);

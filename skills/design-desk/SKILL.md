@@ -168,7 +168,8 @@ it: mail to a closed hand is refused.
 `app` and `pinch` routes and whoever made the model that ran the `in-city`
 design. Also exclude your own family if you revised the design beyond what a
 review asked. Start with `gc weforge-method models run critique --not-by
-<designer>`. If two makers are excluded, give `--on <remaining account>`
+<designer>`. Use `gemini` for the `app` and `pinch` routes. If two makers
+are excluded, give `--on <remaining account>`
 and `--reason`. The table gives the model and effort. For the arguments after
 `--`, see [harnesses](../harnesses/SKILL.md). If no eligible account has room,
 mail the Mayor with `--notify`, name the excluded families and wait as section

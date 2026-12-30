@@ -20,8 +20,7 @@ gc weforge-method hand city <slug> --repo <path> [--no-attach] [--kind <kind>] [
   session of the slug already, it prints that session's id and attaches to
   nothing.
 - `--kind <kind>` names the kind of work where the hand's bead carries no
-  phase that gives it (see "The hand's kind"). It is refused against a bead
-  with a phase, for an open session, and for `orchestrate` and `upkeep`.
+  phase that gives it. An open session refuses a new kind.
 - `--on <account>` and `--tier <up|down>` change the account or move one
   tier from the table for this start. Either needs `--reason` and an assigned
   bead, where the choice and its reason go.
@@ -81,13 +80,14 @@ On standard output, one line each:
 worktree: <path> made|reused
 branch: <slug> made|existing
 scratch: <path>
-kind: <kind> <tier> <model>@<effort> [moved up|down]
+kind: <kind> on <account> <model> [<effort>]
 session: <alias> started|attached|existing [<id>]
 mail: <alias>
 ```
 
-The `kind:` line describes the new session's model and effort. `existing` is for `--no-attach` with an open session, and then carries its id.
-The mail address is the alias. The worktree's path is the real one, with no
+The `kind:` line describes the new session's model and effort. `existing`
+is for `--no-attach` with an open session, and then carries its id. The mail
+address is the alias. The worktree's path is the real one, with no
 link in it, even when the worktrees directory is a link.
 
 Inside tmux the attached session is a tmux client within a pane of the outer

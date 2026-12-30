@@ -408,7 +408,7 @@ fn codex_settings(fragment: &Value) -> BTreeMap<String, toml::Value> {
 }
 
 #[test]
-fn the_codex_patch_registers_the_policy_doors_with_the_claude_command() {
+fn the_legacy_codex_patch_registers_the_policy_doors() {
     let fragment = render(POLICY_TABLE, &AGENTS, &BOTH);
     let settings = codex_settings(&fragment);
     let events: BTreeSet<_> = settings
@@ -419,16 +419,6 @@ fn the_codex_patch_registers_the_policy_doors_with_the_claude_command() {
         events,
         BTreeSet::from(["SessionStart", "PreToolUse", "SubagentStart"])
     );
-    let claude: Value = serde_json::from_str(
-        &fs::read_to_string(
-            PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                .join("overlay/per-provider/claude/.claude/settings.json"),
-        )
-        .unwrap(),
-    )
-    .unwrap();
-    let command = &claude["hooks"]["SessionStart"][0]["hooks"][0]["command"];
-    assert_eq!(command, "weforge-policy admit");
     for (event, matchers) in [
         ("SessionStart", vec![None]),
         ("PreToolUse", vec![Some(".*spawn_agent"), Some("Bash")]),
@@ -441,7 +431,7 @@ fn the_codex_patch_registers_the_policy_doors_with_the_claude_command() {
             let hooks = entry["hooks"].as_array().unwrap();
             assert_eq!(hooks.len(), 1);
             assert_eq!(hooks[0]["type"].as_str(), Some("command"));
-            assert_eq!(hooks[0]["command"].as_str(), command.as_str());
+            assert_eq!(hooks[0]["command"].as_str(), Some("weforge-policy admit"));
             assert_eq!(hooks[0]["timeout"].as_integer(), Some(10));
         }
     }

@@ -209,15 +209,16 @@ pack's publish helper ([delivery](delivery.md)), and
 lack the check paths the integration pack shadows.
 
 A person who works in a WeForge project, or a part of a repository that no rig
-can take, needs an interactive session of its own. The pack supplies Claude
-and Codex hand templates at the city and in each rig. A hand takes its work
-from its hook and never drains. Its charge is a comment on the bead, where
-the hand finds it again after a restart. Both templates disable generic
-pool starts so an assignment to an idle hand cannot start a second worker
-without its alias. Both templates start through
-`weforge-launch`. Claude opens Remote Control as `<slug> · <rig>` or
-`<slug> · city`. Codex offers terminal attachment through
-`gc session attach <alias>`. `close hand` ends the hand's
+can take, needs an interactive session of its own. The pack supplies hand
+templates for Claude, Codex and Antigravity at the city and in each rig.
+A hand takes its work from its hook and never drains. Its charge is a
+comment on the bead, where the hand finds it again after a restart. The
+templates disable generic pool starts so assigning work to an idle hand
+cannot start a second worker without its alias. Gas City keeps the launch
+options for the life of a hand. Older hands keep their launcher until they
+close. Claude opens Remote Control as `<slug> · <rig>` or `<slug> · city`.
+Use `gc session attach <alias>` from the host to attach at a terminal.
+`close hand` ends the hand's
 work and releases every unclosed bead assigned to its alias, open, unassigned
 and routed nowhere. Its `work_dir` is the feature's worktree, named
 `weforge-method.<slug>`, under the rig's
@@ -556,7 +557,7 @@ next pack against the table and removes lines for roles that go away
 A pool account that runs out can finish existing work. Refresh suspends its
 pool agents until a fresh reading shows room or the window renews, with a
 Claude reserve for the Mayor and liaison. Hands stay eligible to start and
-check the account at launch. The account's credit switch prevents a paid run.
+check the account at launch. Keep its credits off to prevent a paid run.
 The Mayor gets mail when a subscription hold changes or a catalogue lists a
 new model.
 

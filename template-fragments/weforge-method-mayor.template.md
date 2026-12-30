@@ -158,7 +158,7 @@ and your briefs tell it so.
 After `gc rig remove`, find the rig's store processes by its path,
 `pgrep -af <rig path>`, and stop them.
 
-### Capacity and models
+### Capacity
 
 Read `gc weforge-method models` before starting work. It shows what is left in
 each subscription, when each window resets, whether a run there would be paid,
@@ -178,9 +178,9 @@ Use subscriptions while they have room and keep paid credits off. Aim to
 spend each weekly allowance by its reset. Judge which work goes first from
 what it would finish, the remaining allowance and time, and what the machine
 can carry. Keep room for the liaison and your own work. The refresh holds pool
-starts when an account runs out, and reserves Claude's last 5% for the Mayor
-and liaison until 12 hours before the weekly reset. Work already running goes
-on.
+starts when an account runs out and reserves room for the Mayor and liaison
+until the last twelve hours of their account's week. Work already running
+goes on.
 
 The operator opens a brainstorm through you. Read the model its hand will use
 in the city's `models.toml` and judge whether its account has room. If it has

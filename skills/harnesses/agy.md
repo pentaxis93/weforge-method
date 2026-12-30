@@ -216,7 +216,8 @@ single model shows its one slug.
 
 ## The account's quota
 
-The quota is read without a turn:
+In the city, read the quota with `gc weforge-method models`. The harness
+command it uses can also be run from a person's terminal without starting a turn:
 
 ```sh
 timeout 60 agy --output-format json --log-file /dev/null -p /usage </dev/null

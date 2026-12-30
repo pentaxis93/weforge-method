@@ -374,7 +374,7 @@ fn the_prompt_names_its_commands_tool_and_standing_bead() {
         "`alert`",
         "`standing-decision`",
         "weforge: the operator's standing decisions",
-        "gc weforge-method capacity",
+        "gc weforge-method models",
     ] {
         assert!(text.contains(phrase), "the prompt lacks: {phrase}");
     }

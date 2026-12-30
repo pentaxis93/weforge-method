@@ -57,8 +57,8 @@ gc weforge-method models run review --not-by codex -- "Read the proposed change.
   setting, record the change on the bead first. Back up the settings file.
   On cleanup, restore the backup if your change was the only one. If another
   session changed the file meanwhile, remove your change alone and report it.
-- Wait on the process ID or the command tool's running session. A `pgrep -f`
-  loop can match its own command line and never end.
+- Wait on the process ID or the command tool's running session. Never wait
+  with `while pgrep -f`. The loop can match its own command line and never end.
 
 ## Keeping what is learned
 

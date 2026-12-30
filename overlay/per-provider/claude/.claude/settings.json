@@ -20,6 +20,8 @@
       "Bash(agy * --print *)",
       "Bash(agy --prompt *)",
       "Bash(agy * --prompt *)",
+      "Bash(agy -p=*)",
+      "Bash(agy * -p=*)",
       "Bash(agy --print=*)",
       "Bash(agy * --print=*)",
       "Bash(agy --prompt=*)",

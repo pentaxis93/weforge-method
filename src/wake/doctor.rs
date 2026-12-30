@@ -109,15 +109,22 @@ impl Wake<'_> {
     /// New releases for cities still using the legacy model table. The new
     /// writer reports catalogue arrivals during refresh.
     fn releases(&self, ledger: &Ledger, notices: &mut Vec<Notice>, faults: &mut Vec<String>) {
-        if matches!(self.city.join("capacity.toml").try_exists(), Ok(false))
-            || crate::models::in_force::active(self.city).unwrap_or(true)
-        {
+        if matches!(self.city.join("capacity.toml").try_exists(), Ok(false)) {
             return;
         }
         let held = |prefix: &str| {
             let keys = ledger.told_under(prefix).into_iter();
             keys.map(|key| Notice { key, says: None })
         };
+        match crate::models::in_force::active(self.city) {
+            Ok(true) => return,
+            Ok(false) => {}
+            Err(_) => {
+                faults.push("newer releases: cannot tell which model fragment is in force".into());
+                notices.extend(held(RELEASE));
+                return;
+            }
+        }
         let Ok(table) = table::load(self.city) else {
             faults.push("newer releases: capacity.toml does not load".into());
             notices.extend(held(RELEASE));

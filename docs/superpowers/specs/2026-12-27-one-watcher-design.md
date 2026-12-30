@@ -67,7 +67,7 @@ shared reader cannot blind both. To judge, it needs neither the store, the
 supervisor nor the controller. It does need `gc` to nudge, mail and restart.
 Where a mail or a restart fails or does not answer in time, it rings the phone,
 which needs only `curl`. One failed nudge does not ring, since a loaded host can
-cost a nudge its 20 seconds: that run pings nothing, so a nudge that goes on
+cost a nudge its 40 seconds: that run pings nothing, so a nudge that goes on
 failing is paged by the outside check's grace.
 
 What the two still share is the machine, the event log's file and the harness's
@@ -355,8 +355,8 @@ The nudge comes once a letter has lain unread for 2 minutes with the session in
 no turn. It comes once for each letter, but for the two cases above: a new
 process, and a `shell` that became `idle`. Gas City watches 17 seconds for the
 turn to begin, and calls a nudge failed when it typed it and saw none. A stuck
-session answers so, and the alarm counts that nudge as made. A session it calls
-stuck gets no further nudge.
+session answers so, and the alarm counts that nudge as made. No nudge is made to
+a session that is due to be called stuck.
 
 **What it then does.** It mails the other of the two. A Mayor that does not take
 its mail or is gone, it also restarts, once for that case. If the case still
@@ -392,10 +392,10 @@ state fails too. If the alarm itself stops, no ping comes and the outside check
 pages after its grace. The unit names the ping's file, not `weforge.toml`, so a
 settings file that does not parse cannot silence it.
 
-A run has one limit of 100 seconds. A nudge may take 40 of them, a mail 20 and a
-restart 60, each only while that much is left. The alarm's mail goes without Gas
-City's own nudge, since the alarm nudges for it as for any letter. The last 15 are kept for saving
-the state and for the ping, which comes last and so tells how the actions went.
+A run has one limit of 100 seconds. A nudge may take 40 of them, a mail with its
+nudge 40 and a restart 60, each only while that much is left; a restart that has
+no time left is made at the next run. The last 15 are kept for saving the state
+and for the ping, which comes last and so tells how the actions went.
 
 **Tested against the record.** Over 4.8 days the Mayor was sent 1,854 mails and
 the liaison 510. Their longest time to the next act was 26 and 39 minutes. The

@@ -217,7 +217,7 @@ fn a_mayor_that_takes_no_mail_is_nudged_then_restarted_then_rung() {
     assert!(city.run(14).quiet());
     let told = city.run(15);
     assert!(
-        told.has("gc mail send liaison --from alarm -s"),
+        told.has("gc mail send liaison --from alarm --notify"),
         "{}",
         told.calls
     );
@@ -579,6 +579,11 @@ fn a_nudge_that_no_turn_is_seen_to_follow_is_made() {
     let told = city.run(15);
     assert!(told.has("reset mayor"), "{}", told.calls);
     assert!(!told.has("nudge"), "{}", told.calls);
+    // Such words excuse no restart that failed.
+    let city = untaken();
+    city.run(2);
+    city.set("on-reset", &format!("echo '{words}' >&2; exit 1"));
+    assert!(city.run(15).rang());
 }
 
 #[test]

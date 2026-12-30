@@ -370,7 +370,8 @@ impl Run {
         let city = self.args.city.to_string_lossy().into_owned();
         let done = self.room(seconds) && {
             let (code, said) = call("gc", seconds, &[&["--city", &city], gc].concat());
-            code == Some(0) || said.contains("delivered to tmux but not confirmed")
+            let typed = said.contains("delivered to tmux but not confirmed");
+            code == Some(0) || gc[1] == "nudge" && typed
         };
         self.done &= done;
         done
@@ -427,11 +428,12 @@ impl Run {
                 let other = NAMES[usize::from(name == NAMES[0])];
                 let subject = format!("alarm: the {name} is stuck");
                 let body = format!("The {name} is stuck: {why}. Look at its pane.");
-                // The nudge for it is the alarm's own, as for any letter unread.
+                // With gc's nudge, for the alarm makes none for its own letters.
                 let gc = [
-                    "mail", "send", other, "--from", "alarm", "-s", &subject, "-m", &body,
+                    "mail", "send", other, "--from", "alarm", "--notify", "-s", &subject, "-m",
+                    &body,
                 ];
-                if !self.act(20, &format!("mail the {other}: {body}"), &gc) {
+                if !self.act(40, &format!("mail the {other}: {body}"), &gc) {
                     case(memory, name).failed = true;
                 }
             }

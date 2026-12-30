@@ -4,7 +4,8 @@ Whoever changes a running city's configuration cannot see beforehand which
 open sessions the change would restart. Gas City knows the answer and gives it
 only by acting on it. The city asks for a preview, so that a proposal to change
 a city can carry it
-(`docs/superpowers/specs/2026-12-22-merged-is-running-design.md`, section 5).
+(`docs/superpowers/specs/2026-12-22-merged-is-running-design.md` at
+`f91be196`, section 5).
 
 **State:** drafted on 2026-12-22 against v1.5.1 from a reading of its source.
 Its cold review ran the same day, on `gpt-6.2-sol`, and its changes are

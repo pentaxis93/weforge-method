@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use regex::Regex;
 use serde_json::Value;
 
+use crate::store_ids::Scopes;
 use crate::{process, state};
 
 type Env = HashMap<OsString, OsString>;
@@ -53,25 +54,14 @@ fn check(
                 .map(PathBuf::from)
         })
         .ok_or("the city is unknown: set GC_CITY or pass --city")?;
+    let scopes = Scopes::of(&city, env)?;
     let gc = Gc { city, env };
-    let listing = crate::rigs::listing_or(&gc.city, || gc.json(&["rig", "list", "--json"]))?;
-    let rigs = listing
-        .get("rigs")
-        .and_then(Value::as_array)
-        .filter(|rigs| !rigs.is_empty())
-        .ok_or("rig list has no scopes")?;
-    let mut scopes = Vec::new();
-    for rig in rigs {
-        let prefix = required(rig, "prefix")?;
-        let name = required(rig, "name")?;
-        scopes.push((prefix, name));
-    }
     let file = match input {
         Input::File(file) => file,
         Input::Bead(step) => {
-            let step = gc.show(&step, &scopes)?;
+            let step = gc.show(&step, &scopes.rigs)?;
             let root_id = required(&step["metadata"], "gc.root_bead_id")?;
-            let root = gc.show(root_id, &scopes)?;
+            let root = gc.show(root_id, &scopes.rigs)?;
             let file = PathBuf::from(required(
                 &root["metadata"],
                 "weforge.publish.evidence_path",
@@ -81,23 +71,7 @@ fn check(
         }
     };
     let text = fs::read_to_string(&file).map_err(|error| format!("{}: {error}", file.display()))?;
-    let prefixes: Vec<_> = scopes
-        .iter()
-        .map(|(prefix, _)| regex::escape(prefix))
-        .collect();
-    let ids = Regex::new(&format!(
-        r"\b(?:{})-[a-z0-9]+(?:\.[0-9]+)*\b",
-        prefixes.join("|")
-    ))
-    .map_err(|error| error.to_string())?;
-    let mut found: Vec<_> = text
-        .lines()
-        .enumerate()
-        .flat_map(|(index, line)| {
-            ids.find_iter(line)
-                .map(move |id| (index + 1, id.as_str().to_string()))
-        })
-        .collect();
+    let mut found = scopes.named_in(&text);
     if let Some(tree) = tree {
         if !tree.is_dir() {
             return Err(format!(
@@ -213,12 +187,12 @@ impl Gc<'_> {
             .map_err(|error| format!("gc returned invalid JSON: {error}"))
     }
 
-    fn show(&self, id: &str, scopes: &[(&str, &str)]) -> Result<Value, String> {
+    fn show(&self, id: &str, scopes: &[(String, String)]) -> Result<Value, String> {
         let prefix = id.split('-').next().unwrap_or(id);
         let rigs: Vec<_> = scopes
             .iter()
-            .filter(|(p, _)| *p == prefix)
-            .map(|(_, rig)| *rig)
+            .filter(|(p, _)| p == prefix)
+            .map(|(_, rig)| rig.as_str())
             .collect();
         let rig = match rigs[..] {
             [rig] => rig,

@@ -40,6 +40,7 @@ pub mod settings;
 pub mod standing;
 pub mod state;
 pub mod stop;
+pub mod store_ids;
 pub mod supervisor_api;
 pub mod tidy;
 pub mod version;

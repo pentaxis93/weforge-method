@@ -3,6 +3,7 @@
 //! Prints one JSON line and exits 0 (a result), 1 (`{"error"}`) or 3
 //! (`{"refused"}`).
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -10,6 +11,7 @@ use clap::{ArgGroup, Parser, Subcommand};
 use serde_json::{Value, json};
 use weforge_method::forge::{self, ForgeError, NewRepository, Proposal, Review};
 use weforge_method::settings;
+use weforge_method::store_ids::Scopes;
 
 #[derive(Parser)]
 #[command(
@@ -112,6 +114,9 @@ enum Verb {
         branch: Option<String>,
         #[arg(long)]
         resolves: Vec<String>,
+        /// The city whose store IDs are refused, when GC_CITY does not name it.
+        #[arg(long)]
+        city: Option<PathBuf>,
     },
     State {
         id: String,
@@ -158,6 +163,9 @@ enum Verb {
         fingerprint: String,
         #[arg(long, required = true)]
         body_file: String,
+        /// The city whose store IDs are refused, when GC_CITY does not name it.
+        #[arg(long)]
+        city: Option<PathBuf>,
     },
     /// The reviews written on the patch, with whether each counts.
     Reviews {
@@ -238,6 +246,19 @@ fn execute(cli: &Cli) -> Result<Value, ForgeError> {
             description_file: description_file.as_deref(),
         });
     }
+    // What would be public is judged before the forge is opened.
+    let body = match &cli.verb {
+        Verb::Propose {
+            title,
+            body_file,
+            city,
+            ..
+        } => published(city.as_deref(), Some(title), body_file)?,
+        Verb::Review {
+            body_file, city, ..
+        } => published(city.as_deref(), None, body_file)?,
+        _ => String::new(),
+    };
     let adapter = forge::open(Path::new(&cli.repo), cli.forge.as_deref())?;
     match &cli.verb {
         Verb::CreateRepository { .. } => unreachable!("answered above"),
@@ -297,16 +318,16 @@ fn execute(cli: &Cli) -> Result<Value, ForgeError> {
             head,
             base,
             title,
-            body_file,
             id,
             lease,
             branch,
             resolves,
+            ..
         } => adapter.propose(&Proposal {
             head,
             base,
             title,
-            body_file,
+            body: &body,
             id: id.as_deref(),
             lease: lease.as_deref(),
             branch: branch.as_deref(),
@@ -326,14 +347,14 @@ fn execute(cli: &Cli) -> Result<Value, ForgeError> {
             head,
             verdict,
             fingerprint,
-            body_file,
+            ..
         } => adapter.review(
             id,
             &Review {
                 head,
                 verdict,
                 fingerprint,
-                body_file,
+                body: &body,
             },
         ),
         Verb::Reviews { id } => adapter.reviews(id),
@@ -343,15 +364,54 @@ fn execute(cli: &Cli) -> Result<Value, ForgeError> {
     }
 }
 
-/// Why the factory may not merge in this city, or `None` where its owner set
-/// the line. It is read here, in the contract's layer, before any adapter.
-fn merge_held(city: Option<&Path>) -> Option<String> {
-    let city = city.map(Path::to_path_buf).or_else(|| {
+/// The city `--city` or else `GC_CITY` names.
+fn city_named(flag: Option<&Path>) -> Option<PathBuf> {
+    flag.map(Path::to_path_buf).or_else(|| {
         std::env::var_os("GC_CITY")
             .filter(|city| !city.is_empty())
             .map(PathBuf::from)
-    });
-    let why = match city {
+    })
+}
+
+/// The body in `body_file`, where neither it nor `title` names an ID of any of
+/// the city's stores. What cannot be read or judged is not sent.
+fn published(
+    city: Option<&Path>,
+    title: Option<&str>,
+    body_file: &str,
+) -> Result<String, ForgeError> {
+    let body = std::fs::read_to_string(body_file)
+        .map_err(|error| ForgeError::Failed(format!("{body_file}: {error}")))?;
+    let city = city_named(city)
+        .ok_or_else(|| ForgeError::Failed("there is no city: give --city or set GC_CITY".into()))?;
+    let env: HashMap<_, _> = std::env::vars_os().collect();
+    let scopes = Scopes::of(&city, &env)
+        .map_err(|error| ForgeError::Failed(format!("the city's scopes: {error}")))?;
+    let named: Vec<String> = [("title", title.unwrap_or_default()), ("body", &body)]
+        .into_iter()
+        .flat_map(|(part, text)| {
+            scopes
+                .named_in(text)
+                .into_iter()
+                .map(move |(line, id)| format!("{id} in the {part}, line {line}"))
+        })
+        .collect();
+    if named.is_empty() {
+        return Ok(body);
+    }
+    Err(ForgeError::RefusedWith {
+        reason: "store-id".into(),
+        message: format!(
+            "a proposal's text names no store ID: {}. Name each by what it is, or by its feature's slug, and send again",
+            named.join("; ")
+        ),
+    })
+}
+
+/// Why the factory may not merge in this city, or `None` where its owner set
+/// the line. It is read here, in the contract's layer, before any adapter.
+fn merge_held(city: Option<&Path>) -> Option<String> {
+    let why = match city_named(city) {
         None => "there is no city: give --city or set GC_CITY".to_string(),
         Some(city) => match settings::load(&city) {
             Ok(settings) if settings.autonomy.merge => return None,

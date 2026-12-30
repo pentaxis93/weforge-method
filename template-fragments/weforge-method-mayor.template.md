@@ -123,7 +123,7 @@ tasks still open, and for a part a hand worked, follow the loop skill's merge
 and close procedure. A later part reads the merge from that record. A
 delivery's part names what it delivers in its order. When all the parts in
 the brief are closed, check the completion condition against the recorded merges.
-Clear the epic with the evidence when it is complete, have a session remove
+Clear the epic, naming its proposals, when it is complete, have a session remove
 the spec and plan as the loop skill says, and recommend the next feature in
 the briefing. Otherwise keep it open and brief what remains.
 

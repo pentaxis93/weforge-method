@@ -46,16 +46,14 @@ uses the same derivation without a sling. The part must belong to a rig;
 the [command's help](../commands/derive/help.md) describes the form, reruns and
 refusals. Plans approved before this change keep their committed inputs.
 
-The build's working files stay outside the checkout. Publish rewrites its final
-report as the feature's evidence, naming the feature by slug, and
-`weforge-evidence-check` rejects any remaining store ID before a proposal is
-made. Publish commits the checked report last at
-`docs/evidence/<YYYY-MM>-<slug>.md`, with a numbered suffix when the name is
-already taken on the delivery base, after the check, given the delivery tree,
-finds that every relative link resolves from there.
+The build's working files stay outside the checkout. Publish writes the
+delivery's report into the proposal itself, naming the feature by slug, and
+`weforge-forge` refuses a title, body or review that names a store ID of any
+city scope, as
+[ADR 0078](adr/0078-the-proposal-holds-the-delivery-s-report-and-its-text-names-no-store-id.md)
+records.
 [ADR 0025](adr/0025-the-mayor-reads-three-layers-and-a-part-s-beads-and-build-inputs-are-derived-from-the-approved-plan.md)
-records the instruction layers, derivation, evidence and the Mayor's handoff
-at a seam.
+records the instruction layers, derivation and the Mayor's handoff at a seam.
 [ADR 0030](adr/0030-what-merged-work-leaves-is-removed-by-the-step-that-confirms-the-merge.md)
 records that the step that confirms a merge removes what the work left, and
 [ADR 0075](adr/0075-whoever-finishes-a-piece-clears-it-on-their-word-and-nothing-guesses-what-is-finished.md)

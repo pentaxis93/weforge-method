@@ -325,7 +325,7 @@ fn the_mayor_closes_a_completed_change_and_recommends_the_next() {
         "all the parts in the brief are closed",
         "completion condition",
         "recorded merges",
-        "Clear the epic with the evidence when it is complete",
+        "Clear the epic, naming its proposals, when it is complete",
         "recommend the next feature",
         "briefing",
     ] {

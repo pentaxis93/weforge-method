@@ -84,7 +84,7 @@ fn the_formula_keeps_upstreams_step_ids_and_vars() {
 
     let steps = data["steps"].as_array().unwrap();
     let ids: Vec<&str> = steps.iter().map(|s| s["id"].as_str().unwrap()).collect();
-    assert_eq!(ids, ["preflight", "write-evidence", "push", "open-pr"]);
+    assert_eq!(ids, ["preflight", "push", "open-pr"]);
     let needs: Vec<Vec<&str>> = steps
         .iter()
         .map(|s| {
@@ -99,15 +99,7 @@ fn the_formula_keeps_upstreams_step_ids_and_vars() {
                 .unwrap_or_default()
         })
         .collect();
-    assert_eq!(
-        needs,
-        [
-            vec![],
-            vec!["preflight"],
-            vec!["write-evidence"],
-            vec!["push"]
-        ]
-    );
+    assert_eq!(needs, [vec![], vec!["preflight"], vec!["push"]]);
     let targets: Vec<(usize, &str)> = steps
         .iter()
         .map(|s| {
@@ -120,7 +112,6 @@ fn the_formula_keeps_upstreams_step_ids_and_vars() {
         [
             (1, "gc.run-operator"),
             (1, "gc.publisher"),
-            (1, "gc.publisher"),
             (1, "gc.publisher")
         ]
     );
@@ -132,7 +123,6 @@ fn the_formula_keeps_upstreams_step_ids_and_vars() {
         files,
         [
             "../assets/workflows/publish/preflight.md",
-            "../assets/workflows/publish/write-evidence.md",
             "../assets/workflows/publish/propose.md",
             "../assets/workflows/publish/merge.md",
         ]
@@ -140,7 +130,7 @@ fn the_formula_keeps_upstreams_step_ids_and_vars() {
     for file in files {
         assert!(path.parent().unwrap().join(file).is_file(), "{file}");
     }
-    let check = steps[3]["check"].as_table().unwrap();
+    let check = steps[2]["check"].as_table().unwrap();
     assert_eq!(check["max_attempts"].as_integer(), Some(1));
     let inner = check["check"].as_table().unwrap();
     assert_eq!(inner["mode"].as_str(), Some("exec"));
@@ -153,83 +143,6 @@ fn the_formula_keeps_upstreams_step_ids_and_vars() {
         root().join("assets/scripts/checks/merged.sh")
     );
     assert_eq!(inner["timeout"].as_str(), Some("2m"));
-}
-
-#[test]
-fn the_evidence_step_sits_between_preflight_and_push_behind_its_check() {
-    let data: Table = fs::read_to_string(root().join("formulas/publish.toml"))
-        .unwrap()
-        .parse()
-        .unwrap();
-    let steps = data["steps"].as_array().unwrap();
-    let ids: Vec<_> = steps
-        .iter()
-        .map(|step| step["id"].as_str().unwrap())
-        .collect();
-    assert_eq!(ids, ["preflight", "write-evidence", "push", "open-pr"]);
-    let evidence = &steps[1];
-    assert_eq!(
-        evidence["needs"].as_array().unwrap(),
-        &[toml::Value::from("preflight")]
-    );
-    assert_eq!(
-        evidence["metadata"]["gc.run_target"].as_str(),
-        Some("gc.publisher")
-    );
-    assert_eq!(
-        evidence["description_file"].as_str(),
-        Some("../assets/workflows/publish/write-evidence.md")
-    );
-    assert_eq!(
-        steps[2]["needs"].as_array().unwrap(),
-        &[toml::Value::from("write-evidence")]
-    );
-    let check = &evidence["check"];
-    assert_eq!(check["max_attempts"].as_integer(), Some(3));
-    assert_eq!(check["check"]["mode"].as_str(), Some("exec"));
-    assert_eq!(
-        check["check"]["path"].as_str(),
-        Some("../assets/scripts/checks/evidence.sh")
-    );
-    assert_eq!(check["check"]["timeout"].as_str(), Some("2m"));
-}
-
-#[test]
-fn the_evidence_prompt_names_its_record_and_repair() {
-    let text = prompt("publish/write-evidence.md");
-    for rule in [
-        "weforge.publish.evidence_path",
-        "weforge.publish.artifact_root",
-        "weforge.publish.slug",
-        "gc.attempt_log",
-        "gc.attempt",
-        "slug",
-        "store ID",
-        "front matter",
-        "trace",
-        "in place",
-        "delivery worktree",
-        "checkout",
-        "evidence/<slug>/publish-<helper root id>/evidence.md",
-        "gc weforge-method derive",
-    ] {
-        assert!(text.contains(rule), "{rule}");
-    }
-}
-
-#[test]
-fn write_evidence_names_the_pack_s_state_directory_and_no_machine_s_path() {
-    let text = prompt("publish/write-evidence.md");
-    for rule in [
-        "`<city>/.gc/runtime/packs/weforge-method/evidence/<slug>/publish-<helper root id>/evidence.md`",
-        "`$GC_CITY`",
-        "making the directory when it is absent",
-    ] {
-        assert!(text.contains(rule), "{rule}");
-    }
-    for machine in ["/var/", "/mnt/", "/home/", "/tmp/", "scratch"] {
-        assert!(!text.contains(machine), "{machine}");
-    }
 }
 
 #[test]
@@ -268,46 +181,18 @@ fn the_steps_that_wait_for_the_publish_helper_wait_in_the_foreground() {
 }
 
 #[test]
-fn a_derive_made_parts_evidence_never_goes_under_its_artifact_root() {
-    // A part made by derive may carry an artifact root in the rig's checkout,
-    // where no evidence may be written, so the destination never derives from it.
-    let text = prompt("publish/write-evidence.md");
-    assert!(!text.contains("<artifact_root>/evidence.md"));
-    assert!(!text.contains("under the recorded artifact root"));
-    let propose = prompt("publish/propose.md");
-    assert!(propose.contains("the pack's evidence directory"));
-    assert!(!propose.contains("scratch"));
-    assert!(propose.contains("outside the checkout and delivery worktree"));
-}
-
-#[test]
-fn push_commits_the_evidence_last_by_slug() {
+fn the_proposals_body_is_the_deliverys_report() {
+    // Nothing else is written: the proposal holds the report, and a refused
+    // store ID is named anew rather than parked.
     let text = prompt("publish/propose.md");
     for rule in [
-        "weforge.publish.evidence_path",
-        "docs/evidence/<YYYY-MM>-<slug>.md",
-        "Record <slug>'s evidence",
-        "last commit",
-        "UTC",
-        "build's sling",
-        "delivery base",
-        "least",
-        "k ≥ 2",
-        "moved target",
-        "evidence_missing",
-        "evidence hash",
-        "weforge.publish.evidence_hash",
+        "The body is the delivery's report",
+        "say the result, how it was checked and by whom, who reviewed the build and with what result, what may still go wrong and how to go back",
+        "Name no store ID",
+        "`{\"refused\": \"store-id\"}`, from `propose` or `review`, is no park",
     ] {
         assert!(text.contains(rule), "{rule}");
     }
-    assert!(
-        text.find("detached at the last item's head").unwrap()
-            < text.find("Record <slug>'s evidence").unwrap()
-    );
-    assert!(
-        text.find("Record <slug>'s evidence").unwrap()
-            < text.find("Check that finalization and review").unwrap()
-    );
 }
 
 #[test]
@@ -377,14 +262,9 @@ fn push_keeps_no_copy_and_no_branch() {
 }
 
 #[test]
-fn push_keeps_its_parks_evidence_and_recovery() {
+fn push_keeps_its_parks_records_and_recovery() {
     let text = prompt("publish/propose.md");
     for rule in [
-        // the evidence, its check, its hash and its place as the last commit
-        "weforge-evidence-check <evidence_path> --city <city> --tree <delivery worktree>",
-        "weforge.publish.evidence_hash",
-        "docs/evidence/<YYYY-MM>-<slug>.md",
-        "Record <slug>'s evidence",
         // the records of the tested commit, base and worktree, and the checks
         "weforge.publish.tested_commit",
         "weforge.publish.base",
@@ -400,7 +280,6 @@ fn push_keeps_its_parks_evidence_and_recovery() {
         "empty_range",
         "stack_mismatch",
         "trace_disagrees",
-        "evidence_link_missing",
         "## Every refusal or error parks this step",
         "weforge.park.count",
     ] {
@@ -486,7 +365,7 @@ fn a_resume_merges_once_more() {
         "`state.head` equals the saved `weforge.publish.tested_commit`",
         "worktree is clean and its HEAD is that tested commit",
         "saved base is an ancestor of that commit",
-        "check and review evidence names that base and tested commit",
+        "check and review records name that base and tested commit",
         "record `state.head` as `weforge.forge.propose.revision`",
         "without another propose call",
         "compare the saved `weforge.publish.base` with the default-branch `head`",
@@ -863,32 +742,6 @@ fn root_of_binary() -> PathBuf {
         .parent()
         .unwrap()
         .to_path_buf()
-}
-
-#[test]
-fn the_evidence_links_only_what_the_proposal_commits() {
-    // A build's report links its own files, which publish never commits.
-    let text = prompt("publish/write-evidence.md");
-    for rule in [
-        "relative link",
-        "docs/evidence/",
-        "code span",
-        "requirements.md",
-        "tasks.md",
-    ] {
-        assert!(text.contains(rule), "{rule}");
-    }
-    let propose = prompt("publish/propose.md");
-    let check = "weforge-evidence-check <evidence_path> --city <city> --tree <delivery worktree>";
-    assert!(propose.contains(check), "{propose}");
-    assert!(
-        propose.contains("set `gc.failure_class` to `evidence_link_missing`"),
-        "{propose}"
-    );
-    assert!(
-        propose.find("detached at the last item's head").unwrap() < propose.find(check).unwrap()
-    );
-    assert!(propose.find(check).unwrap() < propose.find("stage only this").unwrap());
 }
 
 #[test]

@@ -204,7 +204,7 @@ pub struct Proposal<'a> {
     pub head: &'a str,
     pub base: &'a str,
     pub title: &'a str,
-    pub body_file: &'a str,
+    pub body: &'a str,
     pub id: Option<&'a str>,
     pub lease: Option<&'a str>,
     pub branch: Option<&'a str>,
@@ -216,11 +216,11 @@ pub struct Review<'a> {
     pub head: &'a str,
     pub verdict: &'a str,
     pub fingerprint: &'a str,
-    pub body_file: &'a str,
+    pub body: &'a str,
 }
 
-/// Validate the review arguments shared by both adapters and read its body.
-pub(crate) fn checked_review(review: &Review<'_>) -> Result<String> {
+/// Validate the review arguments shared by both adapters.
+pub(crate) fn check_review(review: &Review<'_>) -> Result<()> {
     if !is_full_sha(review.head) {
         return failed("a full head commit SHA is required");
     }
@@ -238,8 +238,7 @@ pub(crate) fn checked_review(review: &Review<'_>) -> Result<String> {
     {
         return failed("a fingerprint is 64 lower-case hex digits");
     }
-    std::fs::read_to_string(review.body_file)
-        .map_err(|error| ForgeError::Failed(format!("{}: {error}", review.body_file)))
+    Ok(())
 }
 
 /// A new repository.

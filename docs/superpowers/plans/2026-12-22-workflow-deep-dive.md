@@ -1356,7 +1356,7 @@ Commit: `Read a suspended hand that names its wait as waiting, and tell the Mayo
 **Read first:** this plan's Global Constraints, and its Decisions "The mails"
 and "The seam with the changes in flight"; the spec's Design 2, "Telling the
 Mayor"; lost-wakeup-alarm's spec
-(`docs/superpowers/specs/2026-12-21-lost-wakeup-alarm-design.md`), sections 4
+(`docs/superpowers/specs/2026-12-21-lost-wakeup-alarm-design.md` at `f91be196`), sections 4
 to 6, and the code its part 1 left.
 
 `gc weforge-method lost` gains a line for each finding of the queue, and

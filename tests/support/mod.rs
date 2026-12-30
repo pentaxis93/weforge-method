@@ -542,3 +542,20 @@ fi
         bin = bin.display(),
     )
 }
+
+/// Give `city` the files that name its scopes, with the prefixes `tn` and, for
+/// its one rig, `ab`, so that a program reads them without asking `gc`.
+pub fn scopes(city: &Path) {
+    fs::create_dir_all(city.join(".gc")).unwrap();
+    fs::write(
+        city.join("city.toml"),
+        "[[rigs]]\nname = \"one\"\nprefix = \"ab\"\n",
+    )
+    .unwrap();
+    fs::write(
+        city.join(".gc/site.toml"),
+        "workspace_name = \"town\"\nworkspace_prefix = \"tn\"\n\
+         [[rig]]\nname = \"one\"\npath = \"one\"\n",
+    )
+    .unwrap();
+}

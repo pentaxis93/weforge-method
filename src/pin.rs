@@ -87,16 +87,14 @@ const SUPERPOWERS_ROUTE_DIRS: [&str; 1] = ["template-fragments/"];
 
 /// The sources of the programs the route's steps and gates run, which the route
 /// audit reads as it does a changed check: `weforge-forge`,
-/// `weforge-evidence-check`, `weforge-merged-check`, `weforge-stop` and
-/// `weforge-clear`, the two commands' launchers, and the modules their code
+/// `weforge-merged-check`, `weforge-stop` and `weforge-clear`, the two commands' launchers, and the modules their code
 /// names. A module named only further down is left out: following every name
 /// reaches most of the crate. `tests/pin.rs` derives this list from the route's
 /// files and the sources, and fails when they part.
-pub const ROUTE_PROGRAM_PATHS: [&str; 37] = [
+pub const ROUTE_PROGRAM_PATHS: [&str; 35] = [
     "commands/clear/run.sh",
     "commands/stop/run.sh",
     "src/bin/clear.rs",
-    "src/bin/evidence_check.rs",
     "src/bin/forge.rs",
     "src/bin/merged_check.rs",
     "src/bin/stop.rs",
@@ -111,7 +109,6 @@ pub const ROUTE_PROGRAM_PATHS: [&str; 37] = [
     "src/clock.rs",
     "src/close.rs",
     "src/close/build.rs",
-    "src/evidence.rs",
     "src/forge/github.rs",
     "src/forge/issues.rs",
     "src/forge/mod.rs",
@@ -126,8 +123,8 @@ pub const ROUTE_PROGRAM_PATHS: [&str; 37] = [
     "src/radicle_settings.rs",
     "src/rigs.rs",
     "src/settings.rs",
-    "src/state.rs",
     "src/stop.rs",
+    "src/store_ids.rs",
     "src/version.rs",
     "src/wait.rs",
 ];
@@ -1449,7 +1446,9 @@ fn in_copy(
         "--body-file",
         &body,
         "--branch",
-        &branch
+        &branch,
+        "--city",
+        &ctx.city
     ];
     let proposal =
         propose(ctx, copy, &words).map_err(|error| done("the commit", restarts, error))?;

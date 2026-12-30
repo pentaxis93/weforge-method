@@ -7,7 +7,8 @@ another, which is never soft. So an edit that is followed at once by `gc
 reload --soft` may still restart a session, by a race that no one outside the
 controller can win for certain. The city meets this whenever its configuration
 is merged and its checkout brought level
-(`docs/superpowers/specs/2026-12-22-merged-is-running-design.md`, section 5).
+(`docs/superpowers/specs/2026-12-22-merged-is-running-design.md` at
+`f91be196`, section 5).
 
 **State:** drafted on 2026-12-22 against v1.5.1 from a reading of its source.
 Its cold review ran the same day, on `gpt-6.2-sol`, and its changes are

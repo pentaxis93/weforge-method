@@ -14,7 +14,7 @@ the city's directory.
 A feature is one piece of work, from an idea to its merge, named by one slug.
 Its record is in the city's planning store, which is
 [Beads](https://github.com/gastownhall/beads): an epic, with its phase beads,
-its parts and their tasks. Git holds its spec, plan, patches and evidence. A
+its parts and their tasks. Git holds its spec, plan and patches. A
 session asks the store what is ready and who holds what, and does not rebuild
 that picture from the repositories.
 
@@ -33,8 +33,7 @@ tasks. No parent or blocking edge crosses scopes; the slug joins them.
 ## The home and the parts
 
 Every feature has one home repository, where most of it lands. The home holds
-its spec, plan and evidence, so a feature whose substance is private has a
-private home. The brainstorm confirms the home.
+its spec and plan, so a feature whose substance is private has a private home. The brainstorm confirms the home.
 
 A feature lands in one or more repositories, and each landing is a part: what
 its patches to that repository deliver, usually one patch. A part is an epic,
@@ -185,7 +184,7 @@ the feature.
 | Hand's piece | Its clear | Nothing of it is left: what was done |
 | Part | Publish, or whoever merges its branch | Merged with no task open: `Merged as <commit>` |
 | Build's phase bead | The Mayor | Every part with the slug is closed, in every scope |
-| Epic | The Mayor, by its clear | The completion condition is met: the path of the committed evidence |
+| Epic | The Mayor, by its clear | The completion condition is met: the proposals that delivered it |
 
 A part with a task still open at its merge stays open, and `bd` refuses to
 close it. Whoever merged it records the commit on the part as
@@ -193,13 +192,13 @@ close it. Whoever merged it records the commit on the part as
 whoever closes the last task clears the part with
 `gc weforge-method clear <part> --done "Merged as <commit>"`.
 
-The Mayor checks the epic's completion condition against the build's final
-report, which publish commits under the slug. Once the epic is closed, the
+The Mayor checks the epic's completion condition against the text of its merged
+proposals, which is the report of each delivery. Once the epic is closed, the
 Mayor recommends the feature to lift next, and has a session delete the feature's
 spec, its plan and its builds' requirements, plans and tasks by a patch to its
 home. What a later reader still needs moves first, to a guide or beside the code
 it concerns, and a document that still refers to one names a commit of the
-default branch that holds it. The evidence stays.
+default branch that holds it.
 
 ## Decisions on the way
 

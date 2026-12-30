@@ -44,16 +44,18 @@ pauses it and tells the coordinating agent why. The coordinating agent
 frees up space or asks the operator for help. It then reopens the step.
 Work resumes there without repeating the checks that passed.
 
-An agent runs `weforge-evidence-check` to catch internal issue IDs and
-broken relative links in the build report. It commits the report alongside
-the change and opens a patch on Radicle. In our city, where merging is
-turned on, the agent merges the patch once the project's checks pass.
+An agent opens a patch on Radicle and writes the delivery's report into it:
+the result, how it was checked, who reviewed it, what may still go wrong and
+how to go back. The forge program refuses a patch whose text names an internal
+issue ID. In our city, where merging is turned on, the agent merges the patch
+once the project's checks pass.
 
 After the merge, a person or agent follows the project's delivery procedure.
 This repository's [delivery procedure](docs/delivery.md) brings the programs to
 the machine our city runs on, and the city's pin of the pack follows them.
 
-In one [nine-task build](docs/evidence/2026-12-liaison-discipline.md),
+In one nine-task build, recorded in
+`docs/evidence/2026-12-liaison-discipline.md` at commit `f91be196`,
 the first review caught a bug that reset the displayed waiting time on an
 item that was still waiting. The second review verified the fix. We also
 keep records of changes we backed out. Two rounds of measurements on Gas City's

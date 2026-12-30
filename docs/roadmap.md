@@ -76,8 +76,8 @@ merge and delivery.
   out or the supervisor is in trouble, and when that ends. The `benchmark` order
   runs the watch every 15 minutes; it does nothing until the city's override
   sets `WEFORGE_BENCHMARK=on`. The speed
-  [asked of the city and the speed reached](evidence/2026-12-city-performance-end.md)
-  are recorded.
+  asked of the city and the speed reached are recorded in
+  `docs/evidence/2026-12-city-performance-end.md` at commit `f91be196`.
 - Derived builds: `gc weforge-method derive <plan> --part <n>` re-arranges the
   approved spec and plan's part into upstream's three files outside the checkout,
   runs upstream's bead creation script unmodified, puts the tasks beneath the
@@ -86,11 +86,9 @@ merge and delivery.
   must be a rig's; a hand takes a non-rig part, its beads made by the forms of
   the skill `weforge-method.loop`. Earlier approved plans retain their committed
   inputs.
-- Published evidence: publish rewrites the final report by slug, gates it with
-  `weforge-evidence-check` against store IDs from every city scope, and commits
-  it last under `docs/evidence/` by month and slug. The build's other working
-  files are not committed, so the evidence names them as text, and the check
-  refuses a relative link the delivery tree does not resolve.
+- The delivery's report: publish writes it into the proposal, and
+  `weforge-forge` refuses a proposal or review whose text names a store ID of
+  any city scope.
 - The Mayor's instruction layers: Gas City's template points to its command
   reference, the city's prompt supplies its facts and settings, and the
   fragment holds WeForge's duties. The Mayor derives the inputs with

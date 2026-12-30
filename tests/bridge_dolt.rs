@@ -111,7 +111,7 @@ impl Store {
 }
 
 #[test]
-#[ignore = "needs dolt 2.6.2 and git on PATH"]
+#[ignore = "needs Dolt and git on PATH"]
 fn the_bridges_queries_read_dolt_as_the_bridge_expects() {
     // Catches a query Dolt rejects, a remote branch Dolt names otherwise, or a
     // history test that does not follow ancestry.

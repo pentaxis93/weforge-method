@@ -6,10 +6,6 @@
 }:
 let
   python = pkgs.python3.withPackages (p: [ p.pyyaml ]);
-  # Dolt v2.6.2 commands/version.go gates GetLatestRelease("dolthub", "dolt")
-  # on versioncheck.disabled. env/config.go loads file configs only, and
-  # utils/config/config_hierarchy.go reads those configs without an environment
-  # override. There is no version-check environment opt-out to set here.
   withBinary =
     binary:
     pkgs.runCommand "weforge-gc"

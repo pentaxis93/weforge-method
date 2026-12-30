@@ -24,10 +24,10 @@ let
 
   dolt = pkgs.stdenvNoCC.mkDerivation rec {
     pname = "dolt";
-    version = "2.6.2";
+    version = "2.8.5";
     src = pkgs.fetchurl {
       url = "https://github.com/dolthub/dolt/releases/download/v${version}/dolt-linux-amd64.tar.gz";
-      sha256 = "e27a7957b8626946a5022fe0ad6ce4bfb3c8f51544c7f1372b0e6db14c1549cf";
+      sha256 = "e1ae3a6ac323a5af768514cf0007430abec01a726f9d1027d62d8b825ad3b5b3";
     };
     installPhase = ''
       install -Dm755 bin/dolt "$out/bin/dolt"

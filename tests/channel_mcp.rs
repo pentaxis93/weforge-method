@@ -480,7 +480,7 @@ impl Sending {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_valid_call_creates_the_bead_and_answers_the_receipt_in_both_forms() {
     let sending = Sending::new();
     let mut server = Server::start(&sending.env);
@@ -523,7 +523,7 @@ fn a_valid_call_creates_the_bead_and_answers_the_receipt_in_both_forms() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_proposal_that_waits_answers_no_deadline() {
     let sending = Sending::new();
     let mut server = Server::start(&sending.env);
@@ -550,7 +550,7 @@ fn a_proposal_that_waits_answers_no_deadline() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_ping_that_fails_is_a_queued_receipt_not_an_error() {
     let sending = Sending::new();
     sending.stub.answer_always(404);
@@ -570,7 +570,7 @@ fn a_ping_that_fails_is_a_queued_receipt_not_an_error() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_refused_call_creates_nothing_and_pings_nothing() {
     let sending = Sending::new();
     let mut server = Server::start(&sending.env);
@@ -595,7 +595,7 @@ fn a_refused_call_creates_nothing_and_pings_nothing() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_city_that_is_not_a_store_is_an_error_result() {
     let sending = Sending::new();
     let empty = TempDir::new().unwrap();
@@ -735,7 +735,7 @@ fn alert_is_offered_to_the_liaison_alone() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn alert_with_a_proposal_delivers_once_and_records_the_liaison() {
     let sending = Sending::new();
     let id = sending.queued_proposal();
@@ -780,7 +780,7 @@ fn alert_with_a_proposal_delivers_once_and_records_the_liaison() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn alert_for_a_proposal_already_delivered_sends_nothing_and_says_so() {
     let sending = Sending::new();
     let by_watchdog = sending.open_proposal();
@@ -821,7 +821,7 @@ fn alert_for_a_proposal_already_delivered_sends_nothing_and_says_so() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn alert_in_conversation_records_and_sends_nothing() {
     let sending = Sending::new();
     let id = sending.open_proposal();
@@ -861,7 +861,7 @@ fn alert_in_conversation_records_and_sends_nothing() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn alert_without_a_proposal_sends_the_line_and_records_nothing() {
     let sending = Sending::new();
     let id = sending.open_proposal();
@@ -885,7 +885,7 @@ fn alert_without_a_proposal_sends_the_line_and_records_nothing() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn alert_writes_no_comment() {
     let sending = Sending::new();
     let sent = sending.queued_proposal();
@@ -917,7 +917,7 @@ fn alert_writes_no_comment() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn alert_refuses_a_bead_that_is_not_an_open_escalation() {
     let sending = Sending::new();
     let plain = sending.city.bd_as(
@@ -953,7 +953,7 @@ fn alert_refuses_a_bead_that_is_not_an_open_escalation() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn alert_refuses_a_line_that_is_empty_or_longer_than_six_lines() {
     let sending = Sending::new();
     let id = sending.open_proposal();
@@ -977,7 +977,7 @@ fn alert_refuses_a_line_that_is_empty_or_longer_than_six_lines() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn the_ping_url_is_in_no_argument_output_or_error() {
     // A `curl` that logs how it is called and fails, saying the URL on its
     // standard error as the real one does.
@@ -1099,7 +1099,7 @@ fn the_description_says_silence_is_consent_only_with_the_line() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn with_no_ping_file_the_tool_records_the_proposal() {
     let city = RealCity::new();
     let mut env = base_env(Some("mayor"));
@@ -1122,7 +1122,7 @@ fn with_no_ping_file_the_tool_records_the_proposal() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn without_the_line_the_tool_drops_a_deadline_asked_for() {
     let city = RealCity::new();
     let mut env = base_env(Some("mayor"));
@@ -1158,7 +1158,7 @@ fn the_schema_holds_the_floor_only_with_the_line() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn the_tool_takes_the_item_fields_and_refuses_a_relative_day() {
     let sending = Sending::new();
     let mut server = Server::start(&sending.env);

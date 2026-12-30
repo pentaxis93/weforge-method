@@ -337,7 +337,7 @@ fn no_city_exits_2() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn with_no_ping_file_a_proposal_is_recorded_and_nothing_pings() {
     let city = RealCity::new();
     let caller = Caller::bare()
@@ -443,7 +443,7 @@ impl Sending {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_full_proposal_prints_the_three_lines_and_delivers() {
     let sending = Sending::new();
 
@@ -478,7 +478,7 @@ fn a_full_proposal_prints_the_three_lines_and_delivers() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn the_city_flag_stands_in_for_gc_city() {
     let mut sending = Sending::new();
     sending.caller.env.remove("GC_CITY");
@@ -491,7 +491,7 @@ fn the_city_flag_stands_in_for_gc_city() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn minutes_with_a_reason_give_a_deadline_one_hour_on() {
     let sending = Sending::new();
 
@@ -512,7 +512,7 @@ fn minutes_with_a_reason_give_a_deadline_one_hour_on() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn hours_with_a_reason_give_that_deadline() {
     let sending = Sending::new();
     let output = sending.caller.run(&plus(
@@ -529,7 +529,7 @@ fn hours_with_a_reason_give_that_deadline() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_refused_proposal_creates_nothing_and_pings_nothing() {
     let sending = Sending::new();
     for args in [
@@ -548,7 +548,7 @@ fn a_refused_proposal_creates_nothing_and_pings_nothing() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_proposal_that_waits_prints_no_deadline() {
     let sending = Sending::new();
 
@@ -571,7 +571,7 @@ fn a_proposal_that_waits_prints_no_deadline() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_ping_that_fails_is_queued_and_still_exits_0() {
     let sending = Sending::new();
     sending.stub.answer_always(404);
@@ -584,7 +584,7 @@ fn a_ping_that_fails_is_queued_and_still_exits_0() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn the_same_proposal_again_prints_the_same_bead_and_pings_nothing_more() {
     let sending = Sending::new();
     let first = sending.caller.run(&proposal());
@@ -594,7 +594,7 @@ fn the_same_proposal_again_prints_the_same_bead_and_pings_nothing_more() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_city_that_is_not_a_store_exits_1() {
     let sending = Sending::new();
     let empty = TempDir::new().unwrap();
@@ -638,7 +638,7 @@ fn the_help_names_no_path_of_a_machine() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_repeat_asking_more_than_a_line_set_since_exits_2_and_writes_nothing() {
     let sending = Sending::new();
     let line = sending.city.path.join("weforge.toml");
@@ -664,7 +664,7 @@ fn a_repeat_asking_more_than_a_line_set_since_exits_2_and_writes_nothing() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn without_the_line_a_deadline_asked_for_is_dropped_and_refuses_nothing() {
     for asked in [
         &["--deadline-hours", "12"][..],
@@ -691,7 +691,7 @@ fn without_the_line_a_deadline_asked_for_is_dropped_and_refuses_nothing() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn the_item_flags_are_recorded_and_the_lapse_is_the_due_date() {
     let sending = Sending::new();
 
@@ -731,7 +731,7 @@ fn the_item_flags_are_recorded_and_the_lapse_is_the_due_date() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn an_ask_that_names_a_relative_day_exits_2_and_creates_nothing() {
     let sending = Sending::new();
     let mut args = without(&proposal(), "--proposal");
@@ -1126,7 +1126,7 @@ fn the_asked_command_runs_the_program_and_its_two_helps_say_the_same() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn asked_reads_what_escalate_records_in_a_real_store() {
     let mut sending = Sending::new();
     let mut args = proposal();

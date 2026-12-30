@@ -503,7 +503,7 @@ fn comment_event(life: &Life, bead: &str, author_text: &str) -> (Utc, String, St
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn with_no_escalation_the_carrier_gets_one_success_ping_and_nothing_else() {
     let mut life = Life::new();
     let outcome = life.run_expecting(&[]);
@@ -525,7 +525,7 @@ fn with_no_escalation_the_carrier_gets_one_success_ping_and_nothing_else() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_bead_whose_ping_failed_is_delivered_and_marked_and_the_carrier_is_not_kept_quiet() {
     let mut life = Life::new();
     let delivery = life.send(&proposal(SLUG, "Merge part 1b now."), 500);
@@ -553,7 +553,7 @@ fn a_bead_whose_ping_failed_is_delivered_and_marked_and_the_carrier_is_not_kept_
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn the_operators_comment_is_mailed_once_and_the_mayors_and_orders_are_not() {
     let mut life = Life::new();
     life.send(&proposal(SLUG, "Merge part 1b now."), 200);
@@ -598,7 +598,7 @@ fn the_operators_comment_is_mailed_once_and_the_mayors_and_orders_are_not() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_comment_after_the_report_is_reported_in_its_turn() {
     let mut life = Life::new();
     life.send(&proposal(SLUG, "Merge part 1b now."), 200);
@@ -627,7 +627,7 @@ fn a_comment_after_the_report_is_reported_in_its_turn() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_close_without_closed_by_is_mailed_once() {
     let mut life = Life::new();
     life.send(&proposal(SLUG, "Merge part 1b now."), 200);
@@ -664,7 +664,7 @@ fn a_close_without_closed_by_is_mailed_once() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_close_after_closed_by_mayor_is_not_mailed_and_the_quiet_ping_resumes() {
     let mut life = Life::new();
     life.send(&proposal(SLUG, "Merge part 1b now."), 200);
@@ -689,7 +689,7 @@ fn a_close_after_closed_by_mayor_is_not_mailed_and_the_quiet_ping_resumes() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn with_the_state_file_removed_nothing_is_reported_twice() {
     let mut life = Life::new();
     life.send(&proposal(SLUG, "Merge part 1b now."), 200);
@@ -726,7 +726,7 @@ fn with_the_state_file_removed_nothing_is_reported_twice() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn no_mail_line_or_ping_holds_a_secret_or_a_bead_id() {
     let mut life = Life::new();
     life.send(&proposal(SLUG, "Merge part 1b now."), 200);
@@ -758,7 +758,7 @@ fn no_mail_line_or_ping_holds_a_secret_or_a_bead_id() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_mail_that_fails_fails_the_condition_by_slug_and_step_and_the_other_beads_are_handled() {
     let mut life = Life::new();
     life.send(&proposal(SLUG, "Merge part 1b now."), 200);
@@ -808,7 +808,7 @@ fn a_mail_that_fails_fails_the_condition_by_slug_and_step_and_the_other_beads_ar
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_missing_carrier_file_fails_the_condition_naming_the_path_and_reports_still_go() {
     let mut life = Life::new();
     life.send(&proposal(SLUG, "Merge part 1b now."), 200);
@@ -919,7 +919,7 @@ impl Life {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn at_remind_at_the_reminder_is_pinged_once() {
     let mut life = Life::new();
     life.send(&proposal(SLUG, "Merge part 1b now."), 200);
@@ -953,7 +953,7 @@ fn at_remind_at_the_reminder_is_pinged_once() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn an_operators_comment_newer_than_the_acknowledgement_holds_the_reminder() {
     let mut life = Life::new();
     life.send(&proposal(SLUG, "Merge part 1b now."), 200);
@@ -984,7 +984,7 @@ fn an_operators_comment_newer_than_the_acknowledgement_holds_the_reminder() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn an_operators_comment_newer_than_the_acknowledgement_holds_the_pass() {
     let mut life = Life::new();
     life.send(&proposal(SLUG, "Merge part 1b now."), 200);
@@ -1017,7 +1017,7 @@ fn an_operators_comment_newer_than_the_acknowledgement_holds_the_pass() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_comment_in_the_second_of_the_send_holds_the_proposal_and_is_reported() {
     let mut life = Life::new();
     life.send(&proposal(SLUG, "Merge part 1b now."), 500);
@@ -1042,7 +1042,7 @@ fn a_comment_in_the_second_of_the_send_holds_the_proposal_and_is_reported() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_comment_in_the_second_of_the_acknowledgement_holds_the_pass_once() {
     let mut life = Life::new();
     life.send(&proposal(SLUG, "Merge part 1b now."), 200);
@@ -1064,7 +1064,7 @@ fn a_comment_in_the_second_of_the_acknowledgement_holds_the_pass_once() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_deadline_the_mayor_moved_reminds_again_against_the_new_one() {
     let mut life = Life::new();
     life.send(&proposal(SLUG, "Merge part 1b now."), 200);
@@ -1110,7 +1110,7 @@ fn a_deadline_the_mayor_moved_reminds_again_against_the_new_one() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn at_the_deadline_the_pass_is_mailed_once_and_an_hour_later_condition_one_fails() {
     let mut life = Life::new();
     life.send(&proposal(SLUG, "Merge part 1b now."), 200);
@@ -1166,7 +1166,7 @@ fn at_the_deadline_the_pass_is_mailed_once_and_an_hour_later_condition_one_fails
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_proposal_that_waits_is_reminded_every_72_hours_and_never_passed() {
     let mut life = Life::new();
     life.send(&waiting(SLUG, "Restart the host after the deploy."), 200);
@@ -1208,7 +1208,7 @@ fn a_proposal_that_waits_is_reminded_every_72_hours_and_never_passed() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_proposal_never_delivered_is_neither_reminded_nor_passed() {
     let mut life = Life::new();
     life.send(&proposal(SLUG, "Merge part 1b now."), 500);
@@ -1232,7 +1232,7 @@ fn a_proposal_never_delivered_is_neither_reminded_nor_passed() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_sixty_minute_proposal_reminds_at_forty_and_passes_at_sixty_with_the_clock_stepped_by_five() {
     let mut life = Life::new();
     life.send(&drill(SLUG, "Drill the lifecycle.", 60), 200);
@@ -1273,7 +1273,7 @@ fn a_sixty_minute_proposal_reminds_at_forty_and_passes_at_sixty_with_the_clock_s
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn no_reminder_or_pass_body_holds_a_secret_or_a_bead_id() {
     let mut life = Life::new();
     life.send(&proposal(SLUG, "Merge part 1b now."), 200);
@@ -1308,7 +1308,7 @@ fn no_reminder_or_pass_body_holds_a_secret_or_a_bead_id() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_bead_without_a_readable_proposal_fails_the_condition_naming_its_slug() {
     let mut life = Life::new();
     let id = life
@@ -1390,7 +1390,7 @@ impl Life {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn with_a_liaison_running_a_young_proposal_is_held() {
     let mut life = Life::new();
     life.mailed_to_the_liaison("Merge part 1b now.");
@@ -1403,7 +1403,7 @@ fn with_a_liaison_running_a_young_proposal_is_held() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn with_a_liaison_running_a_proposal_past_the_bound_is_delivered_once() {
     let mut life = Life::new();
     let bead = life.mailed_to_the_liaison("Merge part 1b now.");
@@ -1424,7 +1424,7 @@ fn with_a_liaison_running_a_proposal_past_the_bound_is_delivered_once() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn the_settings_file_alone_sets_the_liaison_s_bound() {
     let mut life = Life::new();
     fs::write(
@@ -1444,7 +1444,7 @@ fn the_settings_file_alone_sets_the_liaison_s_bound() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn with_no_liaison_an_undelivered_proposal_is_delivered_at_once() {
     let mut life = Life::new();
     life.send(&proposal(SLUG, "Merge part 1b now."), 500);
@@ -1458,7 +1458,7 @@ fn with_no_liaison_an_undelivered_proposal_is_delivered_at_once() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn without_the_line_a_clocked_proposal_is_delivered_as_one_that_waits() {
     let mut life = Life::new();
     life.send(&proposal(SLUG, "Merge part 1b now."), 500);
@@ -1477,7 +1477,7 @@ fn without_the_line_a_clocked_proposal_is_delivered_as_one_that_waits() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn without_the_line_a_clocked_proposal_s_reminder_names_the_deadline_it_keeps() {
     let mut life = Life::new();
     life.send(&proposal(SLUG, "Merge part 1b now."), 200);
@@ -1496,7 +1496,7 @@ fn without_the_line_a_clocked_proposal_s_reminder_names_the_deadline_it_keeps() 
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_half_made_bead_is_never_delivered_promising_silence() {
     let mut life = Life::new();
     let asked = proposal(SLUG, "Merge part 1b now.");
@@ -1558,7 +1558,7 @@ fn answered_by(life: &Life, author: &str, text: &str) -> Mail {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_proposal_the_liaison_answered_is_not_delivered() {
     let mut life = Life::new();
     life.mailed_to_the_liaison("Merge part 1b now.");
@@ -1581,7 +1581,7 @@ fn a_proposal_the_liaison_answered_is_not_delivered() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn with_no_liaison_a_proposal_the_liaison_answered_is_not_delivered() {
     let mut life = Life::new();
     life.send(&proposal(SLUG, "Merge part 1b now."), 500);
@@ -1620,19 +1620,19 @@ fn assert_recorded_delivery_stands(record: &[(&str, &str)]) {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_proposal_recorded_in_conversation_is_not_delivered() {
     assert_recorded_delivery_stands(&[(DELIVERED_BY, "conversation")]);
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_proposal_the_button_delivered_is_not_delivered_again() {
     assert_recorded_delivery_stands(&[(DELIVERED_BY, "liaison")]);
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn an_unreadable_session_list_applies_no_bound() {
     for (stdout, code) in [("", 1), ("not json", 0), ("{\"sessions\": 3}", 0)] {
         let mut life = Life::new();
@@ -1662,7 +1662,7 @@ fn an_unreadable_session_list_applies_no_bound() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn the_bound_is_read_from_its_variable_and_defaults_to_fifteen_minutes() {
     // (the variable, a proposal's age that holds, the age that delivers)
     let cases: [(Option<&str>, u64, u64); 4] = [
@@ -1691,7 +1691,7 @@ fn the_bound_is_read_from_its_variable_and_defaults_to_fifteen_minutes() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn an_unreadable_bound_fails_the_condition_naming_it() {
     for value in ["soon", "15", "-5m", "1d", "m", "15m\u{a0}", "5é", ""] {
         let mut life = Life::new();
@@ -1727,7 +1727,7 @@ fn an_unreadable_bound_fails_the_condition_naming_it() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn the_watchdog_passes_none_without_the_line() {
     let mut life = Life::new();
     let asked = proposal(SLUG, "Merge part 1b now.");
@@ -1764,7 +1764,7 @@ fn the_watchdog_passes_none_without_the_line() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_due_date_that_is_not_a_time_is_reported_and_neither_delivered_nor_passed() {
     let mut life = Life::new();
     let ask = Proposal::from_tool(&json!({
@@ -1805,7 +1805,7 @@ fn a_due_date_that_is_not_a_time_is_reported_and_neither_delivered_nor_passed() 
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_delivery_and_a_reminder_read_the_item_as_it_stands() {
     let mut life = Life::new();
     let mut asked = proposal(SLUG, "Merge part 1b now.");
@@ -1885,7 +1885,7 @@ impl Life {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_24_hour_window_delivered_late_runs_whole_from_the_delivery() {
     let mut life = Life::new();
     life.queued(&day_long("Merge part 1b now."));
@@ -1907,7 +1907,7 @@ fn a_24_hour_window_delivered_late_runs_whole_from_the_delivery() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_first_delivery_with_24_hours_left_keeps_the_clock_and_sends_no_reminder_with_it() {
     let mut life = Life::new();
     life.queued(&proposal(SLUG, "Merge part 1b now."));
@@ -1925,7 +1925,7 @@ fn a_first_delivery_with_24_hours_left_keeps_the_clock_and_sends_no_reminder_wit
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_window_that_would_overshoot_the_lapse_is_delivered_as_one_that_waits() {
     let mut life = Life::new();
     life.queued(&lapsing(proposal(SLUG, "Merge part 1b now."), 80));
@@ -1945,7 +1945,7 @@ fn a_window_that_would_overshoot_the_lapse_is_delivered_as_one_that_waits() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn what_has_lapsed_is_neither_delivered_nor_clocked() {
     let mut life = Life::new();
     life.queued(&lapsing(proposal(SLUG, "Merge part 1b now."), 80));
@@ -1965,7 +1965,7 @@ fn what_has_lapsed_is_neither_delivered_nor_clocked() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_waiting_item_is_reminded_72_hours_after_it_reached_the_operator() {
     let mut life = Life::new();
     life.queued(&waiting(SLUG, "Restart the host after the deploy."));
@@ -1977,7 +1977,7 @@ fn a_waiting_item_is_reminded_72_hours_after_it_reached_the_operator() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_delivery_whose_stamp_fails_leaves_the_clock_gated() {
     let mut life = Life::new();
     life.queued(&proposal(SLUG, "Merge part 1b now."));

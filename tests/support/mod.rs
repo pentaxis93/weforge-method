@@ -92,7 +92,7 @@ impl Harness {
 }
 
 /// A city of the tests: a temporary git repository with an embedded bd store.
-/// It needs bd 1.3.2 and Dolt 2.6.2 on `PATH`, so the tests that use it are
+/// It needs bd 1.3.2 and Dolt on `PATH`, so the tests that use it are
 /// ignored without them.
 pub struct RealCity {
     _tmp: TempDir,

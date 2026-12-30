@@ -649,10 +649,10 @@ impl Fixture {
     }
 }
 
-const NEEDS_ALL: &str = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH";
+const NEEDS_ALL: &str = "needs bd 1.3.2, Dolt and curl on PATH";
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_send_creates_the_bead_pings_twice_and_records_it() {
     let _ = NEEDS_ALL;
     let fixture = Fixture::new();
@@ -720,7 +720,7 @@ fn a_send_creates_the_bead_pings_twice_and_records_it() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn the_same_proposal_again_reuses_the_bead_and_pings_nothing() {
     let fixture = Fixture::new();
     let first = fixture.send(&proposal()).unwrap();
@@ -735,7 +735,7 @@ fn the_same_proposal_again_reuses_the_bead_and_pings_nothing() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn the_same_first_line_with_another_body_is_another_proposal() {
     let fixture = Fixture::new();
     let first = fixture.send(&proposal()).unwrap();
@@ -772,7 +772,7 @@ fn the_same_first_line_with_another_body_is_another_proposal() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn without_an_epic_the_priority_is_one() {
     let fixture = Fixture::new();
     let receipt = fixture.send(&proposal()).unwrap();
@@ -781,7 +781,7 @@ fn without_an_epic_the_priority_is_one() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_sixty_minute_window_reminds_forty_minutes_on() {
     let fixture = Fixture::new();
     let receipt = fixture.send(&sixty_minutes()).unwrap();
@@ -798,7 +798,7 @@ fn a_sixty_minute_window_reminds_forty_minutes_on() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_proposal_that_waits_has_no_deadline_and_no_reminder() {
     let fixture = Fixture::new();
     let receipt = fixture.send(&waiting()).unwrap();
@@ -828,7 +828,7 @@ fn a_proposal_that_waits_has_no_deadline_and_no_reminder() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_ping_that_fails_after_the_bead_exists_is_queued_and_retried_by_the_next_send() {
     let fixture = Fixture::new();
     fixture.stub.answer_always(500);
@@ -860,7 +860,7 @@ fn a_ping_that_fails_after_the_bead_exists_is_queued_and_retried_by_the_next_sen
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_failed_success_ping_sends_no_fail_ping() {
     let fixture = Fixture::new();
     fixture.stub.answer_always(404);
@@ -876,7 +876,7 @@ fn a_failed_success_ping_sends_no_fail_ping() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_missing_or_empty_ping_file_fails_the_send_and_creates_no_bead() {
     let fixture = Fixture::new();
     let dir = TempDir::new().unwrap();
@@ -899,7 +899,7 @@ fn a_missing_or_empty_ping_file_fails_the_send_and_creates_no_bead() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_bead_left_without_its_metadata_is_completed_not_duplicated() {
     let fixture = Fixture::new();
     let store = fixture.store();
@@ -1059,7 +1059,7 @@ fn after<'a>(call: &'a [String], flag: &str) -> &'a str {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn with_a_liaison_running_the_proposal_is_mailed_to_it_and_not_delivered() {
     let fixture = Fixture::new();
     let gc = StubGc::new();
@@ -1088,7 +1088,7 @@ fn with_a_liaison_running_the_proposal_is_mailed_to_it_and_not_delivered() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn with_no_liaison_the_proposal_is_delivered_at_once() {
     for sessions in [NO_SESSIONS, LIAISON_ASLEEP] {
         let fixture = Fixture::new();
@@ -1111,7 +1111,7 @@ fn with_no_liaison_the_proposal_is_delivered_at_once() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn an_unreadable_session_list_is_no_liaison() {
     // No answer at all (gc fails), and answers that are not the sessions of a
     // `gc session list --json`: text, a bare list, another key, no list.
@@ -1141,7 +1141,7 @@ fn an_unreadable_session_list_is_no_liaison() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_failed_mail_to_the_liaison_delivers_at_once() {
     let fixture = Fixture::new();
     let gc = StubGc::new();
@@ -1164,7 +1164,7 @@ fn a_failed_mail_to_the_liaison_delivers_at_once() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_proposal_delivered_while_the_mail_ran_is_not_delivered_again() {
     let fixture = Fixture::new();
     let gc = StubGc::new();
@@ -1188,7 +1188,7 @@ fn a_proposal_delivered_while_the_mail_ran_is_not_delivered_again() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_resend_does_not_mail_the_liaison_twice() {
     let fixture = Fixture::new();
     let gc = StubGc::new();
@@ -1214,7 +1214,7 @@ fn a_resend_does_not_mail_the_liaison_twice() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_delivery_records_who_delivered() {
     let fixture = Fixture::new();
     let gc = StubGc::new();
@@ -1244,7 +1244,7 @@ fn a_delivery_records_who_delivered() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn the_mail_names_the_change_by_slug_and_carries_no_bead_id() {
     let fixture = Fixture::new();
     let gc = StubGc::new();
@@ -1294,7 +1294,7 @@ fn deadline_line(city: &Path, deadline: &str) {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn without_the_line_every_proposal_waits_and_says_so() {
     let fixture = Fixture::new();
     fs::remove_file(fixture.city.path.join("weforge.toml")).unwrap();
@@ -1363,7 +1363,7 @@ fn last_sent(fixture: &Fixture) -> String {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn repeated_after_the_line_is_taken_out_it_is_the_open_one_and_waits() {
     let fixture = Fixture::new();
     fixture.stub.answer_always(500);
@@ -1388,7 +1388,7 @@ fn repeated_after_the_line_is_taken_out_it_is_the_open_one_and_waits() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn repeated_after_the_line_is_put_in_it_is_the_open_one_and_still_waits() {
     let fixture = Fixture::new();
     fs::remove_file(fixture.city.path.join("weforge.toml")).unwrap();
@@ -1410,7 +1410,7 @@ fn repeated_after_the_line_is_put_in_it_is_the_open_one_and_still_waits() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn across_the_line_only_the_same_ask_is_the_open_one() {
     let fixture = Fixture::new();
     // Under one setting another deadline is another proposal.
@@ -1434,7 +1434,7 @@ fn across_the_line_only_the_same_ask_is_the_open_one() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn between_two_deadlines_the_line_no_longer_keeps_none_is_guessed() {
     let fixture = Fixture::new();
     let shortened = fixture.send(&merge(Some(24))).unwrap();
@@ -1472,7 +1472,7 @@ fn pressed(fixture: &Fixture, bead: &str) -> (AlertOutcome, String) {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn the_button_sends_the_proposal_as_it_stands_now() {
     // Its deadline was moved after the first try to send it.
     let fixture = Fixture::new();
@@ -1504,7 +1504,7 @@ fn the_button_sends_the_proposal_as_it_stands_now() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_proposal_with_no_record_or_no_deadline_stays_pending() {
     let fixture = Fixture::new();
     let alone = |bead: &str| {
@@ -1541,7 +1541,7 @@ fn a_proposal_with_no_record_or_no_deadline_stays_pending() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn with_the_line_the_deadline_is_the_line_s() {
     let fixture = Fixture::new();
     deadline_line(&fixture.city.path, "48h");
@@ -1556,7 +1556,7 @@ fn with_the_line_the_deadline_is_the_line_s() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn the_mayor_shortens_to_no_less_than_24_hours() {
     let fixture = Fixture::new();
     let shortened = |hours: i64| {
@@ -1581,7 +1581,7 @@ fn the_mayor_shortens_to_no_less_than_24_hours() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn with_no_ping_file_a_proposal_is_recorded_and_nothing_pings() {
     let fixture = Fixture::new();
     let context = Context {
@@ -1596,7 +1596,7 @@ fn with_no_ping_file_a_proposal_is_recorded_and_nothing_pings() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_variable_naming_a_deadline_changes_nothing() {
     let fixture = Fixture::new();
     fs::remove_file(fixture.city.path.join("weforge.toml")).unwrap();
@@ -1669,7 +1669,7 @@ fn refused_field(error: SendError) -> String {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn the_lapse_is_the_bead_s_due_date_and_the_fields_are_in_its_record() {
     let fixture = Fixture::new();
     let ask = item(json!({
@@ -1705,7 +1705,7 @@ fn the_lapse_is_the_bead_s_due_date_and_the_fields_are_in_its_record() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_new_item_whose_lapse_is_past_or_before_its_deadline_creates_nothing() {
     let fixture = Fixture::new();
     for fields in [
@@ -1733,7 +1733,7 @@ fn a_new_item_whose_lapse_is_past_or_before_its_deadline_creates_nothing() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn with_no_line_a_lapse_inside_the_window_asked_for_is_no_refusal() {
     let fixture = Fixture::new();
     fs::remove_file(fixture.city.path.join("weforge.toml")).unwrap();
@@ -1744,7 +1744,7 @@ fn with_no_line_a_lapse_inside_the_window_asked_for_is_no_refusal() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_retry_after_the_lapse_returns_the_item_and_sends_nothing() {
     let fixture = Fixture::new();
     let ask = item(json!({"lapses_at": LAPSE, "cause": "decision"}));
@@ -1759,7 +1759,7 @@ fn a_retry_after_the_lapse_returns_the_item_and_sends_nothing() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_retry_keeps_a_deadline_and_a_due_date_that_were_moved() {
     let fixture = Fixture::new();
     fixture.stub.answer_always(500);
@@ -1794,7 +1794,7 @@ fn a_retry_keeps_a_deadline_and_a_due_date_that_were_moved() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn an_interrupted_create_is_completed_with_its_due_date() {
     let fixture = Fixture::new();
     let ask = item(json!({"lapses_at": LAPSE}));
@@ -1818,7 +1818,7 @@ fn an_interrupted_create_is_completed_with_its_due_date() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_record_that_says_unclocked_is_the_same_item_and_is_not_rewritten() {
     let fixture = Fixture::new();
     let ask = item(json!({}));
@@ -1853,7 +1853,7 @@ fn a_record_that_says_unclocked_is_the_same_item_and_is_not_rewritten() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_word_asked_to_wait_is_not_the_clocked_item_of_the_same_text() {
     let fixture = Fixture::new();
     let clocked = fixture.send(&item(json!({}))).unwrap();
@@ -1867,7 +1867,7 @@ fn a_word_asked_to_wait_is_not_the_clocked_item_of_the_same_text() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_new_ask_that_names_a_relative_day_is_refused_and_creates_nothing() {
     let fixture = Fixture::new();
     let error = fixture
@@ -1886,7 +1886,7 @@ fn a_new_ask_that_names_a_relative_day_is_refused_and_creates_nothing() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_recorded_ask_that_names_a_relative_day_is_sent_again_as_it_stands() {
     let fixture = Fixture::new();
     let ask = item(json!({"proposal": "Merge part 1a today."}));
@@ -1900,7 +1900,7 @@ fn a_recorded_ask_that_names_a_relative_day_is_sent_again_as_it_stands() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn the_answer_goes_to_the_liaison_where_it_runs_and_else_the_mayor() {
     // Mailed to the running liaison: the mail and the stored text name it.
     let fixture = Fixture::new();
@@ -1939,7 +1939,7 @@ fn the_answer_goes_to_the_liaison_where_it_runs_and_else_the_mayor() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_proposal_closed_before_it_could_be_delivered_is_not_sent() {
     let fixture = Fixture::new();
     let gc = StubGc::new();
@@ -1970,7 +1970,7 @@ fn queued_and_moved(fixture: &Fixture, ask: &Proposal) -> String {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn what_is_sent_reads_the_due_date_and_the_count_as_they_stand() {
     let ask = item(json!({"lapses_at": LAPSE}));
 
@@ -2010,7 +2010,7 @@ fn told(fixture: &Fixture, bead: &str, hours: u64) -> AlertOutcome {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_resend_after_a_delay_stamps_a_whole_window_with_its_delivery() {
     let fixture = Fixture::new();
     fixture.stub.answer_always(500);
@@ -2040,7 +2040,7 @@ fn a_resend_after_a_delay_stamps_a_whole_window_with_its_delivery() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_conversation_receipt_keeps_gives_back_or_gives_up_the_clock() {
     // The hours after the send, what is answered, the deadline then on the
     // bead and whether it now waits.
@@ -2086,7 +2086,7 @@ fn a_conversation_receipt_keeps_gives_back_or_gives_up_the_clock() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn what_has_lapsed_is_not_sent_for_the_first_time() {
     let fixture = Fixture::new();
     fixture.stub.answer_always(500);
@@ -2115,7 +2115,7 @@ fn what_has_lapsed_is_not_sent_for_the_first_time() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_retry_after_the_lapse_mails_no_liaison_about_what_was_never_delivered() {
     let fixture = Fixture::new();
     fixture.stub.answer_always(500);
@@ -2143,7 +2143,7 @@ fn a_retry_after_the_lapse_mails_no_liaison_about_what_was_never_delivered() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_conversation_receipt_is_refused_where_the_due_date_is_not_a_time() {
     let fixture = Fixture::new();
     fixture.stub.answer_always(500);
@@ -2189,7 +2189,7 @@ fn a_conversation_receipt_is_refused_where_the_due_date_is_not_a_time() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn an_answered_proposal_is_not_rung_by_a_resend_or_by_the_button() {
     let fixture = Fixture::new();
     fixture.stub.answer_always(500);
@@ -2218,7 +2218,7 @@ fn an_answered_proposal_is_not_rung_by_a_resend_or_by_the_button() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn the_button_waits_its_turn_and_rings_no_proposal_delivered_meanwhile() {
     let fixture = Fixture::new();
     fixture.stub.answer_always(500);

@@ -1545,7 +1545,7 @@ fn about(lines: &[String]) -> Vec<&str> {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_live_watcher_delivers_reminds_and_passes_a_proposal_once() {
     let mut city = City::with_proposals();
     city.session("liaison", "active");
@@ -1576,7 +1576,7 @@ fn a_live_watcher_delivers_reminds_and_passes_a_proposal_once() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_pass_recorded_before_its_notice_was_saved_is_told_once() {
     let mut city = City::with_proposals();
     let id = city.propose("merge");
@@ -1596,7 +1596,7 @@ fn a_pass_recorded_before_its_notice_was_saved_is_told_once() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn an_answer_is_told_once_and_holds_the_pass_until_it_is_acknowledged() {
     let mut city = City::with_proposals();
     let id = city.propose("merge");
@@ -1629,7 +1629,7 @@ fn an_answer_is_told_once_and_holds_the_pass_until_it_is_acknowledged() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_close_by_another_than_the_mayor_is_told_though_it_came_between_runs() {
     let mut city = City::with_proposals();
     let theirs = city.propose("merge");
@@ -1652,7 +1652,7 @@ fn a_close_by_another_than_the_mayor_is_told_though_it_came_between_runs() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_silent_watcher_leaves_proposals_alone_and_tells_their_answers_to_its_file() {
     let mut city = City::with_proposals();
     let file = city.ping_file();
@@ -1679,7 +1679,7 @@ fn a_silent_watcher_leaves_proposals_alone_and_tells_their_answers_to_its_file()
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn broken_settings_deliver_as_a_proposal_that_waits_and_pass_nothing() {
     let mut city = City::with_proposals();
     city.quiet_until(360);
@@ -1709,7 +1709,7 @@ fn broken_settings_deliver_as_a_proposal_that_waits_and_pass_nothing() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_check_that_takes_no_ping_is_not_a_useful_run_and_is_told() {
     let mut city = City::with_proposals();
     city.proposals.as_ref().unwrap().1.answer_always(500);
@@ -1725,7 +1725,7 @@ fn a_check_that_takes_no_ping_is_not_a_useful_run_and_is_told() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_watcher_waits_its_turn_and_sends_nothing_that_another_delivered() {
     let mut city = City::with_proposals();
     let id = city.propose("merge");
@@ -1751,7 +1751,7 @@ fn a_watcher_waits_its_turn_and_sends_nothing_that_another_delivered() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn an_answer_on_a_proposal_the_mayor_has_closed_is_told_once() {
     let mut city = City::with_proposals();
     let told = city.propose("merge");
@@ -1783,7 +1783,7 @@ fn an_answer_on_a_proposal_the_mayor_has_closed_is_told_once() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn a_proposal_passes_though_the_city_names_no_check() {
     let mut city = City::with_proposals();
     let id = city.propose("merge");
@@ -1795,7 +1795,7 @@ fn a_proposal_passes_though_the_city_names_no_check() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+#[ignore = "needs bd 1.3.2, Dolt and curl on PATH"]
 fn an_answer_in_the_acknowledgement_s_second_holds_until_the_mayor_is_told() {
     let mut city = City::with_proposals();
     let id = city.propose("merge");

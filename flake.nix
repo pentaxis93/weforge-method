@@ -140,11 +140,13 @@
           export DOLT_DISABLE_EVENT_FLUSH=1
           gc_version=$(${self.packages.${system}.gc}/bin/gc version)
           bd_version=$(${self.packages.${system}.bd}/bin/bd version)
-          dolt_version=$(${self.packages.${system}.dolt}/bin/dolt version)
+          dolt=${self.packages.${system}.dolt}/bin/dolt
+          "$dolt" config --global --add versioncheck.disabled true
+          dolt_version=$("$dolt" version)
           [[ "$gc_version" == "${gascity.gc.version}" ]] || { echo "gc reports: $gc_version"; exit 1; }
           [[ "$(${self.packages.${system}.gc}/bin/gc --version)" == "$gc_version" ]]
           [[ "$bd_version" == "bd version 1.3.2 "* ]] || { echo "bd reports: $bd_version"; exit 1; }
-          [[ "$dolt_version" == "dolt version 2.6.2"* ]] || { echo "dolt reports: $dolt_version"; exit 1; }
+          [[ "$dolt_version" == "dolt version 2.8.5" ]] || { echo "dolt reports: $dolt_version"; exit 1; }
           claude_version=$(${self.packages.${system}.claude}/bin/claude --version)
           codex_version=$(${self.packages.${system}.codex}/bin/codex --version)
           rad_version=$(${self.packages.${system}.radicle-node}/bin/rad --version)

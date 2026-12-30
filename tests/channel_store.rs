@@ -20,7 +20,7 @@ use weforge_method::channel::{AlertOutcome, Context, alert_with, send_with};
 use weforge_method::clock::Utc;
 use weforge_method::process::run_bounded;
 
-const NEEDS_BD: &str = "needs bd 1.3.2 and dolt 2.6.2 on PATH";
+const NEEDS_BD: &str = "needs bd 1.3.2 and Dolt on PATH";
 
 fn os(text: &str) -> OsString {
     OsString::from(text)
@@ -644,7 +644,7 @@ fn created(store: &Store, title: &str, slug: &str) -> String {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2 and dolt 2.6.2 on PATH"]
+#[ignore = "needs bd 1.3.2 and Dolt on PATH"]
 fn create_then_find_open_finds_the_bead_by_title_and_slug_only() {
     let _ = NEEDS_BD;
     let city = RealCity::new();
@@ -687,7 +687,7 @@ fn create_then_find_open_finds_the_bead_by_title_and_slug_only() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2 and dolt 2.6.2 on PATH"]
+#[ignore = "needs bd 1.3.2 and Dolt on PATH"]
 fn a_closed_bead_is_not_found_and_an_in_progress_one_is() {
     let city = RealCity::new();
     let store = store_of(&city);
@@ -702,7 +702,7 @@ fn a_closed_bead_is_not_found_and_an_in_progress_one_is() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2 and dolt 2.6.2 on PATH"]
+#[ignore = "needs bd 1.3.2 and Dolt on PATH"]
 fn the_bead_is_created_at_the_given_priority() {
     let city = RealCity::new();
     let store = store_of(&city);
@@ -715,7 +715,7 @@ fn the_bead_is_created_at_the_given_priority() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2 and dolt 2.6.2 on PATH"]
+#[ignore = "needs bd 1.3.2 and Dolt on PATH"]
 fn metadata_is_set_and_read_back_and_unset() {
     let city = RealCity::new();
     let store = store_of(&city);
@@ -772,7 +772,7 @@ fn metadata_is_set_and_read_back_and_unset() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2 and dolt 2.6.2 on PATH"]
+#[ignore = "needs bd 1.3.2 and Dolt on PATH"]
 fn open_and_closed_escalations_are_listed_as_they_stand() {
     let city = RealCity::new();
     let store = store_of(&city);
@@ -841,7 +841,7 @@ fn open_and_closed_escalations_are_listed_as_they_stand() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2 and dolt 2.6.2 on PATH"]
+#[ignore = "needs bd 1.3.2 and Dolt on PATH"]
 fn comments_carry_their_author_text_and_time() {
     let city = RealCity::new();
     let store = store_of(&city);
@@ -865,7 +865,7 @@ fn comments_carry_their_author_text_and_time() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2 and dolt 2.6.2 on PATH"]
+#[ignore = "needs bd 1.3.2 and Dolt on PATH"]
 fn the_epic_priority_is_that_of_the_one_open_top_level_epic() {
     let city = RealCity::new();
     let store = store_of(&city);
@@ -908,7 +908,7 @@ fn the_epic_priority_is_that_of_the_one_open_top_level_epic() {
 }
 
 #[test]
-#[ignore = "needs bd 1.3.2 and dolt 2.6.2 on PATH"]
+#[ignore = "needs bd 1.3.2 and Dolt on PATH"]
 fn the_store_uses_the_citys_beads_directory_whatever_the_caller_set() {
     let city = RealCity::new();
     let mut env = city.env.clone();

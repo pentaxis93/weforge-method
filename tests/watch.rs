@@ -22,8 +22,8 @@ use weforge_method::channel::carrier::Healthchecks;
 use weforge_method::channel::message::Proposal;
 use weforge_method::channel::store::{Bead, Store};
 use weforge_method::channel::{
-    ACKNOWLEDGED_AT, Context, DELIVERED_BY, PASSED_MAILED_AT, PINGED_AT, REMINDED_AT, WAITS,
-    send_with,
+    ACKNOWLEDGED_AT, Context, DELIVERED_BY, PASSED_MAILED_AT, PINGED_AT, REMINDED_AT,
+    REPORTED_THROUGH, WAITS, send_with,
 };
 use weforge_method::clock::Utc;
 
@@ -1667,13 +1667,15 @@ fn a_silent_watcher_leaves_proposals_alone_and_tells_their_answers_to_its_file()
     city.after(DEADLINE_AT - city.minute + 5).quiet();
     assert_eq!(city.pings(), 0);
     let bead = city.proposal(&id);
-    for key in [
-        PINGED_AT,
-        "weforge.escalation.reported_through",
-        PASSED_MAILED_AT,
-    ] {
+    for key in [PINGED_AT, REPORTED_THROUGH, PASSED_MAILED_AT] {
         assert!(bead.meta_text(key).is_none(), "{key}");
     }
+    // Going live, what only its file held is not yet reported to the Mayor.
+    city.instead.retain(|(args, _)| args[2] != "mayor");
+    city.live(LINE);
+    city.minute += 5;
+    assert_eq!(city.program(&[], &[]).status.code(), Some(1));
+    assert!(city.proposal(&id).meta_text(REPORTED_THROUGH).is_none());
 }
 
 #[test]

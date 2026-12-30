@@ -187,11 +187,11 @@ impl Clock<'_> {
         state: &State,
     ) -> Result<(), (&'static str, String)> {
         let Proposed { bead, comments } = proposed;
-        // An answer is reported once the letter that tells of it has gone.
+        // An answer is reported once the letter that tells of it has gone: a
+        // silent run's letters reached no one.
+        let sent = state.live && !state.pending.contains_key(MAYOR);
         let reported = answers(bead, comments)
-            .filter(|answer| {
-                !state.pending.contains_key(MAYOR) && state.told.contains_key(&answer.key)
-            })
+            .filter(|answer| sent && state.told.contains_key(&answer.key))
             .map(|answer| answer.at)
             .max();
         if let Some(through) = reported.filter(|at| bead.meta_time(REPORTED_THROUGH) < Some(*at)) {

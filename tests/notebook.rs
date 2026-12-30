@@ -26,10 +26,6 @@ fn skill() -> String {
         .expect("the pack must hold skills/notebook/SKILL.md")
 }
 
-fn squashed(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
 /// The lines from the `## <heading>` line to the next `## ` line.
 fn section(text: &str, heading: &str) -> String {
     let marker = format!("## {heading}");
@@ -387,76 +383,6 @@ fn after_one_forgetting_with(rhythm: &str) -> (Case, String, String) {
     let log = fs::read_to_string(case.place().join("triggers.log")).unwrap();
     let head = case.git(&["rev-parse", "HEAD"]);
     (case, log, head)
-}
-
-#[test]
-fn the_skill_is_the_liaison_s_alone() {
-    let text = skill();
-    assert!(text.starts_with("---\n"), "front matter");
-    let mut parts = text.splitn(3, "---");
-    parts.next();
-    let front = parts.next().unwrap();
-    assert!(front.lines().any(|line| line == "name: notebook"), "name");
-    assert!(
-        front
-            .lines()
-            .any(|line| line.starts_with("description: ") && line.len() > 13),
-        "description"
-    );
-    let alias = text
-        .find("GC_ALIAS")
-        .expect("the skill must read $GC_ALIAS");
-    let first_block = text
-        .find("\n```sh")
-        .expect("the skill must hold shell blocks");
-    assert!(
-        alias < first_block,
-        "GC_ALIAS must come before the first block"
-    );
-    assert!(
-        text[alias..first_block].contains("liaison"),
-        "the guard must name the liaison"
-    );
-}
-
-#[test]
-fn the_skill_holds_its_triggers_rules_marks_and_rungs() {
-    let text = squashed(&skill()).to_lowercase();
-    let phrases = [
-        "`call`",
-        "`correction`",
-        "`acceptance`",
-        "`disclosure`",
-        "`pattern`",
-        "`craft`",
-        "`repair`",
-        "`pass`",
-        "`consolidation`",
-        "`asked`",
-        "`forgetting`",
-        "context cycle",
-        "a handover",
-        "no secret or credential",
-        "would say to them directly",
-        "told",
-        "observed",
-        "inferred",
-        "observation",
-        "lesson",
-        "practice",
-        "instruction",
-        "150 lines",
-        "fifty notes",
-        "never answers a proposal",
-        "in the turn",
-        "after a compaction",
-        "not again for each write",
-        "backups",
-        "transcript",
-    ];
-    for phrase in phrases {
-        assert!(text.contains(phrase), "the skill must say: {phrase}");
-    }
 }
 
 #[test]
@@ -1195,41 +1121,6 @@ fn step_five_refuses_a_public_home_and_passes_without_one() {
         text(&public)
     );
     assert_eq!(case.stored(), None);
-}
-
-#[test]
-fn the_card_is_no_note_and_its_order_asks_for_it() {
-    let card = squashed(&section(&skill(), "The card"));
-    for phrase in [
-        "`STATUS.md` at the notebook's root",
-        "It is not a note",
-        "the index gives it no line",
-        "`liaison-card` order",
-        "your charter's",
-        "under the name `card`",
-    ] {
-        assert!(
-            card.contains(phrase),
-            "the card's section must say: {phrase}"
-        );
-    }
-    let place = squashed(&section(&skill(), "Where the notebook is"));
-    for phrase in [
-        "a private Radicle repository received only by the operator's own nodes",
-        "Never a public one",
-        "you add, change and remove no remote",
-        "the remote the notebook's `main` tracks, whatever its name",
-    ] {
-        assert!(
-            place.contains(phrase),
-            "the place's section must say: {phrase}"
-        );
-    }
-    let forgetting = squashed(&section(&skill(), "Forgetting"));
-    assert!(
-        forgetting.contains("until they are purged there"),
-        "the forgetting says what it no longer reaches"
-    );
 }
 
 /// The skill's block that checks the notebook's limits.

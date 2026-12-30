@@ -67,5 +67,5 @@ the shorter passage lost what a receiver needs in order to judge.
 A proposal can still reach the operator through the watchdog while the liaison
 is weighing it. That is the city's guard against a liaison that has stopped.
 
-One test renders the six prompts through Gas City and finds each passage whole,
+One test renders the pack's prompts through Gas City and finds each passage whole,
 once and in order. None asserts a passage's words.

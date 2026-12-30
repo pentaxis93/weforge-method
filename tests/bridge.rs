@@ -71,7 +71,7 @@ impl Bridge {
         }
         let base = fs::canonicalize(harness.root.path()).expect("base");
         let [city, rig1, rig2] = ["weforge", "rig1", "rig2"].map(|name| base.join(name));
-        let hubs = base.join("hubs");
+        let hubs = base.join(".local/share/weforge/beads/hubs");
         let outcome = base.join("order-outcome.json");
         let supervisor = Supervisor::new(&base);
         let mut env = harness.env();
@@ -337,6 +337,39 @@ fn refused(reason: &str) -> Value {
 }
 
 // Each scope reaches its hub, and only the named ones their forge.
+
+#[test]
+fn the_shipped_order_reaches_every_scope_s_hub() {
+    let b = Bridge::new();
+    let order = Path::new(env!("CARGO_MANIFEST_DIR")).join("orders/bridge.toml");
+    let order: toml::Table = fs::read_to_string(order).unwrap().parse().unwrap();
+    // The doubles come first; the built bridge is found by name after them.
+    let built = Path::new(env!("CARGO_BIN_EXE_weforge-bridge"))
+        .parent()
+        .unwrap();
+    fs::write(&b.outcome, "").unwrap();
+    let output = Command::new("sh")
+        .args(["-c", order["order"]["exec"].as_str().unwrap()])
+        .current_dir(&b.city)
+        .env_clear()
+        .envs(&b.env)
+        .env(
+            "PATH",
+            format!(
+                "{}:{}:{}",
+                b.harness.bin.display(),
+                built.display(),
+                b.env["PATH"]
+            ),
+        )
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    for root in [&b.city, &b.rig1, &b.rig2] {
+        assert!(b.pushed(root), "{}", root.display());
+    }
+    assert_eq!(b.declared(), None);
+}
 
 #[test]
 fn every_scope_reaches_its_hub_and_no_store_the_forge_unnamed() {
@@ -747,7 +780,7 @@ fn a_run_that_cannot_list_the_scopes_or_has_no_city_fails_skipped() {
 fn a_second_run_does_nothing_while_the_lock_is_held() {
     // The host's backup takes this lock too.
     let b = Bridge::new();
-    let lock = fs::File::create(b.base.join("bridge.lock")).unwrap();
+    let lock = fs::File::create(b.hubs.with_file_name("bridge.lock")).unwrap();
     // SAFETY: lock owns a live descriptor, and flock only changes its lock.
     assert_eq!(unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX) }, 0);
     let ran = b.ok();

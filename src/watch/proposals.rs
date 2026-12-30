@@ -4,7 +4,7 @@
 use std::time::Instant;
 
 use super::{LIAISON, MAYOR, Miss, Out, Reads, State, need};
-use crate::channel::carrier::Carrier;
+use crate::channel::carrier::{Carrier, Healthchecks};
 use crate::channel::clock::{self, CALL_FLOOR, LIAISON_BOUND_SECS, Round, Step, slug_of};
 use crate::channel::store::{Bead, Comment, Store};
 use crate::channel::{
@@ -12,7 +12,7 @@ use crate::channel::{
 };
 use crate::city::{Beads, City};
 use crate::clock::Utc;
-use crate::settings;
+use crate::settings::{self, Span};
 use crate::standing;
 use crate::work::pipeline::{labels, text};
 
@@ -129,13 +129,10 @@ pub(super) fn attend(
     let clock = Clock {
         city,
         store: &store,
-        round: check.as_ref().map(|check| Round {
-            store: &store,
-            carrier: check,
-            line: settings.and_then(|settings| settings.autonomy.proposal_deadline.as_ref()),
-            now: reads.now,
-            liaison,
-        }),
+        check: check.as_ref(),
+        line: settings.and_then(|settings| settings.autonomy.proposal_deadline.as_ref()),
+        now: reads.now,
+        liaison,
         broken: settings.is_none(),
     };
     let open = proposals
@@ -162,13 +159,27 @@ pub(super) fn attend(
 struct Clock<'a> {
     city: &'a City<'a>,
     store: &'a Store,
-    /// Delivers and reminds; none where the city names no check.
-    round: Option<Round<'a>>,
+    /// What delivers and reminds; none where the city names none or its file
+    /// cannot be read. A pass needs none.
+    check: Option<&'a Healthchecks>,
+    line: Option<&'a Span>,
+    now: Utc,
+    liaison: bool,
     /// The settings cannot be read.
     broken: bool,
 }
 
 impl Clock<'_> {
+    fn round(&self) -> Option<Round<'_>> {
+        self.check.map(|check| Round {
+            store: self.store,
+            carrier: check,
+            line: self.line,
+            now: self.now,
+            liaison: self.liaison,
+        })
+    }
+
     fn keep(
         &self,
         proposed: &mut Proposed,
@@ -176,10 +187,11 @@ impl Clock<'_> {
         state: &State,
     ) -> Result<(), (&'static str, String)> {
         let Proposed { bead, comments } = proposed;
-        // An answer is reported once its notice is saved, which the run that
-        // found it did before it sent anything.
+        // An answer is reported once the letter that tells of it has gone.
         let reported = answers(bead, comments)
-            .filter(|answer| state.told.contains_key(&answer.key))
+            .filter(|answer| {
+                !state.pending.contains_key(MAYOR) && state.told.contains_key(&answer.key)
+            })
             .map(|answer| answer.at)
             .max();
         if let Some(through) = reported.filter(|at| bead.meta_time(REPORTED_THROUGH) < Some(*at)) {
@@ -190,10 +202,8 @@ impl Clock<'_> {
         if bead.status == "closed" {
             return Ok(());
         }
-        let Some(round) = &self.round else {
-            return Ok(());
-        };
         if !bead.metadata.contains_key(PINGED_AT)
+            && let Some(round) = self.round()
             && clock::due(
                 bead,
                 comments,
@@ -216,21 +226,19 @@ impl Clock<'_> {
         if self.broken {
             return Ok(());
         }
-        match clock::step(bead, comments, round.line, round.now)? {
+        match clock::step(bead, comments, self.line, self.now)? {
             Step::Rest => Ok(()),
-            Step::Remind { left } => round.remind(bead, open, left),
-            Step::Pass { .. } => self.pass(proposed, round),
+            Step::Remind { left } => self
+                .round()
+                .map_or(Ok(()), |round| round.remind(bead, open, left)),
+            Step::Pass { .. } => self.pass(proposed),
         }
     }
 
     /// Record that silence passed the proposal, if it still holds on the bead
     /// and comments as they stand now. The case tells of the record, so a run
     /// that stops before its notice is saved tells of it at the next.
-    fn pass(
-        &self,
-        proposed: &mut Proposed,
-        round: &Round<'_>,
-    ) -> Result<(), (&'static str, String)> {
+    fn pass(&self, proposed: &mut Proposed) -> Result<(), (&'static str, String)> {
         let failed =
             |step| move |error: crate::channel::store::StoreError| (step, error.to_string());
         let id = proposed.bead.id.clone();
@@ -246,11 +254,11 @@ impl Clock<'_> {
             .comments(&id)
             .map_err(failed("reading the comments"))?;
         proposed.bead = bead;
-        let step = clock::step(&proposed.bead, &proposed.comments, round.line, round.now)?;
+        let step = clock::step(&proposed.bead, &proposed.comments, self.line, self.now)?;
         if !matches!(step, Step::Pass { .. }) {
             return Ok(());
         }
-        let now = round.now.to_string();
+        let now = self.now.to_string();
         self.store
             .set_metadata(&id, &[(PASSED_MAILED_AT, &now)])
             .map_err(failed("recording the pass"))?;
@@ -297,20 +305,19 @@ fn closed_by_mayor(bead: &Bead) -> bool {
 }
 
 /// Each answer the Mayor has not acknowledged. One on a proposal the Mayor has
-/// closed since is told once, and no longer remembered.
+/// closed stays only until it is recorded as reported.
 pub(super) fn the_operator_answered(
     _: &City<'_>,
     reads: &Reads,
-    state: &mut State,
+    _: &mut State,
     out: &mut Out,
 ) -> Result<(), Miss> {
     for Proposed { bead, comments } in need(&reads.proposals)? {
         let slug = slug_of(bead);
         let over = bead.status == "closed" && closed_by_mayor(bead);
         for answer in answers(bead, comments) {
-            if !clock::unacknowledged(bead, answer.at)
-                || over && state.told.contains_key(&answer.key)
-            {
+            let done = over && bead.meta_time(REPORTED_THROUGH) >= Some(answer.at);
+            if done || !clock::unacknowledged(bead, answer.at) {
                 continue;
             }
             let line = match answer.by {

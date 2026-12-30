@@ -1747,3 +1747,77 @@ fn a_watcher_waits_its_turn_and_sends_nothing_that_another_delivered() {
     assert_eq!(city.pings(), 0);
     assert!(city.proposal(&id).meta_text(DELIVERED_BY).is_none());
 }
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn an_answer_on_a_proposal_the_mayor_has_closed_is_told_once() {
+    let mut city = City::with_proposals();
+    let told = city.propose("merge");
+    let unseen = city.propose("settled");
+    city.quiet_until(375);
+    let answer = |city: &City, id: &str| {
+        city.store_city().comment(id, "pentaxis93", "Why now?");
+    };
+    let close = |city: &City, id: &str| {
+        city.set(id, "weforge.escalation.closed_by", "mayor");
+        city.store_city().close(id, "Replaced.");
+    };
+    answer(&city, &told);
+    assert_eq!(city.mayor_hears(5).len(), 1);
+    // One closed after its answer was told, and one before anyone saw it.
+    close(&city, &told);
+    answer(&city, &unseen);
+    close(&city, &unseen);
+    assert_eq!(
+        city.mayor_hears(5),
+        ["settled: pentaxis93 commented on the proposal."]
+    );
+    for minute in [390, 395, 400, 405] {
+        city.quiet_until(minute);
+    }
+    let list = city.program(&["list"], &[]);
+    let list = String::from_utf8_lossy(&list.stdout);
+    assert!(!list.contains("commented"), "{list}");
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn a_proposal_passes_though_the_city_names_no_check() {
+    let mut city = City::with_proposals();
+    let id = city.propose("merge");
+    city.quiet_until(375);
+    city.settings(&format!("{LINE}[watch]\nlive = true\n"));
+    let lines = city.mayor_hears(DEADLINE_AT - city.minute);
+    assert_eq!(about(&lines).len(), 1, "{lines:?}");
+    assert!(city.proposal(&id).meta_text(PASSED_MAILED_AT).is_some());
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn an_answer_in_the_acknowledgement_s_second_holds_until_the_mayor_is_told() {
+    let mut city = City::with_proposals();
+    let id = city.propose("merge");
+    city.quiet_until(375);
+    city.store_city().comment(&id, "pentaxis93", "Why now?");
+    let real = city.store_city();
+    let comments = Store::new(&real.path, &real.env).comments(&id).unwrap();
+    city.set(&id, ACKNOWLEDGED_AT, &comments[0].created_at.to_string());
+    // No letter reaches the Mayor, at this run or at the deadline's.
+    let mail = city.instead.clone();
+    city.instead.retain(|(args, _)| args[2] != "mayor");
+    for minute in [380, 385, DEADLINE_AT] {
+        city.minute = minute;
+        assert_eq!(city.program(&[], &[]).status.code(), Some(1));
+    }
+    assert!(city.proposal(&id).meta_text(PASSED_MAILED_AT).is_none());
+    city.instead = mail;
+    // The letter goes, the next run records the report, and the one after
+    // passes.
+    assert_eq!(about(&city.mayor_hears(5)).len(), 1);
+    city.quiet_until(DEADLINE_AT + 10);
+    let lines = city.mayor_hears(5);
+    assert!(
+        lines.iter().any(|line| line.contains("lazy consensus")),
+        "{lines:?}"
+    );
+}

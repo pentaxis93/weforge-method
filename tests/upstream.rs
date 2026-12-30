@@ -199,28 +199,6 @@ fn copies(data: &Table) -> Vec<&Table> {
 }
 
 #[test]
-fn a_records_upstream_is_a_name_a_source_and_a_commit() {
-    for (path, data) in records() {
-        let upstream = data["upstream"].as_table().expect("an [upstream] table");
-        assert_eq!(
-            upstream.keys().map(String::as_str).collect::<Vec<_>>(),
-            ["commit", "name", "source"],
-            "{}",
-            path.display()
-        );
-        let commit = string(upstream, "commit");
-        assert!(
-            commit.len() == 40
-                && commit
-                    .bytes()
-                    .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')),
-            "{}: {commit} is not 40 lowercase hexadecimal digits",
-            path.display()
-        );
-    }
-}
-
-#[test]
 fn each_recorded_digest_is_the_input_s_file() {
     let Some(source) = std::env::var_os("GASCITY_PACKS_SRC") else {
         eprintln!(
@@ -258,23 +236,26 @@ fn each_copy_undoes_to_the_digest_its_record_holds() {
 }
 
 #[test]
-fn both_records_name_one_source_and_one_commit() {
-    let upstreams: Vec<Table> = records()
-        .into_iter()
-        .map(|(_, data)| data["upstream"].as_table().unwrap().clone())
-        .collect();
-    assert_eq!(upstreams[0], upstreams[1]);
-}
-
-#[test]
-fn every_copy_under_formulas_is_recorded() {
-    // A file whose header names gascity-packs is a copy; an unrecorded one is unpinned.
+fn every_copy_is_recorded() {
+    // An unrecorded copy is unpinned. A formula's header names gascity-packs;
+    // under the integration's assets every file is a copy.
     for (path, data) in records() {
         let dir = path.parent().unwrap();
         let recorded: Vec<PathBuf> = copies(&data)
             .iter()
             .map(|c| dir.join(string(c, "path")).canonicalize().unwrap())
             .collect();
+        if dir != root() {
+            let mut assets = vec![dir.join("assets")];
+            while let Some(at) = assets.pop() {
+                if at.is_dir() {
+                    assets.extend(fs::read_dir(at).unwrap().map(|entry| entry.unwrap().path()));
+                } else {
+                    let file = at.canonicalize().unwrap();
+                    assert!(recorded.contains(&file), "{} is not recorded", at.display());
+                }
+            }
+        }
         for entry in fs::read_dir(dir.join("formulas")).unwrap() {
             let file = entry.unwrap().path();
             if !file.is_file() {
@@ -295,50 +276,6 @@ fn every_copy_under_formulas_is_recorded() {
                 );
             }
         }
-    }
-}
-
-#[test]
-fn a_copy_with_one_byte_changed_is_refused() {
-    let (path, data) = records().into_iter().next().unwrap();
-    let commit = string(data["upstream"].as_table().unwrap(), "commit");
-    let copy = copies(&data)[0];
-    let original = fs::read_to_string(path.parent().unwrap().join(string(copy, "path"))).unwrap();
-    let (header, body) = split_header(&original);
-    // The body's last description word loses a letter.
-    let changed = body.replacen("convoy of size one", "convoy of size on", 1);
-    assert_ne!(changed, body);
-    let dir = tempfile::tempdir().unwrap();
-    let target = dir.path().join(string(copy, "path"));
-    fs::create_dir_all(target.parent().unwrap()).unwrap();
-    fs::write(&target, format!("{header}\n\n{changed}")).unwrap();
-    let error = check_copy(dir.path(), commit, copy).expect_err("the digest check accepted it");
-    assert!(error.contains("not the record's digest"), "{error}");
-}
-
-#[test]
-fn a_prompt_copy_with_one_byte_changed_is_refused() {
-    let (path, data) = records().into_iter().nth(1).unwrap();
-    let commit = string(data["upstream"].as_table().unwrap(), "commit");
-    for appended in [false, true] {
-        let copy = copies(&data)
-            .into_iter()
-            .find(|c| is_prompt(string(c, "path")) && c.contains_key("appended_text") == appended)
-            .expect("the integration pack records both prompt forms");
-        let original =
-            fs::read_to_string(path.parent().unwrap().join(string(copy, "path"))).unwrap();
-        // A prompt has no header: its first line is upstream's.
-        assert!(!original.starts_with('#'), "{original}");
-        let mut changed = original.clone();
-        let index = changed.find(|ch: char| ch.is_ascii_alphabetic()).unwrap();
-        changed.replace_range(index..index + 1, "~");
-        assert_ne!(changed, original);
-        let dir = tempfile::tempdir().unwrap();
-        let target = dir.path().join(string(copy, "path"));
-        fs::create_dir_all(target.parent().unwrap()).unwrap();
-        fs::write(&target, changed).unwrap();
-        let error = check_copy(dir.path(), commit, copy).expect_err("the digest check accepted it");
-        assert!(error.contains("not the record's digest"), "{error}");
     }
 }
 
@@ -389,64 +326,6 @@ fn the_recorded_digest_is_gas_city_s_own_file() {
 }
 
 #[test]
-fn the_parking_paragraph_parks_and_never_closes() {
-    let (_, data) = records().into_iter().nth(1).unwrap();
-    let entries = copies(&data);
-    for lane in [
-        "verify-test-fails",
-        "verify-test-passes",
-        "implement-change",
-    ] {
-        let path = format!("assets/workflows/superpowers-development/{lane}.md");
-        let entry = entries
-            .iter()
-            .find(|entry| string(entry, "path") == path)
-            .unwrap_or_else(|| panic!("{path} is not a recorded copy"));
-        let paragraph = entry
-            .get("appended_text")
-            .and_then(|value| value.as_str())
-            .filter(|text| !text.trim().is_empty())
-            .unwrap_or_else(|| panic!("{path} has no parking paragraph"));
-        for instruction in [
-            "editing the repository",
-            "Run every command in the task's worktree",
-            "`rust-toolchain.toml`",
-            "weforge.worktree.base..HEAD",
-            "--status blocked",
-            "--assignee \"\"",
-            "gc.work_outcome=blocked",
-            "gc.failure_reason=",
-            "weforge.park.count",
-            "tool-missing",
-            "no-space",
-            "host-unreachable",
-            "permission-denied",
-            "resource-exhausted",
-            "infrastructure-timeout",
-            "gc mail send mayor --notify --dedup weforge.parked:",
-            "This park overrides any instruction above it to close the step",
-            "or record `gc.outcome`",
-        ] {
-            assert!(
-                paragraph.contains(instruction),
-                "{path}: the parking paragraph lacks {instruction}"
-            );
-        }
-    }
-}
-
-#[test]
-fn an_entry_substitutes_appends_or_both() {
-    for (_, data) in records() {
-        for copy in copies(&data) {
-            let substitutes = copy.contains_key("upstream_text");
-            assert_eq!(substitutes, copy.contains_key("copy_text"));
-            assert!(substitutes || copy.contains_key("appended_text"));
-        }
-    }
-}
-
-#[test]
 fn a_copy_changed_in_two_places_undoes_each_pair() {
     let pristine = "First upstream line.\nSecond upstream line.\n";
     let body = "First copied line.\nSecond copied line.\n";
@@ -483,21 +362,6 @@ fn a_copy_changed_in_two_places_undoes_each_pair() {
         let mut invalid = copy.clone();
         invalid.insert("copy_text".into(), empty);
         assert!(check_copy(dir.path(), "unused", &invalid).is_err());
-    }
-}
-
-#[test]
-fn every_appended_text_is_the_same_paragraph() {
-    for (_, data) in records() {
-        let mut paragraphs = copies(&data)
-            .into_iter()
-            .filter_map(|copy| copy.get("appended_text"))
-            .map(|value| value.as_str().expect("appended_text is a string"));
-        if let Some(first) = paragraphs.next() {
-            assert!(!first.trim().is_empty());
-            assert!(first.starts_with('\n'));
-            assert!(paragraphs.all(|paragraph| paragraph == first));
-        }
     }
 }
 

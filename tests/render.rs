@@ -226,6 +226,15 @@ fn every_prompt_is_given_whole_with_its_passages_and_the_person_s_own_text() {
             let agent = format!("{scope}weforge-method.{name}");
             let printed = city.prime(&agent);
             given_once(&agent, &printed, &passages);
+            // The shared passages come first in the list, in the order a
+            // prompt gives them.
+            let shared = passages[..SHARED.len()].iter();
+            assert!(
+                shared
+                    .map(|passage| printed.find(passage.as_str()))
+                    .is_sorted(),
+                "{agent}: the shared passages are out of order"
+            );
             holds_what_it_points_at(&agent, &printed);
             // What a city renders holds no machine's path of the pack's and
             // no pointer to a file the factory does not ship.

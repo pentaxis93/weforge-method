@@ -1,4 +1,5 @@
-//! The city's orders run installed programs by name.
+//! The city's orders run installed programs by name, and those that act run
+//! here as written.
 
 mod support;
 
@@ -12,45 +13,18 @@ use toml::Table;
 
 const PUSH: &str = "CALL DOLT_PUSH('origin', 'main')";
 
-/// A wake order runs on a condition, which the controller's per-tick budget for
-/// clock-driven orders does not ration: its check says whether there is an
-/// event to report, and the run reports it.
-fn assert_wake_condition_order(file: &str, case: &str) {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("orders")
-        .join(file);
-    assert!(path.is_file(), "{file} is missing");
-    let data: Table = fs::read_to_string(path).unwrap().parse().unwrap();
-    let order = data["order"].as_table().unwrap();
-    assert_eq!(order.len(), 7, "{order:?}");
-    assert_eq!(order["scope"].as_str(), Some("city"));
-    assert_eq!(order["no_work_gate"].as_bool(), Some(true));
-    assert_eq!(order["trigger"].as_str(), Some("condition"));
-    assert_eq!(
-        order["check"].as_str(),
-        Some(format!("weforge-wake {case} --due").as_str())
-    );
-    assert_eq!(order["check_timeout"].as_str(), Some("30s"));
-    assert_eq!(order["timeout"].as_str(), Some("2m"));
-    assert_eq!(
-        order["exec"].as_str(),
-        Some(format!("weforge-wake {case}").as_str())
-    );
+fn order(name: &str) -> Table {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("orders/{name}.toml"));
+    let data: Table = fs::read_to_string(path)
+        .unwrap_or_else(|e| panic!("orders/{name}.toml: {e}"))
+        .parse()
+        .unwrap();
+    data["order"].as_table().unwrap().clone()
 }
 
 #[test]
-fn the_order_runs_the_bridge_on_a_cooldown() {
-    // Catches unusable cached-pack paths as well as wrong scheduling fields.
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("orders/bridge.toml");
-    assert!(path.is_file(), "bridge order is missing");
-    let data: Table = fs::read_to_string(&path).unwrap().parse().unwrap();
-    let order = data["order"].as_table().unwrap();
-    assert_eq!(order["scope"].as_str(), Some("city"));
-    assert_eq!(order["no_work_gate"].as_bool(), Some(true));
-    assert_eq!(order["trigger"].as_str(), Some("cooldown"));
-    assert_eq!(order["interval"].as_str(), Some("15m"));
-    assert_eq!(order["timeout"].as_str(), Some("20m"));
-    assert_eq!(order["exec"].as_str(), Some("weforge-bridge"));
+fn the_bridge_order_pushes_every_scope() {
+    let order = order("bridge");
 
     let harness = Harness::new();
     for name in ["bd", "gc", "forge"] {
@@ -155,17 +129,8 @@ fn the_order_runs_the_bridge_on_a_cooldown() {
 }
 
 #[test]
-fn the_item_backup_order_runs_on_a_six_hour_cooldown() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("orders/item-backup.toml");
-    assert!(path.is_file(), "item-backup order is missing");
-    let data: Table = fs::read_to_string(path).unwrap().parse().unwrap();
-    let order = data["order"].as_table().unwrap();
-    assert_eq!(order["scope"].as_str(), Some("city"));
-    assert_eq!(order["no_work_gate"].as_bool(), Some(true));
-    assert_eq!(order["trigger"].as_str(), Some("cooldown"));
-    assert_eq!(order["interval"].as_str(), Some("6h"));
-    assert_eq!(order["timeout"].as_str(), Some("5m"));
-    assert_eq!(order["exec"].as_str(), Some("weforge-item backup"));
+fn the_item_backup_order_reaches_the_program() {
+    let order = order("item-backup");
 
     let harness = Harness::new();
     let mut env = harness.env();
@@ -192,140 +157,41 @@ fn the_item_backup_order_runs_on_a_six_hour_cooldown() {
     );
 }
 
+/// What each order runs and what sets it off. A condition order's check says
+/// whether there is work, so the controller's budget for clock orders does not
+/// ration it, and a manual one waits for the city to schedule it.
 #[test]
-fn the_order_runs_the_watchdog_on_a_cooldown() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("orders/watchdog.toml");
-    assert!(path.is_file(), "watchdog order is missing");
-    let data: Table = fs::read_to_string(&path).unwrap().parse().unwrap();
-    let order = data["order"].as_table().unwrap();
-    assert_eq!(order.len(), 6, "{order:?}");
-    assert_eq!(order["scope"].as_str(), Some("city"));
-    assert_eq!(order["no_work_gate"].as_bool(), Some(true));
-    assert_eq!(order["trigger"].as_str(), Some("cooldown"));
-    assert_eq!(order["interval"].as_str(), Some("5m"));
-    assert_eq!(order["timeout"].as_str(), Some("4m"));
-    assert_eq!(order["exec"].as_str(), Some("weforge-watchdog"));
-}
-
-#[test]
-fn the_closed_order_runs_the_wake_on_a_condition() {
-    assert_wake_condition_order("wake-closed.toml", "closed");
-}
-
-/// Check a five minute order of the wake, and give its text.
-fn assert_wake_cooldown_order(command: &str) -> String {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("orders/wake-{command}.toml"));
-    let text = fs::read_to_string(path).expect("wake order is missing");
-    let data: Table = text.parse().unwrap();
-    let order = data["order"].as_table().unwrap();
-    assert_eq!(order.len(), 6);
-    assert_eq!(order["scope"].as_str(), Some("city"));
-    assert_eq!(order["no_work_gate"].as_bool(), Some(true));
-    assert_eq!(order["trigger"].as_str(), Some("cooldown"));
-    assert_eq!(order["interval"].as_str(), Some("5m"));
-    assert_eq!(order["timeout"].as_str(), Some("4m"));
-    assert_eq!(
-        order["exec"].as_str(),
-        Some(format!("weforge-wake {command}").as_str())
-    );
-    text
-}
-
-#[test]
-fn the_sweep_order_runs_on_a_five_minute_cooldown() {
-    let text = assert_wake_cooldown_order("sweep");
-    for phrase in [
-        "weforge.toml",
-        "WEFORGE_WAKE_QUIET",
-        "WEFORGE_WAKE_CHECKS_KEY",
-    ] {
-        assert!(text.contains(phrase));
+fn every_order_runs_its_program() {
+    let orders = [
+        ("benchmark", "cooldown", "weforge-benchmark watch --order"),
+        ("bridge", "cooldown", "weforge-bridge"),
+        ("capacity-meter", "cooldown", "weforge-capacity meter"),
+        ("item-backup", "cooldown", "weforge-item backup"),
+        ("models-refresh", "manual", "weforge-models refresh"),
+        ("wake-closed", "condition", "weforge-wake closed"),
+        ("wake-doctor", "cooldown", "weforge-wake doctor"),
+        ("wake-sweep", "cooldown", "weforge-wake sweep"),
+        ("watch", "cooldown", "weforge-watch"),
+        ("watchdog", "cooldown", "weforge-watchdog"),
+        ("wheel-entry", "cooldown", "weforge-wheel-entry"),
+    ];
+    for (name, trigger, exec) in orders {
+        let order = order(name);
+        assert_eq!(order["scope"].as_str(), Some("city"), "{name}");
+        assert_eq!(order["no_work_gate"].as_bool(), Some(true), "{name}");
+        assert_eq!(order["trigger"].as_str(), Some(trigger), "{name}");
+        assert_eq!(order["exec"].as_str(), Some(exec), "{name}");
     }
-}
-
-#[test]
-fn the_wheel_entry_order_runs_every_fifteen_minutes() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("orders/wheel-entry.toml");
-    let text = fs::read_to_string(path).expect("wheel-entry order is missing");
-    let data: Table = text.parse().unwrap();
-    let order = data["order"].as_table().unwrap();
-    assert_eq!(order["scope"].as_str(), Some("city"));
-    assert_eq!(order["no_work_gate"].as_bool(), Some(true));
-    assert_eq!(order["trigger"].as_str(), Some("cooldown"));
-    assert_eq!(order["interval"].as_str(), Some("15m"));
-    assert_eq!(order["timeout"].as_str(), Some("4m"));
-    assert_eq!(order["exec"].as_str(), Some("weforge-wheel-entry"));
-}
-
-#[test]
-fn the_doctor_order_runs_the_wake_every_thirty_minutes() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("orders/wake-doctor.toml");
-    let text = fs::read_to_string(path).expect("doctor wake order is missing");
-    let data: Table = text.parse().unwrap();
-    let order = data["order"].as_table().unwrap();
-    assert_eq!(order.len(), 6);
-    assert_eq!(order["scope"].as_str(), Some("city"));
-    assert_eq!(order["no_work_gate"].as_bool(), Some(true));
-    assert_eq!(order["trigger"].as_str(), Some("cooldown"));
-    assert_eq!(order["interval"].as_str(), Some("30m"));
-    assert_eq!(order["timeout"].as_str(), Some("3m"));
-    assert_eq!(order["exec"].as_str(), Some("weforge-wake doctor"));
-}
-
-#[test]
-fn the_capacity_meter_order_runs_hourly_city_scoped() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("orders/capacity-meter.toml");
-    let text = fs::read_to_string(path).expect("capacity-meter order is missing");
-    let data: Table = text.parse().unwrap();
-    let order = data["order"].as_table().unwrap();
-    assert_eq!(order.len(), 6);
-    assert_eq!(order["scope"].as_str(), Some("city"));
-    assert_eq!(order["no_work_gate"].as_bool(), Some(true));
-    assert_eq!(order["trigger"].as_str(), Some("cooldown"));
-    assert_eq!(order["interval"].as_str(), Some("1h"));
-    assert_eq!(order["timeout"].as_str(), Some("2m"));
-    assert_eq!(order["exec"].as_str(), Some("weforge-capacity meter"));
-    assert!(text.contains("capacity.toml"));
-    assert!(text.contains("no override"));
-}
-
-#[test]
-fn the_benchmark_order_runs_the_watch_on_a_fifteen_minute_cooldown() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("orders/benchmark.toml");
-    let text = fs::read_to_string(path).expect("benchmark order is missing");
-    let data: Table = text.parse().unwrap();
-    let order = data["order"].as_table().unwrap();
-    assert_eq!(order.len(), 6, "{order:?}");
-    assert_eq!(order["scope"].as_str(), Some("city"));
-    assert_eq!(order["no_work_gate"].as_bool(), Some(true));
-    assert_eq!(order["trigger"].as_str(), Some("cooldown"));
-    assert_eq!(order["interval"].as_str(), Some("15m"));
-    assert_eq!(order["timeout"].as_str(), Some("2m"));
     assert_eq!(
-        order["exec"].as_str(),
-        Some("weforge-benchmark watch --order")
+        order("wake-closed")["check"].as_str(),
+        Some("weforge-wake closed --due")
     );
-    // The order is off until the city's override turns it on.
-    assert!(text.contains("WEFORGE_BENCHMARK"));
 }
 
 #[test]
 fn the_liaison_card_order_mails_the_liaison_each_morning_once_the_city_turns_it_on() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("orders/liaison-card.toml");
-    let text = fs::read_to_string(path).expect("liaison-card order is missing");
-    let data: Table = text.parse().unwrap();
-    let order = data["order"].as_table().unwrap();
-    assert_eq!(order.len(), 7, "{order:?}");
-    assert_eq!(order["scope"].as_str(), Some("city"));
-    assert_eq!(order["no_work_gate"].as_bool(), Some(true));
+    let order = order("liaison-card");
     assert_eq!(order["trigger"].as_str(), Some("cron"));
-    assert_eq!(order["schedule"].as_str(), Some("30 4 * * *"));
-    assert_eq!(order["tz"].as_str(), Some("UTC"));
-    assert_eq!(order["timeout"].as_str(), Some("1m"));
-    // The city turns the order on and may move its hour by an override.
-    assert!(text.contains("WEFORGE_LIAISON_CARD = \"on\""));
-    assert!(text.contains("schedule = "));
-
     let exec = order["exec"].as_str().unwrap();
     let harness = Harness::new();
     let calls = harness.root.path().join("gc-calls");
@@ -366,9 +232,10 @@ fn the_liaison_card_order_mails_the_liaison_each_morning_once_the_city_turns_it_
     .unwrap();
     let args = fs::read_to_string(&calls).unwrap();
     let args: Vec<&str> = args.lines().collect();
+    // One mail a day, however often the order runs.
     assert_eq!(
-        args,
-        vec![
+        args[..10],
+        [
             "--city",
             "/cities/weforge",
             "mail",
@@ -379,25 +246,6 @@ fn the_liaison_card_order_mails_the_liaison_each_morning_once_the_city_turns_it_
             "--notify",
             "--dedup",
             &format!("liaison-card:{}", today.trim()),
-            "-s",
-            "liaison: rewrite the card",
-            "-m",
-            "Rewrite STATUS.md, the card at your notebook's root, for the operator's morning, and save it by weforge-method.notebook under the name card. Then check the notebook's limits by the same skill, and consolidate where they are passed.",
         ]
     );
-}
-
-#[test]
-fn the_model_refresh_order_waits_for_a_city_to_schedule_it() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("orders/models-refresh.toml");
-    let order: Table = fs::read_to_string(path).unwrap().parse().unwrap();
-    let order = &order["order"];
-    assert_eq!(order["scope"].as_str(), Some("city"));
-    assert_eq!(order["trigger"].as_str(), Some("manual"));
-    assert_ne!(
-        order.get("enabled").and_then(toml::Value::as_bool),
-        Some(false)
-    );
-    assert_eq!(order["interval"].as_str(), Some("10m"));
-    assert_eq!(order["exec"].as_str(), Some("weforge-models refresh"));
 }

@@ -219,14 +219,13 @@ fn holder(
 /// What a line calls the session: its alias, or for a pool worker, which has
 /// none, its place in its pool, `<template>-<n>`, which Gas City makes its
 /// title. Any other title, and its other names, may hold a store ID.
-fn called(session: &Value) -> &str {
+fn called(session: &Value) -> Option<&str> {
     let template = text(session, "template");
     let place = text(session, "title").filter(|title| {
         let of = template.and_then(|template| title.strip_prefix(template)?.strip_prefix('-'));
-        of.is_some_and(|n| n.bytes().all(|b| b.is_ascii_digit()))
+        of.is_some_and(|n| n.parse::<u32>().is_ok())
     });
-    let alias = text(session, "alias");
-    alias.or(place).or(template).unwrap_or("(unnamed)")
+    text(session, "alias").or(place).or(template)
 }
 
 fn names(session: &Value) -> impl Iterator<Item = String> {
@@ -309,26 +308,27 @@ pub(super) fn a_piece_lost_its_session(
         {
             continue;
         }
-        let leased = held.iter().any(|(_, bead)| {
-            text(bead, "lease_expires_at")
-                .and_then(|at| Utc::parse(at).ok())
-                .is_some_and(|at| at > reads.now)
-        });
         // With no session on record, only a workflow's step is surely a pool's:
         // a person may have claimed any other bead.
         if !hand && session.is_none() {
             held.retain(|(_, bead)| text(&bead["metadata"], "gc.root_bead_id").is_some());
         }
         held.retain(|(_, bead)| worked_on(hand, bead));
+        let leased = held.iter().any(|(_, bead)| {
+            text(bead, "lease_expires_at")
+                .and_then(|at| Utc::parse(at).ok())
+                .is_some_and(|at| at > reads.now)
+        });
         if !hand && (leased || held.is_empty()) {
             continue;
         }
         let process = session.and_then(|session| harness?.get(text(session, "session_name")?));
         // Only the harness's file shows a process that died: where one could
-        // not be read, a death already told is not forgotten.
+        // not be read, what was told of the session is not forgotten.
         let whole = harness.is_some_and(|harness| harness.whole);
         if session.is_some() && process.is_none() && !whole {
             out.keep(&format!("lost:{assignee}"));
+            out.keep(&format!("lost:{assignee}:woken"));
         }
         let dead = process.is_some_and(|process| !process.alive);
         let open = session.filter(|session| session["closed"] == false);
@@ -355,7 +355,7 @@ pub(super) fn a_piece_lost_its_session(
         if (gone || !hand) && !out.again(&key) && !state.told.contains_key(&key) {
             continue;
         }
-        let who = holder(city, rigs, assignee, session.map(called), &held)?;
+        let who = holder(city, rigs, assignee, session.and_then(called), &held)?;
         let line = match gone {
             true => {
                 let waits = waits.unwrap_or_else(|| "names no wait".into());
@@ -404,7 +404,7 @@ pub(super) fn a_prompt_waits(
         let Some(session) = listed else {
             continue;
         };
-        let name = called(session);
+        let name = called(session).unwrap_or("(unnamed)");
         let kind = kind_of(
             city,
             session,
@@ -449,7 +449,7 @@ pub(super) fn a_session_stopped(
     let rows = blockers(beads, reads.now);
     state.sessions.clear();
     for session in sessions.iter().filter(|row| row["closed"] == false) {
-        let name = called(session);
+        let name = called(session).unwrap_or("(unnamed)");
         let status = text(session, "session_name")
             .and_then(|name| harness.get(name))
             .filter(|process| process.alive)

@@ -959,14 +959,22 @@ fn a_dead_process_is_a_lost_session() {
     let list = String::from_utf8_lossy(&list.stdout).into_owned();
     assert!(!list.contains("has lost"), "{alias}: {list}");
 
-    // With the harness unread, one that is called asleep may be running.
+    // While one file cannot be read, a hand called asleep may be running, and
+    // what was told of it is not told again.
     let mut asleep = City::new();
     asleep.hand("demo", "alone", "asleep");
-    let files = asleep.t.h.root.path().join("claude/sessions");
-    fs::remove_dir_all(&files).unwrap();
-    fs::write(files, "").unwrap();
-    asleep.blind = Some("stopped");
+    let other = asleep.hand("other", "alone", "active");
+    asleep.harness(&other, "busy", 370, true);
+    let file = asleep.t.h.root.path().join("claude/sessions/9.json");
+    fs::write(&file, "torn").unwrap();
     asleep.run().quiet();
+    asleep.again().quiet();
+    fs::write(&file, "{}").unwrap();
+    asleep.again().tells(&["can be woken"]);
+    fs::write(&file, "torn").unwrap();
+    asleep.again().quiet();
+    asleep.again().quiet();
+    fs::write(&file, "{}").unwrap();
     asleep.again().quiet();
 
     // One that cannot be read is not called gone.
@@ -1149,6 +1157,11 @@ fn a_pool_worker_s_lost_piece_is_told_once_its_lease_has_run_out_at_two_runs() {
         json!({"id":"wm-work", "status":"in_progress", "assignee":name("weforge-method/core.x-1"),
         "labels":["demo"], "lease_expires_at":at(368), "metadata":{}}),
     );
+    // The lease of a step it has not claimed says nothing of that work.
+    city.beads.push(
+        json!({"id":"wm-next", "status":"open", "assignee":name("weforge-method/core.x-1"),
+        "lease_expires_at":at(900), "metadata":{}}),
+    );
     // A person's claim, which no session holds.
     city.beads
         .push(json!({"id":"wm-mine", "status":"in_progress", "assignee":"someone"}));
@@ -1213,6 +1226,23 @@ fn a_prompt_is_told_to_whoever_owns_it() {
         .pending("city", &[(id.as_str(), "r-1")], PROMPT_MARKER);
     pool.run()
         .tells(&[&format!("A prompt waits in session {worker}.")]);
+
+    // Two that a line can only call by their template are two waits.
+    let mut two = City::new();
+    let workers = ["weforge-method/core.y-1", "weforge-method/core.z-1"];
+    for worker in workers {
+        two.session(worker, "active");
+        let session = two.sessions.last_mut().unwrap();
+        session["title"] = json!("Fix wm-secret");
+        session["template"] = json!("weforge-method/core.x");
+    }
+    let ids = workers.map(|worker| format!("s-{worker}"));
+    let waits = [(ids[0].as_str(), "r-1"), (ids[1].as_str(), "r-1")];
+    let line = "A prompt waits in session weforge-method/core.x.";
+    two.t.supervisor.pending("city", &waits[..1], PROMPT_MARKER);
+    two.run().tells(&[line]);
+    two.t.supervisor.pending("city", &waits, PROMPT_MARKER);
+    two.again().tells(&[line]);
 
     // A wait that names no session is not passed over: it may be anyone's.
     let mut strange = City::new();

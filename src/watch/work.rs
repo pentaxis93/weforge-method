@@ -255,7 +255,8 @@ pub(super) fn work_can_start(
             out.tell(key, MAYOR, line).bead(piece.bead);
         }
     }
-    // One whose place cannot be told for now stays as it was.
+    // While a build in its rig works on a part that cannot be told, the queue
+    // does not say who has it, and it stays as it was.
     for key in state.told.keys() {
         if key
             .strip_prefix("start:")

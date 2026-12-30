@@ -136,8 +136,8 @@ struct Told {
     ids: Vec<String>,
     /// When it was told; of a build's end, when it ended.
     at: u64,
-    /// Remembered until its case no longer keeps it, and not until two runs
-    /// have missed it.
+    /// Forgotten at the first run that neither finds nor keeps it, where any
+    /// other thing is at the second such run in a row.
     held: bool,
     #[serde(default)]
     misses: u8,
@@ -162,6 +162,8 @@ struct Reads {
     /// The sessions' own beads, which also say why one cannot start.
     records: Result<Vec<Value>, String>,
     rigs: Result<Value, String>,
+    /// Of [`Beads`], `all` and `stores` hold the open, claimed and blocked, the
+    /// second by scope; `rows()` adds the deferred; `wisps` stand apart.
     beads: Result<Beads, String>,
     /// Read where the beads were.
     proposals: Result<Vec<proposals::Proposed>, String>,
@@ -417,7 +419,8 @@ fn blind(state: &mut State, now: u64, name: &str, why: Option<&str>) {
 }
 
 /// Remember what was found, forget what is over, and give each reader's new
-/// lines. Nothing is forgotten of a case that was not judged.
+/// lines. Nothing is forgotten of a case that was not judged, and what it had
+/// found before it failed is told all the same.
 fn settle(state: &mut State, out: Out, judged: &BTreeSet<&str>) -> letters::Lines {
     let mut new = letters::Lines::default();
     let mut found = BTreeSet::new();
@@ -556,6 +559,7 @@ fn believed(state: &mut State, name: &str, empty: bool) -> Result<(), String> {
 /// cursor may move past it.
 fn take_events(city: &City<'_>, state: &mut State) -> Result<(), String> {
     let tail = events::read(&city.city.join(".gc"), state.cursor.as_ref(), &EVENTS)?;
+    // Events were lost: the log was turned over and its archive is gone too.
     if tail.gap {
         // What closed meanwhile is asked of the stores. No run of an order can
         // be counted across the hole, nor the time with no session started.

@@ -435,10 +435,8 @@ meant to do, which costs more than the gap.
 the Mayor, who watches the machines since the operator's decision of 28 December:
 
 - *what a job puts out by itself:* the settings name a file that the job touches
-  after each good run, and how old that file may grow. The job that puts the
-  Wheel's songs on YouTube is the one that has no other sign of having stopped.
-  The bridge was to be the first, but the city has published no store since 28
-  December;
+  after each run, and how old that file may grow. The job that puts the Wheel's
+  songs on YouTube is the one that has no other sign of having stopped;
 - *what an outside check guards:* any check that is down is told;
 - *what goes out once:* the liaison keeps an item with a date for it.
 

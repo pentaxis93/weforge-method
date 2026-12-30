@@ -68,15 +68,15 @@ struct Letter {
     /// that process then had a command in the background.
     nudge: Option<(u64, u64, bool)>,
     /// When the case was told for which it cost a restart: one costs no more.
-    /// It is here and not in the case, since a turn of the new process closes
-    /// the case and may leave the letter.
+    /// It is here and not in the case, since a turn that the new process takes
+    /// before its first nudge closes the case and leaves the letter.
     restarted: Option<u64>,
 }
 
 impl Letter {
     /// When it was nudged, if that still counts. A new process has had no
     /// nudge; and the end of a background command turns `shell` into `idle`,
-    /// which is no turn.
+    /// which is no turn: the letter stays and is nudged for again.
     fn nudged(&self, process: u64, shell: bool) -> Option<u64> {
         let counts = |&(_, to, was): &(u64, u64, bool)| to == process && (shell || !was);
         self.nudge.filter(counts).map(|(at, ..)| at)
@@ -113,18 +113,18 @@ enum Look {
 /// Why a session is stuck now, with the letter it leaves untaken.
 type Due = Option<(&'static str, Option<String>)>;
 
-/// Whether an open case goes on standing, and why the session is stuck now. The
-/// first can hold without the second, as while a restarted process has its own
-/// 13 minutes after its nudge; a case closes when neither does. A turn since its
-/// nudge is all a letter waits for: it is forgotten, read or not, so that one
-/// whose reading the log never shows does not stay.
-fn judge(session: &mut Session, look: Look, now: u64) -> (bool, Due) {
+/// Why the session is stuck now, if it is. An open case may stand on without
+/// that, as while a restarted process has its own 13 minutes after its nudge;
+/// where it does not, it is closed here. A turn since its nudge is all a letter
+/// waits for: it is forgotten, read or not, so that one whose reading the log
+/// never shows does not stay.
+fn judge(session: &mut Session, look: Look, now: u64) -> Due {
     let gone = matches!(look, Look::Gone);
     session.gone_since = gone.then(|| session.gone_since.unwrap_or(now));
     let old = |at: u64, minutes: u64| now.saturating_sub(at) >= minutes * 60;
     // It has not acted since its case was told.
     let quiet = session.case.as_ref().is_some_and(|c| session.act <= c.told);
-    match look {
+    let (stands, due) = match look {
         Look::Gone => {
             let long = session.gone_since.is_some_and(|at| old(at, 15));
             (long || quiet, long.then_some((GONE, None)))
@@ -153,24 +153,28 @@ fn judge(session: &mut Session, look: Look, now: u64) -> (bool, Due) {
         } => {
             let waits = |l: &Letter| l.nudged(process, shell).is_none_or(|at| since <= at);
             session.letters.retain(|_, letter| waits(letter));
-            let mut untaken = session
-                .letters
-                .iter()
-                .filter(|(_, l)| old(l.at, 15))
-                .peekable();
-            let stands = untaken.peek().is_some();
+            let untaken = || session.letters.iter().filter(|(_, l)| old(l.at, 15));
+            let stands = untaken().next().is_some();
             let nudged = |l: &Letter| l.nudged(process, shell).is_some_and(|at| old(at, 13));
-            let due = untaken.find(|(_, l)| nudged(l));
+            // One that has cost a restart before one that has not, so that the
+            // two cost one.
+            let due = untaken().filter(|(_, l)| nudged(l));
+            let due = due.max_by_key(|(_, l)| l.restarted);
             (stands, due.map(|(id, _)| (UNTAKEN, Some(id.clone()))))
         }
+    };
+    if !stands && due.is_none() {
+        session.case = None;
     }
+    due
 }
 
 struct Run {
     args: Args,
     start: Instant,
     now: u64,
-    /// False once something could not be done.
+    /// False once a nudge or a silent line failed, or a restart had no time
+    /// left: with nothing to ring for, such a run pings nothing.
     done: bool,
 }
 
@@ -229,8 +233,8 @@ impl Run {
             if let Some(session) = memory.sessions.get_mut(text("actor")) {
                 session.act = session.act.max(at);
             }
-            // A mail event's `subject` holds the letter's ID, and its `message`
-            // the name of the session it is for.
+            // In the log, unlike in `gc mail send`, a mail event's `subject` is
+            // the letter's ID, and a sent one's `message` the session it is for.
             let (id, to) = (text("subject"), text("message"));
             match text("type") {
                 "mail.sent" | "mail.replied" if seq > memory.seq => {
@@ -400,10 +404,7 @@ impl Run {
         let look = self.look(name)?;
         let now = self.now;
         let found = session(memory, name);
-        let (stands, due) = judge(found, look, now);
-        if !stands && due.is_none() {
-            found.case = None;
-        }
+        let due = judge(found, look, now);
         self.nudge(name, look, memory)?;
         let found = session(memory, name);
         let Some((why, letter)) = due else {
@@ -442,11 +443,8 @@ impl Run {
         }
         // Looked at again, straight before the restart.
         let look = self.look(name)?;
-        let (stands, due) = judge(session(memory, name), look, now);
+        let due = judge(session(memory, name), look, now);
         if due != Some((why, letter.clone())) {
-            if !stands && due.is_none() {
-                session(memory, name).case = None;
-            }
             return Ok(());
         }
         // The restart's 60 seconds, and a little for saving its mark.

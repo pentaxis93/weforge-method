@@ -213,6 +213,7 @@ impl Clock<'_> {
             )
         {
             let left = self.city.deadline.saturating_duration_since(Instant::now());
+            // It takes the senders' lock and reads the proposal again under it.
             // Under settings that cannot be read no deadline is known, so the
             // text says that the proposal waits for a word.
             let waits = self.broken;

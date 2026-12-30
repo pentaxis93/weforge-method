@@ -147,7 +147,7 @@ pub(super) fn a_public_output_is_overdue(
     };
     if reads.now.0.saturating_sub(made) > public.within.secs {
         let mark = public.mark.display();
-        let line = format!("A public output is overdue: {mark} is older than it may grow.");
+        let line = format!("A public output is overdue: {mark} was not touched in time.");
         out.tell("public:overdue".into(), MAYOR, line);
     }
     Ok(())

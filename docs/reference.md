@@ -802,7 +802,7 @@ the live alarm starts with no mark of an act it never made. There too it reads
 the watcher's `watch-record.json`: when the watcher last had a useful run, which
 is one that could read the city and send its letters (`useful_at`), the time of
 the last event it had read (`event_at`), and each case it could not judge, with
-why (`unjudged`).
+why (`unjudged`). A time it does not know yet it leaves out.
 
 With `--live`, for the Mayor and the liaison: it nudges one that leaves a letter
 unread for 2 minutes outside a turn. It mails the other when the letter is 15

@@ -156,10 +156,14 @@ impl City {
             true => format!("{RIG}/weforge-method.hand"),
             false => alias.to_owned(),
         };
-        self.sessions
-            .push(json!({"id":format!("s-{alias}"), "alias":alias,
+        // A pool worker has no alias, and its place in the pool for a title.
+        let pool = alias.contains('/') && !alias.contains("weforge-method.");
+        let named = (!pool).then_some(alias);
+        self.sessions.push(
+            json!({"id":format!("s-{alias}"), "alias":named, "title":alias,
             "session_name":name(alias), "template":template, "closed":false,
-            "state":state, "created_at":at(60), "last_active":at(self.minute)}));
+            "state":state, "created_at":at(60), "last_active":at(self.minute)}),
+        );
     }
 
     /// A hand on a bead of the rig, charged to work `works`, with a live
@@ -1016,11 +1020,32 @@ fn a_session_idle_for_fifteen_minutes_has_stopped_and_a_waiting_one_has_not() {
     wisp.session(worker, "active");
     wisp.harness(worker, "idle", 0, true);
     wisp.beads.push(
-        json!({"id":"wm-step", "status":"in_progress", "assignee":worker,
+        json!({"id":"wm-step", "status":"in_progress", "assignee":name(worker),
         "ephemeral":true, "metadata":{}}),
     );
     wisp.run()
         .tells(&[&format!("Session {worker} holds work and has been idle")]);
+    // It has not stopped while that wisp waits for another, nor for a step that
+    // is set aside for it and not claimed.
+    let step = wisp.beads.pop().unwrap();
+    for (key, value) in [
+        (
+            "dependencies",
+            json!([{"type":"blocks", "depends_on_id":"wm-review"}]),
+        ),
+        ("status", json!("open")),
+    ] {
+        let mut rests = City::new();
+        rests.session(worker, "active");
+        rests.harness(worker, "idle", 0, true);
+        rests.beads.push(step.clone());
+        rests.beads[0][key] = value;
+        rests
+            .beads
+            .push(json!({"id":"wm-review", "status":"in_progress",
+            "ephemeral":true, "metadata":{}}));
+        rests.run().quiet();
+    }
 
     // With the prompts unread, it may wait in one.
     let mut blind = City::new();
@@ -1124,6 +1149,16 @@ fn a_prompt_is_told_to_whoever_owns_it() {
         [format!("A prompt waits in session {person}.")]
     );
     assert!(!city.written().contains(PROMPT_MARKER));
+
+    let mut pool = City::new();
+    let worker = "weforge-method/core.x";
+    pool.session(worker, "active");
+    let id = format!("s-{worker}");
+    pool.t
+        .supervisor
+        .pending("city", &[(id.as_str(), "r-1")], PROMPT_MARKER);
+    pool.run()
+        .tells(&[&format!("A prompt waits in session {worker}.")]);
 
     // A wait that names no session is not passed over: it may be anyone's.
     let mut strange = City::new();
@@ -1299,7 +1334,7 @@ fn a_public_output_overdue_is_told() {
     city.after(55).quiet();
     city.after(10).tells(&[
         "A public output is overdue: ",
-        "/mark is older than it may grow.",
+        "/mark was not touched in time.",
     ]);
 }
 

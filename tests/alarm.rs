@@ -384,6 +384,24 @@ fn a_command_that_ends_is_no_turn() {
 }
 
 #[test]
+fn two_letters_left_after_a_restart_cost_no_second() {
+    let city = untaken();
+    // Named to come before the first letter.
+    city.mail(1, "a", "controller", "mayor");
+    city.run(2);
+    city.run(4);
+    assert!(city.run(16).has("reset mayor"));
+    // The new process takes a turn before its first nudge, and then none.
+    city.harness("mayor", "busy", 17, 17, false);
+    assert!(city.run(18).quiet());
+    city.harness("mayor", "idle", 19, 17, false);
+    assert!(city.run(20).has("nudge mayor"));
+    let left = city.run(34);
+    assert!(left.quiet(), "{}", left.calls);
+    assert!(city.run(46).rang());
+}
+
+#[test]
 fn a_gone_mayor_restarted_once_that_does_not_come_back_rings() {
     let city = City::new();
     city.session("liaison", "idle", -5);

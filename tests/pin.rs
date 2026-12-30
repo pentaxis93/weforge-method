@@ -1322,7 +1322,10 @@ fn the_route_audit_says_it_holds_nothing_back() {
         description.contains("information for the mayor"),
         "{description}"
     );
-    assert!(description.contains("holds no pair back"), "{description}");
+    assert!(
+        description.contains("builds can start and continue"),
+        "{description}"
+    );
     assert!(!description.contains("unproven"), "{description}");
 }
 

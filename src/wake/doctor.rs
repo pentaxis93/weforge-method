@@ -106,11 +106,12 @@ impl Wake<'_> {
         }
     }
 
-    /// Each line of the city's table that has a newer release. A city with no
-    /// table has no line to ask of. What was told of a table or a list that
-    /// cannot be read stays told.
+    /// New releases for cities still using the legacy model table. The new
+    /// writer reports catalogue arrivals during refresh.
     fn releases(&self, ledger: &Ledger, notices: &mut Vec<Notice>, faults: &mut Vec<String>) {
-        if matches!(self.city.join("capacity.toml").try_exists(), Ok(false)) {
+        if matches!(self.city.join("capacity.toml").try_exists(), Ok(false))
+            || crate::models::in_force::active(self.city).unwrap_or(true)
+        {
             return;
         }
         let held = |prefix: &str| {

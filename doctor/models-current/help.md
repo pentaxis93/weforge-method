@@ -1,4 +1,8 @@
-The city's capacity table names the models its routes may use. This check
+Use this check while the legacy model fragment is in force. In a city using
+the generated model lines, `gc weforge-method models refresh --check` checks
+the current table and the refresh order reports new catalogue entries.
+
+The city's legacy capacity table names the models its routes may use. This check
 compares each family's model with Claude's model list and Codex's visible
 cached models, then checks every agent's and provider's resolved model default
 against the table. A newer Claude model is the family's latest by creation

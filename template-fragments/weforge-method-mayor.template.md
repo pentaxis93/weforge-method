@@ -420,6 +420,10 @@ For a review run with `models run`, use the model and session in its proof.
 For a hand or worker, check the harness's own record. The harnesses skill
 names the records. Ask what changed when the record and the table disagree.
 
+When the pin opens a route audit, read the changed steps and resolved agents
+alongside the builds that follow. If a build parks, check which prompt gives
+the worker its instructions and what its gate or successor reads.
+
 ### The handoff
 
 A seam is a moment when nothing is in the Mayor's own hands for any feature;

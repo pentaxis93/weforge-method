@@ -492,12 +492,9 @@ a departure the city keeps, with its reason and what would retire it in
 
 `wake-doctor`, every 30 minutes, tells each failing check of `gc doctor` that
 bears on the watch, a builds reader that has stopped, a scratch share 70 percent
-full, and a model line of `capacity.toml` that has a newer release. For the last
-it reads the Claude and Codex model lists against the table, and a city with no
-`capacity.toml` hears nothing of it. Each finding is told when it becomes true
-and named again every six hours while it holds, so a newer release is named
-until the table takes it. A table or list that cannot be read keeps what was
-told of it. A session that dies is restarted by the controller, and no order
+full, and, for cities still running from the legacy capacity table, a model
+line with a newer release. Each finding is told when it becomes true and named
+again every six hours while it holds. A session that dies is restarted by the controller, and no order
 listens for a crash. `gc weforge-method prompt list` and `prompt answer`
 (`weforge-prompt`, [help](../commands/prompt/help.md)) read and answer a waiting
 prompt; no program answers one.

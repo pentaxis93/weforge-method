@@ -144,7 +144,7 @@ call to another program has its own limit within that.
 | A check is down | Any check but the alarm's own and the proposals' | Healthchecks |
 | A disk fills | 70 percent, on each path the city's settings name; over when it is under 65 | the disk |
 | An order keeps failing | Three runs in a row that failed or declared a part or a skip, outside ten minutes after a controller start. A completion and the declaration beside it are one run, judged by the declaration | event log |
-| A public output is overdue | Its success mark is older than the settings allow, or was never made in that time since the setting was first read | the mark's file |
+| A public output is overdue | The mark its job leaves is older than the settings allow, or was never made in that time since the setting was first read | the mark's file |
 | The controller is slow | The tick's p95 over the last hour is above 90 seconds, today's guard | the controller's trace |
 | Mail no session will take | To an address no open session answers | mail |
 | Another project wrote | To the liaison. See below | a private file |

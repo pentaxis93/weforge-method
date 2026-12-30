@@ -140,10 +140,10 @@ fn blockers<'a>(beads: &'a Beads, now: Utc) -> Rows<'a> {
     Rows::open(beads.rows().chain(wisps(beads)), now)
 }
 
-/// Whether a session has claimed one of `held`. A pool worker may have a later
-/// step set aside for it, which it does not work on yet.
-fn claimed(held: &[(Option<&str>, &Value)]) -> bool {
-    held.iter().any(|(_, bead)| bead["status"] == "in_progress")
+/// Whether its session works on `bead`. A pool worker may have a later step set
+/// aside for it, which it has not claimed.
+fn worked_on(hand: bool, bead: &Value) -> bool {
+    hand || bead["status"] == "in_progress"
 }
 
 /// The work each assignee holds, but the standing sessions' and a person's.
@@ -193,7 +193,8 @@ fn unmet(rows: &Rows, beads: &Beads, held: &[(Option<&str>, &Value)]) -> Option<
     Some(format!("waits for {}", slug.unwrap_or("another piece")))
 }
 
-/// What a line calls the holder of work: its alias, or its rig and its change.
+/// What a line calls the holder of work: its alias, its session's name in
+/// `alias`, or its rig and its change.
 fn holder(
     city: &City<'_>,
     rigs: &Value,
@@ -216,10 +217,16 @@ fn holder(
 }
 
 /// What a line calls the session: its alias, or for a pool worker, which has
-/// none, its place in its pool, which Gas City gives as its title. Its other
-/// names hold a store ID.
-fn called(session: &Value) -> Option<&str> {
-    text(session, "alias").or_else(|| text(session, "title"))
+/// none, its place in its pool, `<template>-<n>`, which Gas City makes its
+/// title. Any other title, and its other names, may hold a store ID.
+fn called(session: &Value) -> &str {
+    let template = text(session, "template");
+    let place = text(session, "title").filter(|title| {
+        let of = template.and_then(|template| title.strip_prefix(template)?.strip_prefix('-'));
+        of.is_some_and(|n| n.bytes().all(|b| b.is_ascii_digit()))
+    });
+    let alias = text(session, "alias");
+    alias.or(place).or(template).unwrap_or("(unnamed)")
 }
 
 fn names(session: &Value) -> impl Iterator<Item = String> {
@@ -312,13 +319,15 @@ pub(super) fn a_piece_lost_its_session(
         if !hand && session.is_none() {
             held.retain(|(_, bead)| text(&bead["metadata"], "gc.root_bead_id").is_some());
         }
-        if !hand && (leased || !claimed(&held)) {
+        held.retain(|(_, bead)| worked_on(hand, bead));
+        if !hand && (leased || held.is_empty()) {
             continue;
         }
         let process = session.and_then(|session| harness?.get(text(session, "session_name")?));
-        // Only the harness's file shows a process that died: without it, a
-        // death already told is not forgotten.
-        if session.is_some() && process.is_none() {
+        // Only the harness's file shows a process that died: where one could
+        // not be read, a death already told is not forgotten.
+        let whole = harness.is_some_and(|harness| harness.whole);
+        if session.is_some() && process.is_none() && !whole {
             out.keep(&format!("lost:{assignee}"));
         }
         let dead = process.is_some_and(|process| !process.alive);
@@ -328,9 +337,10 @@ pub(super) fn a_piece_lost_its_session(
             _ if open.is_none() => true,
             // Set down on purpose, it can be woken, though its process be dead.
             Some("suspended") => false,
-            // Gas City calls a session whose process was killed asleep.
+            // Gas City calls a session whose process was killed asleep, and any
+            // when it cannot reach tmux: the harness's files tell which.
             _ if dead || session_phase(word) == Phase::Stopped => true,
-            Some("asleep") => false,
+            Some("asleep") if whole => false,
             // It runs or starts.
             _ => continue,
         };
@@ -345,7 +355,7 @@ pub(super) fn a_piece_lost_its_session(
         if (gone || !hand) && !out.again(&key) && !state.told.contains_key(&key) {
             continue;
         }
-        let who = holder(city, rigs, assignee, session.and_then(called), &held)?;
+        let who = holder(city, rigs, assignee, session.map(called), &held)?;
         let line = match gone {
             true => {
                 let waits = waits.unwrap_or_else(|| "names no wait".into());
@@ -394,7 +404,7 @@ pub(super) fn a_prompt_waits(
         let Some(session) = listed else {
             continue;
         };
-        let name = called(session).unwrap_or("with no name");
+        let name = called(session);
         let kind = kind_of(
             city,
             session,
@@ -408,7 +418,11 @@ pub(super) fn a_prompt_waits(
             _ => MAYOR,
         };
         let line = format!("A prompt waits in session {name}.");
-        out.tell(format!("prompt:{name}:{}", wait.request), to, line);
+        out.tell(
+            format!("prompt:{}:{}", wait.session, wait.request),
+            to,
+            line,
+        );
     }
     match whole {
         true => Ok(()),
@@ -435,7 +449,7 @@ pub(super) fn a_session_stopped(
     let rows = blockers(beads, reads.now);
     state.sessions.clear();
     for session in sessions.iter().filter(|row| row["closed"] == false) {
-        let name = called(session).unwrap_or("with no name");
+        let name = called(session);
         let status = text(session, "session_name")
             .and_then(|name| harness.get(name))
             .filter(|process| process.alive)
@@ -445,8 +459,9 @@ pub(super) fn a_session_stopped(
             state: status.map_or("unknown", |(status, _)| status.word()).into(),
             since: status.map(|(_, since)| since),
         });
+        let hand = text(session, "alias").is_some_and(is_hand_alias);
         let held: Vec<(Option<&str>, &Value)> = work(beads)
-            .filter(|(_, bead)| assigned_to(session, bead))
+            .filter(|(_, bead)| assigned_to(session, bead) && worked_on(hand, bead))
             .collect();
         if standing::name_of(session).is_some()
             || held.is_empty()
@@ -454,8 +469,9 @@ pub(super) fn a_session_stopped(
         {
             continue;
         }
-        let long = format!("stopped:long:{name}:");
-        let idle = format!("stopped:{name}");
+        let id = text(session, "id").unwrap_or_default();
+        let long = format!("stopped:long:{id}:");
+        let idle = format!("stopped:{id}");
         let Some((status, since)) = status else {
             // Unknown is never stopped, and what was told of it stays.
             let told = state.told.keys().filter(|key| key.starts_with(&long));
@@ -467,7 +483,6 @@ pub(super) fn a_session_stopped(
         let free = unmet(&rows, beads, &held).is_none();
         let (key, words) = match status {
             Status::Idle => {
-                let id = text(session, "id").unwrap_or_default();
                 if age < IDLE || !free {
                     continue;
                 }
@@ -487,10 +502,8 @@ pub(super) fn a_session_stopped(
                     rigs,
                     &mut state.charges,
                 )?;
-                match kind {
-                    Kind::HandAlone => {}
-                    Kind::PoolWorker if claimed(&held) => {}
-                    _ => continue,
+                if !matches!(kind, Kind::HandAlone | Kind::PoolWorker) {
+                    continue;
                 }
                 (idle, "holds work and has been idle for over 15 minutes")
             }

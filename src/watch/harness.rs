@@ -43,8 +43,19 @@ pub(super) struct Process {
     pub(super) alive: bool,
 }
 
-/// Each process by its terminal's session name.
-pub(super) type Harness = HashMap<String, Process>;
+pub(super) struct Harness {
+    /// Each process by its terminal's session name.
+    processes: HashMap<String, Process>,
+    /// Every file was read, so that a session with no process here has none of
+    /// this harness.
+    pub(super) whole: bool,
+}
+
+impl Harness {
+    pub(super) fn get(&self, name: &str) -> Option<&Process> {
+        self.processes.get(name)
+    }
+}
 
 /// Read every state file. Where two name one terminal, the live process is
 /// kept, the youngest of those that live.
@@ -59,10 +70,15 @@ pub(super) fn read(env: &Env) -> Result<Harness, String> {
     let dir = config.join("sessions");
     let entries = match fs::read_dir(&dir) {
         Ok(entries) => entries,
-        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Harness::new()),
+        Err(error) if error.kind() == ErrorKind::NotFound => {
+            return Ok(Harness {
+                processes: HashMap::new(),
+                whole: true,
+            });
+        }
         Err(error) => return Err(format!("{}: {error}", dir.display())),
     };
-    let mut harness = Harness::new();
+    let (mut processes, mut whole) = (HashMap::<String, Process>::new(), true);
     let (mut files, mut known) = (0, 0);
     for path in entries.filter_map(|entry| Some(entry.ok()?.path())) {
         // The directory also holds each session's key, which is not read.
@@ -74,13 +90,16 @@ pub(super) fn read(env: &Env) -> Result<Harness, String> {
             .ok()
             .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
         else {
+            whole = false;
             continue;
         };
-        let (Some(pid), Some(tmux), Some(procstart)) = (
-            file["pid"].as_u64(),
-            file["tmux"].as_str(),
-            file["procStart"].as_str(),
-        ) else {
+        // A session outside tmux is none of the city's.
+        let Some(tmux) = file["tmux"].as_str() else {
+            continue;
+        };
+        let (Some(pid), Some(procstart)) = (file["pid"].as_u64(), file["procStart"].as_str())
+        else {
+            whole = false;
             continue;
         };
         let status = match file["status"].as_str() {
@@ -98,7 +117,10 @@ pub(super) fn read(env: &Env) -> Result<Harness, String> {
             Ok(stat) => stat,
             Err(error) if error.kind() == ErrorKind::NotFound => String::new(),
             // One that cannot be read is not called gone.
-            Err(_) => continue,
+            Err(_) => {
+                whole = false;
+                continue;
+            }
         };
         let began = stat
             .rsplit_once(')')
@@ -109,15 +131,15 @@ pub(super) fn read(env: &Env) -> Result<Harness, String> {
             alive: began == Some(procstart),
         };
         let name = tmux.split_once(':').map_or(tmux, |(name, _)| name);
-        if harness
+        if processes
             .get(name)
             .is_none_or(|held| (held.alive, held.started) < (process.alive, process.started))
         {
-            harness.insert(name.to_owned(), process);
+            processes.insert(name.to_owned(), process);
         }
     }
     match files > 0 && known == 0 {
         true => Err("the harness's state files are in a form that is not known".into()),
-        false => Ok(harness),
+        false => Ok(Harness { processes, whole }),
     }
 }

@@ -154,7 +154,7 @@ impl City {
     fn session(&mut self, alias: &str, state: &str) {
         let template = match alias.contains("weforge-method.") {
             true => format!("{RIG}/weforge-method.hand"),
-            false => alias.to_owned(),
+            false => alias.trim_end_matches("-1").to_owned(),
         };
         // A pool worker has no alias, and its place in the pool for a title.
         let pool = alias.contains('/') && !alias.contains("weforge-method.");
@@ -946,6 +946,29 @@ fn a_dead_process_is_a_lost_session() {
     strange.run().quiet();
     strange.again().quiet();
 
+    // A hand of another harness has no file, and is not lost once it is back.
+    let mut other = City::new();
+    let alias = other.hand("demo", "alone", "active");
+    let back = other.sessions.pop().unwrap();
+    other.run().quiet();
+    other.again().tells(&["has lost its session"]);
+    other.sessions.push(back);
+    other.again().quiet();
+    other.again().quiet();
+    let list = other.program(&["list"], &[]);
+    let list = String::from_utf8_lossy(&list.stdout).into_owned();
+    assert!(!list.contains("has lost"), "{alias}: {list}");
+
+    // With the harness unread, one that is called asleep may be running.
+    let mut asleep = City::new();
+    asleep.hand("demo", "alone", "asleep");
+    let files = asleep.t.h.root.path().join("claude/sessions");
+    fs::remove_dir_all(&files).unwrap();
+    fs::write(files, "").unwrap();
+    asleep.blind = Some("stopped");
+    asleep.run().quiet();
+    asleep.again().quiet();
+
     // One that cannot be read is not called gone.
     let mut unread = City::new();
     let alias = unread.hand("demo", "alone", "active");
@@ -1016,7 +1039,7 @@ fn a_session_idle_for_fifteen_minutes_has_stopped_and_a_waiting_one_has_not() {
 
     // A pool worker's work may be a wisp.
     let mut wisp = City::new();
-    let worker = "weforge-method/core.x";
+    let worker = "weforge-method/core.x-1";
     wisp.session(worker, "active");
     wisp.harness(worker, "idle", 0, true);
     wisp.beads.push(
@@ -1046,6 +1069,37 @@ fn a_session_idle_for_fifteen_minutes_has_stopped_and_a_waiting_one_has_not() {
             "ephemeral":true, "metadata":{}}));
         rests.run().quiet();
     }
+    // Such a step does not hide that it stopped on the one it claimed. Two
+    // workers whose titles are not their places are two notices, by template.
+    let mut two = City::new();
+    for (pool, since) in [("core.y", 0), ("core.z", 350)] {
+        let worker = format!("weforge-method/{pool}-1");
+        two.session(&worker, "active");
+        two.harness(&worker, "idle", since, true);
+        for (id, status, on) in [
+            ("now", "in_progress", json!([])),
+            (
+                "next",
+                "open",
+                json!([{"type":"blocks", "depends_on_id":"wm-review"}]),
+            ),
+        ] {
+            two.beads
+                .push(json!({"id":format!("wm-{pool}-{id}"), "status":status,
+                "assignee":name(&worker), "dependencies":on, "metadata":{}}));
+        }
+    }
+    two.beads
+        .push(json!({"id":"wm-review", "status":"in_progress", "metadata":{}}));
+    for session in &mut two.sessions {
+        if session["alias"].is_null() {
+            session["title"] = json!("Fix wm-secret");
+            session["template"] = json!("weforge-method/core.x");
+        }
+    }
+    let line = "Session weforge-method/core.x holds work and has been idle for over 15 minutes.";
+    two.run().tells(&[line]);
+    two.after(15).tells(&[line]);
 
     // With the prompts unread, it may wait in one.
     let mut blind = City::new();
@@ -1090,9 +1144,9 @@ fn a_hand_on_an_unknown_harness_is_never_called_stopped() {
 #[test]
 fn a_pool_worker_s_lost_piece_is_told_once_its_lease_has_run_out_at_two_runs() {
     let mut city = City::new();
-    city.session("weforge-method/core.x", "drained");
+    city.session("weforge-method/core.x-1", "drained");
     city.beads.push(
-        json!({"id":"wm-work", "status":"in_progress", "assignee":"s-weforge-method-core-x",
+        json!({"id":"wm-work", "status":"in_progress", "assignee":name("weforge-method/core.x-1"),
         "labels":["demo"], "lease_expires_at":at(368), "metadata":{}}),
     );
     // A person's claim, which no session holds.
@@ -1102,7 +1156,7 @@ fn a_pool_worker_s_lost_piece_is_told_once_its_lease_has_run_out_at_two_runs() {
     city.again().quiet();
     city.after(5).quiet();
     city.again()
-        .tells(&["Pool worker weforge-method/core.x has lost its session, and names no wait."]);
+        .tells(&["Pool worker weforge-method/core.x-1 has lost its session, and names no wait."]);
     city.again().quiet();
 
     // With no session on record, only the step under an assignee is lost.
@@ -1151,7 +1205,7 @@ fn a_prompt_is_told_to_whoever_owns_it() {
     assert!(!city.written().contains(PROMPT_MARKER));
 
     let mut pool = City::new();
-    let worker = "weforge-method/core.x";
+    let worker = "weforge-method/core.x-1";
     pool.session(worker, "active");
     let id = format!("s-{worker}");
     pool.t

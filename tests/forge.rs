@@ -2641,12 +2641,16 @@ fn a_text_that_cannot_be_judged_never_reaches_the_forge() {
             payload["error"].as_str().unwrap().contains(why),
             "{payload}"
         );
-        assert!(f.calls().is_empty(), "{:?}", f.calls());
+        // Only the question for the city's rigs, never the forge.
+        let calls = f.calls();
+        assert!(calls.iter().all(|call| call["tool"] == "gc"), "{calls:?}");
     };
     let mut f = Forge::new();
     f.env.remove("GC_CITY");
     refused(&mut f, "there is no city");
     let mut f = Forge::new();
+    // Without the city's files `gc` is asked, and this one cannot say either.
+    f.h.link("gc");
     fs::remove_file(f.root().join("settings-city/.gc/site.toml")).unwrap();
     refused(&mut f, "the city's scopes");
     let mut f = Forge::new();

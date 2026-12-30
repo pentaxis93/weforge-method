@@ -23,7 +23,7 @@ At each strategy hook:
   replaces an earlier one says so, and the earlier one stays.
 - `course-changed`: log what stopped, reordered, deferred or dropped the
   feature, and why.
-- `feature-closed`: log the close with the evidence its reason names, and set
+- `feature-closed`: log the close with the proposals its reason names, and set
   Stage to closed.
 - `position`: set the Stage line of each feature that moved to the stage the
   city now shows for it.

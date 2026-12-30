@@ -36,6 +36,9 @@ its scopes unreadable or the body not text. The writer names what the ID stands
 for and sends again. The check is the factory's and needs no setting; a
 project's own check still stands behind it where there is one.
 
+The record for every WeForge repository is weforge-commons ADR 0062, in
+`rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`.
+
 ## Consequences
 
 A fact a build would have written only in its report is written in the proposal

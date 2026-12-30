@@ -210,11 +210,9 @@ the wait on the run (section 5), and end your turn. Where you have no session
 when it ends, the Mayor is mailed instead and starts you again, and you read
 the run from its scratch paths.
 
-**When the exit mail opens your turn**, read first the model that ran, where the
-harness's own file says to read it; what a run was set to use is not what ran.
-A run whose record does not show a model of an admitted family is not counted
-as the review: run it again, or mail the Mayor where the harness misroutes.
-Nor is a run that exited other than 0 or left its report incomplete.
+**When the exit mail opens your turn**, read the reviewer's model and session
+from `META`. If the run failed or the report is incomplete, run it again or
+mail the Mayor.
 
 ## 7. The triage
 

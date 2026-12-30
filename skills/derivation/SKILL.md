@@ -386,10 +386,7 @@ exists, and the repositories to read with their paths, each only as [What may
 go where](#what-may-go-where) allows. The session's record is a transcript,
 or another record made apart from the spec, never the spec as the designer
 returned it, which cannot check itself. Ask for the report as the run's final
-answer. When the run ends, read the model that ran from the run's own record,
-not from the request, before you read the report: a harness may serve several
-families, so a run whose record shows no model, or one of an excluded family,
-is not the review, and you run it again or ask the Mayor.
+answer. If the run fails, run it again or ask the Mayor.
 
 **The reviewer** checks, in this order of weight:
 

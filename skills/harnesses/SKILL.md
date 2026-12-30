@@ -46,8 +46,8 @@ gc weforge-method models run review --not-by codex -- "Read the proposed change.
   `--`. Leave out the print flag or subcommand, model, effort and resume
   options. A run defaults to read-only in Codex and plan mode in Claude and
   Antigravity. Use the harness file for additional options.
-- Give a run its stdin from `/dev/null`. Use the installed help for option
-  details and check anything the run depends on when its version has changed.
+- Use the installed help for option details. Check anything the run depends on
+  when its harness version has changed.
 - For a direct run outside the city's model workflow, name the model and
   effort using the harness's own options and check the run's record afterward.
   Defaults belong to the operator. A run that asks for no model uses those

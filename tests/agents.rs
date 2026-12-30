@@ -55,6 +55,16 @@ fn no_hand_template_can_spawn_a_pool_worker() {
         }
         assert_eq!(agent["provider"].as_str(), Some(name.as_str()), "{name}");
         assert_eq!(agent["wake_mode"].as_str(), Some("fresh"), "{name}");
+        if name != "hand-on-antigravity" {
+            assert_eq!(agent["prompt_mode"].as_str(), Some("arg"), "{name}");
+        }
+        assert_eq!(
+            agent["work_dir"].as_str(),
+            Some(
+                "{{ if .RigRoot }}{{.RigRoot}}/worktrees{{ else }}{{.CityRoot}}/.gc/worktrees{{ end }}/{{.AgentBase}}"
+            ),
+            "{name}"
+        );
     }
     assert!(hands > 0);
 }

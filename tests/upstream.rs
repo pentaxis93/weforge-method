@@ -236,6 +236,12 @@ fn each_copy_undoes_to_the_digest_its_record_holds() {
 }
 
 #[test]
+fn both_packs_copy_the_same_upstream_revision() {
+    let records = records();
+    assert_eq!(records[0].1["upstream"], records[1].1["upstream"]);
+}
+
+#[test]
 fn every_copy_is_recorded() {
     // An unrecorded copy is unpinned. A formula's header names gascity-packs;
     // under the integration's assets every file is a copy.
@@ -246,6 +252,8 @@ fn every_copy_is_recorded() {
             .map(|c| dir.join(string(c, "path")).canonicalize().unwrap())
             .collect();
         if dir != root() {
+            let worker = dir.join("template-fragments/gc-role-worker.template.md");
+            assert!(recorded.contains(&worker.canonicalize().unwrap()));
             let mut assets = vec![dir.join("assets")];
             while let Some(at) = assets.pop() {
                 if at.is_dir() {

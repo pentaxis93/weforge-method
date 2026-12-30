@@ -353,7 +353,15 @@ fn the_shipped_order_reaches_every_scope_s_hub() {
         .current_dir(&b.city)
         .env_clear()
         .envs(&b.env)
-        .env("PATH", format!("{}:{}", b.env["PATH"], built.display()))
+        .env(
+            "PATH",
+            format!(
+                "{}:{}:{}",
+                b.harness.bin.display(),
+                built.display(),
+                b.env["PATH"]
+            ),
+        )
         .output()
         .unwrap();
     assert!(output.status.success(), "{output:?}");

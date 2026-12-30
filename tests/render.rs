@@ -37,7 +37,15 @@ fn marker(slot: &str) -> String {
 fn passage(fragment: &str) -> String {
     let text = fs::read_to_string(Path::new(ROOT).join(fragment)).unwrap();
     let body = text.trim_end().strip_suffix("{{- end }}").unwrap();
-    body.rsplit_once("}}").unwrap().1.trim().to_owned()
+    let mut body = body.split_once("}}").unwrap().1.trim_start();
+    if body.starts_with("{{- /*") {
+        body = body.split_once("*/ -}}").unwrap().1.trim_start();
+    }
+    assert!(
+        !body.contains("{{"),
+        "{fragment}: passage has template actions"
+    );
+    body.trim().to_owned()
 }
 
 fn shared(name: &str) -> String {
@@ -122,10 +130,20 @@ impl City {
             .output()
             .expect("gc runs");
         let printed = String::from_utf8(out.stdout).unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr);
         assert!(
-            out.status.success() && !printed.contains("{{"),
-            "gc cannot render {agent}: {}",
-            String::from_utf8_lossy(&out.stderr)
+            out.status.success()
+                && !printed.is_empty()
+                && !printed.contains("{{")
+                && !printed.contains("<no value>")
+                && !stderr.lines().any(|line| [
+                    "gc: shared template ",
+                    "gc: prompt template ",
+                    "gc: inject_fragment "
+                ]
+                .iter()
+                .any(|prefix| line.starts_with(prefix))),
+            "gc cannot render {agent}: {stderr}"
         );
         printed
     }
@@ -164,11 +182,16 @@ fn every_prompt_is_given_whole_with_its_passages_and_the_person_s_own_text() {
         std::env::var("GASCITY_PACKS_SRC").ok(),
         "GASCITY_PACKS_SRC to render the Superpowers roles",
     );
-    let city = City::new(upstream.as_deref());
-    // A city that fills no slot renders too.
-    for agent in ["weforge-method.mayor", "weforge-method.liaison"] {
-        city.prime(agent);
+    // A city without either optional pack or its own slots renders too.
+    let plain = City::new(None);
+    for agent in [
+        "weforge-method.mayor",
+        "weforge-method.liaison",
+        "weforge-method.hand",
+    ] {
+        plain.prime(agent);
     }
+    let city = City::new(upstream.as_deref());
     city.fill_the_slots();
 
     for entry in fs::read_dir(Path::new(ROOT).join("agents")).unwrap() {
@@ -250,12 +273,28 @@ fn every_prompt_is_given_whole_with_its_passages_and_the_person_s_own_text() {
     // pack's fragment replaces.
     if upstream.is_some() {
         let agent = "rig/superpowers.code-reviewer";
-        given_once(
-            agent,
-            &city.prime(agent),
-            &[passage(
-                "methodologies/superpowers/template-fragments/gc-role-worker.template.md",
-            )],
-        );
+        let printed = city.prime(agent);
+        let worker = fs::read_to_string(
+            Path::new(ROOT)
+                .join("methodologies/superpowers/template-fragments/gc-role-worker.template.md"),
+        )
+        .unwrap();
+        let body = worker.trim_end().strip_suffix("{{- end }}").unwrap();
+        let body = body.split_once("}}").unwrap().1;
+        let mut rest = printed.as_str();
+        for part in body
+            .split("{{ .AgentName }}")
+            .flat_map(|part| part.split("{{ .TemplateName }}"))
+        {
+            assert!(
+                !part.contains("{{"),
+                "worker fragment has an unchecked action"
+            );
+            let part = part.trim();
+            rest = rest
+                .split_once(part)
+                .unwrap_or_else(|| panic!("{agent}: missing worker passage {part:.80?}"))
+                .1;
+        }
     }
 }

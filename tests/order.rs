@@ -82,6 +82,9 @@ fn every_order_runs_its_program() {
 #[test]
 fn the_liaison_card_order_mails_the_liaison_each_morning_once_the_city_turns_it_on() {
     let order = order("liaison-card");
+    assert_eq!(order["scope"].as_str(), Some("city"));
+    assert_eq!(order["no_work_gate"].as_bool(), Some(true));
+    assert_eq!(order["tz"].as_str(), Some("UTC"));
     assert_eq!(order["trigger"].as_str(), Some("cron"));
     let exec = order["exec"].as_str().unwrap();
     let harness = Harness::new();

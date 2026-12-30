@@ -1061,122 +1061,6 @@ fn nothing_of_the_pack_routes_work_to_the_hand_agent() {
     );
 }
 
-#[test]
-fn the_line_file_names_release_or_main() {
-    let line = fs::read_to_string(Path::new(ROOT).join("nix/gascity-line.txt"))
-        .expect("nix/gascity-line.txt must select a build line");
-    assert!(
-        matches!(line.trim(), "release" | "main"),
-        "the selected build line must be release or main, got {line:?}"
-    );
-}
-
-#[test]
-fn the_base_file_names_a_rev_a_hash_a_time_a_date_and_a_patch() {
-    let base: serde_json::Value = serde_json::from_str(
-        &fs::read_to_string(Path::new(ROOT).join("nix/gascity-main/base.json"))
-            .expect("the main line must pin its base"),
-    )
-    .unwrap();
-    let field = |name: &str| base[name].as_str().expect("base fields must be strings");
-    assert!(
-        regex::Regex::new(r"^[0-9a-f]{40}$")
-            .unwrap()
-            .is_match(field("rev"))
-    );
-    assert!(
-        regex::Regex::new(r"^sha256-[A-Za-z0-9+/]{43}=$")
-            .unwrap()
-            .is_match(field("hash"))
-    );
-    let time = field("commitTime");
-    assert!(
-        regex::Regex::new(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
-            .unwrap()
-            .is_match(time)
-    );
-    assert_eq!(field("commitDate"), time[..10].replace('-', ""));
-    assert!(
-        regex::Regex::new(r"^\d+\.\d+\.\d+$")
-            .unwrap()
-            .is_match(field("nextPatch"))
-    );
-}
-
-fn main_series_names() -> Vec<String> {
-    fs::read_to_string(Path::new(ROOT).join("nix/gascity-main/series.txt"))
-        .expect("the main line must list its series")
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .map(str::to_owned)
-        .collect()
-}
-
-#[test]
-fn the_main_series_names_each_patch_file_once() {
-    let names = main_series_names();
-    assert!(!names.is_empty(), "main must carry its patch series");
-    let mut seen = std::collections::BTreeSet::new();
-    let dir = Path::new(ROOT).join("nix/gascity-main");
-    for name in &names {
-        assert!(seen.insert(name.clone()), "{name} is listed twice");
-        assert!(
-            dir.join(format!("gascity-{name}.patch")).is_file(),
-            "patch {name} is missing"
-        );
-    }
-    for entry in fs::read_dir(dir).unwrap() {
-        let name = entry.unwrap().file_name().to_string_lossy().into_owned();
-        if let Some(patch) = name
-            .strip_prefix("gascity-")
-            .and_then(|s| s.strip_suffix(".patch"))
-        {
-            assert!(seen.contains(patch), "patch {patch} is not listed");
-        }
-    }
-}
-
-#[test]
-fn the_main_series_does_not_name_7497() {
-    assert!(!main_series_names().iter().any(|name| name == "7497"));
-}
-
-#[test]
-fn each_main_baseline_line_has_a_reason() {
-    let baseline = fs::read_to_string(Path::new(ROOT).join("nix/gascity-main/test-baseline.txt"))
-        .expect("main must have its own test baseline");
-    for line in baseline
-        .lines()
-        .map(str::trim)
-        .filter(|s| !s.is_empty() && !s.starts_with('#'))
-    {
-        let (failure, reason) = line
-            .split_once("  # ")
-            .expect("each baseline entry needs a reason");
-        // A class line names a package and a class the judge knows.
-        let failure = failure.strip_prefix("class ").unwrap_or(failure);
-        assert!(failure.starts_with("github.com/gastownhall/gascity/"));
-        assert!(!reason.trim().is_empty(), "{failure} has no reason");
-    }
-}
-
-#[test]
-fn the_adr_on_the_main_line_is_found_by_its_title() {
-    let found = fs::read_dir(Path::new(ROOT).join("docs/adr"))
-        .unwrap()
-        .filter_map(|entry| fs::read_to_string(entry.unwrap().path()).ok())
-        .filter_map(|text| text.lines().next().map(str::to_lowercase))
-        .any(|title| {
-            title.starts_with("# ")
-                && title.contains("carries a pinned gas city main line beside the release line")
-        });
-    assert!(
-        found,
-        "an ADR must name the pinned main line beside the release line in its title"
-    );
-}
-
 fn series_names() -> Vec<String> {
     let path = Path::new(ROOT).join("nix/gascity-series.txt");
     fs::read_to_string(&path)
@@ -1387,22 +1271,6 @@ fn judge_requires_a_test_result() {
     assert_eq!(output.status.code(), Some(1), "{output:?}");
 }
 
-#[test]
-fn the_routine_knows_line_base_base_test_and_judge() {
-    let output = std::process::Command::new("bash")
-        .arg(Path::new(ROOT).join("nix/gascity-series.sh"))
-        .output()
-        .unwrap();
-    assert_eq!(output.status.code(), Some(2));
-    let usage = String::from_utf8_lossy(&output.stderr);
-    for command in ["--line", "base", "base-test", "judge"] {
-        assert!(
-            usage.split_whitespace().any(|word| word == command),
-            "usage lacks {command}: {usage}"
-        );
-    }
-}
-
 struct SeriesRoutine {
     temp: tempfile::TempDir,
 }
@@ -1411,20 +1279,14 @@ impl SeriesRoutine {
     fn new() -> Self {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path();
-        fs::create_dir_all(root.join("nix/gascity-main")).unwrap();
+        fs::create_dir(root.join("nix")).unwrap();
         fs::create_dir(root.join("bin")).unwrap();
         fs::copy(
             Path::new(ROOT).join("nix/gascity-series.sh"),
             root.join("nix/gascity-series.sh"),
         )
         .unwrap();
-        for file in [
-            "gascity-series.txt",
-            "gascity-test-baseline.txt",
-            "gascity-main/series.txt",
-            "gascity-main/test-baseline.txt",
-            "gascity-main/must-pass.txt",
-        ] {
+        for file in ["gascity-series.txt", "gascity-test-baseline.txt"] {
             fs::write(root.join("nix").join(file), "").unwrap();
         }
         fs::create_dir(root.join("source")).unwrap();
@@ -1442,7 +1304,6 @@ set -eu
 printf '%s\n' "$@" >> "$FIXTURE_ROOT/calls"
 case "$1" in
   build) echo "$FIXTURE_ROOT/source" ;;
-  flake) echo '{"hash":"sha256-fixture"}' ;;
   shell)
     pwd >> "$FIXTURE_ROOT/calls"
     cat tree.txt >> "$FIXTURE_ROOT/calls"
@@ -1478,17 +1339,6 @@ esac
                     .unwrap_or_else(|_| "1".into())
                     .trim(),
             )
-            .env("GIT_CONFIG_COUNT", "1")
-            .env(
-                "GIT_CONFIG_KEY_0",
-                "url.file://".to_owned()
-                    + self.path().join("upstream").to_str().unwrap()
-                    + ".insteadOf",
-            )
-            .env(
-                "GIT_CONFIG_VALUE_0",
-                "https://github.com/gastownhall/gascity.git",
-            )
             .env("TMPDIR", self.path())
             .output()
             .unwrap()
@@ -1517,46 +1367,10 @@ esac
 
     fn checkout(&self) -> std::path::PathBuf {
         let checkout = self.path().join("checkout");
-        let output = self.run(&["--line", "main", "checkout", checkout.to_str().unwrap()]);
+        let output = self.run(&["checkout", checkout.to_str().unwrap()]);
         assert!(output.status.success(), "{output:?}");
         checkout
     }
-}
-
-#[test]
-fn series_base_reports_the_commit_time_hash_and_next_semver_patch() {
-    let routine = SeriesRoutine::new();
-    let upstream = routine.path().join("upstream");
-    fs::create_dir(&upstream).unwrap();
-    routine.git(&upstream, &["init", "--quiet"]);
-    routine.git(&upstream, &["commit", "--allow-empty", "-m", "Base"]);
-    let base = routine.git(&upstream, &["rev-parse", "HEAD"]);
-    routine.git(&upstream, &["tag", "v1.9.9"]);
-    routine.git(&upstream, &["commit", "--allow-empty", "-m", "Later"]);
-    routine.git(&upstream, &["tag", "v1.10.2"]);
-    routine.git(&upstream, &["tag", "v2.0.0-rc.1"]);
-    let output = routine.run(&["base", &base]);
-    assert!(output.status.success(), "{output:?}");
-    let values: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-    assert_eq!(
-        values,
-        serde_json::json!({
-            "rev": base, "hash": "sha256-fixture", "commitTime": "2026-11-21T01:30:00Z",
-            "commitDate": "20261121", "nextPatch": "1.10.3"
-        })
-    );
-    let calls = fs::read_to_string(routine.path().join("calls")).unwrap();
-    assert!(
-        calls.contains(&format!("github:gastownhall/gascity/{base}")),
-        "{calls}"
-    );
-    assert!(fs::read_dir(routine.path()).unwrap().all(|entry| {
-        !entry
-            .unwrap()
-            .file_name()
-            .to_string_lossy()
-            .starts_with("gascity-base.")
-    }));
 }
 
 #[test]
@@ -1610,30 +1424,19 @@ fn series_checkout_records_ignored_files_present_in_the_fetched_source() {
 }
 
 #[test]
-fn series_main_checkout_and_export_use_the_main_line() {
+fn series_checkout_reapplies_the_exported_patch() {
     let routine = SeriesRoutine::new();
-    fs::write(routine.path().join("nix/gascity-line.txt"), "main\n").unwrap();
     let checkout = routine.path().join("checkout");
     let output = routine.run(&["checkout", checkout.to_str().unwrap()]);
     assert!(output.status.success(), "{output:?}");
     let calls = fs::read_to_string(routine.path().join("calls")).unwrap();
-    assert!(calls.contains("#gc-unwrapped-main.src"), "{calls}");
+    assert!(calls.contains("#gc-unwrapped.src"), "{calls}");
     fs::write(checkout.join("tree.txt"), "patched\n").unwrap();
     routine.git(&checkout, &["commit", "-am", "Change the tree"]);
-    fs::write(
-        routine.path().join("nix/gascity-main/series.txt"),
-        "fixture\n",
-    )
-    .unwrap();
+    fs::write(routine.path().join("nix/gascity-series.txt"), "fixture\n").unwrap();
     let output = routine.run(&["export", checkout.to_str().unwrap()]);
     assert!(output.status.success(), "{output:?}");
-    assert!(
-        routine
-            .path()
-            .join("nix/gascity-main/gascity-fixture.patch")
-            .is_file()
-    );
-    assert!(!routine.path().join("nix/gascity-fixture.patch").exists());
+    assert!(routine.path().join("nix/gascity-fixture.patch").is_file());
     let reapplied = routine.path().join("reapplied");
     let output = routine.run(&["checkout", reapplied.to_str().unwrap()]);
     assert!(output.status.success(), "{output:?}");
@@ -1644,24 +1447,28 @@ fn series_main_checkout_and_export_use_the_main_line() {
 }
 
 #[test]
-fn series_base_test_uses_the_base_without_must_pass_and_cleans_its_worktree() {
+fn series_base_test_checks_only_the_base_and_cleans_its_worktree() {
     let routine = SeriesRoutine::new();
     let checkout = routine.checkout();
     fs::write(checkout.join("tree.txt"), "patched\n").unwrap();
     routine.git(&checkout, &["commit", "-am", "Change the tree"]);
     let head = routine.git(&checkout, &["rev-parse", "HEAD"]);
     fs::write(checkout.join("tree.txt"), "dirty\n").unwrap();
-    for file in ["test-baseline.txt", "must-pass.txt"] {
-        fs::copy(
-            Path::new(ROOT).join("tests/fixtures/gascity-series/baseline.txt"),
-            routine.path().join("nix/gascity-main").join(file),
-        )
-        .unwrap();
-    }
-    let output = routine.run(&["--line", "main", "base-test", checkout.to_str().unwrap()]);
+    let baseline = Path::new(ROOT).join("tests/fixtures/gascity-series/baseline.txt");
+    fs::copy(
+        &baseline,
+        routine.path().join("nix/gascity-test-baseline.txt"),
+    )
+    .unwrap();
+    let output = routine.run(&[
+        "--must-pass",
+        baseline.to_str().unwrap(),
+        "base-test",
+        checkout.to_str().unwrap(),
+    ]);
     assert!(output.status.success(), "{output:?}");
     let calls = fs::read_to_string(routine.path().join("calls")).unwrap();
-    assert!(calls.contains("#gascity-go-main"), "{calls}");
+    assert!(calls.contains("#gascity-go"), "{calls}");
     assert!(calls.contains("\nbase\n"), "{calls}");
     assert_eq!(routine.git(&checkout, &["rev-parse", "HEAD"]), head);
     assert_eq!(
@@ -1675,20 +1482,13 @@ fn series_base_test_uses_the_base_without_must_pass_and_cleans_its_worktree() {
             .count(),
         1
     );
-    let output = routine.run(&["--line", "main", "test", checkout.to_str().unwrap()]);
-    assert_eq!(output.status.code(), Some(1), "{output:?}");
-    assert!(
-        String::from_utf8_lossy(&output.stderr)
-            .contains("must-pass failure: example.org/city/internal/fixture TestKnown"),
-        "{output:?}"
-    );
 }
 
 #[test]
 fn series_base_test_reports_new_failures_and_cleans_up_after_failure() {
     let routine = SeriesRoutine::new();
     let checkout = routine.checkout();
-    let output = routine.run(&["--line", "main", "base-test", checkout.to_str().unwrap()]);
+    let output = routine.run(&["base-test", checkout.to_str().unwrap()]);
     assert_eq!(output.status.code(), Some(1), "{output:?}");
     assert!(
         String::from_utf8_lossy(&output.stderr)
@@ -1705,26 +1505,6 @@ fn series_base_test_reports_new_failures_and_cleans_up_after_failure() {
 }
 
 #[test]
-fn series_explicit_release_overrides_the_selected_main_line() {
-    let routine = SeriesRoutine::new();
-    fs::write(routine.path().join("nix/gascity-line.txt"), "main\n").unwrap();
-    let checkout = routine.path().join("checkout");
-    let output = routine.run(&["--line", "release", "checkout", checkout.to_str().unwrap()]);
-    assert!(output.status.success(), "{output:?}");
-    fs::write(
-        routine.path().join("go.json"),
-        fs::read(Path::new(ROOT).join("tests/fixtures/gascity-series/pass.json")).unwrap(),
-    )
-    .unwrap();
-    let output = routine.run(&["--line", "release", "test", checkout.to_str().unwrap()]);
-    assert!(output.status.success(), "{output:?}");
-    let calls = fs::read_to_string(routine.path().join("calls")).unwrap();
-    for attr in ["#gc-unwrapped-release.src", "#gascity-go-release"] {
-        assert!(calls.contains(attr), "{calls}");
-    }
-}
-
-#[test]
 fn series_rejects_an_aborted_suite_even_after_a_passing_result() {
     let routine = SeriesRoutine::new();
     let checkout = routine.checkout();
@@ -1734,7 +1514,7 @@ fn series_rejects_an_aborted_suite_even_after_a_passing_result() {
     )
     .unwrap();
     fs::write(routine.path().join("go.status"), "2").unwrap();
-    let output = routine.run(&["--line", "main", "test", checkout.to_str().unwrap()]);
+    let output = routine.run(&["test", checkout.to_str().unwrap()]);
     assert_eq!(output.status.code(), Some(1), "{output:?}");
 }
 
@@ -1779,11 +1559,9 @@ cat "$FIXTURE_ROOT/go.json"
         routine.path().join("go.json"),
     )
     .unwrap();
-    for line in ["release", "main"] {
-        for verb in ["base-test", "test"] {
-            let output = routine.run(&["--line", line, verb, checkout.to_str().unwrap()]);
-            assert!(output.status.success(), "{line} {verb}: {output:?}");
-        }
+    for verb in ["base-test", "test"] {
+        let output = routine.run(&[verb, checkout.to_str().unwrap()]);
+        assert!(output.status.success(), "{verb}: {output:?}");
     }
 }
 
@@ -1813,11 +1591,9 @@ fi
 cat "$FIXTURE_ROOT/go.json"
 "#,
     );
-    for line in ["release", "main"] {
-        for verb in ["base-test", "test"] {
-            let output = routine.run(&["--line", line, verb, checkout.to_str().unwrap()]);
-            assert!(output.status.success(), "{line} {verb}: {output:?}");
-        }
+    for verb in ["base-test", "test"] {
+        let output = routine.run(&[verb, checkout.to_str().unwrap()]);
+        assert!(output.status.success(), "{verb}: {output:?}");
     }
 }
 
@@ -1864,24 +1640,22 @@ exit "$(cat "$FIXTURE_ROOT/go.status")"
         routine.path().join("go.json"),
     )
     .unwrap();
-    for line in ["release", "main"] {
-        for verb in ["base-test", "test"] {
-            for status in ["0", "2"] {
-                fs::write(routine.path().join("go.status"), status).unwrap();
-                let output = routine.run(&["--line", line, verb, checkout.to_str().unwrap()]);
-                assert_eq!(
-                    output.status.success(),
-                    status == "0",
-                    "{line} {verb} status {status}: {output:?}"
+    for verb in ["base-test", "test"] {
+        for status in ["0", "2"] {
+            fs::write(routine.path().join("go.status"), status).unwrap();
+            let output = routine.run(&[verb, checkout.to_str().unwrap()]);
+            assert_eq!(
+                output.status.success(),
+                status == "0",
+                "{verb} status {status}: {output:?}"
+            );
+            let paths = fs::read_to_string(routine.path().join("temporary-paths"))
+                .expect("suite must reach Go with build files on disk and test files in /tmp");
+            for path in paths.lines() {
+                assert!(
+                    !Path::new(path).exists(),
+                    "temporary files remain at {path}"
                 );
-                let paths = fs::read_to_string(routine.path().join("temporary-paths"))
-                    .expect("suite must reach Go with build files on disk and test files in /tmp");
-                for path in paths.lines() {
-                    assert!(
-                        !Path::new(path).exists(),
-                        "temporary files remain at {path}"
-                    );
-                }
             }
         }
     }
@@ -1890,39 +1664,7 @@ exit "$(cat "$FIXTURE_ROOT/go.status")"
             .unwrap()
             .lines()
             .count(),
-        8,
+        4,
         "each suite must launch its test binary with local runtime temporaries"
     );
-}
-
-#[test]
-fn delivery_gives_the_weekly_rebase_its_procedure() {
-    let delivery = fs::read_to_string(Path::new(ROOT).join("docs/delivery.md")).unwrap();
-    let start = delivery
-        .lines()
-        .position(|line| line.starts_with('#') && line.contains("The weekly rebase"))
-        .expect("docs/delivery.md has no heading `The weekly rebase`");
-    let section: String = delivery
-        .lines()
-        .skip(start + 1)
-        .take_while(|line| !line.starts_with("## "))
-        .collect::<Vec<_>>()
-        .join("\n");
-    // The section names each routine verb and each rule the weekly rebase turns on.
-    for entry in [
-        "nix/gascity-series.sh",
-        "base-test",
-        "checkout --line main",
-        "test --line main",
-        "nix/gascity-main/",
-        "deps.env",
-        "go.mod",
-        "gc-main-lane",
-        "liaison",
-    ] {
-        assert!(
-            section.contains(entry),
-            "The weekly rebase in docs/delivery.md omits {entry}"
-        );
-    }
 }

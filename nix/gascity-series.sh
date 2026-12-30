@@ -1,25 +1,23 @@
 #!/usr/bin/env bash
 # The routine for the patch series the pack carries against Gas City.
 #
-#   gascity-series.sh checkout <dir>   unpack the line's source into <dir>, a
+#   gascity-series.sh checkout <dir>   unpack the pinned release into <dir>, a
 #                                      git repository whose first commit is the
 #                                      base tree, and apply each patch of the
 #                                      series as its own commit
 #   gascity-series.sh test <dir>       run Gas City's whole suite in <dir> and
-#                                      fail on failures outside the line's
+#                                      fail on failures outside the
 #                                      baseline or violations of its must-pass
 #                                      list
 #   gascity-series.sh export <dir>     write each commit after series-base to the
 #                                      patch file its position in the series
 #                                      names
-#   gascity-series.sh base <commit>    print upstream base metadata as JSON
 #   gascity-series.sh base-test <dir> run the suite on series-base beside <dir>
 #   gascity-series.sh judge <log>     compare a go test -json log with the
 #                                      baseline and must-pass list
 #
 # A patch is developed and rebased in the checkout, never by editing its file.
-# --line selects release or main; otherwise gascity-line.txt selects it.
-# Each line's series lists one patch name per line, which the build reads too.
+# The build and the routine read the same ordered list of patches.
 # Git applies and formats patches, Go runs the tests, and judge compares their
 # results with the recorded baseline and the tests that must pass.
 set -euo pipefail
@@ -30,7 +28,7 @@ series="$here/gascity-series.txt"
 baseline="$here/gascity-test-baseline.txt"
 
 usage() {
-  echo "usage: ${0##*/} [ --line release|main ] [ --baseline <file> ] [ --must-pass <file> ] checkout <dir> | test <dir> | base-test <dir> | judge <log> | base <commit> | export <dir>" >&2
+  echo "usage: ${0##*/} [ --baseline <file> ] [ --must-pass <file> ] checkout <dir> | test <dir> | base-test <dir> | judge <log> | export <dir>" >&2
   exit 2
 }
 
@@ -41,7 +39,7 @@ series_names() {
 
 # Go, at the version the build uses.
 in_go() {
-  nix shell "$root#$go_attr" --command "$@"
+  nix shell "$root#gascity-go" --command "$@"
 }
 
 git_in() {
@@ -60,7 +58,7 @@ checkout() {
     echo "${0##*/}: $dir exists and is not empty" >&2
     exit 1
   fi
-  src=$(nix build --no-link --print-out-paths "$root#$source_attr.src")
+  src=$(nix build --no-link --print-out-paths "$root#gc-unwrapped.src")
   mkdir -p "$dir"
   # Keep source executables executable, including generators the suite runs.
   # Store permissions are read-only, so make the copied tree editable too.
@@ -73,7 +71,7 @@ checkout() {
   git_in "$dir" commit --quiet --message "Gas City, the base tree"
   git_in "$dir" tag series-base
   for name in $(series_names); do
-    git_in "$dir" am --quiet "$patch_dir/gascity-$name.patch"
+    git_in "$dir" am --quiet "$here/gascity-$name.patch"
   done
 }
 
@@ -111,7 +109,7 @@ run_tests() (
     suite_path+="$entry:"
   done
   export PATH="${suite_path%:}"
-  # The release is built static, with cgo off (gascity.nix); a package that
+  # Gas City is built static, with cgo off (gascity.nix); a package that
   # needs cgo's ICU headers does not build here otherwise.
   export CGO_ENABLED=0
   # Go exits 1 on test failures; judge decides whether they were expected.
@@ -121,9 +119,8 @@ run_tests() (
   # exceed Go's default ten-minute package bound here. Give the whole package
   # an hour so its later tests run too: a baseline cannot stand for tests a
   # timeout prevented from executing.
-  # Go 1.27's testing.TempDir follows GOTMPDIR too. Drop it only when running
-  # test binaries so their fixtures use TMPDIR on local storage, while the
-  # go command still puts compilation's large work directories on disk.
+  # Test binaries use local TMPDIR. Go still puts its large compilation work
+  # directories on disk.
   (cd "$dir" && in_go go test -json -count=1 -timeout 60m -p 3 -exec 'env -u GOTMPDIR' ./...) >"$log" || status=$?
   if [ "$status" -gt 1 ]; then
     echo "${0##*/}: go test exited $status; see $log" >&2
@@ -215,28 +212,6 @@ base_test() (
   judge "${base_dir}.test.json" /dev/null
 )
 
-base() (
-  commit=$1
-  temp=$(mktemp -d -t gascity-base.XXXXXX)
-  trap 'rm -rf "$temp"' EXIT
-  git clone --quiet --no-checkout https://github.com/gastownhall/gascity.git "$temp/repo"
-  rev=$(git -C "$temp/repo" rev-parse --verify "$commit^{commit}")
-  timestamp=$(git -C "$temp/repo" show -s --format=%ct "$rev")
-  commit_time=$(date -u -d "@$timestamp" +%Y-%m-%dT%H:%M:%SZ)
-  commit_date=$(date -u -d "@$timestamp" +%Y%m%d)
-  # All stable tags count, including releases that are not ancestors of main.
-  latest=$(git -C "$temp/repo" tag --list \
-    | grep -E '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' \
-    | sort -V | tail -n 1)
-  IFS=. read -r major minor patch <<<"${latest#v}"
-  next_patch="$major.$minor.$((patch + 1))"
-  hash=$(nix flake prefetch "github:gastownhall/gascity/$rev" --json | jq -er .hash)
-  jq -n --arg rev "$rev" --arg hash "$hash" \
-    --arg commitTime "$commit_time" --arg commitDate "$commit_date" \
-    --arg nextPatch "$next_patch" \
-    '{rev: $rev, hash: $hash, commitTime: $commitTime, commitDate: $commitDate, nextPatch: $nextPatch}'
-)
-
 export_series() {
   local dir=$1 commits names i name commit
   commits=$(git_in "$dir" rev-list --reverse series-base..HEAD)
@@ -251,54 +226,31 @@ export_series() {
     # --text: Gas City marks its generated client -diff, which git would write
     # as a binary delta, and the build's patch(1) cannot apply one.
     git_in "$dir" format-patch --stdout --no-signature --zero-commit \
-      --no-numbered --full-index --text -1 "$commit" >"$patch_dir/gascity-$name.patch"
+      --no-numbered --full-index --text -1 "$commit" >"$here/gascity-$name.patch"
     i=$((i + 1))
   done
 }
 
-line=$(cat "$here/gascity-line.txt" 2>/dev/null || echo release)
-baseline_override=""
-must_pass_override=""
+must_pass=/dev/null
 args=()
 while [ $# -gt 0 ]; do
   case "$1" in
-    --line|--baseline|--must-pass)
+    --baseline|--must-pass)
       [ $# -ge 2 ] || usage
       case "$1" in
-        --line) line=$2 ;;
-        --baseline) baseline_override=$2 ;;
-        --must-pass) must_pass_override=$2 ;;
+        --baseline) baseline=$2 ;;
+        --must-pass) must_pass=$2 ;;
       esac
       shift 2 ;;
     -*) usage ;;
     *) args+=("$1"); shift ;;
   esac
 done
-case "$line" in
-  release)
-    must_pass=/dev/null
-    patch_dir=$here
-    source_attr=gc-unwrapped-release
-    go_attr=gascity-go-release
-    ;;
-  main)
-    patch_dir="$here/gascity-main"
-    series="$here/gascity-main/series.txt"
-    baseline="$here/gascity-main/test-baseline.txt"
-    must_pass="$here/gascity-main/must-pass.txt"
-    source_attr=gc-unwrapped-main
-    go_attr=gascity-go-main
-    ;;
-  *) usage ;;
-esac
-[ -z "$baseline_override" ] || baseline=$baseline_override
-[ -z "$must_pass_override" ] || must_pass=$must_pass_override
 [ "${#args[@]}" -eq 2 ] || usage
 case "${args[0]}" in
   checkout) checkout "${args[1]}" ;;
   test) run_test "${args[1]}" ;;
   base-test) base_test "${args[1]}" ;;
-  base) base "${args[1]}" ;;
   judge) judge "${args[1]}" ;;
   export) export_series "${args[1]}" ;;
   *) usage ;;

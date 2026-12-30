@@ -33,17 +33,12 @@
           "radicle-node-${nixpkgs.legacyPackages.${system}.radicle-node.version}"
         ];
       };
-      # bd is built with the Go of Gas City's release line, which its go.mod names.
+      gascity = pkgs.callPackage ./nix/gascity.nix { };
+      # bd's go.mod names the same Go version as Gas City.
       beads = import ./nix/beads.nix {
         inherit pkgs;
-        go = gascityRelease.go;
+        inherit (gascity) go;
       };
-      gascityLine = pkgs.lib.strings.trim (builtins.readFile ./nix/gascity-line.txt);
-      gascityRelease = pkgs.callPackage ./nix/gascity.nix { line = "release"; };
-      gascityMain = pkgs.callPackage ./nix/gascity.nix { line = "main"; };
-      gascity = if gascityLine == "release" then gascityRelease
-        else if gascityLine == "main" then gascityMain
-        else throw "nix/gascity-line.txt must name release or main";
       version = (builtins.fromTOML (builtins.readFile ./Cargo.toml)).package.version;
       tools = import ./nix/tools.nix {
         inherit pkgs gascity beads;
@@ -123,10 +118,6 @@
           weforge-method = package;
           gc-unwrapped = gascity.gc;
           gascity-go = gascity.go;
-          gc-unwrapped-release = gascityRelease.gc;
-          gc-unwrapped-main = gascityMain.gc;
-          gascity-go-release = gascityRelease.go;
-          gascity-go-main = gascityMain.go;
         }
         // tools;
       checks.${system} = {

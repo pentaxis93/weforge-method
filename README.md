@@ -56,9 +56,10 @@ the machine our city runs on, and the city's pin of the pack follows them.
 In one [nine-task build](docs/evidence/2026-12-liaison-discipline.md),
 the first review caught a bug that reset the displayed waiting time on an
 item that was still waiting. The second review verified the fix. We also
-keep records of changes we backed out. When we tried Gas City's development
-branch, [two rounds of measurements](docs/evidence/2026-11-gc-main-lane-readings.md)
-showed slower calls. We [went back to version 1.5.1](docs/adr/0036-the-pack-carries-a-pinned-gas-city-main-line-beside-the-release-line-the-city-runs.md).
+keep records of changes we backed out. Two rounds of measurements on Gas City's
+development branch showed slower calls, so the city returned to the release.
+[ADR 0036](docs/adr/0036-the-pack-carries-a-pinned-gas-city-main-line-beside-the-release-line-the-city-runs.md)
+points to the archived trial and its readings.
 
 ## Documentation skill
 

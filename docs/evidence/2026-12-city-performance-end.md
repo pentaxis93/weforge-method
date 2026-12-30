@@ -70,6 +70,6 @@ Three things the design decided or found still hold:
 - The operator kept Gas City's rule for where a bead is read from, since
   upstream is the anchor, so `gc bd show` starts two `bd` processes.
 - Gas City's main line, taken for its lane, was tried and turned back:
-  [the record](2026-11-gc-main-lane-readings.md).
+  [the archived trial](../adr/0036-the-pack-carries-a-pinned-gas-city-main-line-beside-the-release-line-the-city-runs.md).
 - Babbie's 60 s patrol and 8 dispatches a tick remain
   [a departure](../upstream/departures.md) that stands for the tick's cost.

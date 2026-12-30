@@ -7,9 +7,7 @@ Date: 2026-11-21
 Proposed
 
 Amended by [ADR 0036](0036-the-pack-carries-a-pinned-gas-city-main-line-beside-the-release-line-the-city-runs.md),
-which adds a pinned main line alongside the release line the city runs, and
-makes moving the city to main, and the weekly rebases that follow, the
-operator's choice.
+which archives the upstream-main trial and keeps the release build on `main`.
 
 It supersedes and amends no record. It applies weforge-commons ADR 0025
 (`rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`), which puts Gas City in the pinned set

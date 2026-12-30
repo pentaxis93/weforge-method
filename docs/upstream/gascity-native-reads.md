@@ -100,8 +100,8 @@ a compile error. The case's other subtests:
 
 Both new files are listed in their `BUILD.bazel`.
 
-**The fix.** The pack's `nix/gascity-main/gascity-native-reads.patch`, one
-commit with the subject `beads: return the same Bead from native and bd reads
+**The fix.** The [archived trial](../adr/0036-the-pack-carries-a-pinned-gas-city-main-line-beside-the-release-line-the-city-runs.md)
+carries `nix/gascity-main/gascity-native-reads.patch`, one commit with the subject `beads: return the same Bead from native and bd reads
 (#9385)`, whose message credits #6693. In `beadFromNativeIssue`,
 `CreatedAt` and `UpdatedAt` are set truncated to the second, and `From` reads
 `metadata["from"]` when the sender column is empty, the column taking

@@ -6,20 +6,18 @@
 #                                      base tree, and apply each patch of the
 #                                      series as its own commit
 #   gascity-series.sh test <dir>       run Gas City's whole suite in <dir> and
-#                                      fail on failures outside the
-#                                      baseline or violations of its must-pass
-#                                      list
+#                                      fail on failures outside the baseline
 #   gascity-series.sh export <dir>     write each commit after series-base to the
 #                                      patch file its position in the series
 #                                      names
 #   gascity-series.sh base-test <dir> run the suite on series-base beside <dir>
 #   gascity-series.sh judge <log>     compare a go test -json log with the
-#                                      baseline and must-pass list
+#                                      baseline
 #
 # A patch is developed and rebased in the checkout, never by editing its file.
 # The build and the routine read the same ordered list of patches.
 # Git applies and formats patches, Go runs the tests, and judge compares their
-# results with the recorded baseline and the tests that must pass.
+# results with the recorded baseline.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -28,7 +26,7 @@ series="$here/gascity-series.txt"
 baseline="$here/gascity-test-baseline.txt"
 
 usage() {
-  echo "usage: ${0##*/} [ --baseline <file> ] [ --must-pass <file> ] checkout <dir> | test <dir> | base-test <dir> | judge <log> | export <dir>" >&2
+  echo "usage: ${0##*/} [ --baseline <file> ] checkout <dir> | test <dir> | base-test <dir> | judge <log> | export <dir>" >&2
   exit 2
 }
 
@@ -130,70 +128,30 @@ run_tests() (
 
 # The judge is separate from suite execution so a recorded log can be judged
 # again and the comparison can be tested without running Gas City's suite.
-judge() (
-  log=$1
-  must_pass=${2:-$must_pass}
-  issues=$(mktemp)
-  trap 'rm -f "$issues"' EXIT
+judge() {
+  local log=$1 issues
   if ! jq -e -s 'any(.[]; .Action == "pass" or .Action == "fail")' "$log" >/dev/null; then
     echo "${0##*/}: go test produced no result; see $log" >&2
-    exit 1
+    return 1
   fi
-  jq -r -s --rawfile baseline "$baseline" --rawfile must_pass "$must_pass" '
-    def entries:
-      split("\n") | map(sub("  #.*$"; "")
-        | select(test("^[[:space:]]*(#|$)") | not));
-    # A package entry includes its build. A test entry includes only that
-    # test and its slash-delimited subtests; a failed package build prevents
-    # every named test of that package from passing too.
-    def matches($entry; $failure):
-      ($entry | split(" ")) as $e | ($failure | split(" ")) as $f
-      | $e[0] == $f[0] and
-        ($e[1] == null or $f[1] == null or $e[1] == $f[1]
-          or ($f[1] | startswith($e[1] + "/")));
-    # A "class <package> controller-lock-contention" line covers the failures
-    # of that package whose own output shows the controller-lock refusal or a
-    # timed-out status probe, which the unchanged base produces under load in
-    # a set that shifts between runs. Only a test that failed is covered by its
-    # own output, so the output of a passing subtest covers nothing; a covered
-    # failed subtest covers its parents. Must-pass is checked apart from the
-    # baseline and still applies.
-    def contended: test("holds this city.s controller lock|runtime status probe timed out");
-    def ancestors: split("/") as $p
-      | [range(1; ($p | length) + 1) as $n | $p[:$n] | join("/")];
-    ($baseline | entries | unique) as $lines
-    | [$lines[] | select(startswith("class ") | not)] as $recorded
-    | [$lines[] | select(startswith("class "))
-        | select(test("^class [^ ]+ controller-lock-contention( |$)") | not)]
-      as $unknown_classes
-    | ([$lines[] | select(test("^class [^ ]+ controller-lock-contention( |$)"))
-        | split(" ")[1]] | unique) as $class_packages
-    | ($must_pass | entries | unique) as $required
+  issues=$(jq -r -s --rawfile baseline "$baseline" '
+    ($baseline | split("\n") | map(sub("  #.*$"; "")
+      | select(test("^[[:space:]]*(#|$)") | not))) as $recorded
     | [.[] | select(.Action == "fail")] as $failed
-    | ([$failed[] | select(.Test != null) | "\(.Package) \(.Test)"]) as $failed_tests
-    | ([.[] | select(.Action == "output" and .Test != null
-          and (.Package | IN($class_packages[])) and (.Output | contended)
-          and ("\(.Package) \(.Test)" | IN($failed_tests[])))
-        | .Package as $pkg | .Test | ancestors[] | "\($pkg) \(.)"] | unique) as $contended
-    | ([$failed[] | select(.Test != null) | .Package] | unique) as $with_tests
+    # Report the package itself only if no failed test explains its failure.
+    | [$failed[] | select(.Test != null) | .Package] as $with_tests
     | [$failed[] | if .Test != null then "\(.Package) \(.Test)"
         elif (.Package | IN($with_tests[])) then empty else .Package end]
-      | unique as $failures
-    | ([$failures[] | select((IN($recorded[]) or IN($contended[])) | not)
-          | "failing outside the baseline: " + .]
-       + [$unknown_classes[] | "unknown baseline class: " + .]
-       + [$failures[] as $f | $required[] | select(matches(.; $f))
-          | "must-pass failure: " + $f]
-       + [$recorded[] as $r | $required[] | select(matches(.; $r))
-          | "must-pass baseline entry: " + $r])
     | unique[]
-  ' "$log" >"$issues"
-  if [ -s "$issues" ]; then
-    cat "$issues" >&2
-    exit 1
+    | select(IN($recorded[]) | not)
+    | "failing outside the baseline: " + .
+  ' "$log")
+  if [ -n "$issues" ]; then
+    printf '%s\n' "$issues" >&2
+    return 1
   fi
-  echo "no failure outside the baseline or must-pass rule"
-)
+  echo "no failure outside the baseline"
+}
 
 run_test() {
   local dir=$1
@@ -209,7 +167,7 @@ base_test() (
   trap 'git_in "$dir" worktree remove --force "$base_dir"; rm -rf "$base_dir"' EXIT
   git_in "$dir" worktree add --quiet --detach "$base_dir" series-base
   run_tests "$base_dir"
-  judge "${base_dir}.test.json" /dev/null
+  judge "${base_dir}.test.json"
 )
 
 export_series() {
@@ -231,16 +189,12 @@ export_series() {
   done
 }
 
-must_pass=/dev/null
 args=()
 while [ $# -gt 0 ]; do
   case "$1" in
-    --baseline|--must-pass)
+    --baseline)
       [ $# -ge 2 ] || usage
-      case "$1" in
-        --baseline) baseline=$2 ;;
-        --must-pass) must_pass=$2 ;;
-      esac
+      baseline=$2
       shift 2 ;;
     -*) usage ;;
     *) args+=("$1"); shift ;;

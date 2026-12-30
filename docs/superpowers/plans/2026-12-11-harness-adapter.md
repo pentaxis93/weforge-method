@@ -119,11 +119,14 @@ later tasks and the proof repeat.
 
 #### Task 5.2: the patch that wakes it
 
+The patch for the upstream-main build is in the
+[archived Gas City trial](../../adr/0036-the-pack-carries-a-pinned-gas-city-main-line-beside-the-release-line-the-city-runs.md).
+
 **Covers:** 2
 
 **Files:**
 - Create: `nix/gascity-antigravity-wake.patch`, `docs/upstream/gascity-antigravity-wake.md`
-- Modify: `nix/gascity-series.txt`, `nix/gascity.nix`; where the patch applies to the main line, `nix/gascity-main/series.txt` with that line's own `nix/gascity-main/gascity-antigravity-wake.patch`; `docs/upstream/departures.md`, `docs/upstream/README.md`, `skills/harnesses/agy.md`
+- Modify: `nix/gascity-series.txt`, `nix/gascity.nix`, `docs/upstream/departures.md`, `docs/upstream/README.md`, `skills/harnesses/agy.md`
 
 **Brief:**
 

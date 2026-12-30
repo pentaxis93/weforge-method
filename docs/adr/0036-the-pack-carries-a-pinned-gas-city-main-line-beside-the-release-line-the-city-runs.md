@@ -34,11 +34,11 @@ tests, November measurements and rebase procedure. The readings are in
 ## Consequences
 
 The flake builds one Gas City from the release pin and patch series. To
-retrieve the trial tag from the Radicle delegate, run:
+retrieve the trial tag from the canonical seed, run:
 
 ```sh
-git fetch rad://z2LuffJQq988nTwt4xePkdaD8kpYE/z6Mkj8Xj5E73628Jhxv2JgTkhWqPod7LNqZsiw9JP5kC6JBD \
-  refs/tags/archive/gascity-main-trial:refs/tags/archive/gascity-main-trial
+git fetch https://seed.weforge.build/z2LuffJQq988nTwt4xePkdaD8kpYE.git \
+  refs/namespaces/z6Mkj8Xj5E73628Jhxv2JgTkhWqPod7LNqZsiw9JP5kC6JBD/refs/tags/archive/gascity-main-trial:refs/tags/archive/gascity-main-trial
 ```
 
 A fresh trial starts from the archived design and findings. Rebase the

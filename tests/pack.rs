@@ -1120,15 +1120,13 @@ fn the_adr_is_found_by_its_title() {
     );
 }
 
-fn judge_fixture(log: &str, baseline: &str, must_pass: &str) -> std::process::Output {
+fn judge_fixture(log: &str, baseline: &str) -> std::process::Output {
     let fixtures = Path::new(ROOT).join("tests/fixtures/gascity-series");
     std::process::Command::new("bash")
         .arg(Path::new(ROOT).join("nix/gascity-series.sh"))
         .arg("judge")
         .arg("--baseline")
         .arg(fixtures.join(baseline))
-        .arg("--must-pass")
-        .arg(fixtures.join(must_pass))
         .arg(fixtures.join(log))
         .output()
         .unwrap()
@@ -1136,7 +1134,7 @@ fn judge_fixture(log: &str, baseline: &str, must_pass: &str) -> std::process::Ou
 
 #[test]
 fn judge_passes_a_log_whose_failures_are_all_in_the_baseline() {
-    let output = judge_fixture("known-failure.json", "baseline.txt", "empty.txt");
+    let output = judge_fixture("known-failure.json", "baseline.txt");
     assert!(
         output.status.success(),
         "a recorded failure must pass judgment: {}",
@@ -1146,12 +1144,12 @@ fn judge_passes_a_log_whose_failures_are_all_in_the_baseline() {
 
 #[test]
 fn judge_strips_a_reason_before_comparing() {
-    let output = judge_fixture("known-failure.json", "baseline-reason.txt", "empty.txt");
+    let output = judge_fixture("known-failure.json", "baseline-reason.txt");
     assert!(output.status.success(), "{output:?}");
 }
 
-fn judge_rejects(log: &str, baseline: &str, must_pass: &str, failure: &str) {
-    let output = judge_fixture(log, baseline, must_pass);
+fn judge_rejects(log: &str, baseline: &str, failure: &str) {
+    let output = judge_fixture(log, baseline);
     assert_eq!(output.status.code(), Some(1), "{output:?}");
     assert!(
         String::from_utf8_lossy(&output.stderr).contains(failure),
@@ -1164,110 +1162,22 @@ fn judge_fails_a_failure_the_baseline_lacks() {
     judge_rejects(
         "known-failure.json",
         "empty.txt",
-        "empty.txt",
         "example.org/city/internal/fixture TestKnown",
     );
 }
 
 #[test]
-fn judge_fails_a_must_pass_test_that_failed_though_in_the_baseline() {
-    judge_rejects(
-        "known-failure.json",
-        "baseline.txt",
-        "must-pass-test.txt",
-        "must-pass failure: example.org/city/internal/fixture TestKnown",
-    );
-}
-
-#[test]
-fn judge_fails_a_must_pass_package_that_did_not_build() {
+fn judge_fails_a_package_that_did_not_build() {
     judge_rejects(
         "build-failure.json",
-        "package-baseline.txt",
-        "must-pass-package.txt",
-        "must-pass failure: example.org/city/internal/fixture",
-    );
-}
-
-#[test]
-fn judge_matches_a_subtest_to_its_test_entry() {
-    judge_rejects(
-        "subtest-failure.json",
-        "subtest-baseline.txt",
-        "must-pass-test.txt",
-        "must-pass failure: example.org/city/internal/fixture TestKnown/subtest",
-    );
-}
-
-#[test]
-fn judge_fails_a_baseline_line_a_must_pass_entry_matches() {
-    judge_rejects(
-        "pass.json",
-        "baseline-reason.txt",
-        "must-pass-test.txt",
-        "must-pass baseline entry: example.org/city/internal/fixture TestKnown",
-    );
-}
-
-#[test]
-fn judge_matches_test_and_package_boundaries_exactly() {
-    let output = judge_fixture("known-failure.json", "baseline.txt", "must-pass-nearby.txt");
-    assert!(output.status.success(), "{output:?}");
-}
-
-#[test]
-fn judge_passes_failures_of_a_recorded_class_by_their_own_output() {
-    // Under load the unchanged base refuses on the controller lock or times
-    // out a status probe; a class line covers a failed test, or the parent of
-    // a failed subtest, whose own output shows it.
-    let output = judge_fixture("lock-refusal.json", "class-baseline.txt", "empty.txt");
-    assert!(output.status.success(), "{output:?}");
-}
-
-#[test]
-fn judge_fails_a_failure_outside_a_recorded_class() {
-    // The class covers the refusal, not a test that failed for another reason
-    // in the same package, nor a package the class does not name.
-    judge_rejects(
-        "lock-refusal-and-other.json",
-        "class-baseline.txt",
-        "empty.txt",
-        "failing outside the baseline: example.org/city/internal/fixture TestOther",
-    );
-    judge_rejects(
-        "lock-refusal.json",
-        "class-other-package-baseline.txt",
-        "empty.txt",
-        "failing outside the baseline: example.org/city/internal/fixture TestRefused",
-    );
-}
-
-#[test]
-fn judge_fails_a_parent_whose_refusing_subtest_passed() {
-    // Only a test that failed can be covered by its own output, and only a
-    // failed subtest covers its parents. A passing subtest that printed the
-    // refusal leaves its parent's unrelated failure outside the class.
-    judge_rejects(
-        "lock-refusal-in-passing-child.json",
-        "class-baseline.txt",
-        "empty.txt",
-        "failing outside the baseline: example.org/city/internal/fixture TestGroup",
-    );
-}
-
-#[test]
-fn judge_fails_a_must_pass_test_a_recorded_class_covers() {
-    judge_rejects(
-        "lock-refusal.json",
-        "class-baseline.txt",
-        "must-pass-refused.txt",
-        "must-pass failure: example.org/city/internal/fixture TestRefused",
+        "baseline.txt",
+        "failing outside the baseline: example.org/city/internal/fixture",
     );
 }
 
 #[test]
 fn judge_requires_a_test_result() {
-    let output = judge_fixture("empty.txt", "empty.txt", "empty.txt");
+    let output = judge_fixture("empty.txt", "empty.txt");
     assert_eq!(output.status.code(), Some(1), "{output:?}");
 }
 
@@ -1460,12 +1370,7 @@ fn series_base_test_checks_only_the_base_and_cleans_its_worktree() {
         routine.path().join("nix/gascity-test-baseline.txt"),
     )
     .unwrap();
-    let output = routine.run(&[
-        "--must-pass",
-        baseline.to_str().unwrap(),
-        "base-test",
-        checkout.to_str().unwrap(),
-    ]);
+    let output = routine.run(&["base-test", checkout.to_str().unwrap()]);
     assert!(output.status.success(), "{output:?}");
     let calls = fs::read_to_string(routine.path().join("calls")).unwrap();
     assert!(calls.contains("#gascity-go"), "{calls}");

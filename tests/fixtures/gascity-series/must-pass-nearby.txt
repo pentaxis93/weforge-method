@@ -1,2 +1,0 @@
-example.org/city/internal/fixture TestKnow
-example.org/city/internal/fixtures

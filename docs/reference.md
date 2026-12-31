@@ -655,7 +655,8 @@ it: how many, of which need, at how many minutes, with how many rings, by which
 causes and how long the city waited. It reads the city's store and writes
 nothing ([help](../commands/asked/help.md)).
 
-Before the watcher and the alarm, the `watchdog` order ran `weforge-watchdog` every five minutes, and reached the
+Before the watcher and the alarm, the `watchdog` order ran `weforge-watchdog`
+every five minutes, and reached the
 operator when the Mayor cannot act. Each run checks, in order, that the Mayor's
 session is active, with no mail to it unread past an hour, no turn owed to it
 for more than 30 minutes (a mail that came after its last activity apart from

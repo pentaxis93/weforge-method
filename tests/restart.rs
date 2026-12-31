@@ -39,7 +39,6 @@ fn restart_command_from_babbie() -> String {
 fn run_restart_from_babbie(
     prepared: i32,
     broadcast_takes: u64,
-    mark_takes: u64,
     archive: &str,
 ) -> (Option<i32>, Vec<String>) {
     let dir = tempfile::tempdir().unwrap();
@@ -87,14 +86,6 @@ fn run_restart_from_babbie(
         ("sleep", advance("$1")),
         ("git", "cat \"$HEAD_FILE\"".to_owned()),
         (
-            "weforge-benchmark",
-            format!(
-                "{}\n{}",
-                log("mark $(cat \"$CLOCK\") $*"),
-                advance("MARK_TAKES")
-            ),
-        ),
-        (
             "gc",
             format!(
                 "case \"$*\" in\n\
@@ -132,7 +123,6 @@ fn run_restart_from_babbie(
     fs::write(&acts, "").unwrap();
     let command = restart_command_from_babbie()
         .replace("<city>", "/city")
-        .replace("<minutes>", "30")
         .replace("/var/mnt/scratch/restart-deploy/<UTC>.log", "out.log")
         .replace("<UTC>", "2026-11-30T12:00:30Z");
     let real = std::env::var("PATH").unwrap_or_default();
@@ -147,7 +137,6 @@ fn run_restart_from_babbie(
         .env("HEAD_FILE", &head)
         .env("PREPARED", prepared.to_string())
         .env("BROADCAST_TAKES", broadcast_takes.to_string())
-        .env("MARK_TAKES", mark_takes.to_string())
         .env("ARCHIVE", archive)
         .status()
         .expect("sh runs");
@@ -179,9 +168,9 @@ fn act<'a>(log: &'a [String], kind: &str) -> &'a str {
 }
 
 #[test]
-fn the_restart_from_babbie_prepares_announces_marks_and_then_activates() {
+fn the_restart_from_babbie_prepares_announces_and_then_activates() {
     for archive in ["works", "fails"] {
-        let (status, log) = run_restart_from_babbie(0, 60, 60, archive);
+        let (status, log) = run_restart_from_babbie(0, 60, archive);
         assert_eq!(status, Some(0), "{log:?}");
         assert_eq!(
             kinds(&log),
@@ -191,8 +180,6 @@ fn the_restart_from_babbie_prepares_announces_marks_and_then_activates() {
                 "note prepared",
                 "broadcast",
                 "note broadcast",
-                "mark",
-                "note mark",
                 "archive",
             ]
             .into_iter()
@@ -204,9 +191,7 @@ fn the_restart_from_babbie_prepares_announces_marks_and_then_activates() {
         assert_eq!(act(&log, "lock"), "lock /var/mnt/scratch/heavy-run.lock");
         assert!(act(&log, "prepare").ends_with(" --restart --prepare --skip-checks .#metal-1"));
         assert!(act(&log, "activate").ends_with(" --restart --skip-checks .#metal-1"));
-        for kind in ["broadcast", "mark"] {
-            assert!(act(&log, kind).contains("--city /city "), "{log:?}");
-        }
+        assert!(act(&log, "broadcast").contains("--city /city "), "{log:?}");
         // The notice goes out at 12:00:30 UTC and names the time five minutes on.
         assert!(act(&log, "broadcast").contains("restart at 12:05:30 UTC: Babbie"));
         assert!(act(&log, "archive").starts_with("archive 1795953930 "));
@@ -219,7 +204,7 @@ fn the_restart_from_babbie_prepares_announces_marks_and_then_activates() {
 
 #[test]
 fn the_restart_from_babbie_deploys_plainly_where_babbie_keeps_running() {
-    let (status, log) = run_restart_from_babbie(4, 0, 0, "works");
+    let (status, log) = run_restart_from_babbie(4, 0, "works");
     assert_eq!(status, Some(0), "{log:?}");
     assert_eq!(
         kinds(&log),
@@ -233,7 +218,7 @@ fn the_restart_from_babbie_deploys_plainly_where_babbie_keeps_running() {
 #[test]
 fn the_restart_from_babbie_gives_no_notice_when_the_preparation_is_refused() {
     for refused in [3, 1] {
-        let (status, log) = run_restart_from_babbie(refused, 0, 0, "works");
+        let (status, log) = run_restart_from_babbie(refused, 0, "works");
         assert_eq!(status, Some(refused), "{log:?}");
         assert_eq!(
             kinds(&log),
@@ -243,22 +228,19 @@ fn the_restart_from_babbie_gives_no_notice_when_the_preparation_is_refused() {
     }
 }
 
-/// A broadcast or a mark that returns after the announced time deploys
-/// nothing: the hands were told a time that has passed.
+/// A broadcast that returns after the announced time deploys nothing: the hands
+/// were told a time that has passed.
 #[test]
-fn the_restart_from_babbie_deploys_nothing_after_a_late_notice_or_mark() {
-    for (broadcast_takes, mark_takes, marked) in [(400, 0, false), (60, 600, true)] {
-        let (status, log) = run_restart_from_babbie(0, broadcast_takes, mark_takes, "works");
-        assert_eq!(status, Some(1), "{log:?}");
-        let kinds = kinds(&log);
-        assert_eq!(kinds.contains(&"mark".to_owned()), marked, "{log:?}");
-        assert_eq!(
-            &kinds[kinds.len() - 2..],
-            ["note late", "failed-mail"],
-            "{log:?}"
-        );
-        assert_eq!(deploys(&log), ["prepare"], "{log:?}");
-    }
+fn the_restart_from_babbie_deploys_nothing_after_a_late_notice() {
+    let (status, log) = run_restart_from_babbie(0, 400, "works");
+    assert_eq!(status, Some(1), "{log:?}");
+    let kinds = kinds(&log);
+    assert_eq!(
+        &kinds[kinds.len() - 2..],
+        ["note late", "failed-mail"],
+        "{log:?}"
+    );
+    assert_eq!(deploys(&log), ["prepare"], "{log:?}");
 }
 
 fn deploys(log: &[String]) -> Vec<String> {
@@ -272,7 +254,7 @@ fn deploys(log: &[String]) -> Vec<String> {
 /// which no one has checked.
 #[test]
 fn the_restart_from_babbie_deploys_nothing_from_a_checkout_that_moved() {
-    let (status, log) = run_restart_from_babbie(0, 0, 0, "moved");
+    let (status, log) = run_restart_from_babbie(0, 0, "moved");
     assert_eq!(status, Some(1), "{log:?}");
     let kinds = kinds(&log);
     assert_eq!(
@@ -283,13 +265,13 @@ fn the_restart_from_babbie_deploys_nothing_from_a_checkout_that_moved() {
     assert_eq!(deploys(&log), ["prepare"], "{log:?}");
 }
 
-fn run_restart_command(start: u64, broadcast_takes: u64, mark_takes: u64) -> (bool, String) {
-    run_restart(start, broadcast_takes, mark_takes, "works")
+fn run_restart_command(start: u64, broadcast_takes: u64) -> (bool, String) {
+    run_restart(start, broadcast_takes, "works")
 }
 
 /// The workstation's restart command, run as written over stubs and a clock the
 /// test sets. A `hung` archive's ssh never returns of itself.
-fn run_restart(start: u64, broadcast_takes: u64, mark_takes: u64, archive: &str) -> (bool, String) {
+fn run_restart(start: u64, broadcast_takes: u64, archive: &str) -> (bool, String) {
     let delivery =
         fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/delivery.md")).unwrap();
     let body = delivery
@@ -300,7 +282,6 @@ fn run_restart(start: u64, broadcast_takes: u64, mark_takes: u64, archive: &str)
         .expect("the detached command does not end in its log")
         .0
         .replace("<city>", "weforge")
-        .replace("<minutes>", "30")
         .replace("bin/deploy --skip-checks .#metal-1", "record");
     assert!(body.contains("record"), "the command gives no deploy");
     let stubs = r#"
@@ -330,7 +311,7 @@ ssh() {
       [ "$ARCHIVE" != hung ] || exit 99
       ( date() { [ "$ARCHIVE" != dateless ] && command date "$@"; }; eval "$script" )
       return ;;
-    *) echo "mark $c" >>"$LOG"; took=$MARK_TAKES ;;
+    *) exit 98 ;;
   esac
   echo $((c + took)) >"$CLOCK"
 }
@@ -349,7 +330,6 @@ record() { echo "deploy $(cat "$CLOCK")" >>"$LOG"; }
         .env("CLOCK", &clock)
         .env("LOG", &log)
         .env("BROADCAST_TAKES", broadcast_takes.to_string())
-        .env("MARK_TAKES", mark_takes.to_string())
         .env("ARCHIVE", archive)
         .stderr(std::process::Stdio::null())
         .status()
@@ -370,12 +350,10 @@ fn the_restart_command_deploys_five_minutes_after_the_broadcast() {
     let midday = 1_795_953_600_u64;
     let day = midday - midday % 86_400;
     for seconds in [0, 1, 30, 59] {
-        for (broadcast_takes, mark_takes) in [(0, 0), (5, 5), (60, 60), (60, 120)] {
+        for broadcast_takes in [0, 5, 60, 180] {
             let start = midday + seconds;
-            let (ok, log) = run_restart_command(start, broadcast_takes, mark_takes);
-            let case = format!(
-                "seconds {seconds}, broadcast takes {broadcast_takes}, mark takes {mark_takes}"
-            );
+            let (ok, log) = run_restart_command(start, broadcast_takes);
+            let case = format!("seconds {seconds}, broadcast takes {broadcast_takes}");
             assert!(ok, "the command fails ({case}): {log}");
             let sent = logged_clock(&log, "broadcast").unwrap();
             let named = log
@@ -391,13 +369,8 @@ fn the_restart_command_deploys_five_minutes_after_the_broadcast() {
                 sent + 300,
                 "the broadcast does not name the time five minutes on ({case}): {log}"
             );
-            let marked = logged_clock(&log, "mark").unwrap();
             let deployed =
                 logged_clock(&log, "deploy").unwrap_or_else(|| panic!("no deploy ({case}): {log}"));
-            assert!(
-                marked >= sent,
-                "the mark comes before the broadcast ({case})"
-            );
             assert_eq!(
                 deployed,
                 sent + 300,
@@ -409,12 +382,12 @@ fn the_restart_command_deploys_five_minutes_after_the_broadcast() {
 
 #[test]
 fn the_restart_command_archives_its_notice_at_the_time_it_named() {
-    let (ok, log) = run_restart(1_795_953_630, 5, 5, "dateless");
+    let (ok, log) = run_restart(1_795_953_630, 5, "dateless");
     assert!(ok, "{log}");
     assert_eq!(logged_clock(&log, "archive"), None, "{log}");
     assert_eq!(logged_clock(&log, "deploy"), Some(1_795_953_930));
     // An ssh that never returns is outlasted: the deploy follows at the bound.
-    let (ok, log) = run_restart(1_795_953_630, 5, 5, "hung");
+    let (ok, log) = run_restart(1_795_953_630, 5, "hung");
     assert!(ok, "{log}");
     assert_eq!(
         logged_clock(&log, "deploy"),
@@ -422,7 +395,7 @@ fn the_restart_command_archives_its_notice_at_the_time_it_named() {
         "{log}"
     );
     for archive in ["works", "fails"] {
-        let (ok, log) = run_restart(1_795_953_630, 5, 5, archive);
+        let (ok, log) = run_restart(1_795_953_630, 5, archive);
         assert!(ok, "{log}");
         let subject = |kind: &str| {
             let line = log.lines().find(|line| line.starts_with(kind)).unwrap();
@@ -432,42 +405,19 @@ fn the_restart_command_archives_its_notice_at_the_time_it_named() {
         assert_eq!(subject("archive"), subject("broadcast"), "{log}");
         assert_eq!(logged_clock(&log, "archive"), logged_clock(&log, "deploy"));
         let at = |kind: &str| log.lines().position(|line| line.starts_with(kind)).unwrap();
-        assert!(
-            at("mark") < at("archive") && at("archive") < at("deploy"),
-            "{log}"
-        );
+        assert!(at("archive") < at("deploy"), "{log}");
     }
 }
 
 /// No deploy starts at a later time than the one the hands were told.
 #[test]
-fn the_restart_command_deploys_nothing_after_a_slow_mark() {
-    for seconds in [0, 1, 30, 59] {
-        let start = 1_795_953_600 + seconds;
-        let (ok, log) = run_restart_command(start, 60, 600);
-        assert!(
-            !ok,
-            "a mark past the announced time does not stop the command: {log}"
-        );
-        assert!(
-            logged_clock(&log, "broadcast").is_some() && logged_clock(&log, "mark").is_some(),
-            "the case does not reach the mark: {log}"
-        );
-        assert!(
-            logged_clock(&log, "deploy").is_none(),
-            "a mark past the announced time is followed by the deploy: {log}"
-        );
-    }
-}
-
-#[test]
 fn the_restart_command_deploys_nothing_after_a_late_broadcast() {
     for seconds in [0, 30, 59] {
-        let (ok, log) = run_restart_command(1_795_953_600 + seconds, 400, 0);
+        let (ok, log) = run_restart_command(1_795_953_600 + seconds, 400);
         assert!(!ok, "a late broadcast does not stop the command: {log}");
         assert!(
-            logged_clock(&log, "deploy").is_none() && logged_clock(&log, "mark").is_none(),
-            "a late broadcast is followed by the mark or the deploy: {log}"
+            logged_clock(&log, "deploy").is_none(),
+            "a late broadcast is followed by the deploy: {log}"
         );
     }
 }

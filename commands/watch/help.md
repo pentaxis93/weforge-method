@@ -29,8 +29,8 @@ not judged since <time>: <case>: <why>
 A session's state is its harness's own word for it, Claude Code's or Codex's:
 `busy` in a turn, `shell` when the turn is over and a command it started still
 runs, `idle` when nothing runs, `waiting` at a prompt, and `unknown` for a
-session whose harness says nothing the watcher can read. Codex tells only of
-turns, so its session is `busy` in one and `idle` after it.
+session whose harness says nothing the watcher can read. A harness that tells
+only of turns has its session `busy` in one and `idle` after it.
 
 `--json` prints one object: `letters` with `id`, `to`, `from` and
 `age_seconds`, `told` with `to`, `line` and `ids`, and `sessions` with `alias`,

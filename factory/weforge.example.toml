@@ -14,11 +14,21 @@
 # anything private, such as a private rig's.
 # publish_stores = ["<scope>"]
 
+# [watchdog]
+# Both are read only by the watchdog order, which the watcher replaces: the file
+# holding the ping URL of its dead-man's check, and how long a running liaison has
+# to take a proposal.
+# city_ping = "/path/to/a/ping/file"
+# liaison_bound = "15m"
+
 # [channel]
 # The file holding the ping URL by which a proposal reaches you.
 # escalation_ping = "/path/to/a/ping/file"
 
 # [wake]
+# Read only by the order wake-sweep, which the watcher replaces: how long before
+# the Mayor is told of a quiet hand, of mail and of a wait that names nothing.
+# quiet = "15m"
 # The file holding a read key of the checks service, so that a check that is
 # down is told to the Mayor.
 # checks_key = "/path/to/a/key/file"

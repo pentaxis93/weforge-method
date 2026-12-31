@@ -535,7 +535,7 @@ pub(super) fn a_session_stopped(
         out.stopped.extend(names(session));
     }
     match strange {
-        true => Err("a Codex session's record is in a form that is not known"
+        true => Err("a session's record is in a form that is not known"
             .to_owned()
             .into()),
         false => Ok(()),

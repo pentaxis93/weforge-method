@@ -532,7 +532,8 @@ pub(super) fn a_session_stopped(
         }
         out.stopped.extend(names(session));
     }
-    Ok(())
+    // What one of Codex's sessions does is not known: what was told stays.
+    harness.codex.clone().map_or(Ok(()), |why| Err(why.into()))
 }
 
 pub(super) fn a_hand_cannot_be_read(

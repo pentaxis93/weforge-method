@@ -26,6 +26,7 @@ use crate::state::{self, kept, lock, save};
 use crate::supervisor_api::{Readiness, city_ready, skip_for_start};
 
 pub(crate) mod builds;
+mod codex;
 mod due;
 mod guards;
 mod harness;

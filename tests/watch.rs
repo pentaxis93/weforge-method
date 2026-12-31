@@ -10,6 +10,7 @@ mod support;
 
 use std::fs;
 use std::io::Write;
+use std::os::unix::fs::symlink;
 use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
 use std::thread;
@@ -207,6 +208,30 @@ impl City {
             let stat = format!("{} (claude) S{} 7 0", self.pid, " 0".repeat(18));
             fs::write(dir.join("stat"), stat).unwrap();
         }
+    }
+
+    /// A Codex process of `alias`, with the record it holds open: `source` says
+    /// how it was started, and each of `turns` is an event and its minute.
+    fn codex(&mut self, alias: &str, source: &str, turns: &[(&str, u64)]) {
+        self.pid += 1;
+        let root = self.t.h.root.path();
+        let record = root.join(format!("codex/rollout-{}.jsonl", self.pid));
+        fs::create_dir_all(record.parent().unwrap()).unwrap();
+        let mut lines = vec![json!({"type":"session_meta", "payload":{"source":source}})];
+        lines.extend(turns.iter().map(|(turn, minute)| {
+            json!({"timestamp":at(*minute).replace('Z', ".147Z"), "type":"event_msg",
+                "payload":{"type":turn}})
+        }));
+        // What the session read may name a turn's event, and is none.
+        lines.push(json!({"type":"response_item", "payload":{"text":"task_started"}}));
+        let lines: String = lines.iter().map(|line| format!("{line}\n")).collect();
+        fs::write(&record, lines).unwrap();
+        let dir = root.join(format!("proc/{}", self.pid));
+        fs::create_dir_all(dir.join("fd")).unwrap();
+        fs::write(dir.join("comm"), "codex\n").unwrap();
+        let env = format!("HOME=/h\0GC_SESSION_NAME={}\0", name(alias));
+        fs::write(dir.join("environ"), env).unwrap();
+        symlink(record, dir.join("fd/29")).unwrap();
     }
 
     fn answer_instead(&mut self, args: &[&str], answer: Value) {
@@ -1170,6 +1195,58 @@ fn a_long_test_is_quiet_at_nine_hours_and_told_of_at_thirteen() {
     city.again().quiet();
     city.bead("wm-demo")["metadata"] = json!({});
     city.again().quiet();
+}
+
+#[test]
+fn a_hand_on_codex_has_stopped_once_its_turn_has_been_over_for_fifteen_minutes() {
+    for end in ["task_complete", "turn_aborted"] {
+        let mut city = City::new();
+        let alias = city.hand("demo", "alone", "active");
+        city.codex(&alias, "cli", &[("task_started", 100), (end, 350)]);
+        city.run().quiet();
+        city.again()
+            .tells(&[&format!("Session {alias} holds work and has been idle")]);
+        city.again().quiet();
+    }
+
+    // Its turn goes on, for hours.
+    let mut turn = City::new();
+    let alias = turn.hand("demo", "alone", "active");
+    let turns = [
+        ("task_started", 100),
+        ("task_complete", 110),
+        ("task_started", 120),
+    ];
+    turn.codex(&alias, "cli", &turns);
+    turn.run().quiet();
+    turn.after(5 * 60).quiet();
+    turn.after(5 * 60).tells(&["has been in one turn"]);
+}
+
+#[test]
+fn a_run_of_codex_within_a_session_says_nothing_of_the_session() {
+    let mut city = City::new();
+    let alias = city.hand("demo", "alone", "active");
+    let over = [("task_started", 0), ("task_complete", 10)];
+    // A hand on Claude Code, in its turn, had Codex review something.
+    city.harness(&alias, "busy", 300, true);
+    city.codex(&alias, "cli", &over);
+    // A hand on a harness that is not known did.
+    let other = city.hand("other", "alone", "active");
+    city.codex(&other, "exec", &over);
+    city.run().quiet();
+    city.again().quiet();
+}
+
+#[test]
+fn a_codex_record_in_an_unknown_form_is_told_as_a_case_not_judged() {
+    let mut city = City::new();
+    let alias = city.hand("demo", "alone", "active");
+    city.codex(&alias, "cli", &[("round_over", 0)]);
+    city.blind = Some("stopped");
+    city.run().quiet();
+    city.again().quiet();
+    city.after(10).tells(&["cannot judge its case \"stopped\""]);
 }
 
 #[test]

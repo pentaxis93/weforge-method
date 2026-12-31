@@ -446,12 +446,13 @@ pub(super) fn a_session_stopped(
     let harness = reads.harness.as_ref().map_err(Clone::clone)?;
     let rows = blockers(beads, reads.now);
     state.sessions.clear();
+    let mut strange = false;
     for session in sessions.iter().filter(|row| row["closed"] == false) {
         let name = called(session).unwrap_or("(unnamed)");
-        let status = text(session, "session_name")
+        let process = text(session, "session_name")
             .and_then(|name| harness.get(name))
-            .filter(|process| process.alive)
-            .and_then(|process| process.status);
+            .filter(|process| process.alive);
+        let status = process.and_then(|process| process.status);
         state.sessions.push(Seen {
             alias: name.to_owned(),
             state: status.map_or("unknown", |(status, _)| status.word()).into(),
@@ -475,6 +476,7 @@ pub(super) fn a_session_stopped(
             let told = state.told.keys().filter(|key| key.starts_with(&long));
             told.for_each(|key| out.keep(key));
             out.keep(&idle);
+            strange |= process.is_some_and(|process| process.codex);
             continue;
         };
         let age = reads.now.0.saturating_sub(since);
@@ -532,8 +534,12 @@ pub(super) fn a_session_stopped(
         }
         out.stopped.extend(names(session));
     }
-    // What one of Codex's sessions does is not known: what was told stays.
-    harness.codex.clone().map_or(Ok(()), |why| Err(why.into()))
+    match strange {
+        true => Err("a Codex session's record is in a form that is not known"
+            .to_owned()
+            .into()),
+        false => Ok(()),
+    }
 }
 
 pub(super) fn a_hand_cannot_be_read(

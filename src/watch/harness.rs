@@ -44,6 +44,8 @@ pub(super) struct Process {
     pub(super) status: Option<(Status, u64)>,
     started: u64,
     pub(super) alive: bool,
+    /// Whether it is Codex's.
+    pub(super) codex: bool,
 }
 
 pub(super) struct Harness {
@@ -52,8 +54,6 @@ pub(super) struct Harness {
     /// Why a file could not be read, if one could not: whatever is known here
     /// of a session, that file may hold a newer process of it.
     pub(super) unread: Option<String>,
-    /// Why a live Codex session's state is not known, if one's is not.
-    pub(super) codex: Option<String>,
 }
 
 impl Harness {
@@ -62,8 +62,8 @@ impl Harness {
     }
 }
 
-/// Read what each harness says. A Codex process in the terminal of a session on
-/// Claude Code is a command of that session's.
+/// Read what each harness says. A Codex process in the terminal of a live
+/// session on Claude Code is a command of that session's.
 pub(super) fn read(env: &Env) -> Result<Harness, String> {
     let set = |name: &str| env.get(OsStr::new(name)).filter(|value| !value.is_empty());
     let config = match (set("CLAUDE_CONFIG_DIR"), set("HOME")) {
@@ -73,22 +73,19 @@ pub(super) fn read(env: &Env) -> Result<Harness, String> {
     };
     let proc = set("WEFORGE_WATCH_PROC").map_or_else(|| PathBuf::from("/proc"), PathBuf::from);
     let (mut processes, unread) = claude(&config.join("sessions"), &proc)?;
-    let mut codex = None;
     for session in codex::sessions(&proc) {
-        if session.status.is_none() {
-            codex = Some("a Codex session's record says of no turn that it began or ended".into());
-        }
-        processes.entry(session.name).or_insert(Process {
+        let process = Process {
             status: session.status,
             started: 0,
             alive: true,
-        });
+            codex: true,
+        };
+        let held = processes.get(&session.name);
+        if held.is_none_or(|held| !held.alive) {
+            processes.insert(session.name, process);
+        }
     }
-    Ok(Harness {
-        processes,
-        unread,
-        codex,
-    })
+    Ok(Harness { processes, unread })
 }
 
 /// Read every state file of Claude Code's in `dir`: the processes, and why a
@@ -153,6 +150,7 @@ fn claude(dir: &Path, proc: &Path) -> Result<(HashMap<String, Process>, Option<S
             status,
             started: file["startedAt"].as_u64().unwrap_or(0),
             alive: began == Some(procstart),
+            codex: false,
         };
         let name = tmux.split_once(':').map_or(tmux, |(name, _)| name);
         if processes

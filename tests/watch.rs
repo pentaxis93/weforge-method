@@ -211,12 +211,13 @@ impl City {
     }
 
     /// A Codex process of `alias`, with the record it holds open: `source` says
-    /// how it was started, and each of `turns` is an event and its minute.
+    /// how it was started, or nothing, and each of `turns` is an event and its minute.
     fn codex(&mut self, alias: &str, source: &str, turns: &[(&str, u64)]) {
         self.pid += 1;
         let root = self.t.h.root.path();
         let record = root.join(format!("codex/rollout-{}.jsonl", self.pid));
         fs::create_dir_all(record.parent().unwrap()).unwrap();
+        let source = Some(source).filter(|source| !source.is_empty());
         let mut lines = vec![json!({"type":"session_meta", "payload":{"source":source}})];
         lines.extend(turns.iter().map(|(turn, minute)| {
             json!({"timestamp":at(*minute).replace('Z', ".147Z"), "type":"event_msg",
@@ -1231,22 +1232,39 @@ fn a_run_of_codex_within_a_session_says_nothing_of_the_session() {
     // A hand on Claude Code, in its turn, had Codex review something.
     city.harness(&alias, "busy", 300, true);
     city.codex(&alias, "cli", &over);
+    // One of its commands is a session of Codex that has had no turn yet.
+    let busy = city.hand("busy", "alone", "active");
+    city.harness(&busy, "busy", 300, true);
+    city.codex(&busy, "cli", &[]);
     // A hand on a harness that is not known did.
     let other = city.hand("other", "alone", "active");
     city.codex(&other, "exec", &over);
+    city.run().quiet();
+    city.after(20).quiet();
+}
+
+#[test]
+fn a_hand_on_codex_is_read_though_a_dead_claude_code_left_its_file() {
+    let mut city = City::new();
+    let alias = city.hand("demo", "alone", "active");
+    city.harness(&alias, "idle", 0, false);
+    city.codex(&alias, "cli", &[("task_started", 100)]);
     city.run().quiet();
     city.again().quiet();
 }
 
 #[test]
 fn a_codex_record_in_an_unknown_form_is_told_as_a_case_not_judged() {
-    let mut city = City::new();
-    let alias = city.hand("demo", "alone", "active");
-    city.codex(&alias, "cli", &[("round_over", 0)]);
-    city.blind = Some("stopped");
-    city.run().quiet();
-    city.again().quiet();
-    city.after(10).tells(&["cannot judge its case \"stopped\""]);
+    let over = [("task_started", 0), ("task_complete", 10)];
+    for (source, turns) in [("cli", &[("round_over", 0)][..]), ("", &over)] {
+        let mut city = City::new();
+        let alias = city.hand("demo", "alone", "active");
+        city.codex(&alias, source, turns);
+        city.blind = Some("stopped");
+        city.run().quiet();
+        city.again().quiet();
+        city.after(10).tells(&["cannot judge its case \"stopped\""]);
+    }
 }
 
 #[test]

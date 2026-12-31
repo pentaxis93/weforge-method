@@ -217,8 +217,10 @@ starts. The list shows how long each session has been in its state.
 
 A state that is missing or in a form the program does not know is *unknown*, and
 an unknown session is never called stopped. If its process is gone, the piece is
-told of as having lost its session. A live Codex session whose record tells of no
-turn leaves this case unjudged, and the Mayor is told so. The city's hands run on
+told of as having lost its session. A live Codex session that holds work, and
+whose record no longer says how it was started or tells of no turn, leaves this
+case unjudged, and the Mayor is told so. One whose process holds no record open
+is unknown. The city's hands run on
 Claude Code and on Codex. A hand on a harness without a reader that stops with
 its process alive goes unnoticed, and the standing list shows its session as
 unknown.

@@ -312,10 +312,11 @@ gives it one. If the hand is lost, close or return the batch's bead.
   `--on`, or a due date. When the watch says it can be woken, wake it.
 - **A design's hand that waits.** A brainstorm bead `blocked` with
   `weforge.wait.on` is its hand's wait on its owner or the liaison, and not a
-  fault. The watch names one that waits on its owner and has no session: start
-  it again with `--no-attach`, its bead left `blocked`. A waiting hand's
-  session is suspended, never closed, since mail to a closed hand's alias is
-  refused.
+  fault. The watch names one that has lost its session: start it again with
+  `--no-attach`, its bead left `blocked`. It also names one that has waited on
+  the liaison for 2 hours: ask the liaison for the answer, and where no answer
+  comes, look whether the liaison is stuck. A waiting hand's session is
+  suspended, never closed, since mail to a closed hand's alias is refused.
 - **A review that ends with no hand to tell.** The mail
   `review <n> finished for <slug> (exit <code>); <alias> has no session` is your
   cue to start that hand again.
@@ -385,31 +386,29 @@ gives it one. If the hand is lost, close or return the batch's bead.
   for each thing that became true since the last. It tells each thing once and
   does not remind you. What still stands is printed to you at a start and after
   a compaction, and `gc --city <city> weforge-method watch` prints it at any
-  time, with the store IDs that no letter gives.
-  A merge goes to the close and next piece, a failed build to the park
-  procedure, a failed check to a remedy within the documents or a proposal,
-  and new ready work to the card. Close a stopped hand before starting
-  another on its bead so two hands never share a worktree. Check its charge
-  and assignment again. Only the hand or its clear closes its held bead.
-  Never use `--force`, which can override a live claim. Gas City restarts a
-  session that dies and comes back without a notice. Do a dated check or
-  give it its next date. Tell the liaison of a city start your handoff did not
-  expect. Mark the letter read once the act, date or proposal is recorded.
-- **A dated check.** A check you make for a date, a follow-up or a second
-  look, carries that date as its due date and no defer date: `gc --city <city>
-  bd [--rig <rig>] create ... --due <date>`, and `update <bead> --due <date>` to
+  time, with the store IDs that no letter gives. A merge goes to the close and
+  next piece, a failed build to the park procedure, a failed check to a remedy
+  within the documents or a proposal, and new ready work to the card. Close a
+  stopped hand before starting another on its bead so two hands never share a
+  worktree. Check its charge and assignment again. Only the hand or its clear
+  closes its held bead. Never use `--force`, which can override a live claim.
+  Gas City restarts a session that dies and comes back without a notice. Do a
+  dated check or give it its next date. Tell the liaison of a start of yours
+  that no handoff expected. Mark the letter read once the act, date or proposal
+  is recorded.
+- **A dated check.** A check you make for a date, a follow-up or a second look,
+  carries that date as its due date and no defer date: `gc --city <city> bd
+  [--rig <rig>] create ... --due <date>`, and `update <bead> --due <date>` to
   move it. A date alone is the start of that day; give a time where the hour
   matters. On that date the watch tells you, naming the rig and the check's
-  title, and `bd list --overdue` in that scope lists it. The rule is for
-  this: a date in a bead's prose is read by no one, so a check made that way
-  passes its date unseen. A defer date calls no one either: it only returns the
-  check to ready, and a due date on a deferred bead is outside the watch's
-  read until the bead is open again, so a deferred bead is watched by its
-  defer date alone. A briefing alone waits for your next start. A check in
-  progress is in someone's hands and is not named: answer one by closing it or
-  giving it its next date. A check
-  is for the city's own facts and the world's, a meter's reading, an expiry or a
-  branch's end, and never for the time the operator is expected to have acted.
+  title, and `bd list --overdue` in that scope lists it. The rule is for this: a
+  date in a bead's prose is read by no one, so a check made that way passes its
+  date unseen. A defer date calls no one either: it only returns the check to
+  ready. A briefing alone waits for your next start. A check in progress is in
+  someone's hands and is not named: answer one by closing it or giving it its
+  next date. A check is for the city's own facts and the world's, a meter's
+  reading, an expiry or a branch's end, and never for the time the operator is
+  expected to have acted.
 
 ### What a session ran
 

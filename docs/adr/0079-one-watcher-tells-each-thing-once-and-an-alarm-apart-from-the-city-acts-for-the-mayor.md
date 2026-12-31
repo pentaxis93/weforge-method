@@ -11,7 +11,7 @@ Takes the place of [ADR 0068](0068-the-watch-tells-what-became-true-in-one-lette
 Amends [ADR 0024](0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md), [ADR 0037](0037-a-dated-check-carries-its-date-as-the-bead-s-due-date-and-the-wake-s-sweep-calls-it.md), [ADR 0041](0041-a-pool-worker-keeps-its-turn-while-a-command-runs-and-the-wake-tells-only-of-unattended-work.md),
 [ADR 0049](0049-the-city-s-watch-is-gas-city-s-the-controller-and-programs-notice-and-the-mayor-judges.md), [ADR 0053](0053-mail-no-session-takes-and-a-wait-that-names-nothing-are-told-to-the-mayor-by-the-wake-s-sweep.md) and [ADR 0055](0055-ready-means-startable-and-no-open-change-is-passed-over.md): what
 each has the wake's sweep, its closed-bead order or the watchdog read and tell,
-the watcher reads and tells.
+the watcher reads and tells, but for what is let go below.
 
 ## Context
 
@@ -49,8 +49,9 @@ write when a turn began and ended. A session whose harness says nothing that can
 be read is unknown, and is never called stopped.
 
 **What could not be read is told.** A case the watcher cannot judge keeps what
-it told and is itself told after 15 minutes. Each run leaves a record of its last
-useful run, which is all the alarm needs to know of it.
+it told and is itself told after 15 minutes. A run that judged leaves a record:
+when the last useful run ended, how far the event log was read and what could
+not be judged. The alarm sets that record beside the event log.
 
 [The design](../superpowers/specs/2026-12-27-one-watcher-design.md) gives each
 case, limit and choice, with the option not taken.
@@ -64,7 +65,9 @@ list is there to ask for.
 A build's end is told up to five minutes later than when the controller ran a
 check for it at every pass.
 
-These are told by nobody any more: a failing check of `gc doctor` once
+These are told by nobody any more: mail that a session holding work leaves
+unread, a bead other than a feature or a part set aside with no wait, a start of
+the city, a failing check of `gc doctor` once
 `wake-doctor` goes, a hook that timed out, the count of supervisor exits, and a
 paid pool that refuses calls.
 

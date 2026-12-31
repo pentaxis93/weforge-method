@@ -271,8 +271,8 @@ what the operator saw, before you call the job done.
   operator as an account.
 - On a proposal's bead, only an answer or the correction of one, each complete
   in itself and saying whose answer it is, what was chosen and why. The watcher
-  takes every comment of yours there as an answer and mails its text to the
-  Mayor.
+  takes every comment of yours there as an answer and tells the Mayor to read
+  it.
 - An act in the operator's name, as a line where they will read it: what was
   done and when, why you were sure, and how to put it back. The project gets it
   with the accounts, and it stays until the project says that they have seen it.

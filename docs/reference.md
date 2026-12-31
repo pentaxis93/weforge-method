@@ -779,12 +779,13 @@ follows:
   `escalation_ping` under `[channel]` in `weforge.toml`, by which the watcher
   delivers a proposal. The alarm is given the file of its own check by the unit
   that runs it.
-- Set the recipient of every Gas City order that escalates to the Mayor, in the
-  same way: `GC_ESCALATION_RECIPIENT = "mayor"` for the orders that read it, and
-  `GC_ESCALATION_TARGET = "mayor"` for those that read that name. Left alone,
-  they write to `human`. `mol-dog-stale-db` runs in the agent `bd.dog`, which an
-  order's override does not reach: give that agent's patch
-  `env = { GC_ESCALATION_RECIPIENT = "mayor" }`.
+- Set the recipient of every Gas City order that escalates to the Mayor, by an
+  override of its environment in `city.toml` (`[[orders.overrides]]` with its
+  `name`, and `[orders.overrides.env]`): `GC_ESCALATION_RECIPIENT = "mayor"` for
+  the orders that read it, and `GC_ESCALATION_TARGET = "mayor"` for those that
+  read that name. Left alone, they write to `human`. `mol-dog-stale-db` runs in
+  the agent `bd.dog`, which an order's override does not reach: give that
+  agent's patch `env = { GC_ESCALATION_RECIPIENT = "mayor" }`.
 - In `[orders]`, set `skip = ["dolt-remotes-patrol"]`,
   so the bridge owns the scopes' remotes.
 

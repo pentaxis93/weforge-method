@@ -94,7 +94,7 @@ printed while the later steps still run:
    or name back to that session's agent, which for a hand's bead is the
    hand agent, to which nothing is ever routed; removing them in the
    release's own write leaves no moment at which the bead could be routed.
-   A bead that stays assigned would have the wake's sweep report a hand
+   A bead that stays assigned would have the watcher report a hand
    closed on purpose as gone.
    In a city with a `capacity.toml`, it then removes the alias's entry from
    `hands.json`, the record of the hand's kind that `gc weforge-method hand`

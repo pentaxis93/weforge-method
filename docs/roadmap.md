@@ -71,12 +71,8 @@ merge and delivery.
   The flake's `weforge-method` package installs them all, and
   `nix flake check` tests them. The pack calls them by name on `PATH`.
 - The benchmark (`weforge-benchmark`): counts of a command's config loads and of
-  the bd processes a hook and a tick start, the tick's figures over a span, and a
-  watch that tells the Mayor when the tick's p95 passes 90 seconds, hooks time
-  out or the supervisor is in trouble, and when that ends. The `benchmark` order
-  runs the watch every 15 minutes; it does nothing until the city's override
-  sets `WEFORGE_BENCHMARK=on`. The speed
-  asked of the city and the speed reached are recorded in
+  the bd processes a hook and a tick start, and the tick's figures over a span.
+  The speed asked of the city and the speed reached are recorded in
   `docs/evidence/2026-12-city-performance-end.md` at commit `f91be196`.
 - Derived builds: `gc weforge-method derive <plan> --part <n>` re-arranges the
   approved spec and plan's part into upstream's three files outside the checkout,

@@ -267,9 +267,8 @@ what an earlier step handled:
 10. Each rig's checkout, brought level with the forge's head as `close build`
     does, and the litter's exclusion written to each rig's repository and
     the city's `info/exclude`, adding any missing name.
-11. What a closed feature keeps under the environment's scratch directory, and
-    in the publish evidence at `<city>/.gc/runtime/packs/weforge-method/evidence/`:
-    each file or directory directly under either whose name is a feature's slug, or the
+11. What a closed feature keeps under the environment's scratch directory:
+    each file or directory directly under it whose name is a feature's slug, or the
     slug followed by `-` or `.` and anything else, where every epic carrying
     that slug with no parent, in the city's scope and in each rig's, is closed.
     A slug is a label of two words or more in kebab case, lowercase letters
@@ -322,7 +321,7 @@ leaves one that a session or a bead now names; one that a process works in
 during this sweep`); a directory with no `.git` changed since then, and a
 closed hand's worktree, another worktree or a directory that no longer holds
 what it was judged by (`it changed during this sweep`), as is a feature's
-scratch or evidence whose entry changed since then. What it cannot read
+scratch whose entry changed since then. What it cannot read
 again it leaves, and that step fails. One another removed meanwhile is `gone:`;
 in a confirmed build's own steps it is `left:` as `it is gone`, and the next
 sweep finishes the build.

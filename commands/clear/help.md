@@ -39,7 +39,7 @@ gc weforge-method clear [<bead or alias>] --given-up "<why>"
 | May be cleared when | It says so | No step of its workflow is open but publish's own, and its tasks are closed or it is given up | Every piece of it is closed |
 | Folders | The hand's, any it made and its subagents' | Each task's, the delivery's and the build's files | Any still there |
 | Branches | The slug's, here and on the forge | Those of its folders and its proposal | The slug's, in every repository of the feature |
-| Scratch | `<scratch>/<slug>/` | None | `<scratch>/<slug>/` and the publish evidence |
+| Scratch | `<scratch>/<slug>/` | None | `<scratch>/<slug>/` |
 
 A folder is a piece's by its name (the hand's worktree, a task's, a build's
 files) or by Git's lock: `git worktree add --lock --reason "piece <bead or

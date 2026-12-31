@@ -99,19 +99,6 @@ impl Run<'_> {
             let what = format!("scratch {}", dir.display());
             left.step(what, || self.remove_scratch(piece, &dir));
         }
-        if piece.kind == Kind::Feature {
-            left.step("the publish evidence".into(), || {
-                let dir = state::evidence_root(&self.city).join(&piece.slug);
-                if dir.exists() {
-                    if let Some(who) = self.in_use(&[&dir], None)? {
-                        return Err(Stop::Failed(who));
-                    }
-                    fs::remove_dir_all(&dir).map_err(failed)?;
-                    self.say(&format!("removed: {}", dir.display()));
-                }
-                Ok(None)
-            });
-        }
         let rig = piece.rig.as_deref();
         for id in found.tasks.iter().filter(|_| piece.kind == Kind::Build) {
             left.step(format!("task {id}"), || {

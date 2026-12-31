@@ -12,7 +12,6 @@ pub mod close;
 pub mod derive;
 pub mod digest;
 pub mod events;
-pub mod evidence;
 pub mod forge;
 pub mod github_send;
 pub mod github_settings;

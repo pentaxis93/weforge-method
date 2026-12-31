@@ -1040,8 +1040,6 @@ fn a_feature_is_cleared_once_every_piece_is_closed_and_not_before() {
     city.git(&city.rig, &["branch", "s"]);
     city.git(&city.rig, &["push", "-q", "origin", "s"]);
     city.put("scratch/s/notes", "x");
-    let evidence = "city/.gc/runtime/packs/weforge-method/evidence/s/log";
-    city.put(evidence, "x");
     let labels = json!({"issue_type": "epic", "labels": ["s"]});
     city.add("beads", bead("wf-1", "", "open", "", labels));
     let phase = json!({"labels": ["s"]});
@@ -1052,20 +1050,11 @@ fn a_feature_is_cleared_once_every_piece_is_closed_and_not_before() {
     assert_eq!(code, 2, "{said}");
     assert!(said.contains("wm-1 is not closed"), "{said}");
     city.edit(|state| state["beads"][1]["status"] = json!("closed"));
-    fs::create_dir_all(city.at("proc/9")).unwrap();
-    symlink(city.at(evidence), city.at("proc/9/cwd")).unwrap();
-
-    let (code, said) = city.run(&[], &["wf-1", "--done", "shipped"]);
-
-    assert_eq!(code, 1, "{said}");
-    assert!(city.at(evidence).exists(), "{said}");
-    fs::remove_dir_all(city.at("proc/9")).unwrap();
-
     let (code, said) = city.run(&[], &["wf-1"]);
 
     assert_eq!(code, 0, "{said}");
     assert_eq!(city.branch("s"), (false, false), "{said}");
-    assert!(!city.at("scratch/s").exists() && !city.at(evidence).exists());
+    assert!(!city.at("scratch/s").exists());
     assert_eq!(city.found("beads", "wf-1")["status"], "closed");
 }
 

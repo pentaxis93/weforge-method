@@ -20,8 +20,7 @@
 //! 9. the store processes of a scope that is no longer the city's or a rig's;
 //! 10. the pack cache's unreferenced clones;
 //! 11. each rig's checkout, brought level, and the litter's exclusion;
-//! 12. what a closed change keeps under the environment's scratch directory and
-//!     in the city's publish evidence.
+//! 12. what a closed change keeps under the environment's scratch directory.
 //!
 //! It never removes a worktree or a change's scratch that an open session or
 //! an open bead names or that a process works in, or anything holding a commit
@@ -65,7 +64,6 @@ use crate::hand::Stop;
 use crate::litter::{self, LITTER, only_litter};
 use crate::merged;
 use crate::policy::hands;
-use crate::state;
 use crate::wait::MERGED_COMMIT;
 use crate::workspace;
 
@@ -397,8 +395,7 @@ impl Sweep<'_> {
 
     /// Mark live each slug that an open bead of `list` carries, of any type: a
     /// part or a task still open keeps its change's scratch, whatever its
-    /// epic says, and a publish under way, which records its slug before it
-    /// writes its evidence, keeps that.
+    /// epic says; a publish under way also keeps its change's scratch.
     fn add_live(&mut self, list: &Value) {
         for bead in list.as_array().into_iter().flatten() {
             for slug in slugs(bead).chain(meta(bead, "weforge.publish.slug")) {
@@ -1793,8 +1790,7 @@ impl Sweep<'_> {
 
     // 12. A closed change's scratch.
 
-    /// Remove each entry directly under the scratch directory, and under the
-    /// publish evidence, whose text `push` has committed, that a closed
+    /// Remove each entry directly under the scratch directory that a closed
     /// change owns: its name is the change's slug, or the slug and a suffix
     /// set apart by `-` or `.`, the longest slug that matches owning it, and
     /// every epic carrying that slug is closed. An entry an open session or
@@ -1805,8 +1801,7 @@ impl Sweep<'_> {
             return;
         };
         let mut used: Option<Vec<PathBuf>> = None;
-        let evidence = children(&state::evidence_root(&self.city));
-        for entry in children(dir).into_iter().chain(evidence) {
+        for entry in children(dir) {
             let Some(name) = entry.file_name().and_then(OsStr::to_str) else {
                 continue;
             };

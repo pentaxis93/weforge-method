@@ -62,7 +62,7 @@ merge and delivery.
   `weforge-merged-check`, `weforge-hand`, `weforge-stop`,
   `weforge-clear`, `weforge-close`, `weforge-channel`, `weforge-watchdog`,
   `weforge-wake`, `weforge-wheel-entry`, `weforge-prompt`, `weforge-watch`,
-  `weforge-derive`, `weforge-evidence-check`, `weforge-capacity`, `weforge-models`,
+  `weforge-derive`, `weforge-capacity`, `weforge-models`,
   `weforge-pin`,
   `weforge-policy`, `weforge-launch`, `weforge-own-pack`, `weforge-wait`,
   `weforge-benchmark`, `weforge-item`,

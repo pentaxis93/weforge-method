@@ -1050,7 +1050,7 @@ fn a_feature_is_cleared_once_every_piece_is_closed_and_not_before() {
     assert_eq!(code, 2, "{said}");
     assert!(said.contains("wm-1 is not closed"), "{said}");
     city.edit(|state| state["beads"][1]["status"] = json!("closed"));
-    let (code, said) = city.run(&[], &["wf-1"]);
+    let (code, said) = city.run(&[], &["wf-1", "--done", "shipped"]);
 
     assert_eq!(code, 0, "{said}");
     assert_eq!(city.branch("s"), (false, false), "{said}");

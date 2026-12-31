@@ -12,8 +12,6 @@ use crate::process;
 
 /// The scopes of a city, the city's own among them.
 pub struct Scopes {
-    /// Each scope's prefix and rig name.
-    pub rigs: Vec<(String, String)>,
     ids: Regex,
 }
 
@@ -36,21 +34,16 @@ impl Scopes {
             .as_array()
             .filter(|rigs| !rigs.is_empty())
             .ok_or("rig list has no scopes")?;
-        let mut rigs = Vec::new();
-        for rig in listed {
-            let field = |key: &str| {
-                rig[key]
+        let prefixes: Vec<_> = listed
+            .iter()
+            .map(|rig| {
+                rig["prefix"]
                     .as_str()
                     .filter(|value| !value.trim().is_empty())
-                    .map(str::to_string)
-                    .ok_or_else(|| format!("missing or invalid {key}"))
-            };
-            rigs.push((field("prefix")?, field("name")?));
-        }
-        let prefixes: Vec<_> = rigs
-            .iter()
-            .map(|(prefix, _)| regex::escape(prefix))
-            .collect();
+                    .map(regex::escape)
+                    .ok_or("missing or invalid prefix")
+            })
+            .collect::<Result<_, _>>()?;
         // A typographic dash reads as the hyphen, and Radicle is sent one as
         // the hyphen.
         let ids = Regex::new(&format!(
@@ -58,7 +51,7 @@ impl Scopes {
             prefixes.join("|")
         ))
         .map_err(|error| error.to_string())?;
-        Ok(Scopes { rigs, ids })
+        Ok(Scopes { ids })
     }
 
     /// Each ID `text` names, with its line.

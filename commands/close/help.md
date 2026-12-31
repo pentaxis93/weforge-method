@@ -277,8 +277,7 @@ what an earlier step handled:
     epic is taken for the slug it is by the loop's convention (`weforge-method.loop`), so an
     environment's own directory on scratch takes a one-word name. The slug is
     live, and owns its entries without removing them, while any bead of any
-    type that carries it, or records it as `weforge.publish.slug` as a publish
-    under way does, is open, in progress, blocked or deferred, and while a hand session
+    type that carries it is open, in progress, blocked or deferred, and while a hand session
     open under `weforge-method.<slug>` names it. The longest slug that matches
     owns the entry, so `old-feature-two-notes` is `old-feature-two`'s and not
     `old-feature`'s. An entry no slug owns, or whose slug is live, is not the

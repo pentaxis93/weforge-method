@@ -1891,9 +1891,6 @@ fn a_closed_change_s_scratch_is_removed_and_no_other() {
     // An open task works below `task-change`.
     f.open.push(json!({"id": "t-1", "status": "open",
         "metadata": {"work_dir": tasked.join("deep").display().to_string()}}));
-    // The publish has recorded its slug, and not yet where its evidence is.
-    f.open.push(json!({"id": "t-2", "status": "open",
-        "metadata": {"weforge.publish.slug": "old-feature-mend"}}));
 
     f.reads();
     f.scratch(&city, &rig);

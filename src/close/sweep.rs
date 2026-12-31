@@ -395,10 +395,10 @@ impl Sweep<'_> {
 
     /// Mark live each slug that an open bead of `list` carries, of any type: a
     /// part or a task still open keeps its change's scratch, whatever its
-    /// epic says; a publish under way also keeps its change's scratch.
+    /// epic says.
     fn add_live(&mut self, list: &Value) {
         for bead in list.as_array().into_iter().flatten() {
-            for slug in slugs(bead).chain(meta(bead, "weforge.publish.slug")) {
+            for slug in slugs(bead) {
                 self.changes.insert(slug.to_string(), false);
             }
         }
@@ -1795,7 +1795,7 @@ impl Sweep<'_> {
     /// set apart by `-` or `.`, the longest slug that matches owning it, and
     /// every epic carrying that slug is closed. An entry an open session or
     /// an open task names, that a process works in or names, or that changed
-    /// since the sweep began, as when a publish begins meanwhile, is left.
+    /// since the sweep began is left.
     fn scratch(&self) {
         let Some(dir) = &self.scratch else {
             return;

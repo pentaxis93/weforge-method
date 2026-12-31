@@ -201,6 +201,15 @@ is over and a command it started still runs in the background; `idle` when the
 turn is over and nothing runs. So a hand that waits for a test is known to be
 waiting, and nothing is guessed from silence.
 
+A hand on Codex is read from Codex's own record. The session's process holds that
+file open and carries the terminal's name in its environment, and each turn puts
+a line in the file when it begins and when it ends. Seen on 30 December: a
+session in a turn is `busy`, one whose turn ended or was broken off is `idle`,
+each since that line's time. Codex does not say whether a command it started
+still runs once the turn is over, so such a session reads as `idle`. The records
+of its subagents, and of runs with a prompt and no terminal, say nothing of the
+session.
+
 Nothing the watcher can read tells a long test from one that hangs, so before the
 12 hours it says nothing of either. The Mayor chose that limit: a session that
 hangs for ever must not go unnoticed, and nobody reads the standing list between
@@ -208,10 +217,11 @@ starts. The list shows how long each session has been in its state.
 
 A state that is missing or in a form the program does not know is *unknown*, and
 an unknown session is never called stopped. If its process is gone, the piece is
-told of as having lost its session. Every hand of the city runs on Claude Code
-today. A hand on another harness that stops with its process alive would go
-unnoticed until its harness has a reader, and the standing list shows such a
-session as unknown.
+told of as having lost its session. A live Codex session whose record tells of no
+turn leaves this case unjudged, and the Mayor is told so. The city's hands run on
+Claude Code and on Codex. A hand on a harness without a reader that stops with
+its process alive goes unnoticed, and the standing list shows its session as
+unknown.
 
 Unread mail alone tells of nothing. A session waiting on a long check may leave
 mail unread, and the note a session writes itself at a compaction is no mail
@@ -715,7 +725,7 @@ Each with the option not taken.
    reads a letter and forgets it without a restart is not reminded. It can ask
    for the list, and a city where nothing starts for 3 hours is told of.
 6. **The harness's own state decides whether a session has stopped.** It is a
-   file of Claude Code's and may change its form. Then the state is unknown: the
+   file of Claude Code's or of Codex's and may change its form. Then the state is unknown: the
    watcher calls nobody stopped, the alarm restarts nobody, and the Mayor is
    told that this case cannot be judged. The builder first checks whether the
    harness offers the same state as a supported command.

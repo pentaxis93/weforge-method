@@ -22,6 +22,8 @@ Amended 2026-12-11 by [ADR 0041](0041-a-pool-worker-keeps-its-turn-while-a-comma
 
 Amended 2026-12-24 by [ADR 0068](0068-the-watch-tells-what-became-true-in-one-letter-and-names-what-stands-every-six-hours.md): one letter to each reader replaces one key for each condition, and the report at a start of the city goes.
 
+Amended 2026-12-31 by [ADR 0079](0079-one-watcher-tells-each-thing-once-and-an-alarm-apart-from-the-city-acts-for-the-mayor.md): one watcher and one alarm take the place of the wake, the watchdog and the benchmark's watch.
+
 ## Context
 
 A session or a piece of work in the city can stop at any moment, and much of

@@ -12,6 +12,8 @@ wait is met, and
 [ADR 0026](0026-a-city-s-capacity-is-its-subscriptions-burn-read-by-a-meter-shown-by-a-card-and-steered-by-the-mayor.md),
 whose hold no longer exists.
 
+Amended 2026-12-31 by [ADR 0079](0079-one-watcher-tells-each-thing-once-and-an-alarm-apart-from-the-city-acts-for-the-mayor.md): the watcher tells of work that can start.
+
 ## Context
 
 A city decides over and over what starts next. The Mayor made that decision by

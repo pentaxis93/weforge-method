@@ -1,8 +1,9 @@
 # List what is lost
 
 List the mail no session will take, and the waits that name nothing that can
-be checked. The wake's sweep mails you only the counts because the details
-can identify private work. Use this command to read the details on the host.
+be checked. `gc weforge-method watch` lists the mail, and the features and parts
+set aside with no wait, and takes this command's place. This one stays while the
+wake's sweep, whose limit it reads, is installed.
 
 ```sh
 gc weforge-method lost [--json] [--city <path>]

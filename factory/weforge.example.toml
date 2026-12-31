@@ -14,27 +14,19 @@
 # anything private, such as a private rig's.
 # publish_stores = ["<scope>"]
 
-# [watchdog]
-# The file holding the ping URL of the dead-man's check the watchdog reports to.
-# city_ping = "/path/to/a/ping/file"
-# How long a running liaison has to take a proposal before you are pinged.
-# liaison_bound = "15m"
-
 # [channel]
 # The file holding the ping URL by which a proposal reaches you.
 # escalation_ping = "/path/to/a/ping/file"
 
 # [wake]
-# How long, before the Mayor is told, a charged hand may be quiet, mail may lie
-# at an address no session reads, and a wait may name nothing to check.
-# quiet = "15m"
 # The file holding a read key of the checks service, so that a check that is
 # down is told to the Mayor.
 # checks_key = "/path/to/a/key/file"
 
 # [watch]
 # The watcher writes its letters to a file in the pack's directory for the city
-# and sends none, until this line.
+# and sends none, until this line. Skip the orders wake-sweep, wake-closed,
+# watchdog and benchmark in city.toml first, so that two do not act.
 # live = true
 # Each path whose disk is told of at 70 percent full, until it is under 65.
 # disks = ["/path/of/a/mount"]

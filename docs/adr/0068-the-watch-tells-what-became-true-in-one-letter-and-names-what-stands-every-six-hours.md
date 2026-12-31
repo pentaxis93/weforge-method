@@ -15,6 +15,8 @@ on the form of the watch's mail and on the report after a start of the city, and
 [ADR 0041](0041-a-pool-worker-keeps-its-turn-while-a-command-runs-and-the-wake-tells-only-of-unattended-work.md)
 on what the sweep reads of pool work.
 
+Superseded 2026-12-31 by [ADR 0079](0079-one-watcher-tells-each-thing-once-and-an-alarm-apart-from-the-city-acts-for-the-mayor.md): each thing is told once, and what stands is printed at a start and after a compaction, not mailed again every six hours.
+
 ## Context
 
 The sweep sent one mail for each condition, held back while the mail was open

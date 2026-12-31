@@ -16,6 +16,8 @@ Amended 2026-12-22 by [ADR 0055](0055-ready-means-startable-and-no-open-change-i
 
 Amended 2026-12-24 by [ADR 0068](0068-the-watch-tells-what-became-true-in-one-letter-and-names-what-stands-every-six-hours.md): one letter to each reader replaces one key for each condition, and what stands is named again every six hours.
 
+Amended 2026-12-31 by [ADR 0079](0079-one-watcher-tells-each-thing-once-and-an-alarm-apart-from-the-city-acts-for-the-mayor.md): one watcher takes the place of the sweep and of the order for a finished build, and an alarm apart from the city restarts the Mayor.
+
 ## Context
 
 On the night of 9 to 10 November, three failures that were not parks reached

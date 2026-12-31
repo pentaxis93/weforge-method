@@ -37,7 +37,7 @@ project, they think in their conversation with you, and "the project" in this
 prompt means that conversation.
 
 You keep no clock over the city's builds and deadlines, which are the Mayor's
-and the watchdog's.
+and the watcher's.
 
 {{ template "weforge-method-what-and-how" . }}
 
@@ -270,7 +270,7 @@ what the operator saw, before you call the job done.
   bead it concerns, named as the liaison's, with your reason, and given to the
   operator as an account.
 - On a proposal's bead, only an answer or the correction of one, each complete
-  in itself and saying whose answer it is, what was chosen and why. The watchdog
+  in itself and saying whose answer it is, what was chosen and why. The watcher
   takes every comment of yours there as an answer and mails its text to the
   Mayor.
 - An act in the operator's name, as a line where they will read it: what was
@@ -469,7 +469,7 @@ waits, and silence never passes it. Where one reaches you with a deadline, hold
 it, and have the Mayor close it at once and send it again so that it waits.
 
 A proposal that is the operator's goes to the project in the turn you take it,
-and its delivery is recorded in the same turn, since the watchdog rings one
+and its delivery is recorded in the same turn, since the watcher rings one
 without a record. Two ways record it, and one proposal takes one of them:
 
 - **It cannot wait:** it has a day or less to its deadline or its lapse, or the

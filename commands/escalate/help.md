@@ -31,7 +31,7 @@ recorded and nothing is pinged.
 
 Silence is consent only where `proposal_deadline` is set. Without that line
 every proposal waits for the operator, what `--deadline-hours` or
-`--deadline-minutes` asks is dropped and never refused, and the watchdog passes
+`--deadline-minutes` asks is dropped and never refused, and the watcher passes
 none.
 
 - `--slug` is the feature, as one git branch name with no `/`.
@@ -97,7 +97,7 @@ command fails, names them and creates nothing, and closing all but one settles
 it. A repeat mails the liaison no second time and pings nothing once the
 proposal was delivered. A ping that fails after the bead exists, or another
 sender that holds the proposals for two minutes, leaves the proposal `queued`:
-the watchdog delivers it. A proposal is `recorded`, and sent to no one, where
+the watcher delivers it. A proposal is `recorded`, and sent to no one, where
 the city names no ping file, the item was closed or answered before it could be
 sent, or it lapsed before it was delivered.
 

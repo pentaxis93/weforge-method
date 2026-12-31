@@ -15,6 +15,8 @@ It supersedes and amends no record. It adds a case to the wake's sweep of
 
 Amended 2026-12-24 by [ADR 0068](0068-the-watch-tells-what-became-true-in-one-letter-and-names-what-stands-every-six-hours.md): a dated check is told in the sweep's one letter and named again every six hours while it is due.
 
+Amended 2026-12-31 by [ADR 0079](0079-one-watcher-tells-each-thing-once-and-an-alarm-apart-from-the-city-acts-for-the-mayor.md): the watcher tells of a dated check, once for each date.
+
 ## Context
 
 A Mayor makes checks for later dates: a second assessment of a session's work,

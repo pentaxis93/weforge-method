@@ -418,8 +418,45 @@ claim; gc's orphan sweep and lease recovery release claims.
 
 The city's watch is Gas City's: the controller and programs notice, and the
 Mayor judges ([ADR 0049](adr/0049-the-city-s-watch-is-gas-city-s-the-controller-and-programs-notice-and-the-mayor-judges.md)). The city runs no patrol agent.
-Work that stops reaches the Mayor through `weforge-wake` and three city-scoped
-orders ([ADR 0068](adr/0068-the-watch-tells-what-became-true-in-one-letter-and-names-what-stands-every-six-hours.md)).
+
+The watcher, `weforge-watch`, watches the city ([ADR
+0079](adr/0079-one-watcher-tells-each-thing-once-and-an-alarm-apart-from-the-city-acts-for-the-mayor.md)).
+Its order `watch` runs every five minutes and wakes the Mayor or the liaison
+with one letter each for what is new. [The
+design](superpowers/specs/2026-12-27-one-watcher-design.md#what-it-tells) lists
+what it tells and when. Each thing is told once. A case it cannot judge keeps
+what it told and is told itself after 15 minutes, the other projects' messages
+to the liaison after an hour. Each run that judges leaves `watch-record.json` in
+the pack's directory for the city, with when the last useful run ended
+(`useful_at`), the time of the last event read (`event_at`), either left out
+until it is known, and each case that could not be judged, or the sending of
+letters that failed (`unjudged`: `case`, `since` and `why`). `gc weforge-method
+watch` shows what stands ([help](../commands/watch/help.md)), and the watcher's
+start hook prints it to the Mayor or the liaison at a start and after a
+compaction. Whether the Mayor, the liaison or the watcher itself has stopped is
+[the alarm](#the-alarm)'s to judge.
+
+Until `[watch] live = true` stands in the city's `weforge.toml` the watcher is
+silent: it writes its letters to `watch-letters.txt` in that directory and sends
+none, and the start hook prints nothing. The programs that watched the city
+before it, described below, are still installed. A city lets one or the other
+act, never both: with the watcher live, `[orders]` in `city.toml` skips
+`wake-sweep`, `wake-closed`, `watchdog` and `benchmark`, and no override names a
+skipped order, since Gas City passes over every override after such a one.
+
+A live watcher also keeps the proposals' clock: it delivers, reminds and passes,
+and its letters tell the Mayor what the operator commented or closed and what
+passed. It keeps the ping file's path from the last settings it could read, so
+that with settings that do not parse it still delivers, as it would a proposal
+that waits, reminds and passes nothing, and tells the Mayor. Silent, it leaves
+the proposals alone. It, `escalate` and the liaison's `alert` take one lock,
+`proposals.lock` in the pack's directory for the city, around reading a
+proposal, sending it and marking it, so that it is sent once, and none of them
+sends the operator a proposal that is already answered on its bead.
+
+Before the watcher, work that stops reached the Mayor through `weforge-wake` and
+three city-scoped orders ([ADR
+0068](adr/0068-the-watch-tells-what-became-true-in-one-letter-and-names-what-stands-every-six-hours.md)).
 
 `wake-sweep` runs every five minutes. It tells of:
 
@@ -498,55 +535,26 @@ listens for a crash. `gc weforge-method prompt list` and `prompt answer`
 (`weforge-prompt`, [help](../commands/prompt/help.md)) read and answer a waiting
 prompt; no program answers one.
 
-The order `wheel-entry`, every 15 minutes, is to take the Wheel's entry hands
-from the sweep at the change-over to the watcher. Until
-`WEFORGE_WHEEL_ENTRY_LIVE = "true"` stands in its env it is silent: it reads the
-record and the sealing inbox, says that it looked, and starts no hand and
-mails nobody, so that the sweep alone acts. Live, it does what the sweep does of
-the Wheel, keeps what it told in `wheel-entry.json`, and at its first live run
-takes up what the sweep had told. Under either, a working whose record cannot be
-read is told to the Mayor and holds no other working back: the order's run then
+The order `wheel-entry`, every 15 minutes, starts the Wheel's entry hands where
+the sweep does not. Until `WEFORGE_WHEEL_ENTRY_LIVE = "true"` stands in its env
+it is silent: it reads the record and the sealing inbox, says that it looked,
+and starts no hand and mails nobody. Live, it does what the sweep does of the
+Wheel, keeps what it told in `wheel-entry.json`, and at its first live run takes
+up what the sweep had told. Under either, a working whose record cannot be read
+is told to the Mayor and holds no other working back: the order's run then
 fails, and the sweep's reports its Wheel case skipped. An entry whose bead the
 Mayor holds, as a hand that is set down leaves it, is left to the Mayor; it is
 due again once nobody holds it.
 
-The watcher, `weforge-watch`, is to take the place of the four programs that
-watch the city today ([the
-design](superpowers/specs/2026-12-27-one-watcher-design.md)). Its order `watch`
-runs every five minutes and wakes the Mayor or the liaison with one letter each
-for what is new. Each thing is told once. A case it cannot judge keeps what it
-told and is told itself after 15 minutes, the other projects' messages to the
-liaison after an hour. Until `[watch] live = true` stands in
-the city's `weforge.toml` it is silent: it writes its letters to
-`watch-letters.txt` in the pack's directory for the city and sends none, so the
-other programs go on watching. Each run that judges leaves `watch-record.json`
-there, with when the last useful run ended (`useful_at`), the time of the last
-event read (`event_at`), either left out until it is known, and each case that
-could not be judged, or the sending of letters that failed (`unjudged`: `case`,
-`since` and `why`). `gc weforge-method watch` shows what stands
-([help](../commands/watch/help.md)), and a live watcher's start hook prints it
-to the Mayor or the liaison at a start and after a compaction.
-
-A live watcher also keeps the proposals' clock, by the watchdog's rules: it
-delivers, reminds and passes, and its letters tell the Mayor what the operator
-commented or closed and what passed. It keeps the ping file's path from the last
-settings it could read, so that with settings that do not parse it still
-delivers, as it would a proposal that waits, reminds and passes nothing, and
-tells the Mayor. Silent, it leaves the proposals alone. It, `escalate` and the
-liaison's `alert` take one lock, `proposals.lock` in the pack's directory for
-the city, around reading a proposal, sending it and marking it, so that it is
-sent once, and none of them sends the operator a proposal that is already
-answered on its bead.
-
 The queue of work is what can start, in order, and what every other open feature
-that nobody works on waits for. The account look includes it, and the sweep
-reads it to tell the Mayor of each piece whose last wait is met. The
-order between a plan's parts is a wait recorded on the part: `gc weforge-method
+that nobody works on waits for. The account look includes it, and the watcher
+reads it to tell the Mayor of each piece whose last wait is met. The order
+between a plan's parts is a wait recorded on the part: `gc weforge-method
 derive` writes it from the plan, and `gc weforge-method wait --for` by hand
-([help](../commands/wait/help.md)). A part with no recorded order is shown so and
-is not in the list of what can start. Nothing is held: a piece that should wait
-has something it waits for. The Mayor starts the work
-([ADR 0055](adr/0055-ready-means-startable-and-no-open-change-is-passed-over.md)).
+([help](../commands/wait/help.md)). A part with no recorded order is shown so
+and is not in the list of what can start. Nothing is held: a piece that should
+wait has something it waits for. The Mayor starts the work ([ADR
+0055](adr/0055-ready-means-startable-and-no-open-change-is-passed-over.md)).
 
 The Mayor reads the city's subscriptions and work with
 [`gc weforge-method models`](../commands/models/help.md). It asks each account
@@ -597,7 +605,7 @@ Agents, orders and builds in a WeForge city write to the Mayor, never to
 the operator, the Mayor sends one escalation: a proposal that says what it
 intends, the options with their trade-offs and why the first is its default.
 Where the city's `weforge.toml` sets `[autonomy] proposal_deadline`, one not
-sent to wait passes by lazy consensus: the watchdog judges its deadline on a
+sent to wait passes by lazy consensus: the watcher judges its deadline on a
 run after it, and holds the proposal while an answer of the operator's awaits
 the Mayor. Without that line it waits for the operator's answer, and silence
 passes nothing. A proposal that touches their money, their accounts, a public
@@ -647,7 +655,7 @@ it: how many, of which need, at how many minutes, with how many rings, by which
 causes and how long the city waited. It reads the city's store and writes
 nothing ([help](../commands/asked/help.md)).
 
-The `watchdog` order runs `weforge-watchdog` every five minutes, and reaches the
+Before the watcher and the alarm, the `watchdog` order ran `weforge-watchdog` every five minutes, and reached the
 operator when the Mayor cannot act. Each run checks, in order, that the Mayor's
 session is active, with no mail to it unread past an hour, no turn owed to it
 for more than 30 minutes (a mail that came after its last activity apart from
@@ -766,10 +774,10 @@ follows:
   The file's path is not a secret; its contents are. Gas City lists the city's
   `.mcp.json` as its own projection target for the Mayor, and leaves a
   hand-written file as it is.
-- Give the `watchdog` order its two ping files through `[[orders.overrides]]`
-  with `name = "watchdog"` and `[orders.overrides.env]`:
-  `WEFORGE_WATCHDOG_CITY_PING`, the file for the `city-healthy` check, and
-  `WEFORGE_CHANNEL_ESCALATION_PING`, the file for `mayor-escalation`.
+- Name the file that holds the ping URL of the check `mayor-escalation` as
+  `escalation_ping` under `[channel]` in `weforge.toml`, by which the watcher
+  delivers a proposal. The alarm is given the file of its own check by the unit
+  that runs it.
 - Set the recipient of every Gas City order that escalates to the Mayor, in the
   same way: `GC_ESCALATION_RECIPIENT = "mayor"` for the orders that read it, and
   `GC_ESCALATION_TARGET = "mayor"` for those that read that name. Left alone,

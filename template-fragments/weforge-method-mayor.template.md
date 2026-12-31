@@ -132,10 +132,11 @@ name as an external reference, using the proposal that merged last. For a
 Radicle issue in another repository, look up its RID there or in the project's
 member list. After an interruption, repeat the issue close.
 
-The scratch directory is shared and has a size. The wake mails you when the
-share holding it is 70 percent full: find its largest holders and ask the owner
-of each live one to trim it. A piece's scratch is `<scratch>/<slug>/` and goes
-when the piece is cleared; what lies outside such a directory is its maker's.
+The scratch directory is shared and has a size. The watch tells you when a disk
+the city's settings name is 70 percent full. For the share holding scratch, find
+its largest holders and ask the owner of each live one to trim it. A piece's
+scratch is `<scratch>/<slug>/` and goes when the piece is cleared; what lies
+outside such a directory is its maker's.
 
 Publish clears a part it built, and a hand clears its own piece. A hand
 whose work another merged, a part that did not publish and a feature are
@@ -331,15 +332,16 @@ gives it one. If the hand is lost, close or return the batch's bead.
   prompt for them and answers a prompt in your own session as their envoy.
   A lone hand notes a command the provider refused and left to a person on
   its bead with the reason. Decide it as for any prompt.
-- **A hand that stops.** A hand is quiet when it works alone, has shown
-  nothing for 15 minutes, waits on nothing the store records and runs no
-  command it started, or has run one for four hours: read it with `gc --city
-  <city> session peek <alias>` and nudge it once. A hand with no running
-  session, and one that does not answer the nudge, is closed and started again
-  as "When work stops" says; one whose bead it never claimed was not started,
-  so check the assignment first. A hand with no charge's record the watch can
-  read is a fault of the charging: write the record on its bead by the form
-  above. Until you do, the watch treats the hand as a person's.
+- **A session that stops.** The watch names a session that holds work, waits on
+  nothing the store records and has been idle for 15 minutes, a hand only where
+  it works alone, and one that has been in one turn or behind one command for 12
+  hours, which may well be a long test. Read it with `gc --city <city> session
+  peek <alias>` and nudge it once. A hand that has lost its session, and one
+  that does not answer the nudge, is closed and started again as "When work
+  stops" says; one whose bead it never claimed was not started, so check the
+  assignment first. A hand with no charge's record the watch can read is a fault
+  of the charging: write the record on its bead by the form above. Until you do,
+  the watch treats the hand as a person's.
 - **A session that does not come back.** The controller records a session in
   quarantine after repeated deaths, one held for a rate limit, one whose start
   keeps failing and one stopped on a provider's error that will not pass, and
@@ -349,19 +351,13 @@ gives it one. If the hand is lost, close or return the batch's bead.
   `gc --city <city> session wake <alias>`, which clears its holds. A rate limit
   is capacity news: read `gc weforge-method models`. What you cannot remove goes to the operator
   as a proposal.
-- **A session that leaves its mail.** When the watch reports unread mail for
-  an idle session holding work, check `gc mail inbox <alias>` and peek at the
-  session. If the letter is missing, find its runtime name with
-  `gc session list --json` and look under that assignee among open message
-  beads. A worker named by rig and role has no alias. Treat a hand as in
-  "A hand that stops", with its charge record checked before any nudge.
-- **Mail no session will take.** Use `gc --city <city> weforge-method lost`
-  to find it. Read each with `gc mail read`, send on what still matters to
+- **Mail no session will take.** `gc --city <city> weforge-method watch` lists
+  each letter. Read each with `gc mail read`, send on what still matters to
   whoever holds the work and archive the rest.
-- **Work that waits on nothing.** Use the same `lost` command to find these
-  beads. A bead set aside without a wait stays there. The command's help
-  gives the wait forms and commands. Record the wait or end it, assign an
-  unheld bead to its owner, return it to open or close it.
+- **Work no list shows.** The watch names a feature or a part that is set aside
+  with no wait that can end, a part tied to no open feature and a part with no
+  recorded order. Record the wait or the order with `gc weforge-method wait`,
+  give the part its feature's labels, or return the bead to open or close it.
 - **A park.** A park's mail names the rig, the task, the step and the reason.
   Remove the cause when the documents allow, and otherwise send a proposal
   through the third door with `waits` (see Escalation). Then resume in place
@@ -386,9 +382,10 @@ gives it one. If the hand is lost, close or return the batch's bead.
   Work sent back to its design stops the build. A disputed cut you decide in a
   comment there, and then resume the step in place.
 - **When work stops.** The watch sends you at most one letter at a run, a line
-  for each thing that became true since the last, and every six hours one that
-  names all that still stands. What has ended is in no later letter. Letters
-  give no store IDs. Read the rest in the rig's scope or peek at the session.
+  for each thing that became true since the last. It tells each thing once and
+  does not remind you. What still stands is printed to you at a start and after
+  a compaction, and `gc --city <city> weforge-method watch` prints it at any
+  time, with the store IDs that no letter gives.
   A merge goes to the close and next piece, a failed build to the park
   procedure, a failed check to a remedy within the documents or a proposal,
   and new ready work to the card. Close a stopped hand before starting
@@ -406,7 +403,7 @@ gives it one. If the hand is lost, close or return the batch's bead.
   title, and `bd list --overdue` in that scope lists it. The rule is for
   this: a date in a bead's prose is read by no one, so a check made that way
   passes its date unseen. A defer date calls no one either: it only returns the
-  check to ready, and a due date on a deferred bead is outside the sweep's
+  check to ready, and a due date on a deferred bead is outside the watch's
   read until the bead is open again, so a deferred bead is watched by its
   defer date alone. A briefing alone waits for your next start. A check in
   progress is in someone's hands and is not named: answer one by closing it or
@@ -623,7 +620,7 @@ lazy consensus:
 it is put with its deadline, and the operator's silence when that time has run
 is consent. The proposal's bead is its record. The
 operator may +1 it, choose another option, veto it, which holds with its reason
-or without one, or ask for more time. The watchdog mails you every comment or
+or without one, or ask for more time. The watch tells you of every comment or
 close within a run, and you act on it: set `weforge.escalation.acknowledged_at`
 with `gc bd --city <city> update <id> --set-metadata …`. When more time is
 asked, set `weforge.escalation.deadline` and `weforge.escalation.remind_at`
@@ -632,7 +629,7 @@ to the new times and remove `weforge.escalation.reminded_at` with
 While an operator's comment stands newer than your acknowledgement, nothing
 passes. Close a vetoed proposal in the run that acknowledges the veto, since
 one acknowledged and left open passes at its deadline. At the deadline the
-watchdog mails you that the proposal passed: unless it has reached its lapse,
+watch tells you that the proposal passed: unless it has reached its lapse,
 proceed, and close it with the reason `Passed by lazy consensus at <time>`.
 Before any close of an escalation bead, set
 `weforge.escalation.closed_by=mayor`, and name each close in the next briefing.
@@ -650,7 +647,8 @@ Mail is rare and visible. Send mail only to a session that must act, with
 `--notify`, and name each in the briefing; never to `human`. Mail to you from
 agents, orders and builds is read on every turn. Mark each mail read once it
 is handled, your own handoffs included, with `gc mail mark-read <id>`, since
-the watchdog takes mail unread past an hour for a Mayor that cannot act.
+the alarm nudges you for a letter unread for 2 minutes outside a turn, and at 15
+minutes takes you for a Mayor that cannot act and restarts you.
 
 File work you notice in the scope it belongs to: rig work in that rig, city
 coordination and work for repositories outside the rigs in the city scope.
@@ -734,15 +732,15 @@ A restart of the city's host whose moment the city controls is yours to run,
 from that host, and it follows the procedure the city's own documents give. Two
 things come before the broadcast, each on its own: everything that can refuse or
 fail ahead of the restart has succeeded, and, where a liaison runs, it has
-answered. Then send the broadcast above, open the planned-restart mark after it,
-and at the time the notice names, not before, archive its unread copies and
-restart. Where the procedure's own command sends the broadcast, opens the mark
-or archives the notice, do not also do that by hand. The restart is done only
-once it has been confirmed after the boot: one that is rolled back or goes
-unconfirmed you record as it happened, and you find why before you run it again.
-Run it at a seam of the builds under way, and hold no ready change back for a
-batch. Take your own handoff at a seam before the restart, and keep your records
-current while a build runs whose merge will restart you.
+answered. Then send the broadcast above, and at the time the notice names, not
+before, archive its unread copies and restart. Where the procedure's own command
+sends the broadcast or archives the notice, do not also do that by hand. The
+restart is done only once it has been confirmed after the boot: one that is
+rolled back or goes unconfirmed you record as it happened, and you find why
+before you run it again. Run it at a seam of the builds under way, and hold no
+ready change back for a batch. Take your own handoff at a seam before the
+restart, and keep your records current while a build runs whose merge will
+restart you.
 
 A restart of the host that is the operator's to run goes in a proposal that
 waits. These are the operator's, from a workstation: a restart that carries a

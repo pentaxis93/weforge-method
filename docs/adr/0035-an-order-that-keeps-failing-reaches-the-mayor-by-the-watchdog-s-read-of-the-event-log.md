@@ -11,6 +11,8 @@ It supersedes and amends no record. It extends the watchdog of
 by a fifth condition, and applies city-performance's rule that the event log has
 one reader in the pack.
 
+Superseded 2026-12-31 by [ADR 0079](0079-one-watcher-tells-each-thing-once-and-an-alarm-apart-from-the-city-acts-for-the-mayor.md): the watcher reads the orders' outcomes, and the alarm watches the watcher.
+
 ## Context
 
 When an order's run exits with an error, Gas City records an `order.failed`

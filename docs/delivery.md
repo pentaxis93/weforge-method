@@ -93,8 +93,6 @@ checkout it names.
                -s "restart at $t UTC: Babbie" \
                -m "Babbie restarts at $t UTC: finish your step and write your note"
            late broadcast; note "broadcast: $t"
-           weforge-benchmark watch --city "$GC_CITY" --planned-restart <minutes>
-           late mark; note mark
            w=$((d - $(date -u +%s))); [ $w -eq 0 ] || sleep $w
            timeout --kill-after=10 60 gc --city "$GC_CITY" mail archive --all-recipients \
                --from mayor --subject-prefix "restart at $t UTC:" --limit 1000 ||
@@ -104,9 +102,7 @@ checkout it names.
            bin/deploy --restart --skip-checks .#metal-1 || { s=$?; note "failed: $s"; exit $s; }
          '
 
-   `<city>` is the city's path, `<UTC>` the time of the start, and `<minutes>`
-   covers the notice's five, the deploy, the restart, the confirmation window
-   and the settle period. Transient units do not inherit every variable from the
+   `<city>` is the city's path and `<UTC>` the time of the start. Transient units do not inherit every variable from the
    launching shell, so the command passes `PATH`, `GC_CITY`, and any set
    `GC_HOME`, `XDG_STATE_HOME` or `SSH_AUTH_SOCK`. It passes `TMUX_TMPDIR` too,
    without which `gc` finds no session and the notice wakes no one. It leaves
@@ -115,10 +111,9 @@ checkout it names.
    prepares the candidate before anyone is told: the check of protected paths,
    the guard and the build. Where Babbie keeps running, it runs the plain
    deploy and nothing else. Where the preparation is refused or fails, it gives
-   no notice. Otherwise it broadcasts the time five minutes on, opens the
-   planned-restart mark, and at that time archives the notice's unread copies
-   and activates the candidate it prepared. A broadcast or a mark that returns
-   after that time deploys nothing, and so does a checkout that has moved since
+   no notice. Otherwise it broadcasts the time five minutes on, and at that time
+   archives the notice's unread copies and activates the candidate it prepared. A
+   broadcast that returns after that time deploys nothing, and so does a checkout that has moved since
    the preparation, whose new commit no one has checked or prepared.
 
    A restart may still be coming after the `activation` note, or after a
@@ -129,7 +124,7 @@ checkout it names.
    command again.
 
    Where Babbie does not restart, after the plain deploy, a refusal, a late
-   broadcast or mark, a step that failed or a command that did not start, the
+   broadcast, a step that failed or a command that did not start, the
    Mayor reads the log, `journalctl -t weforge-restart-deploy` and
    `journalctl --user -u weforge-restart-deploy-<UTC>`, and tells the liaison
    why. After the plain deploy it runs
@@ -142,7 +137,7 @@ checkout it names.
    After a restart, each step is the Mayor's, in its new session, in this order:
 
    1. Read what the command did before the restart, `journalctl -t
-      weforge-restart-deploy` (`prepared`, `broadcast`, `mark`, `activation`),
+      weforge-restart-deploy` (`prepared`, `broadcast`, `activation`),
       and what the boots after it found, `journalctl --user -t
       weforge-restart-confirm`: `confirmed:`, or `rolled back:`, `unhealthy:`,
       `expired:` or `host:`. A deploy not confirmed is recorded as it happened,
@@ -199,15 +194,13 @@ checkout it names.
    from Babbie, naming the time five minutes on by Babbie's clock, so that a
    hand finishes its step and writes its note before the restart; Babbie fixes
    that time as it sends, so the notice is five minutes however long the ssh
-   takes, and gives it back to the command as the deadline. It then opens the
-   planned-restart mark on Babbie, whose window therefore opens five minutes
-   before the restart, with minutes that cover those five, the deploy and the
-   restart, and at the time the broadcast named it archives the notice's unread
+   takes, and gives it back to the command as the deadline. At the time the broadcast
+   named it archives the notice's unread
    copies, which tell no one anything from then on and would stand as mail no
    session will take, and deploys. An archive that fails, or that ssh or the
    store holds up for more than about a minute and a half, does not stop the
-   deploy; `gc weforge-method lost` then lists the copies left. If the broadcast
-   or the mark came back after that time, it stops and deploys nothing, since the
+   deploy; `gc weforge-method watch` then lists the copies left. If the broadcast
+   came back after that time, it stops and deploys nothing, since the
    hands were told a time that has passed, and the act is run again. It runs
    detached, so that Babbie's restart does not end it. In a new one-shot act,
    wrap the notice and switch below with the result report the Mayor's
@@ -230,12 +223,9 @@ checkout it names.
                -s \"restart at \$t UTC: Babbie\" \
                -m \"Babbie restarts at \$t UTC: finish your step and write your note\" >&2
            echo \$d")
-         [ $(date -u +%s) -lt $d ] || {
-           echo "the broadcast came back after the announced time: no deploy" >&2; exit 1; }
-         ssh babbie weforge-benchmark watch --planned-restart <minutes>
          w=$((d - $(date -u +%s)))
          [ $w -ge 0 ] || {
-           echo "the mark came back after the announced time: no deploy" >&2; exit 1; }
+           echo "the broadcast came back after the announced time: no deploy" >&2; exit 1; }
          [ $w -eq 0 ] || sleep $w
          timeout --kill-after=10 90 ssh -n -o ConnectTimeout=10 -o ServerAliveInterval=10 -o ServerAliveCountMax=3 babbie "
            t=\$(date -u -d @$d +%H:%M:%S) &&
@@ -330,17 +320,22 @@ one that is behind when they do not.
 
 ### Starting Wheel entries
 
-After the Wheel's entry routine and craft are on canonical main,
-enable the Wheel case of the city sweep by adding the following to the
-existing `wake-sweep` order's environment override. Use absolute paths.
+After the Wheel's entry routine and craft are on canonical main, let the order
+`wheel-entry` start the entries by an override of its environment. Use absolute
+paths.
 
 ```toml
 WEFORGE_WAKE_WHEEL_REPO = "/path/to/the/Wheel/checkout"
 WEFORGE_WAKE_WORKINGS_REPO = "/path/to/the/circle/checkout"
+WEFORGE_WHEEL_ENTRY_LIVE = "true"
 ```
 
+Without the last line it says that it looked through the record, and acts on
+nothing. Give the checkouts to no other order: two owners would start two hands
+on one entry.
+
 Use the circle's own checkout, where its pushes update
-`refs/remotes/origin/main`. The sweep reads that committed ref. It
+`refs/remotes/origin/main`. The order reads that committed ref. It
 runs neither a fetch nor a checkout there. Babbie's inward archive
 directory is `/var/lib/device-tasks/sealing/in`. A test city can set
 `WEFORGE_WAKE_SEALING_INBOX` to an isolated inbox.
@@ -350,31 +345,24 @@ wear close is asked of it, since the sealing ends the wear. Until then the
 liaison is told the sealing's day, and whether a draft waits for the
 operator's yes or no text is on record.
 
-The case also starts the entry of a working that answers a face, one whose
+The order also starts the entry of a working that answers a face, one whose
 `working.toml` holds `answers` in place of `face`. It has no sealing: every
-sweep reads the pushed record for it, and starts its hand once its wear
+run reads the pushed record for it, and starts its hand once its wear
 close and its Field Notes close are both there. Where the notes are closed
 and the wear is not, the liaison is told. After both closes, look for one
 `wheel-entry` bead whose charge names the casting and no archive, and its
 city hand. Where the Wheel already holds its entry and no bead exists, the
-sweep makes neither and tells the Mayor.
+order makes neither and tells the Mayor.
 
-Finish any manual entry hands before enabling the case. Check the inward
+Finish any manual entry hands before enabling the order. Check the inward
 directory and confirm that each archive still there is unclaimed and due
 to start an entry. Resolve any leftover from a manual hand before
 enabling. Verify the first sealing after the pin moves. If the Field Notes are
 not closed at arrival, the liaison receives the reminder above. Once the close
 is on the pushed record, look for one `wheel-entry` bead with a charge for the
-exact archive and casting, and its city hand. After a repeat sweep the same
+exact archive and casting, and its city hand. After another run the same
 bead and hand hold the work. Live verification and notice remain the entry
 hand's steps.
-
-The order `wheel-entry` takes these hands over at the change-over to the watcher
-([design](superpowers/specs/2026-12-27-one-watcher-design.md#changing-over)).
-Its env then holds the lines above, moved from `wake-sweep`'s, and its run says
-that it looked through the record. `WEFORGE_WHEEL_ENTRY_LIVE = "true"` beside
-them lets it act. Set that only once the sweep no longer holds the checkouts,
-since two owners would start two hands on one entry.
 
 ## Programs
 
@@ -507,19 +495,6 @@ tokens; an hour from that run's end, which is that token's life; no other
 credential in the city's account; and only then a protected repository added
 to the installation.
 
-## Planned restarts
-
-The benchmark's watch counts the supervisor's unexpected exits. Before a
-restart of the supervisor or of Babbie that the city runs, mark it on the
-city's machine, just before it happens, with the city set by `GC_CITY` or
-`--city <city>`:
-
-    weforge-benchmark watch --planned-restart <minutes>
-
-The window starts when this command runs. Choose enough minutes to cover the
-restart, so the watch keeps it out of that count. The restart commands above
-mark their own.
-
 ## Moving what the factory is built from
 
 A Gas City bump takes the counts before it is delivered. In a scratch city
@@ -569,8 +544,7 @@ copies: the publish pointers and `build-from-convoy-base/prepare-review.md`.
 Read each against upstream's step of the same name at the new commit, and carry
 over what upstream changed.
 
-A pin bump that brings upstream's own wake order retires the pack's
-`wake-closed` when its replacement arrives, so the city runs one. A pin move
+A pin move
 that changes a formula, step prompt, check, worker role or a program a step or
 gate runs also opens the route audit described in
 [ADR 0024](adr/0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md).
@@ -633,18 +607,15 @@ exposes the command as well as the factory providing its program.
 Run `gc weforge-method models --help` from the city: it must print the
 [models command's help](../commands/models/help.md) through the installed pack.
 
-Check the city's orders with `gc --city <city> order list`: `wake-closed`,
-`wake-sweep`, `wake-doctor` and `models-refresh` must each appear once. For a
-city using the generated model fragment, `models-refresh` runs on a ten-minute
-cooldown and `capacity-meter` is skipped. The first
-run of the event order, `wake-closed`, prints `seeded:` and mails
-nothing: it records the current event sequence rather than replaying old
-incidents. Later runs read events after that sequence. `wake-sweep` runs every
-five minutes for the cases that fire no event, and mails the Mayor one report
-of each start of the controller, five minutes after it. `wake-doctor` runs
-every 30 minutes and mails the Mayor for each failing check of `gc doctor`
-that bears on the watch, and for a `wake-closed` cursor that has stopped
-moving; a delivery that leaves one failing reaches the Mayor there.
+Check the city's orders with `gc --city <city> order list`: `watch`,
+`wheel-entry`, `wake-doctor` and `models-refresh` must each appear once, and
+`wake-sweep`, `wake-closed`, `watchdog` and `benchmark` not at all. For a city
+using the generated model fragment, `models-refresh` runs on a ten-minute
+cooldown and `capacity-meter` is skipped. Within ten minutes `useful_at` in the
+watcher's `watch-record.json` is newer than the delivery, and its `unjudged` is
+empty. `wake-doctor` runs every 30 minutes and mails the Mayor for each failing
+check of `gc doctor` that bears on the watch; a delivery that leaves one failing
+reaches the Mayor there.
 
 A bridge run that has gone through every scope exits 0, so gc does not mark it
 failed and the supervisor's journal keeps none of its output. Read the run's
@@ -682,7 +653,7 @@ Programs that need the city's rigs read them from `city.toml`,
 `.beads/metadata.json` ([`rigs`](../src/rigs.rs)) and ask `gc rig list --json`
 only for a city whose files do not give them all, such as one with a `[storage]`
 binding or a rig whose store prefix the files give two ways.
-The capacity card, the wake sweep and the close and clear programs read a store
+The capacity card, the watcher and the close and clear programs read a store
 with `bd`
 itself, run in the store's directory, where the files name it; `gc bd` checks
 every cached pack checkout with git before it runs `bd`, which costs seconds a
@@ -694,23 +665,17 @@ names the channel, `weforge-channel`. A city that turns the liaison off sets
 `suspended = true` in a patch of the agent, and the session is then absent from
 the list.
 
-Where a city names its ping files, the watchdog's first run is the proof of the
-channel's configuration. Its
-output names its five conditions, and it pings the `city-healthy` check up when
-all hold, and down with the reasons when one does not, which reaches the
-operator's phone through Healthchecks. The first run also pings
-`mayor-escalation` up, and the watchdog keeps it up while no proposal is open.
-The account that runs the city must own both files, mode `0400`, and be able to
+Where a city names its ping files, the watcher's first live run is the proof of
+the channel's configuration: it pings `mayor-escalation` up, and keeps it up
+while no proposal is open. The alarm pings its own check at every run. The account that runs the city must own both files, mode `0400`, and be able to
 enter their directory; check with `stat`, and never print a ping file.
 
 To prove that the alert and the recovery both reach the phone, run a drill with
 the operator. First they confirm in Healthchecks that the project's integration
-also notifies when a check comes back up. From a shell of their own, since a
-suspended Mayor cannot wake itself, they run `gc --city <city> session suspend
-mayor` and wait for the phone to show `city-healthy` down. The watchdog's first
-run that finds the Mayor down only notes it, and the second sends the alert, so
-allow two of its intervals and more. Then they run `gc --city <city> session wake
-mayor` and wait for the phone to show the check up.
+also notifies when a check comes back up. Then, in a throwaway city whose alarm
+pings the same check, skip the order `watch`: once the watcher has had no useful
+run for 20 minutes the phone shows the alarm's check down. Let the order run
+again and wait for the phone to show the check up.
 
 A refusal that comes before the bridge has recorded a publish needs one
 replace by hand, run from the scope's checkout:

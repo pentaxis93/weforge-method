@@ -58,10 +58,10 @@ gc weforge-method wait <bead> --off [--city <path>]
 ```
 
 The key `weforge.wait.on` says that the hand holding the bead waits on its
-`owner` or on the `liaison`, with no other bead to name. The sweep
-reads such a bead as waiting and not failed: the hand is neither quiet nor gone,
-whether or not it has a session. The sweep names to the Mayor a hand that waits
-on its owner and has no session.
+`owner` or on the `liaison`, with no other bead to name. The
+watcher reads such a bead as waiting: the hand has not stopped. It tells the
+Mayor of one that has lost its session, and of one that has waited on the
+liaison for 2 hours.
 
 `--on` writes the key and `--off` removes it. Neither changes another key or the
 bead's status, and running either again writes nothing. The hand sets the bead

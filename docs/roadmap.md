@@ -125,29 +125,23 @@ merge and delivery.
   approved, and the one text of that method, which whatever carries a design to
   its designer is to carry whole. A person's own pack may define
   `liaison-charter` to open its prompt.
-- The watchdog: the `watchdog` order, which reaches the operator by the same
-  carrier when the Mayor cannot act, and runs the lifecycle's clock. It delivers
-  a proposal a running liaison has not taken within the bound,
-  `WEFORGE_WATCHDOG_LIAISON_BOUND`, `15m` by default. It mails the Mayor once
-  when an order has failed three runs in a row, as the event log records them.
-  Its conditions are the Mayor (its session, mail unread for an hour, a turn
-  owed for 30 minutes, a passed proposal still open), the store, the
-  escalations, the wake's sweep (a completed run of its core cases within an
-  hour) and the orders.
-- The wake: `weforge-wake` and three city-scoped orders. The city's watch is
-  Gas City's: the controller and programs notice, the Mayor judges, and the city
-  runs no patrol agent ([ADR 0049](adr/0049-the-city-s-watch-is-gas-city-s-the-controller-and-programs-notice-and-the-mayor-judges.md)).
-  The five-minute `wake-sweep` tells of work and sessions that have stopped, of
-  what has come due and of what would be lost in silence, in one letter to each
-  reader, and names what still stands every six hours
-  ([ADR 0068](adr/0068-the-watch-tells-what-became-true-in-one-letter-and-names-what-stands-every-six-hours.md)).
-  `wake-closed` mails for a build that merges, closes without merging, or fails,
-  and `wake-doctor` for a failing check of `gc doctor` that bears on the watch
-  and for a newer release of a model line the city's table names, when first
-  found and every six hours until the table takes it
+- The watcher: the `watch` order, which every five minutes tells the Mayor and
+  the liaison, in one letter each, what became true since the last run, and
+  keeps the proposals' clock. The city's watch is Gas City's: the controller and
+  programs notice, the Mayor judges, and the city runs no patrol agent
+  ([ADR 0049](adr/0049-the-city-s-watch-is-gas-city-s-the-controller-and-programs-notice-and-the-mayor-judges.md),
+  [ADR 0079](adr/0079-one-watcher-tells-each-thing-once-and-an-alarm-apart-from-the-city-acts-for-the-mayor.md)).
+  [The reference](reference.md) says how it runs, and the Mayor's fragment what
+  the Mayor does about what it tells.
+- The alarm: `weforge-alarm`, run by the host and not by the city, which nudges
+  and restarts a Mayor that has stopped and rings the operator when it, the
+  liaison or the watcher stays stopped.
+- The watch before those two, `weforge-wake`, `weforge-watchdog` and the
+  benchmark's watch, stays installed as the way back until the city has relied
+  on the two for a week. `wake-doctor` tells of a failing check of `gc doctor`
+  that bears on the watch and of a newer release of a model line the city's table
+  names, when first found and every six hours until the table takes it
   ([ADR 0070](adr/0070-a-model-line-takes-its-newest-release-and-keeps-its-proof.md)).
-  [The reference](reference.md) says each case, and the Mayor's fragment what the
-  Mayor does about it.
 - The queue of work: what can start, in order, and what every other open feature
   that nobody works on waits for
   ([ADR 0055](adr/0055-ready-means-startable-and-no-open-change-is-passed-over.md)).
@@ -175,8 +169,8 @@ merge and delivery.
   scratch, the convoy and the bead. Work leaves a branch only where it has
   landed or was given up in writing, and what is left is named
   ([ADR 0075](adr/0075-whoever-finishes-a-piece-clears-it-on-their-word-and-nothing-guesses-what-is-finished.md)).
-  publish's pointers and `ship` run it, and the wake's doctor run tells the Mayor
-  when the scratch share is 70 percent full
+  publish's pointers and `ship` run it, and the watcher tells the Mayor
+  when a disk is 70 percent full
   ([ADR 0039](adr/0039-a-closed-change-s-scratch-is-removed-and-a-filling-share-is-told.md)).
   `weforge-close`, which it replaces, stays as the way back.
 - The forge contract's `delete-ref` and `branches`: `weforge-forge delete-ref`

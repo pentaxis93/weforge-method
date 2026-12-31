@@ -14,6 +14,8 @@ on what the sweep reads of a deferred bead. Its mail takes the form of
 
 Amended 2026-12-24 by [ADR 0068](0068-the-watch-tells-what-became-true-in-one-letter-and-names-what-stands-every-six-hours.md): the three cases are told in the sweep's one letter, as every case is.
 
+Amended 2026-12-31 by [ADR 0079](0079-one-watcher-tells-each-thing-once-and-an-alarm-apart-from-the-city-acts-for-the-mayor.md): the watcher tells of mail no session takes and of a feature or a part set aside with no wait; a session's unread mail and other beads without a wait are told no more.
+
 ## Context
 
 A city of sessions works by crossings: one session mails another and waits, or

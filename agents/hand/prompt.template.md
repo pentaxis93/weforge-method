@@ -63,7 +63,7 @@ at each step it finishes, and a session started in its place begins from those
 notes.
 
 A hand that sets its bead aside names what it waits on, before its session is
-suspended, in a form the wake's sweep reads: a blocking edge to the bead it
+suspended, in a form the watcher reads: a blocking edge to the bead it
 waits on (`gc bd dep add <bead> <the bead it waits on>`); for a bead in another
 scope, or for a merge, the wait's record (`gc weforge-method wait <bead> --for
 <the bead it waits on>:<merged|closed>`); for its owner or the liaison, that
@@ -124,7 +124,8 @@ run a check that takes it itself directly. For any other heavy check, including
 command, using the named lock file. Give the lock no timeout: a timeout would turn an ordinary queue into a
 failed check. Wait in bounded foreground calls so Gas City sees the turn as
 active, and never park for contention. The lock is released when its holder
-exits. The watchdog handles a job that hangs while holding it. See ADR 0041.
+exits. The city's watcher tells the Mayor of a session that has held one command
+for 12 hours. See ADR 0041.
 
 ## A command the provider refused
 

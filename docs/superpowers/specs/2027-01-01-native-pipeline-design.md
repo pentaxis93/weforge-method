@@ -4,7 +4,8 @@ Date: 2027-01-01
 Slug: native-pipeline
 Home: weforge-method
 Status: Derived in the city on 2027-01-01 from the feature's derivation brief, by
-Claude Opus 5.6. Reviewed twice on 2027-01-01 by gpt-6.2-sol and revised to each review.
+Claude Opus 5.6. Reviewed twice on 2027-01-01 by gpt-6.2-sol and revised to
+each review, then revised to the liaison's three corrections of that day.
 
 Sources: weforge-method at `fd106680`; Gas City at v1.5.1, which the city runs
 with its own patches, and at v1.6.1 (`45fdc87c`); gascity-packs at `0b0d9625`,
@@ -113,7 +114,7 @@ against the Refinery today:
 Gas Town does have the better answer to one thing: small pieces reach main
 sooner, and conflicts stay small (library record, 1). The city gets the same
 effect by planning small parts. That is the plan's to do, and nothing here adds
-a rule for it.
+a rule for how small.
 
 From Gas Town the city takes one idea and no code: **work in progress lives on
 a branch.** The Witness salvages a dead Polecat's work by pushing its commits
@@ -198,13 +199,35 @@ key. On a task that has the key it changes nothing: the task is under way, and
 this is a worker taking it up.
 
 **Where a task ends.** Upstream's `record-item-result`, which follows the
-task's reviews and makes its commit, gets a copy with one addition: it pushes
-the part's branch to the forge with `weforge-forge push-ref`. So the branch on
+task's reviews and makes its commit, gets a copy with one addition: it scans
+what it is about to send for secrets, and then pushes the part's branch to the
+forge with `weforge-forge push-ref`. So the branch on
 the forge always ends at the last task that passed its reviews, and an
 unfinished task's commits are never on it. The fix step of the whole part's
-review pushes its repairs the same way. This is the rule that a session pushes
+review scans and pushes its repairs the same way. This is the rule that a session pushes
 what it made, kept at the place where the work is fit to keep; the part's bead
 owns the branch, and the part's clear already removes it there as well.
+
+**Nothing is sent before it is scanned.** Today a build's work first leaves the
+host at publish, after the scan, and a push to a public repository cannot be
+taken back. So each of these pushes first runs the scan that publish runs,
+under the same conditions, over every commit it would send: from the forge's
+branch, or from the part's base where there is none yet, to HEAD. Publish still
+scans the joined tree before it proposes.
+
+**When the push does not go through,** the task has passed all the same, and it
+must not count as failed, since a failed task makes the drain skip every task
+after it. The step parks in place, as a step does for any failure outside the
+code: it stays open and blocked, writes no outcome, and mails the Mayor once.
+The drain waits at it, and nothing that passed runs again.
+
+| What happens | What is sent | How it goes on |
+| --- | --- | --- |
+| The scan finds something, or cannot run | Nothing | A secret is taken out of the task's own commits, which no one else has yet, and is replaced where it was issued; for a false alarm, the scanner's allowance lands first. The Mayor then resumes the step, which scans again |
+| The project's outbound check refuses | Nothing; nothing is reworded to find what passes | The project's owner, through the Mayor; then the step resumes |
+| The forge cannot be reached, or refuses the push | Nothing, or the push stands unconfirmed | The step resumes once the cause is gone; a push that already stands is found and not made again |
+
+The fix step of the whole part's review parks for the same three.
 
 **A worker that dies.** The step it held goes back to ready, and the next
 worker goes on in the same worktree, where the commits and the uncommitted
@@ -216,7 +239,16 @@ checks that the forge's branch is contained in the worktree's HEAD, so that no
 accepted work is missing. Then, if an open task has a recorded base and the
 worktree holds anything after it, a commit or an uncommitted file, the step
 parks, and its mail gives the worktree, the base, what lies after it, and the
-commands to settle it. The Mayor keeps that work at a ref under
+commands to settle it. There are two cases, and the step tells them apart by
+the forge's branch.
+
+Where the forge's branch goes past the task's base, the task passed and was
+pushed, and the build was stopped before the task was closed. The mail says so
+and gives the command that closes it as passed. The Mayor closes it, resumes
+the step, and resets nothing.
+
+Where the forge's branch ends at the base, or there is none yet, the task is
+unfinished. The Mayor keeps that work at a ref under
 `refs/weforge/parked/<task>/`, reads the ref back, resets the branch to the
 base, and resumes the step. The task then starts where its first test can fail,
 and its next worker can take from the ref what was good. The clear already finds
@@ -229,7 +261,19 @@ builds will show it, and the commands can then become a step.
 
 **What belongs in one part.** Work that does not depend on the rest of a part
 belongs in a part of its own, where nothing here holds it. Within a part, a
-task waits for the one before it because it is built on that one's code.
+task waits for the one before it because it is built on that one's code. This
+now carries more than it did: a failed task skips all that follow it, and
+`derive` makes every task follow the one before. So the plan's writer alone
+keeps it true that only a real dependency stops work, and has to be told.
+
+The text they read is the skill `weforge-method.loop`. Its section "The home
+and the parts" already ends with "Work that can run in parallel goes in separate
+parts", and its paragraph on the plan then asks for parts, "one for each
+repository", which says the opposite. Part 1 mends both: the first says that a
+part's tasks are built in one worktree, one on the other, that a failed task
+stops those after it, and that work which does not need the rest goes in a part
+of its own, in the same repository too; the second asks for at least one part
+for each repository.
 
 ### 3. Publish
 
@@ -461,6 +505,12 @@ scratch part:
 - a task that fails, whose followers are skipped; the part slung again parks on
   the work left, and once the Mayor has settled it, the task starts clean and
   the tasks that passed are still there;
+- a planted false secret in a task that passed, and then in a repair: nothing
+  reaches the forge, the step parks, the task does not count as failed, and the
+  tasks after it run once it is settled;
+- a push that the forge cannot take, which parks and resumes the same way;
+- a build stopped after a task's push and before its close: the part slung again
+  says that the task passed, and no commit is lost;
 - a second sling while the first is open, which parks;
 - a part begun on the old lane, which the new one refuses;
 - a conflict with main that the review finds and the fix step mends;
@@ -491,6 +541,7 @@ No test may fix a prompt's wording.
   leaves a worktree's salvage to this design, replaced by its answer.
 - **The reference, the integration's README and the Mayor's prompt** say the
   new flow where they describe the old.
+- **The skill `weforge-method.loop`** says what belongs in one part (section 2).
 
 ## The parts, in order
 
@@ -514,12 +565,13 @@ of build goes on with its own. Two rules follow:
 **Part 1: one worktree.** #7634 in the patch series; `prepare-convoy`,
 `implement-item` and `record-item-result`; the two sentences of section 5; the
 review's two findings (a conflict with main, an uncommitted change) and the
-record of the commits it approved; the push of a task that passed; publish's
-section for one worktree; the GitHub adapter's choice; the pin's pruning; the
-ADR and the ledger's rows. Its delivery rebuilds Gas City and ends with the
-proof. It waits for nothing but the Mayor's rule that the build flow does not
-change while film-sigils' parts build. No other build stops for it, since a
-build uses the shared drain only when slung with it.
+record of the commits it approved; the scan and the push of a task that passed;
+publish's section for one worktree; the GitHub adapter's choice; the pin's
+pruning; the two sentences of the skill `weforge-method.loop`; the ADR and the
+ledger's rows. Its delivery rebuilds Gas City and ends with the proof. It waits
+for nothing but the Mayor's rule that the build flow does not change while
+film-sigils' parts build. No other build stops for it, since a build uses the
+shared drain only when slung with it.
 
 **Part 2: publish in the build, and the new default.** It waits for part 1's
 proof. `same-session` becomes the default, the three publish steps come in, the
@@ -607,6 +659,12 @@ three parts and the line counts. Verdict: approvable after revision.
 | 10. The library's place and the figures | As finding 12 above |
 | From its elegance gate: a fixed line ceiling, and a second live part that goes well | Both are out |
 
+**The liaison's reading**, 2027-01-01, at `be01e7fa`: the design stands, with
+three corrections, all taken in section 2. Each push is scanned first; each
+outcome of a push has its way on, and a task that was pushed but not closed is
+closed and never reset; and the rule on what belongs in one part has its text
+and its part.
+
 ## Answered from silence
 
 All are the designer's.
@@ -639,9 +697,13 @@ All are the designer's.
    another prompt.
 10. **A changed change goes back to the whole review.** A review of the
     difference alone would be quicker and would need a path of its own.
-11. **A task is pushed once it has passed its reviews.** Pushing every commit
-    would save more of an unfinished task, and would put work on the forge that
-    may have to be taken back.
+11. **A task is scanned and pushed once it has passed its reviews.** Pushing
+    every commit would save more of an unfinished task, and would put work on
+    the forge that may have to be taken back. Pushing nothing before publish, as
+    today, would keep the one scan there. It would also leave accepted work on
+    one disk and the branch no record of it. The cost is a scan for each task,
+    and that work is public, in a public repository, before the whole part is
+    reviewed.
 
 12. **#7634 is carried, and the city's move to 1.6 is not awaited.** Waiting
     would save one patch and tie this design to a store migration.
@@ -675,6 +737,8 @@ All are the designer's.
 - Publish alone merges a build's work, after the project's checks and a review
   by another family of the change that lands, and the autonomy settings keep
   their meaning.
+- Nothing a build makes reaches the forge before the scan for secrets has passed
+  over it.
 - No age, name or timer decides that work is finished. No worktree with
   uncommitted work is removed, and no step of a build resets one.
 - Each claim stays traceable to its session, on the step that session held.

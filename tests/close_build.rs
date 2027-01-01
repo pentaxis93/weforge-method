@@ -675,6 +675,40 @@ fn line_at(lines: &[String], wanted: &str) -> usize {
 }
 
 #[test]
+fn a_city_root_closes_using_the_city_store() {
+    let mut f = Fixture::merged();
+    f.whole_close();
+    let mut city_answers = Map::new();
+    for (key, value) in std::mem::take(&mut f.answers) {
+        let mut call: Value = serde_json::from_str(&key).unwrap();
+        if call[0] == "gc" {
+            let args = call[1].as_array_mut().unwrap();
+            if args.len() > 4 && args[3] == "--rig" && args[4] == RIG {
+                args.drain(3..5);
+            }
+        }
+        city_answers.insert(call.to_string(), value);
+    }
+    f.answers = city_answers;
+    f.gc(
+        &["rig", "list", "--json"],
+        &json!({"rigs": [{"name": RIG, "prefix": "root", "hq": true, "path": f.repo}]}).to_string(),
+        0,
+    );
+    let output = f.run(&["build", ROOT]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        f.calls()
+            .iter()
+            .filter(|(tool, args)| tool == "gc"
+                && args
+                    .get(2)
+                    .is_some_and(|arg| arg == "bd" || arg == "convoy"))
+            .all(|(_, args)| !args.contains(&"--rig".to_string()))
+    );
+}
+
+#[test]
 fn a_merged_build_leaves_nothing() {
     let mut f = Fixture::merged();
     f.whole_close();

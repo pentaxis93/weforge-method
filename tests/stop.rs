@@ -95,6 +95,20 @@ impl Fixture {
         let mut answers = Map::new();
         let mut put = |args: &[&str], stdout: String, stderr: &str, code: i64| {
             let mut full = vec!["--city".to_string(), self.city.clone()];
+            let city_store = self
+                .rigs
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|rig| rig["hq"] == true && rig["prefix"] == "wf");
+            let mut args = args.to_vec();
+            if city_store
+                && args.len() > 2
+                && ["bd", "convoy"].contains(&args[0])
+                && args[1] == "--rig"
+            {
+                args.drain(1..3);
+            }
             full.extend(args.iter().map(|arg| arg.to_string()));
             let key = serde_json::to_string(&json!(["gc", full])).unwrap();
             answers
@@ -1010,6 +1024,20 @@ fn run_from_the_city_it_finds_the_rig_by_prefix_and_names_it_in_every_call() {
         f.deletes(),
         [ROOT, HELPER, "wf-i3", "wf-i2", "wf-i1"],
         "the same build is stopped"
+    );
+}
+
+#[test]
+fn a_city_root_uses_the_city_store() {
+    let mut f = Fixture::new();
+    f.rigs = json!([{"name": RIG, "prefix": "wf", "hq": true}]);
+    let output = f.run(&[ROOT]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        f.calls()
+            .iter()
+            .filter(|args| args[0] == "bd" || args[0] == "convoy")
+            .all(|args| !args.contains(&"--rig".to_string()))
     );
 }
 

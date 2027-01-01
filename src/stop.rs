@@ -52,7 +52,7 @@ struct Row {
 /// A city, a rig and the directory gc runs in, for the calls to gc.
 struct Gc<'a> {
     city: &'a Path,
-    rig: String,
+    rig: Option<String>,
     here: PathBuf,
     env: &'a Env,
 }
@@ -98,12 +98,12 @@ fn stop(args: &Args, env: &Env) -> Result<bool, Stop> {
     let city = find_city(args, env)?;
     let mut gc = Gc {
         city: &city,
-        rig: String::new(),
+        rig: None,
         here,
         env,
     };
     gc.rig = match &args.rig {
-        Some(rig) => rig.clone(),
+        Some(rig) => Some(rig.clone()),
         None => gc.rig_of(&args.build_root)?,
     };
     let root_id = args.build_root.as_str();
@@ -330,17 +330,18 @@ impl Gc<'_> {
 
     /// `gc bd` in the build's rig.
     fn bd(&self, rest: &[&str]) -> Result<String, Stop> {
-        let mut args = vec!["bd", "--rig", &self.rig];
+        let mut args = crate::workflow::bd(self.rig.as_deref());
         args.extend(rest);
         self.call(&args)
     }
 
     /// The rig whose prefix is the root ID's, from the city's rig list.
-    fn rig_of(&self, root: &str) -> Result<String, Stop> {
-        rig_for_root(
-            &crate::rigs::listing_or(self.city, || self.json(&["rig", "list", "--json"]))?,
-            root,
-        )
+    fn rig_of(&self, root: &str) -> Result<Option<String>, Stop> {
+        let listing = crate::rigs::listing_or(self.city, || self.json(&["rig", "list", "--json"]))?;
+        rig_for_root(&listing, root)?;
+        crate::workflow::rig_of(root, &listing)
+            .map(|(rig, _)| rig.map(str::to_owned))
+            .map_err(Stop::Refused)
     }
 
     /// `bd show <id> --json`, the bead itself.
@@ -389,7 +390,15 @@ impl Gc<'_> {
                 open_before.insert(text(&bead, "id").to_string(), bead);
             }
         }
-        self.call(&["convoy", "--rig", &self.rig, "delete", "--force", id])?;
+        let mut args = vec!["convoy"];
+        args.extend(
+            self.rig
+                .as_deref()
+                .into_iter()
+                .flat_map(|rig| ["--rig", rig]),
+        );
+        args.extend(["delete", "--force", id]);
+        self.call(&args)?;
         say(&format!("closed: {id} {kind}"));
         held(root);
         Ok(true)

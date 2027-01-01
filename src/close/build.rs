@@ -73,7 +73,7 @@ struct Plan<'a> {
     /// remove, when the sweep runs the steps.
     guard: Option<&'a Guard<'a>>,
     city: PathBuf,
-    rig: String,
+    store: Option<String>,
     repo: PathBuf,
     /// The delivery worktree and working directory the helper records.
     worktree: Option<PathBuf>,
@@ -130,19 +130,23 @@ fn close(args: &Args, city: Option<PathBuf>, env: &Env) -> Result<bool, Stop> {
         })
     };
     let mut listing = None;
-    let rig = match &args.rig {
-        Some(rig) => rig.clone(),
+    let (rig, store) = match &args.rig {
+        Some(rig) => (rig.clone(), Some(rig.clone())),
         None => {
             let found = rig_list()?;
             let rig = rig_for_root(&found, &args.build_root)?;
+            let store = crate::workflow::rig_of(&args.build_root, &found)
+                .map_err(Stop::Refused)?
+                .0
+                .map(str::to_owned);
             listing = Some(found);
-            rig
+            (rig, store)
         }
     };
     let gc = Gc {
         env,
         city: &city,
-        rig: Some(&rig),
+        rig: store.as_deref(),
     };
 
     let root = gc.show(&args.build_root)?;
@@ -266,7 +270,7 @@ fn close(args: &Args, city: Option<PathBuf>, env: &Env) -> Result<bool, Stop> {
             helper: helper_id,
             members: &members,
         };
-        busy = read_busy(env, &city, &rig, &own)?;
+        busy = read_busy(env, &city, store.as_deref(), &own)?;
         let held = default_head
             .as_deref()
             .is_some_and(|head| merged::holds(env, &repo, head, &merge.commit));
@@ -285,7 +289,7 @@ fn close(args: &Args, city: Option<PathBuf>, env: &Env) -> Result<bool, Stop> {
         handled: None,
         guard: proof.as_ref().map(|_| &guard as &Guard),
         city: city.clone(),
-        rig: rig.clone(),
+        store,
         repo,
         worktree: worktree.map(PathBuf::from),
         artifact_root: artifact_root.map(PathBuf::from),
@@ -371,7 +375,7 @@ impl Own<'_> {
 /// Where open sessions and open tasks work, except the session this close runs
 /// in and the build's own beads, so that the pointer's own close can remove
 /// the build it runs from.
-fn read_busy(env: &Env, city: &Path, rig: &str, own: &Own) -> Result<Busy, Stop> {
+fn read_busy(env: &Env, city: &Path, rig: Option<&str>, own: &Own) -> Result<Busy, Stop> {
     let mut busy = Busy::default();
     let named = |name: &str, value: &str| {
         env.get(OsStr::new(name))
@@ -389,7 +393,7 @@ fn read_busy(env: &Env, city: &Path, rig: &str, own: &Own) -> Result<Busy, Stop>
         (!alias.is_empty() && named("GC_ALIAS", alias))
             || (!id.is_empty() && named("GC_SESSION_ID", id))
     });
-    for scope in [Some(rig), None] {
+    for scope in rig.into_iter().map(Some).chain(std::iter::once(None)) {
         let store = Gc {
             env,
             city,
@@ -408,7 +412,8 @@ fn update_part(gc: &Gc, part: &str, writes: &[(&str, String)]) -> Result<(), Sto
         .iter()
         .map(|(key, value)| format!("{key}={value}"))
         .collect();
-    let mut args = vec!["bd", "--rig", gc.rig.unwrap_or_default(), "update", part];
+    let mut args = crate::workflow::bd(gc.rig);
+    args.extend(["update", part]);
     for write in &writes {
         args.extend(["--set-metadata", write]);
     }
@@ -453,7 +458,7 @@ pub fn close_confirmed(build: &Confirmed) -> bool {
         handled: Some(build.handled),
         guard: Some(build.guard),
         city: build.city.to_path_buf(),
-        rig: build.rig.to_string(),
+        store: Some(build.rig.to_string()),
         repo: build.repo.to_path_buf(),
         worktree: helper("weforge.publish.worktree").map(PathBuf::from),
         artifact_root: helper("weforge.publish.artifact_root").map(PathBuf::from),
@@ -480,7 +485,7 @@ impl Plan<'_> {
         Gc {
             env: self.env,
             city: &self.city,
-            rig: Some(&self.rig),
+            rig: self.store.as_deref(),
         }
     }
 
@@ -596,9 +601,15 @@ impl Plan<'_> {
             if open && self.dry {
                 say(&format!("would-close: convoy {convoy}"));
             } else if open {
-                let closed = self
-                    .gc()
-                    .call(&["convoy", "--rig", &self.rig, "close", convoy]);
+                let mut args = vec!["convoy"];
+                args.extend(
+                    self.store
+                        .as_deref()
+                        .into_iter()
+                        .flat_map(|rig| ["--rig", rig]),
+                );
+                args.extend(["close", convoy]);
+                let closed = self.gc().call(&args);
                 match closed {
                     Ok(_) => say(&format!("closed: convoy {convoy}")),
                     Err(error) => fail(&self.convoy_step(convoy), error),
@@ -909,7 +920,9 @@ impl Plan<'_> {
                 return Ok(());
             }
             let reason = format!("Merged as {commit}");
-            gc.call(&["bd", "--rig", &self.rig, "close", part, "--reason", &reason])?;
+            let mut args = crate::workflow::bd(self.store.as_deref());
+            args.extend(["close", part, "--reason", &reason]);
+            gc.call(&args)?;
             say(&format!("closed: part {part}"));
             return Ok(());
         }

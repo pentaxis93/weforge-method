@@ -11,15 +11,15 @@ gc weforge-method stop <build-root> [--rig <rig>] [--city <path>]
 
 - `<build-root>` is the build's root bead: a workflow root that has a drain
   step under it. Anything else is refused.
-- `--rig <rig>` names the rig whose store holds the build. Without it the rig
-  is the one in `gc rig list` whose prefix is the build root ID's prefix, the
-  part before its first `-`. None or several with that prefix is a refusal.
+- `--rig <rig>` names the rig whose store holds the build. Without it the
+  build's store is the one in `gc rig list` whose prefix is the build root
+  ID's prefix, the part before its first `-`. None or several with that prefix
+  is a refusal.
 - `--city <path>` names the city when `GC_CITY`, which gc sets for a pack
   command, does not. Without either the command is refused.
 
-Every `gc` call it makes names the city, and every `bd` and `convoy` call names
-the rig, since an explicit city makes gc read the city's store and disables its
-detection of the rig.
+Every `gc` call names the city. For a build in a rig's store, `bd` and `convoy`
+calls name the rig too; for a build in the city's store they omit it.
 
 ## What it does
 

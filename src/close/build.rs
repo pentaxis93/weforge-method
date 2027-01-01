@@ -401,7 +401,7 @@ fn read_busy(env: &Env, city: &Path, rig: Option<&str>, own: &Own) -> Result<Bus
     Ok(busy)
 }
 
-/// `bd update <part> --set-metadata ...` in the rig's store, as every other call
+/// `bd update <part> --set-metadata ...` in the build's store, as every other call
 /// of the close does.
 fn update_part(gc: &Gc, part: &str, writes: &[(&str, String)]) -> Result<(), Stop> {
     let writes: Vec<String> = writes
@@ -719,7 +719,7 @@ impl Plan<'_> {
         }
     }
 
-    /// Whether the rig's store holds a bead whose ID is `id` exactly. A record
+    /// Whether the build's store holds a bead whose ID is `id` exactly. A record
     /// that is no single ID, such as a list of tasks, names no bead.
     fn holds_bead(&self, id: &str) -> Result<bool, Stop> {
         let listed = self

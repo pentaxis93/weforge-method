@@ -73,7 +73,8 @@ pub fn run(args: Args, env: &Env) -> i32 {
     }
 }
 
-/// The rig whose prefix is `root`'s, in the city's `rig list --json` answer.
+/// The scope named by `root`'s prefix: its name and its rig selector, absent
+/// for the city's own store.
 pub fn rig_for_root(listing: &Value, root: &str) -> Result<(String, Option<String>), Stop> {
     let prefix = root.split('-').next().unwrap_or(root);
     let matches: Vec<(&str, bool)> = listing["rigs"]
@@ -332,14 +333,14 @@ impl Gc<'_> {
             .map_err(|error| Stop::Failed(format!("gc {}: {error}", rest.join(" "))))
     }
 
-    /// `gc bd` in the build's rig.
+    /// `gc bd` in the build's store.
     fn bd(&self, rest: &[&str]) -> Result<String, Stop> {
         let mut args = crate::workflow::bd(self.rig.as_deref());
         args.extend(rest);
         self.call(&args)
     }
 
-    /// The rig whose prefix is the root ID's, from the city's rig list.
+    /// The store whose prefix is the root ID's, from the city's rig list.
     fn rig_of(&self, root: &str) -> Result<Option<String>, Stop> {
         let listing = crate::rigs::listing_or(self.city, || self.json(&["rig", "list", "--json"]))?;
         rig_for_root(&listing, root).map(|(_, store)| store)

@@ -132,10 +132,10 @@ decision about a branch.
 
 ## close build
 
-`<build root>` is the build's root bead, in the rig's store (`--rig`, else the
-rig whose prefix is the root ID's). The root records the helper root, and the
-helper root records the proposal, the tested commit, the repository, the
-delivery worktree, the part, the convoy and the working directory
+`<build root>` is the build's root bead, in the store named by `--rig` or, when
+that is omitted, the city or rig whose prefix is the root ID's. The root records
+the helper root, and the helper root records the proposal, the tested commit,
+the repository, the delivery worktree, the part, the convoy and the working directory
 (`weforge.publish.*`, and `weforge.forge.propose.id`). The work is merged when
 `weforge-forge state <proposal> --fetch` reads `merged` with a full
 `merged_commit`, as the merged check reads it: whatever head the proposal

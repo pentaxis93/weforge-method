@@ -826,10 +826,12 @@ fn a_missing_pointed_bead_is_distinguished_from_an_unreadable_store() {
             ])
             .output()
             .unwrap();
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
         assert!(
             String::from_utf8_lossy(&output.stderr).contains(expected),
             "{output:?}"
         );
+        assert!(test.items().is_empty());
     }
 }
 

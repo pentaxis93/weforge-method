@@ -91,7 +91,7 @@ const SUPERPOWERS_ROUTE_DIRS: [&str; 1] = ["template-fragments/"];
 /// names. A module named only further down is left out: following every name
 /// reaches most of the crate. `tests/pin.rs` derives this list from the route's
 /// files and the sources, and fails when they part.
-pub const ROUTE_PROGRAM_PATHS: [&str; 35] = [
+pub const ROUTE_PROGRAM_PATHS: [&str; 36] = [
     "commands/clear/run.sh",
     "commands/stop/run.sh",
     "src/bin/clear.rs",
@@ -127,6 +127,7 @@ pub const ROUTE_PROGRAM_PATHS: [&str; 35] = [
     "src/store_ids.rs",
     "src/version.rs",
     "src/wait.rs",
+    "src/workflow.rs",
 ];
 
 /// Whether `path`, relative to the pack's repository, is a file of the route.

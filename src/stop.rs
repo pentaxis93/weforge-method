@@ -74,21 +74,25 @@ pub fn run(args: Args, env: &Env) -> i32 {
 }
 
 /// The rig whose prefix is `root`'s, in the city's `rig list --json` answer.
-pub fn rig_for_root(listing: &Value, root: &str) -> Result<String, Stop> {
+pub fn rig_for_root(listing: &Value, root: &str) -> Result<(String, Option<String>), Stop> {
     let prefix = root.split('-').next().unwrap_or(root);
-    let matches: Vec<&str> = listing["rigs"]
+    let matches: Vec<(&str, bool)> = listing["rigs"]
         .as_array()
         .into_iter()
         .flatten()
         .filter(|rig| rig["prefix"].as_str() == Some(prefix))
-        .filter_map(|rig| rig["name"].as_str())
+        .filter_map(|rig| Some((rig["name"].as_str()?, rig["hq"].as_bool() == Some(true))))
         .collect();
     match matches[..] {
-        [rig] => Ok(rig.to_string()),
+        [(rig, hq)] => Ok((rig.to_string(), (!hq).then(|| rig.to_string()))),
         [] => Err(Stop::Refused(format!("no rig has the prefix {prefix}"))),
         _ => Err(Stop::Refused(format!(
             "several rigs have the prefix {prefix}: {}; pass --rig",
-            matches.join(", ")
+            matches
+                .iter()
+                .map(|(name, _)| *name)
+                .collect::<Vec<_>>()
+                .join(", ")
         ))),
     }
 }
@@ -338,10 +342,7 @@ impl Gc<'_> {
     /// The rig whose prefix is the root ID's, from the city's rig list.
     fn rig_of(&self, root: &str) -> Result<Option<String>, Stop> {
         let listing = crate::rigs::listing_or(self.city, || self.json(&["rig", "list", "--json"]))?;
-        rig_for_root(&listing, root)?;
-        crate::workflow::rig_of(root, &listing)
-            .map(|(rig, _)| rig.map(str::to_owned))
-            .map_err(Stop::Refused)
+        rig_for_root(&listing, root).map(|(_, store)| store)
     }
 
     /// `bd show <id> --json`, the bead itself.

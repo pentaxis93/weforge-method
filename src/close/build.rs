@@ -134,11 +134,7 @@ fn close(args: &Args, city: Option<PathBuf>, env: &Env) -> Result<bool, Stop> {
         Some(rig) => (rig.clone(), Some(rig.clone())),
         None => {
             let found = rig_list()?;
-            let rig = rig_for_root(&found, &args.build_root)?;
-            let store = crate::workflow::rig_of(&args.build_root, &found)
-                .map_err(Stop::Refused)?
-                .0
-                .map(str::to_owned);
+            let (rig, store) = rig_for_root(&found, &args.build_root)?;
             listing = Some(found);
             (rig, store)
         }

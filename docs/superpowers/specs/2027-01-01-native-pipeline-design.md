@@ -6,6 +6,8 @@ Home: weforge-method
 Status: Derived in the city on 2027-01-01 from the feature's derivation brief, by
 Claude Opus 5.6. Reviewed twice on 2027-01-01 by gpt-6.2-sol and revised to
 each review, then revised to the liaison's three corrections of that day.
+Approved by the liaison on 2027-01-01 at
+b6d12f7efca1f34ea4642b6157fdf1a50d2f5db9.
 
 Sources: weforge-method at `fd106680`; Gas City at v1.5.1, which the city runs
 with its own patches, and at v1.6.1 (`45fdc87c`); gascity-packs at `0b0d9625`,

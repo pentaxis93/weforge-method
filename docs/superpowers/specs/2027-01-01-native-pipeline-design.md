@@ -3,7 +3,8 @@
 Date: 2027-01-01
 Slug: native-pipeline
 Home: weforge-method
-Status: Derived in the city on 2027-01-01 from the feature's derivation brief, by Claude Opus 5.6. Not yet reviewed.
+Status: Derived in the city on 2027-01-01 from the feature's derivation brief, by Claude Opus 5.6.
+Reviewed on 2027-01-01 by gpt-6.2-sol and revised to that review.
 
 Sources: weforge-method at `fd106680`; Gas City at v1.5.1, which the city runs
 with its own patches, and at v1.6.1 (`45fdc87c`); gascity-packs at `0b0d9625`,
@@ -36,10 +37,16 @@ record seldom says why a build was stopped, so this design claims nothing from
 that number.
 
 Upstream has a form for tasks that build on each other: the shared drain, which
-runs one task at a time in one worktree and stops when a task fails. The
-smallest change that solves the problem is to use it. This design does that,
-removes what the old choice made necessary, and gives every remaining
-difference its reason.
+runs one task at a time and stops when a task fails. The build formula the city
+runs already carries it, behind a setting the city has never turned on. The
+smallest change that solves the problem is to turn it on, give it the one
+worktree it expects, and remove what the old choice made necessary. This design
+does that, and gives every remaining difference its reason.
+
+A smaller change was weighed: keep a worktree for each task and mend only
+publish, so that it joins main by a merge. It would answer the six failures and
+keep everything that caused them, the chain, its check and the second worktree,
+to be maintained from then on.
 
 Taken for granted here, since the operator was not in the session: that a
 part's tasks will go on depending on each other, as plans are written today;
@@ -73,11 +80,12 @@ None. No question of theirs arose.
 
 1. The city follows gascity-packs' build pack with the Superpowers pipeline,
    and not Gas Town's Polecats and Refinery.
-2. A part is built in one worktree, on one branch, by upstream's shared drain.
-3. Publish is three steps of the build itself, and no longer a second workflow
-   that a step of the build launches and waits for.
-4. Main is joined by a merge, and a conflict with main is a review finding,
+2. A part is built in one worktree, on one branch, by upstream's shared drain,
+   through the build formula the city already runs.
+3. Main is joined by a merge, and a conflict with main is a review finding,
    mended and reviewed inside the build.
+4. Once that is proven, publish becomes steps of the build itself, and no
+   longer a second workflow that a step of the build launches and waits for.
 5. Gas City carries upstream's #7634 until the city takes a release that has
    it.
 6. Every difference that stays is a row of the departures ledger.
@@ -116,101 +124,140 @@ needs salvaging.
 
 ### 2. One worktree and one branch for a part
 
-A new formula, `superpowers-build-part`, in the Superpowers integration,
-replaces `superpowers-build-from-convoy`. It extends the same upstream base,
-`build-from-convoy-base`, and sets that base's own variable `drain_policy` to
-`same-session`. The live city compiles upstream's `same-session` form of the
-present formula today, its per-task reviews included.
+The formula stays `superpowers-build-from-convoy`. It already holds both of
+upstream's drains, chosen by upstream's own variable `drain_policy`: `separate`,
+its default, and `same-session`. The live city compiles the second today, its
+per-task reviews included. The Mayor slings the proof's parts with
+`drain_policy=same-session`; when they have passed, that becomes the default,
+and later the only choice. No second formula is made.
 
 **What the shared drain gives**, read in Gas City 1.5.1's source:
 
-- It makes one task's workflow at a time, in the order of the tasks'
-  dependencies, and passes over tasks already closed.
-- When a task fails, it skips the rest and closes failed. Today each dependent
-  task starts anyway and fails step by step on a missing worktree.
-- It puts the worktree recorded on a task (`work_dir`) on every step of that
-  task's workflow, and a pool session starts in the directory its step names.
-- It groups a task's steps for one session, but a session receives only the
-  steps routed to its own role. The author's session is therefore never handed
-  a review, and reviews stay with another family.
+- It takes the part's open tasks as the build starts, in the order of their
+  blocking dependencies, and makes one task's workflow at a time. Tasks already
+  closed are left out, however they closed.
+- When a task fails, it skips the rest and closes failed. Today each later task
+  starts anyway and fails step by step on a missing worktree.
+- It copies the worktree recorded on a task (`work_dir`) to every step of that
+  task's workflow.
+- It groups a task's steps for one session, but a session is given only the
+  steps routed to its own role. The author's session is therefore not handed a
+  review.
 
-**What it does not promise.** Upstream calls this policy "same-session", and
-says to use it only where one shared worktree and conversation is wanted. We
-want the worktree. The grouping works within one task's workflow, so the next
-task may go to a new session. That is welcome, since a long part would
-otherwise fill one session's context.
+**What it does not give.** It does not make the worktree, and it does not keep
+two builds out of one. Its name promises one session, but the grouping works
+within one task's workflow, so the next task may go to a new session. That is
+welcome, since a long part would otherwise fill one session's context. That a
+review is another family's rests, as now, on the city's model table. And a
+session that was already running may sit in another directory, so every prompt
+goes on naming the worktree from the task's record and never assumes the
+current directory.
 
 **Who makes the worktree.** Upstream's prompt for a shared task expects "an
 existing shared worktree", and no step of upstream's makes one. That is the one
-gap the pack fills. The build's first step, `prepare-convoy`, gets a prompt of
-the pack's that does what upstream's prompt does, and then:
+gap the pack fills. It shadows the prompt of the build's first step,
+`prepare-convoy`, as it shadows `prepare-review` today. Under `same-session`,
+the step does what upstream's prompt says, and then:
 
-1. takes the default branch's head from `weforge-forge default-branch`;
-2. runs upstream's `gc worktree ensure` for `<rig>/worktrees/<part>`, on the
-   branch `<slug>-part-<n>`, from that head;
-3. locks the worktree with the reason `piece <part>`, by which the part's clear
+1. refuses, before it touches anything, while another build of the same convoy
+   is open;
+2. on the part's first build, takes the default branch's head from
+   `weforge-forge default-branch` and records it on the part as its base;
+3. runs upstream's `gc worktree ensure` for `<rig>/worktrees/<part>`, on the
+   branch `<slug>-part-<n>`;
+4. locks the worktree with the reason `piece <part>`, by which the part's clear
    already finds its folders;
-4. records the path as `work_dir` on every task that is still open.
+5. on a later build, sets aside an unfinished task's work, as below;
+6. records the path as `work_dir` on every task that is still open.
 
-`gc worktree ensure` is in the city's release. Tried in a scratch repository on
-2027-01-01, it made the worktree through a linked `worktrees` directory as the
-rigs have, and returned the same worktree untouched when called again with a
-new commit and an uncommitted file in it. So a second build of the same part
-goes on in the same worktree, at the commit where the first one ended.
+`gc worktree ensure` binds a worktree to its bead, store, base, creator, owner
+and generation, and refuses one whose values differ. So the step gives the same
+values for every build of a part: the part's bead and its store, the base
+recorded on the part, and fixed values for the rest. Tried in a scratch
+repository on 2027-01-01, after main had moved: with the recorded base it
+returned the worktree untouched, a new commit and an uncommitted file still in
+it; with main's new head as the base it refused.
 
 **Where a task starts.** Upstream's first step of a shared task,
-`implement-item`, gets a copy with these additions:
-
-- It records the task on the workflow root as `gc.source_anchor_id`, and the
-  summary's path there too, since later steps and the gate read them from the
-  root.
-- On a task with no `weforge.worktree.base`, it requires a clean tree and
-  records HEAD under that key.
-- On a task that has one, an earlier build left the task unfinished. It keeps
-  whatever lies after that base, uncommitted files included, at a ref under
-  `refs/weforge/parked/<task>/`, as today, and then resets the branch to the
-  base. The step that writes the failing test needs a tree in which the task is
-  not done. To keep the earlier work instead, the Mayor removes the key from
-  the task before slinging.
-- It refuses to reset past the base of a task that has closed passed.
-
-The reset can lose no other task's work, because nothing runs after a task that
-failed. The first step changes no source, so running it again is harmless.
+`implement-item`, gets a copy with two additions. It records the task on the
+workflow root as `gc.source_anchor_id`, with the summary's path, since later
+steps and the gate read them there. And on a task with no
+`weforge.worktree.base`, it requires a clean tree and records HEAD under that
+key. On a task that has the key it changes nothing: the task is under way, and
+this is a worker taking it up.
 
 **A worker that dies.** The step it held goes back to ready, and the next
-worker starts in the same worktree, where the commits and the uncommitted files
-still are. Nothing moves, and nothing is removed until the part's clear.
+worker goes on in the same worktree, where the commits and the uncommitted
+files still are. Nothing is reset within a build. In 1.5.1 the claim sometimes
+has to be freed by hand first (section 8).
 
-### 3. Publish is part of the build
+**A part slung again.** Only here is work set aside, once, by `prepare-convoy`,
+before any task starts. Since one task runs at a time and nothing runs after a
+failure, at most one open task has a base, and what lies after that base is
+that task's alone. The step:
 
-Today the build's last step launches a second workflow, writes a private file
-to hand it its context, waits for hours for it to close, and copies its records
-back. Upstream publishes from a stage of the build. The formula is ours, so the
-steps can simply stand in it:
+- finds the open task with a recorded base. With none, it changes nothing: the
+  commits at the branch's end are finished tasks or the review's repairs.
+- stops and parks, touching nothing, if there are two such tasks, or if a task
+  that closed after passing has commits that are not in that base. The Mayor
+  then decides.
+- otherwise keeps everything after the base, uncommitted files included, at a
+  ref under `refs/weforge/parked/<task>/`, as today; resets the branch to the
+  base; removes the key; and names the ref on the task, so that its next worker
+  can take from it what was good.
+
+The task then starts where its first test can fail. The part's clear already
+finds these refs and reports them.
+
+**Where the work is kept.** As today, a part's commits are on this host until
+publish proposes them. Pushing each task's commits would guard against losing
+the disk, and no build on record has lost one.
+
+### 3. Publish
+
+**First, as it is.** For the worktree's proof, the publish workflow stays, and
+its propose prompt gains one short section for a part with one worktree. Every
+task's `work_dir` is the part's worktree; each task's base is an ancestor of the
+next one's, and the last one's of HEAD; the part's worktree is itself the one to
+deliver from; and main is joined as section 4 says. Nothing else of publish
+changes, so what the proof tests is the worktree.
+
+**Then, inside the build.** Today the build's last step launches a second
+workflow, hands it its context in a private file, holds a worker for hours to
+wait for it, and copies its records back. Upstream publishes from a stage of
+the build. Three steps do the same work on one root:
 
 | Step | What it does |
 | --- | --- |
-| `publish-preflight` | Refuses a build that is not fit to publish: a failed drain, a missing review, a missing record. Reads the part and its slug from the convoy. |
-| `publish-propose` | Joins main if it has moved, runs the project's checks and the secret scan, proposes the branch, and records the build's review on the proposal. |
-| `publish` | Merges under the city's autonomy setting, confirms the merge, and clears the part. It keeps today's gate, `weforge-merged-check`, with one attempt. |
+| `publish-propose` | Checks that the build is fit to publish, joins main, runs the project's checks and the secret scan, proposes the branch, and records the build's review on the proposal |
+| `publish-merge` | Merges under the city's autonomy setting, behind today's gate, `weforge-merged-check`, with one attempt |
+| `publish` | After the gate has passed: records the outcome and clears the part |
 
 `publish` keeps the base's step name, so the workflow's outcome comes from the
-same place as before. The three prompts are new files in the WeForge pack,
-under `assets/workflows/publish-part/`, so that the texts older builds use stay
-as they are. They carry over from today's prompts, unchanged in meaning: the
-forge contract, the record of one merge attempt for each resume, the record of
-the review, every refusal's park, and public text that names the slug and no
-store ID. Every record goes on the build's own root.
+same place as now, and the clear still comes after the gate. The first two
+exist only where the build is slung to push and to open a proposal. Otherwise
+`publish` alone records `not_published`, as now.
 
-What falls away:
+Nothing of what today's prompts decide is lost:
 
-- the handoff file, the helper's root and the copying between two roots;
-- the wait, which needs a worker to hold its turn for hours;
-- the check of the chain of worktrees, since there is one branch;
-- the delivery worktree, since the branch can be proposed from where it is.
+| What happens | What the build does | How it goes on |
+| --- | --- | --- |
+| The drain or the finalization failed, or a review or its evidence is missing | Records the reason; the publish steps close failed; one mail | The Mayor mends the cause and slings again |
+| A store ID stands in the public text | The worker names the thing and sends again | At once |
+| The project's outbound check refuses | `publish-propose` parks; nothing is reworded to find what passes | The project's owner, through the Mayor |
+| A check fails, the scan finds something, the tree is not clean, main conflicts, or the joined change is not the reviewed one | `publish-propose` parks | Resumed once mended, or, for the last two, the build is stopped and slung again (section 4) |
+| The proposal exists and its result was not recorded | It is read back from the forge and reused, never made twice | At once |
+| The forge refuses the merge for a passing reason | `publish-merge` parks | Resumed alone: one more attempt for each resume |
+| Main or the tree changed after the proposal | `publish-merge` parks | `publish-propose` is reopened and updates the same proposal; then the merge resumes |
+| The operator merges by hand | `publish-merge` parks, and the mail says so | On resume it finds the merge and goes on |
+| The clear refuses | The build passes, and the part carries the merged commit for whoever waits for it | The Mayor clears the part |
 
-A parked publish step is blocked in place as now. The Mayor resumes it on one
-root and not two.
+A parked step is blocked in place. The Mayor resumes it with the record it uses
+today, now on the build's root alone.
+
+What falls away: the handoff file, the helper's root and the copying between
+two roots, the worker held to wait, the check of the chain of worktrees, and
+the delivery worktree.
 
 ### 4. Joining main
 
@@ -218,9 +265,8 @@ root and not two.
 each one, and gives every commit the reviewers read a new name. A merge
 conflicts once, and the reviewed commits land as they were reviewed. It also
 follows the rule for branches here, that a pushed branch only moves forward.
-The forge's gate compares the change a proposal brings and not its commits, so
-a clean merge keeps the review valid. Taking main's changes into the branch and
-then landing the branch is established practice (library record, 2).
+Taking main's changes into the branch and then landing the branch is
+established practice (library record, 2).
 
 **A conflict is a finding.** The reviewer of the whole part tests whether the
 branch merges with main's present head, by `git merge-tree`, which changes
@@ -229,11 +275,27 @@ implementer's, merges main into the branch and resolves it, and the next round
 reviews the joined tree. So a model of another family reads the resolution, and
 the loop that already exists does the work.
 
-**Main can still move between the review and publish.** `publish-propose` then
-merges it in. If that conflicts, it aborts the merge and parks. The Mayor stops
-the build and slings the same convoy again: every task is closed, so the build
-goes straight to the review, which finds the conflict. Three builds on record
-ran that way, with no task left to do, and merged within 1.2 to 1.6 hours.
+**A review holds for the change it read.** Main can still move between the
+review and publish, and even a merge without a conflict can alter what the part
+brings, for example when main already took a piece of it. So the round that
+approves records the commit it read. `publish-propose` merges main in and
+compares the part's change before and after, each read from where it meets main
+and in the normal form the forge contract's fingerprint uses. If they are the
+same, the review holds, the checks run on the joined tree, and that tree is
+proposed. If they differ, or the merge conflicts, it takes the merge back and
+parks. The Mayor stops the build and slings the same convoy again: every task is
+closed, so the build goes straight to the review.
+
+This comparison is the build's own, on either forge. Radicle's gate makes a
+like comparison of its own, but the build records its review at the head it
+proposes, so that gate alone would not notice. GitHub's merge does not read
+reviews at all, as ADR 0069 says.
+
+**The GitHub adapter learns one thing.** It lands by a rebase wherever the
+repository allows one. A rebase drops merge commits, and with them a conflict's
+resolution. For a branch that contains a merge, it is to choose a merge commit,
+or else a squash, and refuse where the repository allows neither. The check that
+the landed tree is the tested one stays.
 
 ### 5. The task is the measure of its steps
 
@@ -255,7 +317,8 @@ still closes its workflow as failed. Today that costs a failed drain at the
 end. Under the shared drain it would skip every task after it. Upstream fixed
 it in #7634, which is in 1.6.0 and not in 1.5.3. The change to the source is
 small and passes `git apply --check` on plain 1.5.1. The pack carries it in
-its patch series, and the shared lane is not used before it runs.
+its patch series, with upstream's own test, and no build uses the shared drain
+before it runs.
 
 The design is read against 1.5.1, which the city runs, and was checked against
 1.6.1: the drain treats shared tasks, recorded worktrees and session groups the
@@ -271,7 +334,7 @@ Each of these becomes a row of the ledger, or is one already.
 | What departs | Reason it stays | What ends it |
 | --- | --- | --- |
 | A build formula that starts from a convoy and fills in Superpowers' stages | The city plans before the build, and no pack ships this entry for Superpowers | Upstream taking the contribution already staged |
-| `prepare-convoy` makes the part's worktree | Upstream's shared task expects a worktree that no step makes | An upstream step that makes it |
+| `prepare-convoy` makes the part's worktree and sets aside an unfinished task | Upstream's shared task expects a worktree that no step makes | An upstream step that makes it |
 | Publish goes through the forge contract, records the review and merges | Upstream's stops at a pull request on GitHub, and the autonomy settings are ours | A forge adapter upstream, with a merge step |
 | The pack's copies of Superpowers' and the worker role's prompts | Each mends a fault that stopped builds, and the integration's README gives the reason for each | Upstream taking each mend |
 | A step parks on a failure outside the code | Upstream's steps can only pass or fail, and a fail costs the whole build | Upstream's role parking such a step |
@@ -282,6 +345,9 @@ Each of these becomes a row of the ledger, or is one already.
 | Gas City with #7634 | Section 6 | The release with #7634 |
 
 ### 8. The findings sent here
+
+Thirteen came with the brief. The last row is one more, which native-watch's
+design left to this one.
 
 | Finding | Answer |
 | --- | --- |
@@ -316,22 +382,37 @@ asked, so it is superpowers-current's. Nothing here bounds the rounds.
 
 What proves it works:
 
-- The formula compiles to the steps and order of sections 2 and 3, in this
-  repository's tests, and keeps every step name the base defines.
+- The formula compiles under each setting to the steps and order the design
+  names, in this repository's tests, and in the live city for each kind of rig,
+  where the test also shows which pack's prompt and check won.
 - The copies differ from upstream's files only as recorded, which the existing
   digest tests cover.
-- The programs that read a build (the watcher, the wait for a merge, the queue
-  and the clear) are tested with a build whose publish records are on its own
-  root, beside the old form with a helper.
-- Gas City's own tests for #7634 run with the series.
-- **The proof, in the live city.** First, one small real part. Then a part of
-  at least three tasks in which a worker is ended in the middle of a task with
-  uncommitted work in the tree. It passes when the next worker goes on from
-  that work, each review's record names a model of another family than the
-  author's, the part merges, and the clear leaves nothing. On a scratch part:
-  a task that fails, whose followers are skipped and whose second sling starts
-  clean with the earlier work parked, and a conflict with main that the review
-  finds and the fix step mends.
+- Gas City's own tests for #7634 run with the whole series.
+- The GitHub adapter's choice of merge method is tested for a branch with a
+  merge and one without, under each of the repository's settings.
+- In part 2, the programs that read a build (the queue, the wait for a merge,
+  the watcher and the clear) are tested with publish's records on the build's
+  own root, beside the old form with a helper.
+
+**The proof of part 1, in the live city.** First, one small real part. Then a
+real part of at least three tasks, in which a worker is ended in the middle of a
+task with uncommitted work in the tree. Each claim's record shows the session,
+its role and its model's family, and each step's work is in the part's worktree
+and on its branch. The next worker goes on from the uncommitted work, every
+review is by another family than the author, the part merges, and the clear
+leaves nothing behind. On a scratch part:
+
+- a task whose review fails once and then passes, and whose followers run;
+- a task that fails, whose followers are skipped, and which starts clean when
+  the part is slung again, with its earlier work at a ref;
+- a second sling while the first is open, which is refused;
+- a task added to the part between two builds;
+- a conflict with main that the review finds and the fix step mends.
+
+**The proof of part 2:** one real part published from inside its build, and on a
+scratch part a refused merge that is resumed, and an operator's merge that is
+found. A build slung before each part lands, with a task still to start and
+publish still to come, finishes after it.
 
 No test may fix a prompt's wording.
 
@@ -351,45 +432,93 @@ No test may fix a prompt's wording.
 
 ## The parts, in order
 
-Both are weforge-method's.
+All three are weforge-method's. The city's own settings and its deployment stay
+with the Mayor, by the delivery runbook.
 
-**Part 1: the new lane, beside the old.** #7634 in the patch series; the
-formula `superpowers-build-part` with its prompts; the two sentences of
-section 5 and the two review findings (a conflict with main, an uncommitted
-change); the readers of a build's records taking both forms; the ADR and the
-ledger's rows. It waits for less-code's removal of the old close and watch
-programs, so that no reader is changed that is about to go. Its delivery
-includes a rebuild of Gas City and ends with the proof. No other build has to
-stop for it: the Mayor names the new formula for the proof's parts alone.
+**What an old build reads when a part lands.** A step that already exists keeps
+its text: a short prompt is stored in it, and a long one is named by a folder
+that belongs to one commit of the pack. But a task's workflow, and the publish
+workflow, are made only when the build reaches them, and then from the pack as
+it is by then. So until part 3, no file such a build can still reach is
+removed, and every new instruction that differs for one worktree says that it
+is for a part built that way.
 
-**Part 2: the old lane goes.** It waits for part 1's proof and for the last
-build slung on the old formula to end. The Mayor's prompt names the new
-formula. Removed:
+**Part 1: one worktree.** #7634 in the patch series; `prepare-convoy` and
+`implement-item`; the two sentences of section 5; the review's two findings (a
+conflict with main, an uncommitted change) and the record of the commit it
+read; publish's section for one worktree; the GitHub adapter's choice; the ADR
+and the ledger's rows. Its delivery rebuilds Gas City and ends with the proof.
+It waits for nothing but the Mayor's rule that the build flow does not change
+while film-sigils' parts build. No other build stops for it, since a build uses
+the shared drain only when slung with it.
+
+**Part 2: publish in the build, and the new default.** It waits for part 1's
+proof. `same-session` becomes the default, the three publish steps come in, the
+readers of a build's records take both forms, and the Mayor's prompt says the
+new flow, in the pack and in the city's own copy.
+
+**Part 3: the old lane goes.** It waits for the last build slung before part 2
+to end, parked ones included; a parked one the Mayor cannot finish is stopped
+and slung again on the new flow. Removed:
 
 | What | Lines |
 | --- | --- |
 | The copied `do-work` formula, its stacked-worktree prompt and its test | 242 |
 | The copied `publish` formula and its three prompts | 504 |
 | The two pointers that launch and wait for it | 258 |
-| The old continuation, the copied formula for a separate task and its first prompt | 211 |
+| The copied formula for a task with its own worktree, and its first prompt | 110 |
 
-With them go the clear's handling of rebased deliveries, the readers' branch
-for a helper's root, `stop`'s case for a helper, and the wording about stacked
-worktrees in the review prompts. The doctor check that looks for the pack's
-publish helper looks for the new steps instead. What part 1 adds in formulas
-and prompts is to be less than half of these 1,215 lines.
+With them go the formula's step for the separate drain, the clear's handling of
+rebased deliveries, the readers' branch for a helper's root, `stop`'s case for
+a helper, and the wording about stacked worktrees. What parts 1 and 2 add in
+formulas and prompts is to be less than half of these 1,114 lines.
 
 One of the two pointers serves `superpowers-build`, upstream's whole factory,
 which the city does not run. It goes without a replacement.
 
+**The readers to change**, as a floor for the plan:
+
+- programs: `src/workflow.rs`, `src/work/queue.rs`, `src/wait.rs`,
+  `src/merged.rs`, `src/stop.rs`, `src/derive.rs`, and those under `src/watch/`
+  and `src/clear/`, with any of the old watcher and close program that
+  less-code has not yet removed;
+- checks and manifests: both packs' `formulas-win` checks and the integration's
+  `upstream.toml`, with the tests that read it;
+- text: the reference, the delivery runbook, the integration's README, the
+  Mayor's prompt in the pack and the city's own, and the contribution staged for
+  upstream, which stays this same formula and is brought into step with it.
+
 ## Completion
 
-- Every build the city slings runs on `superpowers-build-part`, and the proof
-  has passed.
+- Every build the city slings uses the shared drain and publishes from its own
+  steps, and both proofs have passed.
 - The old lane's files are gone, and no program or prompt names them.
 - Each difference between the city's flow and upstream's is a row of the ledger
   with a reason and an end, and each finding of section 8 is closed or parked
   with its answer.
+
+## The outside review
+
+**Review 1**, 2027-01-01, by gpt-6.2-sol (OpenAI), as the run's record shows,
+on this spec at `2d13f4fc`. It read weforge-method at that commit, Gas City at
+v1.5.1 and v1.6.1, both commits of gascity-packs, and the city's configuration
+and build record. It could not read the feature's epic; the desk checked the
+decisions and the findings against it. Verdict: approvable after revision.
+
+| Finding | Resolution |
+| --- | --- |
+| 1. The shared path exists already, and a smaller repair was not weighed | Taken. No second formula; one worktree is proven before publish moves; the smaller repair is weighed in Intent |
+| 2. The shared drain guarantees less than was said | Taken. Section 2 says what it does not give, and the proof covers each |
+| 3. A task's base alone cannot authorize a reset | Taken. Work is set aside once, as a build starts and before any task, never while one runs; what is ambiguous parks; removing the key is no longer a way to resume |
+| 4. The branch and worktree need a durable owner | Taken, but for one point. The part owns them, with fixed values, tried after main had moved. Pushing at each handoff is declined: a worker's commits stay on the host until publish today too, and none have been lost |
+| 5. Publish's outcomes and resumes were left open | Taken. Section 3's table, and the clear after the gate |
+| 6. A clean merge does not prove the review still holds | Taken. The part's change is compared before and after, on either forge; the GitHub adapter does not rebase a branch with a merge |
+| 7. An old build can reach new text | Taken. Three parts, the removal last, and new wording bound to its mode |
+| 8. The list of readers was short | Taken. The list is in the parts, and the count is corrected |
+| 9. Decisions and design choices | Taken. The missing choices are in Answered from silence. Skipping later tasks trades nothing of the operator's: on one branch they would build on the failed one's code |
+| 10. Findings closed on thin evidence | Taken. The claims still open are marked below |
+| 11. The proof did not match what is promised, and the wait on less-code is not a real dependency | Taken. The wait is gone |
+| 12. The library's place and the build figures in public text | Declined. The library's place is what the method asks a spec to name, and it names no book. The figures count this project's own builds and hold nothing of a private record |
 
 ## Answered from silence
 
@@ -399,29 +528,38 @@ All are the designer's.
    upstream's own policies. The option not taken, upstream's default unchanged,
    would let tasks run in parallel, but it starts each from main and no step
    joins them.
-2. **A new formula beside the old, and not a change in place.** In place would
-   need no second name. It would also make the first ordinary build the proof,
-   with no way back but a revert.
-3. **The branch is `<slug>-part-<n>`.** It is public, so it carries no store
+2. **After a task fails, the rest are skipped.** It is upstream's default for
+   this drain. Going on would let a task that does not need the failed one
+   proceed, on top of the failed one's code.
+3. **The present formula, by its setting, and not a new one beside it.** A new
+   name would keep old builds wholly apart, and would leave two formulas to
+   keep in step and the staged contribution without its subject.
+4. **Three parts.** Moving publish with the worktree would take one proof fewer,
+   and a fault would then have two possible causes. The removal stands alone
+   because it must wait for the last old build.
+5. **The branch is `<slug>-part-<n>`.** It is public, so it carries no store
    ID.
-4. **An unfinished task starts again from its base, with its earlier work
-   parked.** Going on from what is there would save work that was good. It
-   would also give the test-first steps a tree where the test already passes.
-5. **Main is merged in, and not rebased onto.** A rebase gives a straight
+6. **An unfinished task starts again from its base when its part is slung
+   again, with its earlier work kept at a ref.** Going on from what is there
+   would save work that was good. It would also give the test-first steps a tree
+   where the test already passes.
+7. **One open build for a part, refused at the first step.** A lock in the
+   shared drain would be surer, and would be upstream's to add.
+8. **Main is merged in, and not rebased onto.** A rebase gives a straight
    history. Main already holds merges of this kind.
-6. **The conflict is mended in the review loop.** A step of its own before the
+9. **The conflict is mended in the review loop.** A step of its own before the
    review would find it one round sooner, at the cost of another step and
    another prompt.
-7. **Publish stands in the build.** A separate workflow could be launched
-   alone. Nothing launches it so.
-8. **#7634 is carried, and the city's move to 1.6 is not awaited.** Waiting
-   would save one patch and tie this design to a store migration.
-9. **Wake mode and the stall timeout stay as shipped.** Gas Town sets its
-   agents fresh, and some engineers would follow it.
-10. **The pointer for `superpowers-build` is removed.** Keeping it would cover
+10. **A changed change goes back to the whole review.** A review of the
+    difference alone would be quicker and would need a path of its own.
+11. **Commits stay on the host until publish.** Pushing after each task would
+    guard against a lost disk.
+12. **#7634 is carried, and the city's move to 1.6 is not awaited.** Waiting
+    would save one patch and tie this design to a store migration.
+13. **Wake mode and the stall timeout stay as shipped.** Gas Town sets its
+    agents fresh, and some engineers would follow it.
+14. **The pointer for `superpowers-build` is removed.** Keeping it would cover
     a factory the city might run one day.
-11. **Two parts.** One would be shorter, but it could not both prove the new
-    lane and remove the old while older builds run.
 
 ## Non-goals
 
@@ -433,10 +571,10 @@ All are the designer's.
 
 ## Constraints
 
-- A build running when either part lands still finishes. The old formula,
-  helper and prompts stay until the last old build has ended.
+- A build running when any part lands still finishes. What it can still reach
+  stays until the last old build has ended.
 - Publish alone merges a build's work, after the project's checks and a review
-  by another family, and the autonomy settings keep their meaning.
+  by another family of the change that lands, and the autonomy settings keep their meaning.
 - No age, name or timer decides that work is finished. No worktree with
   uncommitted work is removed or reset before that work is kept at a ref.
 - Each claim stays traceable to its session, on the step that session held.
@@ -455,20 +593,22 @@ None.
 
 ## Unverified repository claims (for the plan)
 
-- #7634 applies on top of the city's patch series; it was checked against plain
-  1.5.1 only.
-- A formula in the integration can name prompts and the merge check that ship
-  in the WeForge pack by `../assets/…`, as it names gascity's now.
-- A build's own steps are compiled with their prompts when it is slung, so that
-  a later change of the formula does not reach it. The helper of an old build
-  is made only at its publish, which is why its files must stay.
+- #7634 and its test apply on top of the city's patch series; the source change
+  was checked against plain 1.5.1 only.
 - A pool session for a step with `work_dir` starts in that directory for every
-  role of the review, on all three harnesses.
+  role of a task and its review, on all three harnesses.
+- An exec check named by `../assets/…` in the integration's formula finds the
+  WeForge pack's script, as the prompts' shadowing does.
+- GitHub's rebase drops a branch's merge commits, and refuses or misplaces a
+  branch whose merge resolved a conflict.
 - The artifact checks read a shared task's summary path from the workflow root,
   as they do for a separate task.
-- No reader outside this repository depends on the publish helper's root.
-- less-code's removal covers the old close, watch and wake readers of the
-  helper's records.
+- The folder a long prompt is named by, which belongs to one commit of the
+  pack, is kept as long as a build needs it.
+- No reader outside this repository and the city's own depends on the publish
+  helper's root.
+- Resumed pool sessions have done no harm, and no repository of the city has a
+  branch named `gc/*`; both were read from the records of one day.
 
 ## Mid-session asks
 
@@ -476,8 +616,9 @@ None
 
 ## Left to the plan
 
-- The exact flags of `gc worktree ensure` beyond those named, its owner and
-  generation among them.
-- Which of today's publish sentences the three new prompts keep.
+- The fixed values for `gc worktree ensure`'s creator, owner and generation,
+  and the names of the keys that hold the part's base and the reviewed commit.
+- Which of today's publish sentences the new prompts keep.
 - How each reader recognizes a build whose records are on its own root.
-- The parts chosen for the proof, which are the Mayor's to name.
+- How the scratch part's failures are brought about.
+- The parts chosen for the proofs, which are the Mayor's to name.

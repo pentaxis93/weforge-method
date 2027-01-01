@@ -477,7 +477,7 @@ compile-only trial used a publish expansion with one private
 `expand_vars` value composed from the lane and both flags. This produced
 the three ordered steps for `same-session:true:true` and just `publish`
 for both mixed pairs, both off, and separate. Keep the same slung formula.
-Use distinct prompt paths such as the integration's
+Put the new WeForge-owned prompts in the root pack under
 `assets/workflows/superpowers-build-from-convoy/publish-*.md`. The separate
 terminal step still uses the root pack's old pointer and helper. A graph
 already slung keeps its persisted drain and prompt paths. Flip the

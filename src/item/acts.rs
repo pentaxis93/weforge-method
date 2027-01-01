@@ -1,4 +1,3 @@
-use std::ffi::OsString;
 use std::path::Path;
 use std::time::Instant;
 
@@ -9,7 +8,7 @@ use super::bead::{
     WAITING_ON, valid_identity,
 };
 use super::{Env, ItemError, list, load::Load, open, store::Store};
-use crate::{clock, clock::Utc, process};
+use crate::{clock, clock::Utc};
 
 pub struct Capture<'a> {
     pub title: &'a str,
@@ -658,29 +657,18 @@ impl<'a> Acts<'a> {
     }
 
     fn pointed_bead(&self, id: &str) -> Result<Value, ItemError> {
-        let args: Vec<OsString> = [
-            "--city".into(),
-            self.city.as_os_str().to_owned(),
-            "bd".into(),
-            "show".into(),
-            id.into(),
-            "--json".into(),
-        ]
-        .into();
-        let unread = || ItemError::Failed(format!("could not read pointed bead {id}"));
-        let mut env = self.env.clone();
-        for key in ["BEADS_DIR", "BEADS_DB", "BD_DB"] {
-            env.remove(&OsString::from(key));
-        }
-        let output =
-            process::run_bounded("gc".as_ref(), &args, self.city, &env, &[], None, CALL_BOUND)
-                .map_err(|_| unread())?;
-        let answer: Value = serde_json::from_str(&output.stdout).map_err(|_| unread())?;
-        rows(&answer)?
-            .iter()
-            .find(|bead| bead["id"].as_str() == Some(id))
-            .cloned()
-            .ok_or_else(unread)
+        let (mut beads, _) =
+            open::Reader::deadlines(self.city, self.env, Instant::now() + CALL_BOUND).beads([id]);
+        beads
+            .remove(id)
+            .expect("the requested bead is recorded")
+            .map_err(|why| {
+                if why == "bd did not return this exact id" {
+                    ItemError::Failed(format!("pointed bead {id} was not found"))
+                } else {
+                    ItemError::Failed(format!("could not read pointed bead {id}: {why}"))
+                }
+            })
     }
 
     fn check_in_hand(&self, party: Party, id: &str) -> Result<(), ItemError> {

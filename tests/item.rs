@@ -742,24 +742,121 @@ fn a_wait_keeps_its_age_after_an_arrival_is_recorded() {
 
 #[test]
 #[ignore = "runs bd"]
+fn a_due_time_can_be_set_when_a_rig_bead_has_no_deadline() {
+    let test = ItemTest::with_real_store();
+    let listing = ["rig", "list", "--json"];
+    let show = [
+        "bd",
+        "--rig",
+        "workshop",
+        "list",
+        "--all",
+        "-n",
+        "0",
+        "--include-infra",
+        "--include-gates",
+        "--include-templates",
+        "--id",
+        "work-123",
+        "--json",
+    ];
+    test.answer_gc(&[
+        (&listing, json!({"stdout": json!({"rigs": [{"name": "workshop", "prefix": "work"}]}).to_string()})),
+        (&show, json!({"stdout": json!([{"id": "work-123"}]).to_string()})),
+    ]);
+    let output = test
+        .command(&[
+            "capture",
+            "--title",
+            "Instrument",
+            "--to",
+            "operator",
+            "--due",
+            "2027-01-08T09:30:00Z",
+            "--points",
+            "bead:work-123",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[test]
+#[ignore = "runs bd"]
+fn a_missing_pointed_bead_is_distinguished_from_an_unreadable_store() {
+    let test = ItemTest::with_real_store();
+    let listing = ["rig", "list", "--json"];
+    let show = [
+        "bd",
+        "--rig",
+        "workshop",
+        "list",
+        "--all",
+        "-n",
+        "0",
+        "--include-infra",
+        "--include-gates",
+        "--include-templates",
+        "--id",
+        "work-123",
+        "--json",
+    ];
+    let rigs =
+        json!({"stdout": json!({"rigs": [{"name": "workshop", "prefix": "work"}]}).to_string()});
+    for (answer, expected) in [
+        (json!({"stdout":"[]"}), "was not found"),
+        (json!({"code":1}), "could not read pointed bead"),
+    ] {
+        test.answer_gc(&[(&listing, rigs.clone()), (&show, answer)]);
+        let output = test
+            .command(&[
+                "capture",
+                "--title",
+                "Instrument",
+                "--to",
+                "operator",
+                "--due",
+                "2027-01-08T09:30:00Z",
+                "--points",
+                "bead:work-123",
+            ])
+            .output()
+            .unwrap();
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains(expected),
+            "{output:?}"
+        );
+    }
+}
+
+#[test]
+#[ignore = "runs bd"]
 fn a_due_time_beside_a_pointed_deadline_is_refused() {
     let test = ItemTest::with_real_store();
     let due = "2027-01-08T09:30:00Z";
     let id = "town-123";
-    let args = [
-        "--city",
-        test.city.to_str().unwrap(),
+    let listing = ["rig", "list", "--json"];
+    let show = [
         "bd",
-        "show",
+        "list",
+        "--all",
+        "-n",
+        "0",
+        "--include-infra",
+        "--include-gates",
+        "--include-templates",
+        "--id",
         id,
         "--json",
     ];
-    let key = json!(["gc", args]).to_string();
-    fs::write(
-        &test.fixture,
-        json!({ key: [{"stdout": json!([{"id": id, "due_at": due}]).to_string()}] }).to_string(),
-    )
-    .unwrap();
+    test.answer_gc(&[
+        (&listing, json!({"stdout": json!({"rigs": [{"name": "town", "prefix": "town", "hq": true}]}).to_string()})),
+        (&show, json!({"stdout": json!([{"id": id, "due_at": due}]).to_string()})),
+    ]);
     let output = test
         .command(&[
             "capture",

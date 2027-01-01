@@ -79,6 +79,7 @@ pub(super) struct Reader<'a> {
     env: Env,
     until: Instant,
     direct_only: bool,
+    list_only: bool,
 }
 
 impl<'a> Reader<'a> {
@@ -92,12 +93,21 @@ impl<'a> Reader<'a> {
             env,
             until,
             direct_only: false,
+            list_only: false,
         }
     }
 
     pub(super) fn direct(city: &'a Path, env: &Env, until: Instant) -> Self {
         Self {
             direct_only: true,
+            list_only: true,
+            ..Self::new(city, env, until)
+        }
+    }
+
+    pub(super) fn deadlines(city: &'a Path, env: &Env, until: Instant) -> Self {
+        Self {
+            list_only: true,
             ..Self::new(city, env, until)
         }
     }
@@ -165,7 +175,7 @@ impl<'a> Reader<'a> {
         for (store, ids) in groups {
             let mut args = workflow::bd(store);
             let listed = ids.join(",");
-            if self.direct_only {
+            if self.list_only {
                 // The prompt's hook has seconds, and `show` of a large store's
                 // beads takes most of them. `list` answers the same keys the
                 // deadlines are read from, with the kinds it hides asked for.
